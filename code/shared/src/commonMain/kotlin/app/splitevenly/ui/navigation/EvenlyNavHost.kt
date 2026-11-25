@@ -89,6 +89,7 @@ fun EvenlyNavHost(
                     navController.navigate(if (itemized) Route.SplitBill(gid, eid) else Route.EditExpense(gid, eid))
                 },
                 onOpenPerson = { navController.navigate(Route.Person(it)) },
+                onShareQuickSplit = { gid, eid -> navController.navigate(Route.ShareBillLink(gid, eid)) },
             )
         }
         composable<Route.Person> { entry ->

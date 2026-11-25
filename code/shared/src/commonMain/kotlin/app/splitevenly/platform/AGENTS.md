@@ -35,6 +35,10 @@ Current boundaries: `ConnectivityObserver`, `CurrentActivity` (Android only), `F
 else throws `IllegalArgumentException` at share time; iOS `NSTemporaryDirectory`, never Documents, which
 is user-visible in Files and iCloud-backed). Used by the group CSV export: sharing a ledger as text
 technically works and no spreadsheet app can open it.
+On iOS a Compose `Popup` (the `EvContextMenu` long-press menu) is its own presented view controller, so a
+share fired from a menu item lands while that controller is being dismissed. The iOS actual skips a
+controller that is being dismissed and waits out any running transition (`presentWhenSettled`); presenting
+on the dying popup tore the sheet down with it and nothing showed. Keep that wait if you touch the lookup.
 
 `SecureStorage` is the device-local key/value store and is already registered as a Koin single — use it
 rather than introducing a second local KV mechanism.

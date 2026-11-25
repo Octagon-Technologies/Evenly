@@ -6,6 +6,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.first
+import app.splitevenly.platform.PlatformShare
+import app.splitevenly.domain.group.InviteLink
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -333,6 +338,7 @@ fun HomeRoute(
     onOpenPutAway: (filter: HomeFilter, showDeleted: Boolean) -> Unit,
     onOpenSettings: () -> Unit = {},
     onEditExpense: (groupId: String, expenseId: String, itemized: Boolean) -> Unit = { _, _, _ -> },
+    onShareQuickSplit: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
 ) {
     val vm = koinViewModel<HomeViewModel>()
     val scope = rememberCoroutineScope()
@@ -341,6 +347,9 @@ fun HomeRoute(
     val groups = koinInject<GroupRepository>()
     val auth = koinInject<AuthSession>()
     val storage = koinInject<SecureStorage>()
+    val share = koinInject<PlatformShare>()
+    // True from the Share tap until the sheet is up, so a second tap can't queue a second sheet.
+    var sharingGroup by remember { mutableStateOf(false) }
     val meId by auth.currentUserId.collectAsStateWithLifecycle()
     val deletedGroups by remember(meId) {
         meId?.let { groups.observeDeletedGroups(it) } ?: flowOf(emptyList())
@@ -367,6 +376,24 @@ fun HomeRoute(
         onOpenSettings = onOpenSettings,
         onRetry = vm::retry,
         onEditQuickSplit = onEditExpense,
+        onShareGroup = { id ->
+            if (!sharingGroup) {
+                sharingGroup = true
+                scope.launch {
+                    // Same message and sheet as the group's top-bar Share. The token lands with the
+                    // group's first sync; wait for it instead of dropping the tap.
+                    val (name, token) =
+                        groups.observeGroup(GroupId(id)).mapNotNull { g -> g?.inviteToken?.let { g.name to it } }.first()
+                    // The first iOS share sheet of a launch loads every extension on the main thread;
+                    // two frames first so the menu's dismissal finishes drawing.
+                    repeat(2) { withFrameNanos { } }
+                    share.shareText(InviteLink.shareMessage(name, token), "Join $name on Evenly") {
+                        sharingGroup = false
+                    }
+                }
+            }
+        },
+        onShareQuickSplit = onShareQuickSplit,
         onDeleteQuickSplit = { id -> meId?.let { me -> scope.launch { groups.deleteGroup(GroupId(id), me) } } },
         onArchive = { id -> meId?.let { me -> scope.launch { groups.setArchived(GroupId(id), me, archived = true) } } },
         onUnarchive = { id -> meId?.let { me -> scope.launch { groups.setArchived(GroupId(id), me, archived = false) } } },
@@ -562,6 +589,7 @@ fun HomeGateRoute(
     onSendFeedback: () -> Unit,
     onEditExpense: (groupId: String, expenseId: String, itemized: Boolean) -> Unit = { _, _, _ -> },
     onOpenPerson: (String) -> Unit = {},
+    onShareQuickSplit: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
 ) {
     val auth = koinInject<AuthSession>()
     val gate = koinViewModel<HomeGateViewModel>()
@@ -597,6 +625,7 @@ fun HomeGateRoute(
                 onSendFeedback = onSendFeedback,
                 onEditExpense = onEditExpense,
                 onOpenPerson = onOpenPerson,
+                onShareQuickSplit = onShareQuickSplit,
             )
         }
     }
