@@ -1,6 +1,6 @@
 # Balances without netting, plus a Payments list (W1)
 
-**Status:** in progress (`claude/balances-no-netting-c61e3a`)
+**Status:** implemented on `claude/balances-no-netting-c61e3a` (`223d086`), not merged; device hand check pending
 **Owner agent/session:** W1 session of the November 2026 tester round
 (`docs/features/feedback-round-nov-2026.md`)
 **Mockup:** none. Owner call for this round: build from existing components (`PaymentListSection`, the
@@ -104,10 +104,37 @@ payment chip and sheet (W2). The People tab's "Same person?" cards (W8). Any ser
 
 ## 7. Completion report
 
-**Verification so far:** `:shared:compileAndroidMain` green; `:shared:compileKotlinIosSimulatorArm64` green;
-`:shared:testAndroidHostTest` green; `web` tests 56/56 pass. **Still to confirm:** `:shared:iosSimulatorArm64Test`
-(was running when the session hit its usage limit), `:androidApp:assembleDebug`, `:shared:linkReleaseFrameworkIosArm64`,
-the iOS simulator hand check of the Bob/Tom case, and a cold `ux-firsttimer` walk. Nothing is committed yet.
+**Verification:** all four §5 gradle checks plus the APK, run on the committed tree:
+`:shared:compileAndroidMain`, `:shared:compileKotlinIosSimulatorArm64`, `:shared:linkReleaseFrameworkIosArm64`
+and `:androidApp:assembleDebug` built clean. `:shared:testAndroidHostTest` and `:shared:iosSimulatorArm64Test`
+passed with 0 failures. That includes `MoneyLoopTest.opposing_debts_show_both_directions_and_each_matches_its_settle_amount`
+on iOS, `BilateralBalanceTest` (10), `PeopleTest` (10) and `BalanceRowsTest`. `web` tests: 56/56.
+`code/iosApp/run-ios-sim.sh` built, installed and launched the app on `Evenly-balances-no-netting-c61e3a`, where it
+is still running. The worktree needed the gitignored `GoogleService-Info.plist` copied in from the main checkout.
+
+**Acceptance criteria checked:** the Bob/Tom amounts (Balances == Settle for both people; "Bob paid you" clears
+only Bob's direction) are proven by the iOS end-to-end test against the real repositories. The row mapping
+(two rows, own breakdowns, distinct keys) is proven by `BalanceRowsTest`.
+
+**Not verified on a device:** the hand check of the Bob/Tom screens. The simulator tool needs the owner to
+grant this session access to `Evenly-balances-no-netting-c61e3a`, and that prompt went unanswered. The app sits
+on the signed-out welcome screen. To check by hand: sign in as a `@sharecost.test` user, make a group, and add
+"Bob" by name. Add $100 paid by you (split evenly) and $200 paid by Bob (split evenly). Balances should show
+"You owe Bob $100" and "Bob owes you $50", Settle should ask for $100, and "Bob paid you" should open at $50.
+
+**`ux-firsttimer` (build-time, walked from the screens' code as Sam and Mara, not on a device):**
+- Job 4 (Sam: "do I owe or am I owed?"): pass. Bob sits under the "You owe" label with an amber chip and
+  under "Owes you" with a green chip, so direction is carried by text, not color alone.
+- Job 5 (Mara: settle up): pass, same taps as before (expand row, Settle up, Pay or Mark as paid).
+  "Bob paid you" opens straight onto its own side with "Record $X from Bob".
+- Editing a payment: pass. Every row Mara is part of shows a pencil and "Change". Removing a payment takes
+  a second confirming tap ("I didn't pay this" / "I didn't get this").
+- No P0/P1 found. **P2:** on the received side the over-limit helper still says "Can't exceed the $X you're
+  settling". It reads fine, but "Can't be more than the $X Bob owes you" would be plainer.
+- **P2:** with a long payment history, the "Payments with Bob" list at the top pushes the checklist down.
+- **P3:** a person in both sections may make Sam wonder why the app doesn't just net the two. That is the
+  owner's call (D-02), and each row's own button says what it does.
+- The new strings pass the jargon blocklist.
 
 **Design calls made without a mock (conservative, owner may adjust):**
 - Home group card: when both directions are open, two compact lines ("you owe $X", "you're owed $Y") with the
@@ -119,6 +146,12 @@ the iOS simulator hand check of the Bob/Tom case, and a cold `ux-firsttimer` wal
 - People person page: payments list under the hero card; the old offset note now reads "You also owe <name>
   $X in <group>." (no longer subtracted).
 
-**Known gaps / out of scope:** web group page lists payments only on the expense sheet and cannot edit them
+**Discovered but out of scope:** web group page lists payments only on the expense sheet and cannot edit them
 (needs a server RPC); `test-vectors` cover bill split only, so `balances.ts` is pinned by mirrored unit tests,
 not vectors; the design-system check script fails on a missing `design/system/dist/catalog.js` (pre-existing).
+- Older app builds still net. Until both devices update, two people can see different balance figures for
+  the same pair. Nothing is stored differently, so the figures agree again once both devices are updated.
+- Shared files touched, for the merge: `EvenlyNavHost.kt` (two added lines), `Route.SettlePerson` (a new
+  `received` flag, default false), `GroupHomeScreen.kt` (a new `onRecordReceived` callback),
+  `PaymentSheets.kt` (`PaymentUi.currency`, the `PaymentListSection` title and "Change" control),
+  `PersonScreen.kt` (payments list and the offset copy, W8's file), and `PeopleRoutes.kt` (payment wiring only).
