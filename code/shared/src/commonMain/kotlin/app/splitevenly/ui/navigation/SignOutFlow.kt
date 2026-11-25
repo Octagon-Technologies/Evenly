@@ -15,6 +15,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,7 +51,22 @@ fun rememberSignOutFlow(
     onSignedOut: () -> Unit,
 ): SignOutFlow {
     val scope = rememberCoroutineScope()
-    return remember(auth, onSignedOut) { SignOutFlow(auth, onSignedOut, scope) }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    return remember(auth, onSignedOut, focusManager, keyboard) {
+        SignOutFlow(
+            auth = auth,
+            onSignedOut = {
+                // Hand back text focus and the keyboard before the signed-in screens are torn down, so no
+                // input session outlives them into sign-in. Unconfirmed hardening for a tester report
+                // (feedback-round-nov-2026.md, W5) that never reproduced on the simulator.
+                focusManager.clearFocus(force = true)
+                keyboard?.hide()
+                onSignedOut()
+            },
+            scope = scope,
+        )
+    }
 }
 
 @Stable
