@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -21,7 +22,9 @@ import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.people.PeopleSummary
 import app.splitevenly.domain.people.Person
 import app.splitevenly.domain.people.PersonExpense
+import app.splitevenly.domain.people.dismissPairs
 import app.splitevenly.domain.people.linkPool
+import app.splitevenly.domain.people.sameNameCards
 import app.splitevenly.domain.repository.PeopleRepository
 import app.splitevenly.domain.repository.ProfileRepository
 import app.splitevenly.domain.repository.SettlementRepository
@@ -75,18 +78,46 @@ fun rememberKnownPeople(groupId: String): List<KnownPersonUi> {
 }
 
 /** The People root tab. */
+@OptIn(ExperimentalCoroutinesApi::class)
 @Composable
 fun PeopleTabRoute(
     onOpenPerson: (String) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val profiles = koinInject<ProfileRepository>()
+    val people = koinInject<PeopleRepository>()
+    val auth = koinInject<AuthSession>()
+    val scope = rememberCoroutineScope()
     val profile by profiles.observeProfile().collectAsStateWithLifecycle(null)
+    val summary = rememberPeople()
+    val labelsFlow =
+        remember {
+            auth.currentUserId.flatMapLatest { uid -> uid?.let { people.observeGroupLabels(it) } ?: flowOf(emptyMap()) }
+        }
+    val labels by labelsFlow.collectAsStateWithLifecycle(emptyMap())
+    // Cards answered on this screen leave at once, before the link rows round-trip through Room.
+    val answered = remember { mutableStateListOf<String>() }
+    val cards =
+        remember(summary, labels, answered.toList()) {
+            summary?.let { sameNameCards(it, labels) }.orEmpty().filter { it.key !in answered }
+        }
     PeopleListScreen(
-        summary = rememberPeople(),
+        summary = summary,
         userName = profile?.displayName?.takeIf { it.isNotBlank() && it != "You" } ?: "there",
         onOpenPerson = onOpenPerson,
         onOpenSettings = onOpenSettings,
+        sameNameCards = cards,
+        onLinkCard = { card ->
+            val me = auth.currentUserId.value ?: return@PeopleListScreen
+            answered += card.key
+            val anchor = card.members.first().personKey
+            scope.launch { people.link(me, card.members.drop(1).map { it.personKey }, anchor) }
+        },
+        onDismissCard = { card ->
+            val me = auth.currentUserId.value ?: return@PeopleListScreen
+            answered += card.key
+            scope.launch { dismissPairs(card).forEach { (userId, personKey) -> people.ruleOut(me, listOf(userId), personKey) } }
+        },
     )
 }
 

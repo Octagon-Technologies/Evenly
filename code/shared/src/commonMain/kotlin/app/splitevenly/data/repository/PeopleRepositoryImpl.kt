@@ -8,6 +8,7 @@ import app.splitevenly.data.db.dao.PeopleDao
 import app.splitevenly.data.db.dao.PersonLinkDao
 import app.splitevenly.data.db.entity.GroupEntity
 import app.splitevenly.data.db.entity.PersonLinkEntity
+import app.splitevenly.domain.people.GroupLabel
 import app.splitevenly.domain.people.LinkKind
 import app.splitevenly.domain.people.NameLink
 import app.splitevenly.domain.people.PeopleLine
@@ -71,6 +72,13 @@ class PeopleRepositoryImpl(
                         )
                     },
             )
+        }
+
+    override fun observeGroupLabels(me: UserId): Flow<Map<String, GroupLabel>> =
+        combine(peopleDao.observeRoster(me.value), peopleDao.observeLines(me.value)) { roster, lines ->
+            // The roster has every group; only lines carry the kind, and a one-time split always has lines.
+            val quick = lines.filter { it.groupKind == GroupEntity.KIND_QUICK }.map { it.groupId }.toSet()
+            roster.associate { it.groupId to GroupLabel(it.groupId, it.groupName, it.groupEmoji, it.groupId in quick) }
         }
 
     override suspend fun link(
