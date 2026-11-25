@@ -146,6 +146,10 @@ fun HomeScreen(
     onRetry: () -> Unit = {},
     onEditQuickSplit: (groupId: String, expenseId: String, itemized: Boolean) -> Unit = { _, _, _ -> },
     onDeleteQuickSplit: (groupId: String) -> Unit = {},
+    /** The card menu's Share: the same invite sheet as the group's top bar. */
+    onShareGroup: (groupId: String) -> Unit = {},
+    /** The card menu's Share: the same bill link screen as the split's own Share button. */
+    onShareQuickSplit: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
     onArchive: (groupId: String) -> Unit = {},
     onUnarchive: (groupId: String) -> Unit = {},
     onLeaveGroup: (groupId: String) -> Unit = {},
@@ -256,6 +260,7 @@ fun HomeScreen(
                                                     undo = HomeUndo("${g.name} deleted") { onRestoreGroup(g.id) }
                                                 },
                                                 onArchive = { archive(g) },
+                                                onShare = { expenseId -> onShareQuickSplit(g.id, expenseId) },
                                                 swipeOpen = swipedId == g.id,
                                                 onSwipeOpenChange = { open -> swipedId = if (open) g.id else null },
                                             )
@@ -263,6 +268,7 @@ fun HomeScreen(
                                             GroupCardWithActions(
                                                 g,
                                                 onOpen = { onOpenGroup(g.id) },
+                                                onShare = { onShareGroup(g.id) },
                                                 onArchive = { archive(g) },
                                                 onDelete = { deleting = g },
                                                 swipeOpen = swipedId == g.id,

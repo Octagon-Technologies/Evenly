@@ -141,6 +141,7 @@ internal fun QuickSplitCardWithMenu(
     onEdit: (expenseId: String, itemized: Boolean) -> Unit,
     onDelete: () -> Unit,
     onArchive: () -> Unit = {},
+    onShare: (expenseId: String) -> Unit = {},
     swipeOpen: Boolean = false,
     onSwipeOpenChange: (Boolean) -> Unit = {},
 ) {
@@ -169,6 +170,8 @@ internal fun QuickSplitCardWithMenu(
             actions =
                 buildList {
                     add(EvMenuAction("Open", EvIcons.ChevR, onClick = onOpen))
+                    // A draft with no saved bill has no link yet, so it offers no Share.
+                    quick.expenseId?.let { id -> add(EvMenuAction("Share", EvIcons.Share) { onShare(id) }) }
                     quick.expenseId?.let { id ->
                         add(EvMenuAction(if (quick.itemized) "Edit bill" else "Edit expense", EvIcons.Edit) { onEdit(id, quick.itemized) })
                     }
