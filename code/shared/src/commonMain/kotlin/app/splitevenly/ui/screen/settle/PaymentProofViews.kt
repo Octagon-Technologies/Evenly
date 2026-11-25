@@ -93,13 +93,13 @@ fun PaymentProofTile(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                if (has) "Screenshot attached" else "Add a screenshot",
+                if (has) "Screenshot attached" else "Add the payment screenshot",
                 color = c.ink,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                if (has) "$otherName sees it with the payment. Tap to change it." else "Optional. $otherName sees it with the payment.",
+                if (has) "$otherName sees it with the payment. Tap to change it." else "So $otherName can see it went through",
                 color = c.ink2,
                 fontSize = 12.sp,
             )

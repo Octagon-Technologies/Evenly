@@ -105,13 +105,10 @@ the record form *and* the payment history with edit. Keep the chip as the visual
 **Make editing obvious.** In `PaymentHistoryCard` (`BillPaymentSheets.kt:209`) every row gets a visible
 "Change" affordance, not just a tappable row.
 
-**Proof nudge (trust, not enforcement).** Recording a payment without a screenshot stays allowed. The goal is
-to make adding one the obvious next step:
-- In the record sheets (bill and settle), the proof tile sits above the Record button with a short benefit
-  line (e.g. "Add the screenshot so Bob can see it went through"). Mock the copy.
-- After saving without proof, the confirmation offers "Add screenshot" once.
-- Payment rows without proof show a quiet "Add screenshot" link. Rows with proof keep the paperclip.
-- Future, not now: a second "verified" tick for payments with proof. Leave a TODO in the brief, not in code.
+**Proof nudge (trust, not enforcement).** Owner call 2026-11-25: copy only, option 2A. The tile reads
+"Add the payment screenshot / So Bob can see it went through". Never required (cash payments have nothing to
+attach). The after-save offer and the per-row "Add screenshot" link are paused. Future, not now: a "verified"
+tick for payments with proof.
 
 Owns `PaymentProofViews.kt`, so W1 uses the updated tile after merge and does not edit it.
 
@@ -177,9 +174,13 @@ for menus").
 
 ### W6 · Make sharing obvious
 
-- **After creating a group** (`NewGroupSheet` → `Route.GroupHome`): a one-time tip anchored to the share button
-  in the group top bar: "Share this link. Friends can see and add expenses without the app." Shown once per
-  device, stored in `SecureStorage` (memory: *sheets + local KV*). Tap the button or the tip to dismiss.
+- **After creating a group** (owner call 2026-11-25, mock `design/brainstorm/feedback-nov-design-calls.html` 1A+1B):
+  both. (1) The tip bubble on the top-bar share button, once, right after `NewGroupSheet` → `Route.GroupHome`.
+  (2) An "Invite your friends" card at the top of the Expenses tab with the link, Share and Copy, and a
+  prominent "No app needed" chip (the "without the app" part is the point). The card stays until **someone
+  else joins the group** by any route (the group link, or a bill link that adds them as a member), not
+  until the first share or expense: a join is the proof the owner can share. Derive it from membership
+  (another real user member), not a device flag, so it holds across devices.
 - **Long-press menus:** add **Share** to group cards (`HomeCards.kt` ~L109) and one-time split cards
   (`QuickSplitCard.kt` ~L166), next to Open / Archive / Delete. It opens the same share sheet as inside.
 - Mock the tip and the menus first. Run `ux-firsttimer` as Sam (the invited friend).
@@ -236,8 +237,9 @@ needs a server design (new RPC over `person_links` + group joins, RLS). Write it
 
 ## Parked (future release, not scheduled)
 
-- **One-time splits → group.** Suggest making a group when one-time splits keep using the same people. Long-press
-  to multi-select one-time splits and "Make a group" that moves them into it.
+- **One-time splits → group** moved out of Parked (owner call 2026-11-25): suggest from **2** one-time splits.
+  The same people in both is a strong suggestion; a large overlap (Bob+Tom, then Bob+Tom+Henry) is a quiet
+  hint. 3C (card opens a pre-ticked selection) is the direction; entry points get their own mock first.
 - **Verified payments.** A second tick on payments that have a screenshot.
 - **By share** and **Exact amounts** split modes come back only if testers ask for them.
 
