@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -455,6 +456,21 @@ fun ExpenseDetailScreen(
                                         // "you're owed back" row — orange outline + orange number, calm not alarming.
                                         val overpaid = s.remainingSubunits < 0L
                                         val rowShape = RoundedCornerShape(12.dp)
+                                        // The whole row opens this person's payments, not just the chip: testers
+                                        // tapped the name and got nothing (docs/features/feedback-round-nov-2026.md
+                                        // W2). The chip stays as the visual cue. Rows you can't record on stay inert.
+                                        val openPayments =
+                                            if (s.canRecord) {
+                                                Modifier.clickable(
+                                                    role = Role.Button,
+                                                    onClickLabel = if (s.me) "Record your payment" else "Record a payment for ${s.name}",
+                                                ) {
+                                                    focusManager.clearFocus()
+                                                    recordFor = s
+                                                }
+                                            } else {
+                                                Modifier
+                                            }
                                         val rowMod =
                                             if (overpaid) {
                                                 Modifier
@@ -463,12 +479,14 @@ fun ExpenseDetailScreen(
                                                     .clip(rowShape)
                                                     .background(c.page)
                                                     .border(1.5.dp, c.credit, rowShape)
+                                                    .then(openPayments)
                                                     .padding(horizontal = 14.dp, vertical = 12.dp)
                                             } else {
                                                 Modifier
                                                     .fillMaxWidth()
                                                     .then(divider)
                                                     .then(mineRail)
+                                                    .then(openPayments)
                                                     .padding(horizontal = 16.dp, vertical = 14.dp)
                                             }
                                         Row(
