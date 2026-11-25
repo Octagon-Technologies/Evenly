@@ -17,12 +17,15 @@
   import Terms from './marketing/Terms.svelte';
   import DeleteAccount from './marketing/DeleteAccount.svelte';
   import Support from './marketing/Support.svelte';
+  import HelpIndex from './marketing/HelpIndex.svelte';
+  import HelpArticle from './marketing/HelpArticle.svelte';
   import Waitlist from './marketing/Waitlist.svelte';
   import Join from './marketing/Join.svelte';
   import AdminPlaceholder from './marketing/AdminPlaceholder.svelte';
   import { store } from './lib/store.svelte.ts';
   import { resolveRoute } from './lib/router.ts';
   import { applySeo } from './lib/seo.ts';
+  import { articleBySlug } from './lib/help.ts';
   import { onMount } from 'svelte';
 
   const route = resolveRoute();
@@ -30,7 +33,7 @@
   // Title, description, canonical and `robots` all live in `seo.ts`'s one table — including the
   // `noindex` the claim route needs, which is why this is applied for every route and not just the
   // marketing ones.
-  onMount(() => applySeo(route.kind));
+  onMount(() => applySeo(route.kind === 'help-article' ? `help:${route.slug}` : route.kind));
 </script>
 
 {#if route.kind === 'home'}
@@ -43,6 +46,10 @@
   <DeleteAccount />
 {:else if route.kind === 'support'}
   <Support />
+{:else if route.kind === 'help'}
+  <HelpIndex />
+{:else if route.kind === 'help-article'}
+  <HelpArticle article={articleBySlug(route.slug)!} />
 {:else if route.kind === 'waitlist'}
   <Waitlist />
 {:else if route.kind === 'join'}

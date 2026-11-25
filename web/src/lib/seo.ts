@@ -10,10 +10,15 @@
  *    two URLs competing for the same query with half the signal each.
  */
 
+import { ARTICLES, helpPath, plain } from './help.ts';
+
 export const SITE_ORIGIN = 'https://split-evenly.app';
 
 export type PageKind =
-  | 'waitlist' | 'home' | 'privacy' | 'terms' | 'delete-account' | 'support' | 'admin' | 'bill' | 'join';
+  | 'waitlist' | 'home' | 'privacy' | 'terms' | 'delete-account' | 'support' | 'admin' | 'bill' | 'join'
+  | 'help'
+  /** One help article, keyed by its slug in `lib/help.ts`. */
+  | `help:${string}`;
 
 type PageSeo = {
   title: string;
@@ -22,7 +27,22 @@ type PageSeo = {
   canonical: string | null;
 };
 
+/** The help center's rows, built from `lib/help.ts` so an article and its `<head>` cannot drift. */
+const HELP_PAGES: Record<`help:${string}`, PageSeo> = Object.fromEntries(
+  ARTICLES.map((a) => [
+    `help:${a.slug}`,
+    { title: `${a.short} · Evenly Help`, description: plain(a.answer), canonical: helpPath(a.slug) },
+  ]),
+);
+
 export const PAGES: Record<PageKind, PageSeo> = {
+  ...HELP_PAGES,
+  help: {
+    title: 'Evenly Help Center',
+    description:
+      'Step-by-step answers for Evenly: split an expense unevenly or by item, share with someone who does not have the app, record, change or settle payments.',
+    canonical: '/help',
+  },
   waitlist: {
     title: 'Evenly: Tracking group expenses made easy',
     description:

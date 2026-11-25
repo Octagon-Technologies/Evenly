@@ -4,6 +4,7 @@
 <footer class="site-footer">
   <div class="site-footer-in">
     <div class="site-footer-links">
+      <a href="/help">Help Center</a>
       <a href="/support">Support</a>
       <a href="/privacy">Privacy Policy</a>
       <a href="/terms">Terms of Service</a>
