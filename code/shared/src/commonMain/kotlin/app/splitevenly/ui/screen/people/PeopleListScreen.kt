@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import app.splitevenly.domain.people.PeopleSummary
 import app.splitevenly.domain.people.Person
 import app.splitevenly.domain.people.PersonGroup
+import app.splitevenly.domain.people.SameNameCard
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.EvAvatar
 import app.splitevenly.ui.components.EvCard
@@ -56,6 +57,9 @@ fun PeopleListScreen(
     userName: String,
     onOpenPerson: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    sameNameCards: List<SameNameCard> = emptyList(),
+    onLinkCard: (SameNameCard) -> Unit = {},
+    onDismissCard: (SameNameCard) -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
@@ -85,6 +89,14 @@ fun PeopleListScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     item(key = "hero") { TotalCard(summary) }
+                    items(sameNameCards, key = { "same-" + it.key }) { card ->
+                        SameNameCardView(
+                            card = card,
+                            onDismiss = { onDismissCard(card) },
+                            onLink = { onLinkCard(card) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
                     if (summary.owing.isEmpty()) {
                         item(key = "none") {
                             Text("Nobody owes you right now.", style = t.bodyMuted, modifier = Modifier.padding(4.dp))
