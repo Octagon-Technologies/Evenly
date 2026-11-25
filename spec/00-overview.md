@@ -75,7 +75,7 @@ These are settled. Any deviation must be raised before implementation.
 | # | Decision | Rationale | Reference |
 |---|---|---|---|
 | D-01 | Account required for self-use; **placeholder participants** allowed for non-account members | Data-loss risk of anonymous identities is unacceptable; placeholders preserve the "log Tyler quickly" UX without it | `01 §4`, `03 §7` |
-| D-02 | Bilateral balances never netted, never simplified | Brand principle and table-stakes differentiator | `03 §3` |
+| D-02 | Bilateral balances never netted (not even inside a pair), never simplified | Each balance row equals what its Settle screen asks for; revised Nov 2026 from pairwise netting | `03 §2.2` |
 | D-03 | Each expense tracks per-participant `share_owed_subunits` and `remaining_subunits` | Enables individual-expense settlement, the headline differentiator | `02 §3.4`, `03 §1–2` |
 | D-04 | Multi-currency: balances stored per currency, never converted at rest | Cross-FX settlement uses live conversion at the moment of settlement | `03 §6` |
 | D-05 | Multi-expense settlement across mixed currencies: payment denominated in **USD** in v1 | Simpler in v1; user-home-currency is a v2 follow-up | `03 §4.3` |

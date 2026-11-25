@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -12,20 +13,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.error.AppResult
+import app.splitevenly.core.id.GroupId
+import app.splitevenly.core.id.SettlementId
 import app.splitevenly.data.remote.supabase.HydrationTracker
 import app.splitevenly.data.remote.supabase.ListReadiness
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.people.PeopleSummary
+import app.splitevenly.domain.people.Person
 import app.splitevenly.domain.people.PersonExpense
 import app.splitevenly.domain.people.linkPool
 import app.splitevenly.domain.repository.PeopleRepository
 import app.splitevenly.domain.repository.ProfileRepository
+import app.splitevenly.domain.repository.SettlementRepository
 import app.splitevenly.ui.screen.people.KnownPersonUi
 import app.splitevenly.ui.screen.people.LinkNamesScreen
 import app.splitevenly.ui.screen.people.PeopleListScreen
 import app.splitevenly.ui.screen.people.PersonScreen
 import app.splitevenly.ui.screen.people.RecordPaymentSheet
 import app.splitevenly.ui.screen.people.knownPeopleFor
+import app.splitevenly.ui.screen.settle.PaymentPreviewUi
+import app.splitevenly.ui.screen.settle.PaymentUi
 import app.splitevenly.ui.theme.EvenlyTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -98,6 +105,7 @@ fun PersonRoute(
     // A link can change which name is the key, so fall back to whichever person now holds the old one.
     val person = summary?.let { s -> (s.owing + s.settled).firstOrNull { it.key == personKey || personKey in it.memberIds } }
     var paying by remember { mutableStateOf(false) }
+    val payments = rememberPersonPayments(person)
     Box(Modifier.fillMaxSize()) {
         PersonScreen(
             person = person,
@@ -117,6 +125,12 @@ fun PersonRoute(
             },
             onLinkOtherNames = onLinkOtherNames,
             onOpenExpense = onOpenExpense,
+            payments = payments.list,
+            previewPayment = payments.preview,
+            onSavePayment = payments.save,
+            onRemovePayment = payments.remove,
+            onAddProof = payments.addProof,
+            onRemoveProof = payments.removeProof,
         )
         if (paying && person != null) {
             RecordPaymentSheet(
@@ -163,6 +177,77 @@ fun LinkNamesRoute(
                 people.link(me, ids, person.key)
                 onBack()
             }
+        },
+    )
+}
+
+/** The person page's payments list and the actions behind it, every one routed to the payment's own group. */
+private class PersonPayments(
+    val list: List<PaymentUi>,
+    val preview: suspend (PaymentUi, Long) -> PaymentPreviewUi,
+    val save: suspend (PaymentUi, Long) -> String?,
+    val remove: (PaymentUi) -> Unit,
+    val addProof: (PaymentUi) -> Unit,
+    val removeProof: (PaymentUi) -> Unit,
+)
+
+/**
+ * Every live payment between the viewer and [person] (any of their linked names) across the groups they
+ * share, newest first. Gap #4 of the Nov 2026 round: a payment recorded on this page must be editable on
+ * it, so each row gets the same action sheet and edit sheet as the settle screen.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@Composable
+private fun rememberPersonPayments(person: Person?): PersonPayments {
+    val settlements = koinInject<SettlementRepository>()
+    val auth = koinInject<AuthSession>()
+    val me by auth.currentUserId.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val groupIds = person?.groupIds.orEmpty().sorted()
+    val records by remember(groupIds) {
+        if (groupIds.isEmpty()) {
+            flowOf(emptyList())
+        } else {
+            combine(groupIds.map { settlements.observeSettlements(GroupId(it)) }) { lists -> lists.flatMap { it.toList() } }
+        }
+    }.collectAsStateWithLifecycle(emptyList())
+    val covered: Map<SettlementId, List<String>> by remember(groupIds) {
+        if (groupIds.isEmpty()) {
+            flowOf(emptyMap())
+        } else {
+            combine(groupIds.map { settlements.observeCoveredExpenseTitles(GroupId(it)) }) { maps ->
+                maps.fold(emptyMap<SettlementId, List<String>>()) { acc, m -> acc + m }
+            }
+        }
+    }.collectAsStateWithLifecycle(emptyMap())
+    // A screenshot hangs off its group's proofs, so keep one per group the person shares with the viewer.
+    val proofsByGroup = groupIds.associateWith { gid -> key(gid) { rememberPaymentProofs(GroupId(gid), me) } }
+    val ids = person?.memberIds.orEmpty()
+    val viewer = me
+    val mine =
+        records
+            .filter { (it.fromUserId == viewer && it.toUserId.value in ids) || (it.fromUserId.value in ids && it.toUserId == viewer) }
+            .sortedByDescending { it.settledAt }
+    val groupOf = mine.associate { it.id.value to it.groupId.value }
+    val currencyOf = mine.associate { it.id.value to it.paymentCurrency }
+    val list =
+        mine.map { s ->
+            val ui =
+                paymentUi(s, viewer, s.paymentAmountSubunits, covered[s.id]?.size ?: 1) { id ->
+                    if (id == viewer) "You" else person?.name ?: "Someone"
+                }.copy(currency = s.paymentCurrency)
+            proofsByGroup[s.groupId.value]?.decorate(ui) ?: ui
+        }
+    return PersonPayments(
+        list = list,
+        preview = { p, amount -> paymentPreview(settlements, p.id, amount, currencyOf[p.id] ?: p.currency, scopeExpenseId = null) },
+        save = { p, amount -> savePaymentEdit(settlements, p.id, amount, viewer, scopeExpenseId = null) },
+        remove = { p -> scope.launch { settlements.voidSettlement(SettlementId(p.id), viewer) } },
+        addProof = { p -> proofsByGroup[groupOf[p.id]]?.let { proofs -> scope.launch { proofs.pickAndAttach(p.chainId) } } },
+        removeProof = { p ->
+            val proofs = proofsByGroup[groupOf[p.id]]
+            val proofId = p.proofId
+            if (proofs != null && proofId != null) scope.launch { proofs.remove(proofId) }
         },
     )
 }

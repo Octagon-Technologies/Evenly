@@ -25,7 +25,7 @@ import app.splitevenly.domain.activity.HistoryEventType
 import app.splitevenly.domain.balance.Debt
 import app.splitevenly.domain.balance.OutstandingItem
 import app.splitevenly.domain.balance.Overpayment
-import app.splitevenly.domain.balance.buildBilateralBalances
+import app.splitevenly.domain.balance.buildDirectedBalances
 import app.splitevenly.domain.expense.ConflictSide
 import app.splitevenly.domain.expense.EditExpense
 import app.splitevenly.domain.expense.Expense
@@ -118,27 +118,27 @@ class ExpenseRepositoryImpl(
         val fx = fxRepository
         val groups = groupDao
         val shares = shareDao.observeOutstandingShares(groupId.value)
-        // Without the FX stack (unit tests) net per stored currency, exactly as before.
+        // Without the FX stack (unit tests) sum each direction per stored currency.
         if (fx == null || groups == null) {
             return shares.map { rows ->
-                buildBilateralBalances(rows.mapNotNull { r -> r.toBalanceShare(r.currency, r.remainingSubunits) })
+                buildDirectedBalances(rows.mapNotNull { r -> r.toBalanceShare(r.currency, r.remainingSubunits) })
             }
         }
-        // With it, the "who owes whom" nets to a single figure in the group's base currency. **Net first,
-        // convert second**: converting each share on the way in rounds once per share and then sums the
-        // roundings, which drifts from the same figure computed any other way by a few subunits in a
-        // direction that depends on the rate (R14). Netting per pair in each expense's own currency and
-        // converting that leaves exactly one rounding per number anyone reads.
+        // With it, each direction becomes one figure in the group's base currency. **Sum first, convert
+        // second**: converting each share on the way in rounds once per share and then sums the roundings,
+        // which drifts from the same figure computed any other way by a few subunits in a direction that
+        // depends on the rate (R14). Summing each direction in each expense's own currency and converting
+        // that keeps the rounding to one per currency. Nothing nets (D-02).
         return combine(shares, groups.observeById(groupId.value)) { rows, group ->
             val base = group?.baseCurrency ?: "USD"
             val today = clock.todayUtc()
             val perCurrency =
-                buildBilateralBalances(rows.mapNotNull { r -> r.toBalanceShare(r.currency, r.remainingSubunits) })
-            // A pair whose rate is unavailable stays in its own currency (a separate balance row) rather
-            // than being dropped or mis-netted. Re-netting afterwards is what collapses two currencies
-            // that both converted to base, including when they oppose each other.
+                buildDirectedBalances(rows.mapNotNull { r -> r.toBalanceShare(r.currency, r.remainingSubunits) })
+            // A direction whose rate is unavailable stays in its own currency (a separate balance row)
+            // rather than being dropped. Summing again afterwards folds two currencies that both converted
+            // to base into one row per direction; opposite directions stay apart.
             val inBase = perCurrency.map { debt -> convertDebt(debt, base, today, fx) }
-            buildBilateralBalances(
+            buildDirectedBalances(
                 inBase.map { d ->
                     BalanceShare(
                         expenseId = "",
@@ -152,7 +152,7 @@ class ExpenseRepositoryImpl(
         }
     }
 
-    /** One netted debt in the group's base currency, or unchanged when no rate covers its currency. */
+    /** One direction's debt in the group's base currency, or unchanged when no rate covers its currency. */
     private suspend fun convertDebt(
         debt: Debt,
         base: String,

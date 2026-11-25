@@ -149,6 +149,8 @@ sealed interface Route {
     @Serializable data class SettlePerson(
         val groupId: String,
         val peerUserId: String,
+        /** Open on "<peer> paid you" (the peer owes the viewer) rather than "Pay <peer>". */
+        val received: Boolean = false,
     ) : Route
 
     // ── Settings / reconcile ───────────────────────────────────────────

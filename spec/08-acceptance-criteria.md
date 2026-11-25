@@ -321,6 +321,11 @@
 - **Given** an expense in USD and another in EUR among the same pair
 - **Then** the Balances tab shows two rows (one per currency); no auto-conversion at rest
 
+**AC-M2-044** — Opposing debts in a pair are never netted
+- **Given** B owes A $50 (A paid) and A owes B $100 (B paid), same currency, nobody settled
+- **Then** A's Balances tab shows "You owe B $100" and "B owes you $50" as two rows
+- **And** Settle with B asks A for exactly $100, and recording "B paid you" is capped at $50
+
 **AC-M2-043** — Per-currency display conversion (read-only)
 - **Given** A owes B $20 USD and €15 EUR; user toggles "Show approximate total"
 - **Then** an aggregated figure is shown using the current FX cache; the stored shares are unaffected

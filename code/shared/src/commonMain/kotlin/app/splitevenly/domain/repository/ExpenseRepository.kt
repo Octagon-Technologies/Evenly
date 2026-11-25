@@ -33,7 +33,7 @@ interface ExpenseRepository {
      */
     fun observeExpensesWithShares(groupId: GroupId): Flow<List<ExpenseWithShares>>
 
-    /** Bilateral debts for the group (03 §2.2) — pairwise nets of outstanding shares, never simplified. */
+    /** Debts for the group (03 §2.2): one per direction and currency, never netted, never simplified. */
     fun observeBalances(groupId: GroupId): Flow<List<Debt>>
 
     /**

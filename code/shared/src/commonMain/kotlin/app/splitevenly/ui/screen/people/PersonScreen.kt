@@ -42,6 +42,11 @@ import app.splitevenly.ui.components.EvTopBar
 import app.splitevenly.ui.components.StatusBarScrim
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.moneySubunits
+import app.splitevenly.ui.screen.settle.PaymentEditOverlays
+import app.splitevenly.ui.screen.settle.PaymentListSection
+import app.splitevenly.ui.screen.settle.PaymentPreviewUi
+import app.splitevenly.ui.screen.settle.PaymentUi
+import app.splitevenly.ui.screen.settle.rememberPaymentEditState
 import app.splitevenly.ui.theme.EvenlyTheme
 
 /**
@@ -60,9 +65,18 @@ fun PersonScreen(
     onUnlink: (String) -> Unit,
     onLinkOtherNames: () -> Unit,
     onOpenExpense: (PersonExpense) -> Unit,
+    // Payments between you and this person in any group, newest first, each with a visible "Change".
+    payments: List<PaymentUi> = emptyList(),
+    previewPayment: suspend (PaymentUi, Long) -> PaymentPreviewUi = { _, _ -> PaymentPreviewUi() },
+    onSavePayment: suspend (PaymentUi, Long) -> String? = { _, _ -> null },
+    onRemovePayment: (PaymentUi) -> Unit = {},
+    onAddProof: (PaymentUi) -> Unit = {},
+    onRemoveProof: (PaymentUi) -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
+    val paymentSheets = rememberPaymentEditState()
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(c.page)) {
         StatusBarScrim(c.page)
         EvTopBar(
@@ -78,6 +92,19 @@ fun PersonScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "hero") { Hero(person, onRecordPayment) }
+            if (payments.isNotEmpty()) {
+                item(key = "payments") {
+                    Box(Modifier.padding(top = 8.dp)) {
+                        PaymentListSection(
+                            payments,
+                            currencyCode = payments.first().currency,
+                            onOpen = { paymentSheets.action = it },
+                            onOpenProof = { paymentSheets.viewingProof = it },
+                            onAddProof = onAddProof,
+                        )
+                    }
+                }
+            }
             item(key = "names") { NamesCard(person, onLinkMatch, onRuleOut, onUnlink, onLinkOtherNames) }
             byMonth.forEach { (month, expenses) ->
                 item(key = "m-$month") {
@@ -94,10 +121,7 @@ fun PersonScreen(
                     Column(Modifier.padding(top = 10.dp, start = 4.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         person.offsets.forEach { o ->
                             Text(
-                                "You owe ${person.name} ${moneySubunits(
-                                    o.amountSubunits,
-                                    o.currency,
-                                )} in ${o.groupName}, so that group's total is lower.",
+                                "You also owe ${person.name} ${moneySubunits(o.amountSubunits, o.currency)} in ${o.groupName}.",
                                 style = t.caption.copy(color = c.ink3),
                             )
                         }
@@ -105,6 +129,16 @@ fun PersonScreen(
                 }
             }
         }
+    }
+    PaymentEditOverlays(
+        state = paymentSheets,
+        currencyCode = payments.firstOrNull()?.currency ?: "USD",
+        preview = previewPayment,
+        onSave = onSavePayment,
+        onRemove = onRemovePayment,
+        onAddProof = onAddProof,
+        onRemoveProof = onRemoveProof,
+    )
     }
 }
 
