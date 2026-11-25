@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
+import androidx.navigation.NavOptionsBuilder
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -121,7 +122,8 @@ fun EvenlyNavHost(
         composable<Route.QuickSplitNew> {
             QuickSplitNewRoute(
                 onBack = { navController.popBackStack() },
-                onCreated = { id -> navController.navigate(Route.AddExpense(id)) { popUpTo(Route.Home) } },
+                // The names step stays underneath: Back from the bill step returns to it to fix the list.
+                onCreated = { id -> navController.navigate(Route.AddExpense(id)) { launchSingleTop = true } },
             )
         }
         composable<Route.QuickSplit> { entry ->
@@ -208,15 +210,22 @@ fun EvenlyNavHost(
         composable<Route.AddExpense> { entry ->
             val r = entry.toRoute<Route.AddExpense>()
             val quickSplit = rememberIsQuickSplit(r.groupId)
+            // A new quick split keeps its names step under the editor for Back; once the bill is saved, that
+            // step goes too, so Back from the bill lands on Home rather than on the names.
+            val leaveEditor: NavOptionsBuilder.() -> Unit = {
+                if (navController.hasQuickSplitNamesStep()) {
+                    popUpTo<Route.QuickSplitNew> { inclusive = true }
+                } else {
+                    popUpTo(Route.AddExpense(r.groupId, r.draftId)) { inclusive = true }
+                }
+            }
             AddExpenseRoute(
                 groupId = r.groupId,
                 onBack = { navController.popBackStack() },
                 // A quick split's bill goes straight to sharing: the link is the whole point of it (mockup 4).
                 onSaved = {
                     if (quickSplit) {
-                        navController.navigate(Route.QuickSplit(r.groupId, justCreated = true)) {
-                            popUpTo(Route.AddExpense(r.groupId, r.draftId)) { inclusive = true }
-                        }
+                        navController.navigate(Route.QuickSplit(r.groupId, justCreated = true), leaveEditor)
                     } else {
                         navController.popBackStack()
                     }
@@ -228,15 +237,11 @@ fun EvenlyNavHost(
                 onCreatedBill = { newId, next ->
                     when (next) {
                         BillNext.Choose -> {
-                            navController.navigate(Route.FinishBill(r.groupId, newId, justSaved = true)) {
-                                popUpTo(Route.AddExpense(r.groupId)) { inclusive = true }
-                            }
+                            navController.navigate(Route.FinishBill(r.groupId, newId, justSaved = true), leaveEditor)
                         }
 
                         BillNext.Assign, BillNext.Share -> {
-                            navController.navigate(Route.ExpenseDetail(r.groupId, newId)) {
-                                popUpTo(Route.AddExpense(r.groupId)) { inclusive = true }
-                            }
+                            navController.navigate(Route.ExpenseDetail(r.groupId, newId), leaveEditor)
                             navController.navigate(
                                 if (next == BillNext.Assign) Route.ClaimBill(r.groupId, newId) else Route.ShareBillLink(r.groupId, newId),
                             )

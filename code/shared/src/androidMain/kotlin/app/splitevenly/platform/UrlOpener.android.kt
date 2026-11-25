@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import app.splitevenly.core.log.Log
 
@@ -38,5 +39,19 @@ actual class UrlOpener(context: Context) {
     } catch (e: ActivityNotFoundException) {
         Log.w("UrlOpener: no app-details settings activity")
         false
+    }
+
+    actual fun openNotificationSettings(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return openAppSettings()
+        return try {
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, appContext.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            appContext.startActivity(intent)
+            true
+        } catch (e: ActivityNotFoundException) {
+            Log.w("UrlOpener: no app-notification settings activity")
+            openAppSettings()
+        }
     }
 }

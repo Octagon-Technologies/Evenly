@@ -13,6 +13,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -25,6 +29,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.id.GroupId
+import app.splitevenly.core.id.UserId
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.group.GroupKind
 import app.splitevenly.domain.group.NewGroup
@@ -63,7 +68,12 @@ fun QuickSplitNewRoute(
     val auth = koinInject<AuthSession>()
     val scope = rememberCoroutineScope()
     val profile by profiles.observeProfile().collectAsStateWithLifecycle(null)
-    val names = remember { mutableStateListOf<String>() }
+    // Saveable, not plain remember: Back from the bill step returns here, and the names (plus the split
+    // already created for them) must still be there so a forgotten person can be added.
+    val names = rememberSaveable(saver = stringListSaver) { mutableStateListOf() }
+    var groupId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Name to placeholder user id for the names already written to [groupId].
+    var written by rememberSaveable { mutableStateOf(emptyMap<String, String>()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -80,30 +90,54 @@ fun QuickSplitNewRoute(
             busy = true
             error = null
             scope.launch {
-                val input =
-                    NewGroup(
-                        name = QUICK_SPLIT_DEFAULT_NAME,
-                        baseCurrency = profile?.baseCurrency ?: "USD",
-                        creatorUserId = uid,
-                        emoji = "🧾",
-                        kind = GroupKind.Quick,
-                    )
-                when (val created = groups.createGroup(input)) {
-                    is AppResult.Ok -> {
-                        // Local writes: these only fail on a validation problem the names step already ruled out.
-                        names.forEach { groups.addPlaceholder(created.value.id, it, createdBy = uid) }
-                        onCreated(created.value.id.value)
+                val gid =
+                    groupId?.let(::GroupId) ?: run {
+                        val input =
+                            NewGroup(
+                                name = QUICK_SPLIT_DEFAULT_NAME,
+                                baseCurrency = profile?.baseCurrency ?: "USD",
+                                creatorUserId = uid,
+                                emoji = "🧾",
+                                kind = GroupKind.Quick,
+                            )
+                        when (val created = groups.createGroup(input)) {
+                            is AppResult.Ok -> created.value.id.also { groupId = it.value }
+                            is AppResult.Err -> null
+                        }
                     }
-
-                    is AppResult.Err -> {
-                        error = "Couldn't start the split. Please try again."
-                    }
+                if (gid == null) {
+                    error = "Couldn't start the split. Please try again."
+                    busy = false
+                    return@launch
                 }
+                // Coming back from the bill step re-uses the same split: only the names that changed are
+                // written, so going back never leaves a duplicate split or a dropped name still on it.
+                // Local writes: these only fail on a validation problem the names step already ruled out.
+                val next = written.toMutableMap()
+                (written.keys - names.toSet()).forEach { gone ->
+                    next.remove(gone)?.let { groups.removeMember(gid, UserId(it)) }
+                }
+                names.filterNot { it in written }.forEach { name ->
+                    val added = groups.addPlaceholder(gid, name, createdBy = uid)
+                    if (added is AppResult.Ok) next[name] = added.value.userId.value
+                }
+                written = next
                 busy = false
+                onCreated(gid.value)
             }
         },
     )
 }
+
+private val stringListSaver =
+    listSaver<SnapshotStateList<String>, String>(
+        save = { it.toList() },
+        restore = { it.toMutableStateList() },
+    )
+
+/** True while a new quick split's names step sits under the current screen. */
+internal fun NavHostController.hasQuickSplitNamesStep(): Boolean =
+    currentBackStack.value.any { it.destination.hasRoute<Route.QuickSplitNew>() }
 
 /**
  * The only door into a quick split. Resolves its one bill and lands on it, or resumes the editor when

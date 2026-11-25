@@ -323,7 +323,7 @@ fun AddExpenseScreen(
     // answered on a new expense, show the chooser; Back from the editor returns here (see navIcon below).
     if (splitApproach == null) {
         Column(Modifier.fillMaxSize().background(c.page).systemBarsPadding()) {
-            EvTopBar(title = "New expense", navIcon = { EvIconButton(EvIcons.Close, leave) })
+            EvTopBar(title = "New expense", navIcon = { EvIconButton(EvIcons.Back, leave) })
             SplitApproachChooser(onChoose = {
                 splitApproach = it
                 onSplitApproachChosen(it)

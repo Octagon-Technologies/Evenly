@@ -1,9 +1,6 @@
 package app.splitevenly.ui.screen.bill
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -32,8 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -45,6 +40,7 @@ import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvBanner
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvIconButton
+import app.splitevenly.ui.components.EvSpinner
 import app.splitevenly.ui.components.EvTopBar
 import app.splitevenly.ui.components.StatusBarScrim
 import app.splitevenly.ui.components.icon.EvIcon
@@ -141,19 +137,20 @@ fun BillShareLinkScreen(
 
             // The link is usable before the QR: Copy and Share never wait on the server.
             val linkUsable = state.url != null && !state.revoked && (state.live || !state.qrReady)
+            val qrShown = state.url != null && state.live && state.qrReady
             when {
-                state.url != null && state.live && state.qrReady -> {
-                    QrPlate(state.url)
-                    LinkRow(state.url, onCopyLink)
-                }
-
-                state.url != null && state.busy && !state.qrReady -> {
-                    QrLoadingPlate(linkReady = true)
-                    LinkRow(state.url, onCopyLink)
-                }
-
-                state.busy -> {
-                    QrLoadingPlate(linkReady = false)
+                qrShown || state.busy -> {
+                    // One call site for loading and ready, so the Crossfade inside keeps its state and the
+                    // QR fades in over the placeholder instead of swapping in abruptly.
+                    QrSlot(if (qrShown) state.url else null)
+                    when {
+                        qrShown -> LinkRow(state.url!!, onCopyLink)
+                        state.url != null && !state.qrReady -> {
+                            QrLoadingCaption(linkReady = true)
+                            LinkRow(state.url, onCopyLink)
+                        }
+                        else -> QrLoadingCaption(linkReady = false)
+                    }
                 }
 
                 state.revoked -> {
@@ -208,27 +205,46 @@ fun BillShareLinkScreen(
     }
 }
 
+/**
+ * The QR plate, or a same-size placeholder with a spinner while it is being made; the QR fades in.
+ *
+ * The placeholder is a flat tint, not a shimmer: the shimmer read as a broken image. Light mode uses the
+ * blue tint so it sits with the brand; dark mode uses neutral grey because a blue tint glows on the dark page.
+ */
 @Composable
-private fun QrLoadingPlate(linkReady: Boolean) {
+private fun QrSlot(url: String?) {
     val c = EvenlyTheme.colors
-    val transition = rememberInfiniteTransition(label = "qr-loading")
-    val offset by transition.animateFloat(
-        initialValue = -280f,
-        targetValue = 280f,
-        animationSpec = infiniteRepeatable(animation = tween(1200, easing = LinearEasing)),
-        label = "qr-shimmer-offset",
-    )
-    val shimmer =
-        Brush.linearGradient(
-            colors = listOf(c.surface, c.page, c.surface),
-            start = Offset(offset, 0f),
-            end = Offset(offset + 180f, 180f),
-        )
     Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).padding(14.dp)) {
-            Box(Modifier.size(208.dp).clip(RoundedCornerShape(8.dp)).background(shimmer))
+        Crossfade(targetState = url, animationSpec = tween(350), label = "qr-fade-in") { ready ->
+            if (ready != null) {
+                // White plate + dark modules so it scans in both themes, and so a phone camera sees real contrast.
+                Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).padding(14.dp)) {
+                    Image(
+                        painter = rememberQrCodePainter(ready),
+                        contentDescription = "QR code to claim this bill",
+                        modifier = Modifier.size(QR_SIZE),
+                    )
+                }
+            } else {
+                Box(
+                    Modifier
+                        .size(QR_SIZE + 28.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (c.isDark) c.skeleton1 else c.blueTint),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EvSpinner(color = c.blueText, size = 32.dp)
+                }
+            }
         }
     }
+}
+
+private val QR_SIZE = 208.dp
+
+@Composable
+private fun QrLoadingCaption(linkReady: Boolean) {
+    val c = EvenlyTheme.colors
     Text(
         if (linkReady) "Your link is ready. The QR is on its way." else "Creating your bill QR…",
         color = c.blueText,
@@ -245,20 +261,6 @@ private fun QrLoadingPlate(linkReady: Boolean) {
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
         )
-    }
-}
-
-/** White plate + dark modules so it scans in both themes, and so a phone camera sees real contrast. */
-@Composable
-private fun QrPlate(url: String) {
-    Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).padding(14.dp)) {
-            Image(
-                painter = rememberQrCodePainter(url),
-                contentDescription = "QR code to claim this bill",
-                modifier = Modifier.size(208.dp),
-            )
-        }
     }
 }
 

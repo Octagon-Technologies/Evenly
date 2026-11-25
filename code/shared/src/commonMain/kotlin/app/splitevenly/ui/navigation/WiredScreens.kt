@@ -39,6 +39,7 @@ import app.splitevenly.domain.settlement.resolvePreferredPaymentApp
 import app.splitevenly.platform.AnalyticsEvents
 import app.splitevenly.platform.AppleSignIn
 import app.splitevenly.platform.EvAnalytics
+import app.splitevenly.platform.AppForeground
 import app.splitevenly.platform.NotificationPermission
 import app.splitevenly.platform.NotificationPermissionStatus
 import app.splitevenly.platform.SecureStorage
@@ -627,7 +628,10 @@ fun ProfileRoute(
     var notifStatus by remember { mutableStateOf(NotificationPermissionStatus.NotDetermined) }
     var deleteAccountError by remember { mutableStateOf<String?>(null) }
     val signOutFlow = rememberSignOutFlow(auth, onSignedOut)
-    LaunchedEffect(Unit) { notifStatus = notificationPermission.status() }
+    val notifGate = rememberNotificationPermissionGate()
+    val foreground = koinInject<AppForeground>()
+    // Re-read on every return to the app: the grant can change in system settings while we're away.
+    LaunchedEffect(Unit) { foreground.state.collect { if (it) notifStatus = notificationPermission.status() } }
     // A pref only means something if the OS will actually show the notification. Rows created before the
     // default flipped to off still say "on" for people who never granted, so gate the display on the grant
     // instead of trusting the stored value.
@@ -663,25 +667,21 @@ fun ProfileRoute(
         onPrivacy = { urlOpener.open("https://split-evenly.app/privacy") },
         onTerms = { urlOpener.open("https://split-evenly.app/terms") },
         notifications = shownNotifications,
-        notificationsBlocked = notifStatus == NotificationPermissionStatus.Denied,
         onNotificationsChange = { prefs ->
             // Diff against what the user SEES, not what is stored: a stored "on" without an OS grant shows
             // as off, and tapping it must reach the permission prompt rather than look like a no-op.
             val current = shownNotifications
             val turnedOn = (prefs.newExpenses && !current.newExpenses) || (prefs.payments && !current.payments)
-            scope.launch {
-                // A toggle switching ON needs the OS permission first — request() shows the one-time
-                // system prompt if it hasn't fired yet, or just reports the existing grant/refusal. If
-                // refused, the pref stays at its previous (off) value instead of silently persisting "on".
-                val toApply =
-                    if (turnedOn) {
-                        val granted = notifStatus == NotificationPermissionStatus.Granted || notificationPermission.request()
-                        notifStatus = notificationPermission.status()
-                        if (granted) prefs else current
-                    } else {
-                        prefs
-                    }
-                profiles.updateNotificationPrefs(toApply)
+            // Turning one ON goes through the gate: explain, then the OS prompt, or the way back to
+            // system settings after a refusal. Refused or dismissed, the stored pref is left as it was.
+            val save = { scope.launch { profiles.updateNotificationPrefs(prefs) }; Unit }
+            if (turnedOn) {
+                notifGate.turnOn {
+                    scope.launch { notifStatus = notificationPermission.status() }
+                    save()
+                }
+            } else {
+                save()
             }
         },
         themeMode = profile?.themeMode ?: ThemeMode.System,
@@ -697,6 +697,7 @@ fun ProfileRoute(
         deleteAccountError = deleteAccountError,
     )
     signOutFlow.Dialog()
+    NotificationPermissionGateHost(notifGate)
 }
 
 /** Payment-handles editor, wired: streams the current account's handles and saves edits in place. */

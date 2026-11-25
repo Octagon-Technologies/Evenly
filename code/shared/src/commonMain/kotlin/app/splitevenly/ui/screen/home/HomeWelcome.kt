@@ -34,8 +34,8 @@ import app.splitevenly.ui.theme.EvenlyTheme
 
 /**
  * First-run welcome — no template chips, no numbered primer. One hero, one headline, one job: get
- * the first bill split, with "Start a trip group" and "Join a friend's group" under it. The quick split leads
- * because it needs no decision about who counts as a group (docs/features/one-time-splits.md).
+ * a trip group started, with "Split a one-time bill" and "Join a friend's group" under it (owner call,
+ * 2026-11-24: the group is the primary start; the quick split stays one tap away).
  */
 @Composable
 internal fun HomeWelcome(
@@ -70,22 +70,24 @@ internal fun HomeWelcome(
         )
         Spacer(Modifier.height(28.dp))
         Column(Modifier.widthIn(max = 280.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // Two equally valid starts, so the second keeps an outlined shape (Secondary) rather than
-            // going plain; the plain link below is the third, lighter level.
-            EvButton(
-                "Split a one-time bill",
-                onSplitBill,
-                leadingIcon = EvIcons.Receipt,
-            )
+            // A trip group leads; the one-time bill is the equal-weight alternative, so it keeps an
+            // outlined shape (Secondary). The plain link is the third, lighter level.
             EvButton(
                 "Start a trip group",
                 onNewGroup,
-                variant = ButtonVariant.Secondary,
                 leadingIcon = EvIcons.Users,
             )
             EvButton(
+                "Split a one-time bill",
+                onSplitBill,
+                variant = ButtonVariant.Secondary,
+                leadingIcon = EvIcons.Receipt,
+            )
+            // Text buttons are auto-width, so it is centred explicitly to line up with the two above.
+            EvButton(
                 "Join a friend's group",
                 onJoin,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
                 variant = ButtonVariant.Text,
                 leadingIcon = EvIcons.Link,
             )

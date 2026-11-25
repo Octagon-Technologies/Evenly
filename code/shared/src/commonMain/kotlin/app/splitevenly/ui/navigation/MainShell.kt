@@ -14,7 +14,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import app.splitevenly.ui.components.BottomNavItem
 import app.splitevenly.ui.components.EvBottomNav
 import app.splitevenly.ui.components.StatusBarScrim
@@ -42,12 +44,15 @@ private val RootTabSaver = Saver<RootTab, String>(save = { it.name }, restore = 
  *
  * A two-item bottom nav (Groups, People) shows on those two tabs only. Settings stays off it: the avatar
  * in each tab's top row is the way in, and Settings has a plain top-bar back button (see [ProfileScreen])
- * as the way out. While the nav shows, the content above it has the navigation-bar inset consumed, so
+ * as the way out. Because Settings is tab state, not a route, the system back (iOS edge swipe, Android
+ * back/predictive back) has no back-stack entry to pop, so a [BackHandler] scoped to the Settings tab
+ * routes it to the same place as that button. While the nav shows, the content above it has the navigation-bar inset consumed, so
  * Home's own bottom pill sits on the nav rather than leaving a second gap for the home indicator.
  *
  * Chrome blends with the system bars here (task: system-bar theming): a [StatusBarScrim] paints the
  * `page` color behind the status bar, matching each tab's top app bar.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun MainShell(
     onOpenGroup: (String) -> Unit = {},
@@ -67,6 +72,8 @@ fun MainShell(
     var tab by rememberSaveable(stateSaver = RootTabSaver) { mutableStateOf(RootTab.Groups) }
     var backTo by rememberSaveable(stateSaver = RootTabSaver) { mutableStateOf(RootTab.Groups) }
     val showNav = tab != RootTab.Settings
+
+    BackHandler(enabled = tab == RootTab.Settings) { tab = backTo }
 
     Column(Modifier.fillMaxSize().background(c.page)) {
         StatusBarScrim(c.page)

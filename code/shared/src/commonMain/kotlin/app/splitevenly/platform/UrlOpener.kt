@@ -22,4 +22,10 @@ expect class UrlOpener {
      * rather than replacing them with a screen that never arrived.
      */
     fun openAppSettings(): Boolean
+
+    /**
+     * Open this app's notification page in system settings (iOS 16+, Android 8+), falling back to
+     * [openAppSettings] where the OS has no such page. Same `false` contract as [openAppSettings].
+     */
+    fun openNotificationSettings(): Boolean
 }

@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import app.splitevenly.ui.components.imeAndDoneBarPadding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -111,6 +112,8 @@ fun OnboardingScreen(
             .fillMaxSize()
             .background(c.page)
             .systemBarsPadding()
+            // Continue rides above the keyboard, so the name step never needs the keyboard dismissed first.
+            .imeAndDoneBarPadding()
             .padding(horizontal = 24.dp),
     ) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
