@@ -85,6 +85,17 @@ is always 0. An expense is settled iff every share's derived remaining is 0. All
 within whatever set the payment is scoped to. There is no stored "settled" flag to go stale — do not add one.
 The persistence consequences are in `../data/AGENTS.md`.
 
+## Balances are never netted, not even inside a pair (D-02)
+
+`buildDirectedBalances` (`balance/BilateralBalance.kt`) returns one `Debt` per (debtor, creditor, currency)
+direction. If Bob owes Tom $50 and Tom owes Bob $100, both rows exist. Every reader shows these figures
+as they are: the Balances tab, the Overview card, the Home group card (both directions, never one net),
+the People tab (`people/People.kt`: what they owe you in each group, gross) and the web group page. The
+reason is that each figure must equal what its Settle screen asks for, and Settle pays one direction. A
+pairwise net once showed "$50" on Balances while Settle asked for $100. Don't reintroduce a `forward -
+reverse` anywhere a person reads a balance. `balances.ts` in `web/src/lib/money/` is the TS twin; it has
+no vector file, so `web/test/balances.test.ts` mirrors `BilateralBalanceTest` case for case.
+
 ## This math is implemented twice. Changing it here is half the job.
 
 `Allocator.kt` and `BillSplit.kt` are hand-ported to TypeScript in

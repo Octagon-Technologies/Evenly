@@ -77,6 +77,11 @@ data class GroupCardUi(
     val unread: Boolean = false,
     /** Set for a quick split (a hidden one-bill group); Home draws it as a bill card. */
     val quick: QuickCardUi? = null,
+    /**
+     * With [status] Owe, what you're also owed in this group. Balances are never netted (D-02), so a
+     * group where both directions are open shows both lines.
+     */
+    val alsoOwedAmount: Double? = null,
 )
 
 enum class GroupBalanceStatus { Owe, Owed, Settled, Empty }
@@ -479,12 +484,27 @@ fun GroupRow(
                 // Group-level balance, color-coded: you owe → blue (the action); you're owed / in credit →
                 // green (money coming back to you, matching settled balances).
                 val owed = g.status == GroupBalanceStatus.Owed
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        if (owed) "you're owed" else "you owe",
-                        style = t.chip.copy(color = if (owed) c.settled else c.owe),
-                    )
-                    EvChip(money(g.amount ?: 0.0), variant = if (owed) ChipVariant.Owed else ChipVariant.Owe, mono = true)
+                val alsoOwed = g.alsoOwedAmount
+                if (alsoOwed != null && !owed) {
+                    // Both directions open: one compact line each, same labels and chips as the single case.
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("you owe", style = t.chip.copy(color = c.owe))
+                            EvChip(money(g.amount ?: 0.0), variant = ChipVariant.Owe, mono = true)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("you're owed", style = t.chip.copy(color = c.settled))
+                            EvChip(money(alsoOwed), variant = ChipVariant.Owed, mono = true)
+                        }
+                    }
+                } else {
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            if (owed) "you're owed" else "you owe",
+                            style = t.chip.copy(color = if (owed) c.settled else c.owe),
+                        )
+                        EvChip(money(g.amount ?: 0.0), variant = if (owed) ChipVariant.Owed else ChipVariant.Owe, mono = true)
+                    }
                 }
             }
         }

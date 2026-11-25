@@ -43,6 +43,7 @@ import app.splitevenly.ui.components.EvDivider
 import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvKeyboardDoneBar
 import app.splitevenly.ui.components.EvParticipantChip
+import app.splitevenly.ui.components.EvSegmented
 import app.splitevenly.ui.components.EvTopBar
 import app.splitevenly.ui.components.amountTextToSubunits
 import app.splitevenly.ui.components.icon.EvIcon
@@ -79,13 +80,16 @@ val PaymentApp.appLabel: String
         }
 
 /**
- * 15 · Settle a person — **one page** (design/src/screens-settle.jsx). Wired via SettlePersonRoute.
+ * 15 · Settle a person, **one page** (design/src/screens-settle.jsx). Wired via SettlePersonRoute.
  *
- * You tick the specific expenses you're paying off (default: all), the total sums live and stays
- * editable in place, and the payee's *preferred* handle is highlighted as the default. Two actions
- * resolve the checked expenses: "Pay with <app>" fires the deep link ([onOpenApp]) then the confirm
- * sheet records only on "Yes" ([onConfirmPaid]); "Mark as paid" records directly ([onMarkPaid]). Each
- * callback carries the checked expense ids so the payment is confined to exactly what you selected.
+ * Two sides, never netted (D-02): "Pay <peer>" ticks the expenses you owe them ([shares]); "<peer> paid
+ * you" ticks the ones they owe you ([theirShares]) and records a payment from them. When both exist a
+ * switch picks the side ([startReceived] picks the first one). The total sums live and stays editable.
+ * On the pay side the payee's preferred handle is the highlighted default: "Pay with <app>" fires the
+ * deep link ([onOpenApp]) then the confirm sheet records only on "Yes" ([onConfirmPaid]); "Mark as paid"
+ * records directly ([onMarkPaid]). The received side records with [onRecordReceived]. Every callback
+ * carries the ticked expense ids so the payment is confined to exactly those. The payments between the
+ * two of you sit at the top, each with a visible "Change".
  */
 @Composable
 fun SettlePersonScreen(
@@ -98,13 +102,16 @@ fun SettlePersonScreen(
     onOpenApp: (amountSubunits: Long, app: PaymentApp, handle: String, expenseIds: List<String>) -> Unit = { _, _, _, _ -> },
     onConfirmPaid: (amountSubunits: Long, app: PaymentApp, expenseIds: List<String>) -> Unit = { _, _, _ -> },
     onMarkPaid: (amountSubunits: Long, expenseIds: List<String>) -> Unit = { _, _ -> },
+    theirShares: List<SettleShareUi> = emptyList(),
+    startReceived: Boolean = false,
+    onRecordReceived: (amountSubunits: Long, expenseIds: List<String>) -> Unit = { _, _ -> },
     // Payments between you and this person. A party can change the total or remove it (mockup 9).
     payments: List<PaymentUi> = emptyList(),
     previewPayment: suspend (paymentId: String, newAmountSubunits: Long) -> PaymentPreviewUi = { _, _ -> PaymentPreviewUi() },
     onSavePayment: suspend (paymentId: String, newAmountSubunits: Long) -> String? = { _, _ -> null },
     onRemovePayment: (paymentId: String) -> Unit = {},
     // Payment proof (docs/features/payment-proof.md): the screenshot staged for the payment being recorded,
-    // and the per-payment actions on the list below.
+    // and the per-payment actions on the list.
     proofModel: String? = null,
     onPickProof: () -> Unit = {},
     onRemoveStagedProof: () -> Unit = {},
@@ -114,7 +121,11 @@ fun SettlePersonScreen(
     val c = EvenlyTheme.colors
     val clipboard = LocalClipboardManager.current
     val focusManager = LocalFocusManager.current
-    var checked by remember(shares) { mutableStateOf(shares.map { it.expenseId }.toSet()) }
+    val canPay = shares.isNotEmpty()
+    val canReceive = theirShares.isNotEmpty()
+    var receivedSide by remember(canPay, canReceive) { mutableStateOf(canReceive && (startReceived || !canPay)) }
+    val active = if (receivedSide) theirShares else shares
+    var checked by remember(active) { mutableStateOf(active.map { it.expenseId }.toSet()) }
     // Preferred handle first; that's the default selection and the highlighted way to pay.
     val ordered =
         remember(handles, preferredApp) {
@@ -126,86 +137,64 @@ fun SettlePersonScreen(
     // "Yes, mark paid" records first and then asks the sheet to slide out; the sheet is only dropped
     // once that animation ends, so confirming doesn't read as a hard cut.
     var confirmClosing by remember { mutableStateOf(false) }
-    var actionPayment by remember { mutableStateOf<PaymentUi?>(null) }
-    var editingPayment by remember { mutableStateOf<PaymentUi?>(null) }
-    var viewingProof by remember { mutableStateOf<PaymentUi?>(null) }
+    val paymentSheets = rememberPaymentEditState()
 
-    val checkedSum = shares.filter { it.expenseId in checked }.sumOf { it.amountSubunits }
-    val selectedIds = shares.filter { it.expenseId in checked }.map { it.expenseId }
+    val checkedSum = active.filter { it.expenseId in checked }.sumOf { it.amountSubunits }
+    val selectedIds = active.filter { it.expenseId in checked }.map { it.expenseId }
     // The editable total defaults to (and re-tracks) the checked sum; a manual edit sticks until the
-    // next checkbox change. Capped at the checked sum — you can't pay more than you're settling.
+    // next checkbox change. Capped at the checked sum: you can't pay more than you're settling.
     var amountText by remember { mutableStateOf(format2dp(checkedSum / 100.0)) }
-    LaunchedEffect(checkedSum) { amountText = format2dp(checkedSum / 100.0) }
+    LaunchedEffect(checkedSum, receivedSide) { amountText = format2dp(checkedSum / 100.0) }
     val payAmount = amountTextToSubunits(amountText)
     val payValid = checked.isNotEmpty() && payAmount in 1..checkedSum
     val chosen = ordered.firstOrNull { it.app == selectedApp } ?: ordered.firstOrNull()
+    val payLabel = "You pay $peerName"
+    val receiveLabel = "$peerName paid you"
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(c.page).systemBarsPadding()) {
             EvTopBar("Settle with $peerName", subtitle = "in $currencyCode", navIcon = { EvIconButton(EvIcons.Back, onBack) })
 
-            if (shares.isEmpty()) {
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .background(c.surface)
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .background(c.surface)
+                    .imeAndDoneBarPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                // Past payments first: a payment already recorded here is the first thing to check, and the
+                // one place on this screen it can be changed.
+                PaymentListSection(
+                    payments,
+                    currencyCode,
+                    onOpen = { paymentSheets.action = it },
+                    onOpenProof = { paymentSheets.viewingProof = it },
+                    onAddProof = onAddProof,
+                    title = "Payments with $peerName",
+                )
+                if (active.isEmpty()) {
                     Text("Nothing to settle with $peerName.", color = c.ink2, fontSize = 14.sp)
-                    PaymentListSection(
-                        payments,
-                        currencyCode,
-                        onOpen = { actionPayment = it },
-                        onOpenProof = { viewingProof = it },
-                        onAddProof = onAddProof,
-                    )
-                }
-            } else {
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .background(c.surface)
-                        .imeAndDoneBarPadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Text("Tick what you're paying off.", color = c.ink2, fontSize = 12.sp)
-
-                    // 1 · Checkable expenses
-                    EvCard {
-                        shares.forEachIndexed { i, s ->
-                            val on = s.expenseId in checked
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .then(if (i > 0) Modifier.topHairline(c.border) else Modifier)
-                                    .clickable { checked = if (on) checked - s.expenseId else checked + s.expenseId }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                EvCheck(on)
-                                Column(Modifier.weight(1f)) {
-                                    Text(s.title, color = if (on) c.ink else c.ink3, style = MaterialTheme.typography.titleSmall)
-                                    if (s.date.isNotBlank()) Text(s.date, color = c.ink3, style = MaterialTheme.typography.bodyMedium)
-                                }
-                                Text(
-                                    moneySubunits(s.amountSubunits, currencyCode),
-                                    color = if (on) c.ink else c.ink3,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = EvenlyTheme.monoFamily,
-                                )
-                            }
-                        }
+                } else {
+                    if (canPay && canReceive) {
+                        EvSegmented(
+                            options = listOf(payLabel, receiveLabel),
+                            selected = if (receivedSide) receiveLabel else payLabel,
+                            onSelect = { receivedSide = it == receiveLabel },
+                        )
                     }
+                    Text(
+                        if (receivedSide) "Tick what $peerName paid you for." else "Tick what you're paying off.",
+                        color = c.ink2,
+                        fontSize = 12.sp,
+                    )
+                    ShareChecklist(active, checked, currencyCode) { id -> checked = if (id in checked) checked - id else checked + id }
 
-                    // 2 · Editable total
+                    // Editable total
                     EvCard(padded = true) {
                         Text(
-                            "You're paying",
+                            if (receivedSide) "$peerName paid you" else "You're paying",
                             color = c.ink2,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -226,66 +215,65 @@ fun SettlePersonScreen(
                         )
                     }
 
-                    // 3 · How to pay
-                    if (handles.isEmpty()) {
-                        Text(
-                            "$peerName hasn't added a payment handle yet. Pay them however you like, then mark it paid here.",
-                            color = c.ink2,
-                            fontSize = 13.sp,
-                        )
-                    } else {
-                        MethodPicker(
-                            ordered = ordered,
-                            selectedApp = selectedApp,
-                            preferredApp = preferredApp,
-                            peerName = peerName,
-                            showAll = showAllMethods,
-                            onChangeClick = { showAllMethods = true },
-                            onPick = {
-                                selectedApp = it
-                                showAllMethods = false
-                            },
-                        )
+                    if (!receivedSide) {
+                        if (handles.isEmpty()) {
+                            Text(
+                                "$peerName hasn't added a payment handle yet. Pay them however you like, then mark it paid here.",
+                                color = c.ink2,
+                                fontSize = 13.sp,
+                            )
+                        } else {
+                            MethodPicker(
+                                ordered = ordered,
+                                selectedApp = selectedApp,
+                                preferredApp = preferredApp,
+                                peerName = peerName,
+                                showAll = showAllMethods,
+                                onChangeClick = { showAllMethods = true },
+                                onPick = {
+                                    selectedApp = it
+                                    showAllMethods = false
+                                },
+                            )
+                        }
                     }
                     PaymentProofTile(peerName, proofModel, onPick = onPickProof, onRemove = onRemoveStagedProof)
-                    PaymentListSection(
-                        payments,
-                        currencyCode,
-                        onOpen = { actionPayment = it },
-                        onOpenProof = { viewingProof = it },
-                        onAddProof = onAddProof,
-                    )
                 }
             }
 
             // Actions
-            if (shares.isNotEmpty()) {
+            if (active.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().background(c.page)) {
                     EvDivider()
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        chosen?.let { h ->
+                        val clears = "the ticked ${if (selectedIds.size == 1) "expense" else "expenses"}"
+                        if (receivedSide) {
                             EvButton(
-                                "Pay ${moneySubunits(payAmount.coerceAtLeast(0), currencyCode)} with ${h.label}",
-                                {
-                                    onOpenApp(payAmount, h.app, h.handle, selectedIds)
-                                    confirmFor = h
-                                },
-                                leadingIcon = EvIcons.Wallet,
+                                "Record ${moneySubunits(payAmount.coerceAtLeast(0), currencyCode)} from $peerName",
+                                { onRecordReceived(payAmount, selectedIds) },
                                 enabled = payValid,
                             )
+                            SettleCaption("This clears $clears $peerName owes you.")
+                        } else {
+                            chosen?.let { h ->
+                                EvButton(
+                                    "Pay ${moneySubunits(payAmount.coerceAtLeast(0), currencyCode)} with ${h.label}",
+                                    {
+                                        onOpenApp(payAmount, h.app, h.handle, selectedIds)
+                                        confirmFor = h
+                                    },
+                                    leadingIcon = EvIcons.Wallet,
+                                    enabled = payValid,
+                                )
+                            }
+                            EvButton(
+                                "Mark as paid",
+                                { onMarkPaid(payAmount, selectedIds) },
+                                variant = if (chosen == null) ButtonVariant.Primary else ButtonVariant.Tonal,
+                                enabled = payValid,
+                            )
+                            SettleCaption("${if (chosen != null) "Either one clears" else "This clears"} $clears with $peerName.")
                         }
-                        EvButton(
-                            "Mark as paid",
-                            { onMarkPaid(payAmount, selectedIds) },
-                            variant = if (chosen == null) ButtonVariant.Primary else ButtonVariant.Tonal,
-                            enabled = payValid,
-                        )
-                        Text(
-                            "${if (chosen != null) "Either one clears" else "This clears"} the ticked ${if (selectedIds.size == 1) "expense" else "expenses"} with $peerName.",
-                            color = c.ink3,
-                            fontSize = 12.sp,
-                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                        )
                     }
                 }
             }
@@ -295,37 +283,18 @@ fun SettlePersonScreen(
         EvKeyboardDoneBar(
             onDone = { focusManager.clearFocus() },
             modifier = Modifier.align(Alignment.BottomCenter),
-            visible = actionPayment == null && editingPayment == null && confirmFor == null,
+            visible = !paymentSheets.anyOpen && confirmFor == null,
         )
 
-        actionPayment?.let { p ->
-            PaymentActionSheet(
-                payment = p,
-                currencyCode = currencyCode,
-                onDismiss = { actionPayment = null },
-                onChangeAmount = { editingPayment = p },
-                onRemove = { onRemovePayment(p.id) },
-                onOpenProof = { viewingProof = p },
-                onAddProof = { onAddProof(p) },
-            )
-        }
-        viewingProof?.let { p ->
-            PaymentProofViewer(
-                payment = p,
-                currencyCode = currencyCode,
-                onClose = { viewingProof = null },
-                onRemove = if (p.proofMine) ({ onRemoveProof(p) }) else null,
-            )
-        }
-        editingPayment?.let { p ->
-            PaymentEditSheet(
-                payment = p,
-                currencyCode = currencyCode,
-                onDismiss = { editingPayment = null },
-                preview = { amount -> previewPayment(p.id, amount) },
-                onSave = { amount -> onSavePayment(p.id, amount) },
-            )
-        }
+        PaymentEditOverlays(
+            state = paymentSheets,
+            currencyCode = currencyCode,
+            preview = { p, amount -> previewPayment(p.id, amount) },
+            onSave = { p, amount -> onSavePayment(p.id, amount) },
+            onRemove = { p -> onRemovePayment(p.id) },
+            onAddProof = onAddProof,
+            onRemoveProof = onRemoveProof,
+        )
 
         confirmFor?.let { h ->
             DeepLinkConfirmSheet(
@@ -348,6 +317,53 @@ fun SettlePersonScreen(
             )
         }
     }
+}
+
+/** The checkable expense list behind one side of the settle screen. */
+@Composable
+private fun ShareChecklist(
+    shares: List<SettleShareUi>,
+    checked: Set<String>,
+    currencyCode: String,
+    onToggle: (String) -> Unit,
+) {
+    val c = EvenlyTheme.colors
+    EvCard {
+        shares.forEachIndexed { i, s ->
+            val on = s.expenseId in checked
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .then(if (i > 0) Modifier.topHairline(c.border) else Modifier)
+                    .clickable { onToggle(s.expenseId) }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                EvCheck(on)
+                Column(Modifier.weight(1f)) {
+                    Text(s.title, color = if (on) c.ink else c.ink3, style = MaterialTheme.typography.titleSmall)
+                    if (s.date.isNotBlank()) Text(s.date, color = c.ink3, style = MaterialTheme.typography.bodyMedium)
+                }
+                Text(
+                    moneySubunits(s.amountSubunits, currencyCode),
+                    color = if (on) c.ink else c.ink3,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = EvenlyTheme.monoFamily,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettleCaption(text: String) {
+    Text(
+        text,
+        color = EvenlyTheme.colors.ink3,
+        fontSize = 12.sp,
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+    )
 }
 
 /**
@@ -430,4 +446,18 @@ internal val DemoHandles =
 @Composable
 private fun SettlePersonPreview() {
     EvenlyTheme { SettlePersonScreen() }
+}
+
+@Preview
+@Composable
+private fun SettlePersonBothSidesPreview() {
+    EvenlyTheme {
+        SettlePersonScreen(
+            peerName = "Bob",
+            shares = listOf(SettleShareUi("e1", "Groceries", "Nov 20", 5000)),
+            theirShares = listOf(SettleShareUi("e2", "Concert tickets", "Nov 22", 10000)),
+            startReceived = true,
+            payments = listOf(PaymentUi("s1", payerName = "Bob", byMe = false, toMe = true, payeeName = "You", amountSubunits = 2000, dateLabel = "Nov 23")),
+        )
+    }
 }

@@ -21,7 +21,7 @@ import {
   type ScanSummary,
 } from './api.ts';
 import { toScanPage } from './receiptImage.ts';
-import { buildBilateralBalances, myDebts, type Debt, type OpenShare } from './money/balances.ts';
+import { buildDirectedBalances, myDebts, type Debt, type OpenShare } from './money/balances.ts';
 import { capture } from './analytics.ts';
 
 export type GroupPhase = 'loading' | 'ready' | 'gone' | 'failed';
@@ -58,7 +58,7 @@ export class GroupStore {
         open.push({ payerUserId: e.payerUserId, participantUserId: s.userId, currency: e.currency, remainingSubunits: s.remainingSubunits });
       }
     }
-    return myDebts(buildBilateralBalances(open), this.me);
+    return myDebts(buildDirectedBalances(open), this.me);
   });
 
   /** Itemized bills that list the viewer and that they have not claimed anything on yet (scenario 4). */

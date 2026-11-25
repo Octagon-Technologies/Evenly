@@ -202,7 +202,7 @@ day before. A receipt's date fills the chip only through `trustedReceiptDate` an
 one by hand. The scan review ends in two buttons, "Assign items" and "Share link" (`BillNext`), which land
 over the bill's details and skip the chooser.
 
-**Payments live on the bill row, not in a section of their own.** Each debtor row ends in a balance chip
+**On a bill, payments live on the bill row, not in a section of their own.** Each debtor row ends in a balance chip
 ("210 left ›", `BalanceChip`) for the bill's payer on every row and for each person on their own; it opens
 `RecordPaymentSheet`, whose History card is where a payment is edited or cancelled
 (`expense/BillPaymentSheets.kt`). "Edit bill" never edits a payment.
@@ -231,10 +231,14 @@ in without dividing by hand. The extras card is deliberately lean: no per-line s
 discount reads as a deduction (leading "−" plus caption), not a plain positive.
 
 **Balances tab** is two sections (**You owe** / **Owes you**), each row expandable to its per-expense
-breakdown, fed by `ExpenseRepository.observeOutstandingItems` (derived remaining, per-expense currency). The
-settle screen lists those same lines as checkable targets, and highlights the member's `preferredPaymentApp`
-(the synced `users.preferred_payment_app` column, set in the Payment-apps editor) as the default way to pay
-them.
+breakdown, fed by `ExpenseRepository.observeOutstandingItems` (derived remaining, per-expense currency).
+Nothing nets (D-02, `../domain/AGENTS.md`): one person can have a row in each section, so a row's key is
+direction + person + currency (`DebtUi.key`). The settle screen lists those same lines as checkable
+targets, one side per direction ("Pay X" / "X paid you", `Route.SettlePerson.received`), and highlights the
+member's `preferredPaymentApp` as the default way to pay them. **Anywhere a payment can be recorded, it can
+be changed there, visibly:** `PaymentListSection` rows say "Change", and `PaymentEditOverlays`
+(`settle/PaymentEditing.kt`) is the one action-sheet → edit-sheet path behind the Balances tab, the settle
+screen and the People person page. Reuse it for a new payments list rather than re-wiring the sheets.
 
 **Receipt scans are unlimited and free.** Every scan entry point goes directly to source selection and
 the OCR request. There is no local allowance, meter, upgrade prompt, or paid fallback. A server 429 is

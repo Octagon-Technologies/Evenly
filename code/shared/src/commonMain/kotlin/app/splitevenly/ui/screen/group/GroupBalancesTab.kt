@@ -45,14 +45,21 @@ import app.splitevenly.ui.components.EvSectionLabel
 import app.splitevenly.ui.components.EvTopBar
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
+import app.splitevenly.ui.screen.settle.PaymentEditOverlays
+import app.splitevenly.ui.screen.settle.PaymentListSection
+import app.splitevenly.ui.screen.settle.PaymentPreviewUi
+import app.splitevenly.ui.screen.settle.PaymentUi
+import app.splitevenly.ui.screen.settle.rememberPaymentEditState
 import app.splitevenly.ui.theme.EvenlyTheme
 
 /** One line behind a balance — a single expense the debt is made of (already formatted). */
 data class BalanceLineUi(val expenseId: String, val title: String, val date: String, val amount: String)
 
 /**
- * A person you owe / who owes you. [amountText] is the (formatted) net headline; [lines] is the
- * per-expense breakdown revealed on expand. [peerUserId] drives the settle navigation.
+ * One direction between you and a person: what you owe them, or what they owe you. Never a net (D-02):
+ * the same person can have a row in both sections. [amountText] is exactly what that row's settle screen
+ * asks for; [lines] is the per-expense breakdown revealed on expand. [peerUserId] drives the settle
+ * navigation.
  */
 data class DebtUi(
     val peerUserId: String,
@@ -60,7 +67,11 @@ data class DebtUi(
     val amountText: String,
     val owedToYou: Boolean,
     val lines: List<BalanceLineUi> = emptyList(),
-)
+    val currency: String = "",
+) {
+    /** Unique per row: a person can be in both sections, and in one section once per currency. */
+    val key: String get() = "${if (owedToYou) "in" else "out"}:$peerUserId:$currency"
+}
 
 data class CategorySpendUi(val icon: ImageVector, val label: String, val amount: Double, val fraction: Float, val color: Color)
 
@@ -92,8 +103,9 @@ data class OverpaymentUi(
 
 /**
  * 9 · Group · Balances tab. Split into two sections — **You owe** and **Owes you** — and every row
- * expands to reveal the individual expenses behind the number. A you-owe row's expansion also carries
- * the "Settle up" action, so you go from "what do I owe" straight to paying it off.
+ * expands to reveal the individual expenses behind the number. A you-owe row's expansion carries
+ * "Settle up"; an owes-you row's carries "<name> paid you", so either side can record a payment. Below
+ * them, every payment you're part of, each with a visible "Change" ([payments], newest first).
  */
 @Composable
 fun GroupBalancesTab(
@@ -101,7 +113,14 @@ fun GroupBalancesTab(
     overpayments: List<OverpaymentUi> = emptyList(),
     onBack: () -> Unit = {},
     onSettle: (DebtUi) -> Unit = {},
+    onRecordReceived: (DebtUi) -> Unit = {},
     onVoidPayment: (settlementId: String) -> Unit = {},
+    payments: List<PaymentUi> = emptyList(),
+    currencyCode: String = "USD",
+    previewPayment: suspend (paymentId: String, newAmountSubunits: Long) -> PaymentPreviewUi = { _, _ -> PaymentPreviewUi() },
+    onSavePayment: suspend (paymentId: String, newAmountSubunits: Long) -> String? = { _, _ -> null },
+    onAddProof: (PaymentUi) -> Unit = {},
+    onRemoveProof: (PaymentUi) -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
     val youOwe = debts.filter { !it.owedToYou }
@@ -111,10 +130,12 @@ fun GroupBalancesTab(
     // stored dismissal (the overpayment is derived), and it re-derives away the instant a payment is voided.
     var dismissed by remember { mutableStateOf<Set<String>>(emptySet()) }
     val alerts = overpayments.filter { it.peerUserId !in dismissed }
+    val paymentSheets = rememberPaymentEditState()
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(c.page)) {
         EvTopBar(title = "Balances", navIcon = { EvIconButton(EvIcons.Back, onBack) })
-        if (debts.isEmpty() && alerts.isEmpty()) {
+        if (debts.isEmpty() && alerts.isEmpty() && payments.isEmpty()) {
             EvEmptyState(
                 icon = EvIcons.CheckCircle,
                 title = "All settled here 🎉",
@@ -133,18 +154,38 @@ fun GroupBalancesTab(
                         }
                     }
                 }
+                if (debts.isEmpty()) {
+                    Text("All settled here. No one owes anyone right now.", color = c.ink2, fontSize = 14.sp)
+                }
                 if (youOwe.isNotEmpty()) {
                     BalanceSection("You owe", youOwe, expanded, onSettle) { id ->
                         expanded = if (id in expanded) expanded - id else expanded + id
                     }
                 }
                 if (owesYou.isNotEmpty()) {
-                    BalanceSection("Owes you", owesYou, expanded, onSettle) { id ->
+                    BalanceSection("Owes you", owesYou, expanded, onRecordReceived) { id ->
                         expanded = if (id in expanded) expanded - id else expanded + id
                     }
                 }
+                PaymentListSection(
+                    payments,
+                    currencyCode,
+                    onOpen = { paymentSheets.action = it },
+                    onOpenProof = { paymentSheets.viewingProof = it },
+                    onAddProof = onAddProof,
+                )
             }
         }
+    }
+    PaymentEditOverlays(
+        state = paymentSheets,
+        currencyCode = currencyCode,
+        preview = { p, amount -> previewPayment(p.id, amount) },
+        onSave = { p, amount -> onSavePayment(p.id, amount) },
+        onRemove = { p -> onVoidPayment(p.id) },
+        onAddProof = onAddProof,
+        onRemoveProof = onRemoveProof,
+    )
     }
 }
 
@@ -236,7 +277,7 @@ private fun BalanceSection(
     label: String,
     rows: List<DebtUi>,
     expanded: Set<String>,
-    onSettle: (DebtUi) -> Unit,
+    onAction: (DebtUi) -> Unit,
     onToggle: (String) -> Unit,
 ) {
     Column {
@@ -244,9 +285,9 @@ private fun BalanceSection(
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             rows.forEach { d ->
                 EvCard {
-                    BalanceRow(d, expanded = d.peerUserId in expanded, onToggle = { onToggle(d.peerUserId) })
-                    AnimatedVisibility(visible = d.peerUserId in expanded) {
-                        BalanceBreakdown(d, onSettle = { onSettle(d) })
+                    BalanceRow(d, expanded = d.key in expanded, onToggle = { onToggle(d.key) })
+                    AnimatedVisibility(visible = d.key in expanded) {
+                        BalanceBreakdown(d, onAction = { onAction(d) })
                     }
                 }
             }
@@ -278,7 +319,7 @@ private fun BalanceRow(d: DebtUi, expanded: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-private fun BalanceBreakdown(d: DebtUi, onSettle: () -> Unit) {
+private fun BalanceBreakdown(d: DebtUi, onAction: () -> Unit) {
     val c = EvenlyTheme.colors
     Column(
         Modifier.fillMaxWidth().background(c.surface).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -297,9 +338,11 @@ private fun BalanceBreakdown(d: DebtUi, onSettle: () -> Unit) {
                 Text(line.amount, color = c.ink2, fontSize = 14.sp, fontWeight = FontWeight.Medium, fontFamily = EvenlyTheme.monoFamily)
             }
         }
-        if (!d.owedToYou) {
-            Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp)) {
-                EvButton("Settle up with ${d.peerName}", onSettle, leadingIcon = EvIcons.ChevR)
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp)) {
+            if (d.owedToYou) {
+                EvButton("${d.peerName} paid you", onAction, variant = ButtonVariant.Tonal, leadingIcon = EvIcons.ChevR)
+            } else {
+                EvButton("Settle up with ${d.peerName}", onAction, leadingIcon = EvIcons.ChevR)
             }
         }
     }
@@ -316,6 +359,11 @@ internal object GroupBalanceSamples {
         ),
         DebtUi("u2", "Maya", "$18.00", owedToYou = false, lines = listOf(BalanceLineUi("e3", "Drinks Fri night", "Jun 28", "$18.00"))),
         DebtUi("u3", "Bob", "$14.50", owedToYou = true, lines = listOf(BalanceLineUi("e4", "Groceries", "Jun 27", "$14.50"))),
+        DebtUi("u3", "Bob", "$9.00", owedToYou = false, lines = listOf(BalanceLineUi("e5", "Coffee", "Jun 26", "$9.00"))),
+    )
+    val payments = listOf(
+        PaymentUi("s1", payerName = "Maya", byMe = false, toMe = true, payeeName = "You", amountSubunits = 1200, app = "Venmo", dateLabel = "Jul 7"),
+        PaymentUi("s2", payerName = "You", byMe = true, payeeName = "Dave", amountSubunits = 4000, dateLabel = "Jul 2", billCount = 2),
     )
     val overpayments = listOf(
         OverpaymentUi(
@@ -331,7 +379,7 @@ internal object GroupBalanceSamples {
 @Preview
 @Composable
 private fun GroupBalancesPreview() {
-    EvenlyTheme { GroupBalancesTab() }
+    EvenlyTheme { GroupBalancesTab(payments = GroupBalanceSamples.payments) }
 }
 
 @Preview

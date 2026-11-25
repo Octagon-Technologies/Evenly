@@ -117,22 +117,23 @@ When `has_tax_row = false`, both `tax_subunits` and `tip_subunits` are 0 (enforc
 
 Every `share` carries its own `remaining_subunits`. The group's net balances are computed entirely from these. There is no separate "balances" table.
 
-### 2.2 Bilateral balances (per currency, never simplified)
+### 2.2 Bilateral balances (per direction and currency, never netted, never simplified)
 
-For a group, the pairwise debt of A → B in currency `C` is:
+For a group, the debt of A → B in currency `C` is:
 
 ```
 debt(A, B, C) = SUM over expenses E in C
                   WHERE payer(E) = B AND share(E, A).remaining > 0
                   of share(E, A).remaining
-              - SUM over expenses E in C
-                  WHERE payer(E) = A AND share(E, B).remaining > 0
-                  of share(E, B).remaining
 ```
 
-If positive: A owes B that amount in C. If negative: B owes A `-debt(A, B, C)`. Display the larger side as the principal, the smaller side as zero. **Never collapse across currencies. Never net across triangles.**
+If positive, A owes B that amount in C. `debt(B, A, C)` is computed the same way and shown **as its own
+row**: the two directions are never subtracted from each other. If A owes B $50 and B owes A $100, the
+Balances tab shows both "A owes B $50" and "B owes A $100", and each row's Settle screen asks for exactly
+that row's amount. (Revised Nov 2026: the earlier pairwise net showed "$50" on Balances while Settle
+asked for $100.) **Never net inside a pair. Never collapse across currencies. Never net across triangles.**
 
-For each `(group, currency)` pair, render an N×N matrix of debts and walk it pair-by-pair for the "Balances" tab.
+For each `(group, currency)` pair, list every direction with a positive debt for the "Balances" tab.
 
 ### 2.3 Group total / per-member spend (Trip Overview)
 
@@ -246,6 +247,8 @@ From the expense detail screen, "Settle this" opens a form:
 6. On "Yes": call `apply_settlement` RPC with one allocation row pointing at my share and `applied_amount_subunits = amount`.
 
 ### 4.2 Settling a person (whole bilateral balance)
+
+Either side may record it: the debtor records "I paid B", and the creditor records "A paid me" from the same screen (a payment from A to B). Both settle the A → B direction only; B's own debt to A is untouched.
 
 From the Balances tab, tap a debt pair "A → B in $C":
 

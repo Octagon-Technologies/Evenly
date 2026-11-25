@@ -251,7 +251,7 @@
                   <div class="balcards">
                     {#each section.rows as d (d.creditorUserId + d.debtorUserId + d.currency)}
                       {@const peer = section.owedToMe ? d.debtorUserId : d.creditorUserId}
-                      {@const key = peer + d.currency}
+                      {@const key = (section.owedToMe ? 'in:' : 'out:') + peer + d.currency}
                       {@const lines = linesFor(peer, section.owedToMe)}
                       <div class="evcard">
                         <button

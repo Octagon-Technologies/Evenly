@@ -177,6 +177,7 @@ fun EvenlyNavHost(
                     onSearch = { navController.navigate(Route.Search(r.groupId)) },
                     onOpenSettings = { navController.navigate(Route.GroupSettings(r.groupId)) },
                     onSettlePeer = { peer -> navController.navigate(Route.SettlePerson(r.groupId, peer)) },
+                    onRecordReceived = { peer -> navController.navigate(Route.SettlePerson(r.groupId, peer, received = true)) },
                     onClaimNames = {
                         navController.navigate(Route.Reconcile(r.groupId, source = PlaceholderClaimSources.GROUP_HOME))
                     },
@@ -339,6 +340,7 @@ fun EvenlyNavHost(
             SettlePersonRoute(
                 groupId = r.groupId,
                 peerUserId = r.peerUserId,
+                received = r.received,
                 onBack = { navController.popBackStack() },
                 onSettled = { navController.popBackStack() },
             )
