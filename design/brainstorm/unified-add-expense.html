@@ -100,12 +100,12 @@
 </header>
 
 <div class="sec-head">
-  <h2>1 · The receipt card: pick a strength</h2>
-  <p>Today's "Add a receipt" (dashed, small) gets missed and the "Scan the receipt" hero takes over the screen. All three below are the same height, about a third of the hero. The ✦ pill says what the AI does in four words, with no sentence to read.</p>
+  <h2>1 · The receipt card <span class="tag">chosen: A</span></h2>
+  <p>Outlined card with the sources on it. The order is fixed in every mode: receipt card, Title, Amount, then How to split. Nothing moves when you switch modes.</p>
 </div>
 <section class="flow">
   <div>
-    <div class="step-label">A · Outlined card + sources <span>(recommended)</span></div>
+    <div class="step-label">A · Outlined card + sources</div>
     <div class="phone">
       <div class="scroll">
         <div class="bar"><span class="back">‹</span> New expense</div>
@@ -134,53 +134,6 @@
     <p class="note">One tap straight to the camera, with no sheet in between (the hero already does this). The blue outline stands out from the white fields below it without shouting.</p>
   </div>
 
-  <div>
-    <div class="step-label">B · Filled blue banner <span>(loudest)</span></div>
-    <div class="phone">
-      <div class="scroll">
-        <div class="bar"><span class="back">‹</span> New expense</div>
-        <div class="rB">
-          <div class="tile">🧾</div>
-          <div><b>Scan a receipt</b><span class="pill">✦ Fills this in for you</span></div>
-          <span class="go">›</span>
-        </div>
-        <div class="lbl">Title</div><div class="field ph">What was it for?</div>
-        <div class="lbl">Amount</div><div class="field amount"><span><small>$</small>0.00</span></div>
-        <div class="lbl">How to split</div>
-        <div class="methods">
-          <div class="m on"><i>⚖︎</i>Evenly</div>
-          <div class="m"><i>%</i>Percentage</div>
-          <div class="m"><i>🍽</i>By items</div>
-        </div>
-      </div>
-      <div class="save">Save</div>
-    </div>
-    <p class="note">Impossible to miss, but it competes with Save for "the blue thing". Tapping opens the Camera / Photos / File sheet, which is one extra step.</p>
-  </div>
-
-  <div>
-    <div class="step-label">C · Tinted row + camera button <span>(quietest)</span></div>
-    <div class="phone">
-      <div class="scroll">
-        <div class="bar"><span class="back">‹</span> New expense</div>
-        <div class="rC">
-          <div class="tile">✦</div>
-          <div><b>Scan a receipt</b><span style="font-size:11.5px;color:var(--blueText);font-weight:600">Fills this in for you</span></div>
-          <span class="cam">📷 Scan</span>
-        </div>
-        <div class="lbl">Title</div><div class="field ph">What was it for?</div>
-        <div class="lbl">Amount</div><div class="field amount"><span><small>$</small>0.00</span></div>
-        <div class="lbl">How to split</div>
-        <div class="methods">
-          <div class="m on"><i>⚖︎</i>Evenly</div>
-          <div class="m"><i>%</i>Percentage</div>
-          <div class="m"><i>🍽</i>By items</div>
-        </div>
-      </div>
-      <div class="save">Save</div>
-    </div>
-    <p class="note">The sparkle is the icon itself. A long-press on <b>Scan</b> offers Photos and File. It's cleaner, but Photos is hidden, and most receipts are already in Photos.</p>
-  </div>
 </section>
 
 <div class="sec-head">
@@ -243,15 +196,17 @@
     <div class="phone">
       <div class="scroll">
         <div class="bar"><span class="back">‹</span> New expense</div>
+        <div class="rA">
+          <div class="top"><div class="tile">🧾</div><div><b>Scan a receipt</b><span class="pill">✦ Fills this in for you</span></div></div>
+          <div class="srcs"><div class="src"><i>📷</i>Camera</div><div class="src"><i>🖼</i>Photos</div><div class="src"><i>📄</i>File</div></div>
+        </div>
+        <div class="lbl">Title</div><div class="field ph">What was it for?</div>
+        <div class="lbl">Amount</div><div class="field amount"><span><small>$</small>0.00</span><span style="font-size:11.5px;color:var(--ink3);font-family:inherit;font-weight:600">Adds up from items</span></div>
         <div class="lbl">How to split</div>
         <div class="methods">
           <div class="m"><i>⚖︎</i>Evenly</div>
           <div class="m"><i>%</i>Percentage</div>
           <div class="m on"><i>🍽</i>By items</div>
-        </div>
-        <div class="rA" style="margin-top:10px">
-          <div class="top"><div class="tile">🧾</div><div><b>Scan the receipt</b><span class="pill">✦ Lists every item</span></div></div>
-          <div class="srcs"><div class="src"><i>📷</i>Camera</div><div class="src"><i>🖼</i>Photos</div><div class="src"><i>📄</i>File</div></div>
         </div>
         <div class="lbl">Items</div>
         <div class="people">
@@ -260,13 +215,13 @@
       </div>
       <div class="save">Save &amp; continue</div>
     </div>
-    <p class="note">Picking <b>By items</b> with no receipt moves the scan card down next to the items list, where it is needed. The amount comes from the items, so the Amount field is hidden.</p>
+    <p class="note">Same order as every other mode. In By items the Amount is the items' total, so it fills in as you add items instead of being typed.</p>
   </div>
 </section>
 
 <div class="sec-head">
   <h2>3 · After a scan, the receipt picks the split</h2>
-  <p>The receipt reader already sorts receipts into venue kinds and finds line items. A receipt with several items is set to By items. A single-total receipt (Uber, Airbnb, a card slip) is set to Evenly. Either way, a one-line ✦ note says what was picked, and the three tiles stay right there to change it.</p>
+  <p>A receipt with several items is set to By items. A single-total receipt (Uber, Airbnb, a card slip) is set to Evenly. No message is shown: the highlighted tile is the answer, and it can be changed with one tap.</p>
 </div>
 <section class="flow">
   <div>
@@ -283,11 +238,10 @@
           <div class="m"><i>%</i>Percentage</div>
           <div class="m"><i>🍽</i>By items</div>
         </div>
-        <div class="ai-note">✦ One total on this receipt, so it's split evenly.</div>
       </div>
       <div class="save">Save</div>
     </div>
-    <p class="note">Fields the scan filled get a faint ✦, which disappears once edited. The receipt card turns into a slim "receipt read" row.</p>
+    <p class="note">The scan picks the split on its own, with no message. Fields it filled get a faint ✦, which disappears once edited. The receipt card turns into a slim "receipt read" row.</p>
   </div>
 
   <div>
@@ -296,13 +250,14 @@
       <div class="scroll">
         <div class="bar"><span class="back">‹</span> New expense</div>
         <div class="filled"><div class="thumb"></div><div><b>Nyama Mama · Nov 24</b><small>6 items · $96.40 with tax &amp; tip</small></div><span style="margin-left:auto;color:var(--ink3)">✕</span></div>
+        <div class="lbl">Title</div><div class="field ai-fill">Dinner at Nyama Mama <span class="spark">✦</span></div>
+        <div class="lbl">Amount</div><div class="field amount ai-fill"><span><small>$</small>96.40</span><span class="spark" style="font-size:14px">✦</span></div>
         <div class="lbl">How to split</div>
         <div class="methods">
           <div class="m"><i>⚖︎</i>Evenly</div>
           <div class="m"><i>%</i>Percentage</div>
           <div class="m on"><i>🍽</i>By items</div>
         </div>
-        <div class="ai-note">✦ 6 items found. Tap Evenly if you're just splitting it.</div>
         <div class="lbl">Items</div>
         <div class="people">
           <div class="item"><span>Chicken wings</span><span class="who"><span>Y</span><span>B</span></span></div>
@@ -323,10 +278,13 @@
         <div class="bar"><span class="back">‹</span> New expense</div>
         <div class="filled"><div class="thumb"></div><div><b>Nyama Mama · Nov 24</b><small>6 items · $96.40</small></div><span style="margin-left:auto;color:var(--ink3)">✕</span></div>
         <div class="dup">
-          <b>Already added?</b>
-          "Dinner at Nyama Mama" · $96.40 · Nov 24, added by Bob.
-          <div class="acts"><span>Open that one</span><span style="color:var(--ink2)">Add anyway</span></div>
+          <b>This expense seems like a duplicate</b>
+          <div style="margin:2px 0 6px">"Dinner at Nyama Mama" · $96.40</div>
+          <div class="chips"><span class="chip">📅 Nov 24</span><span class="chip">Paid by Bob</span></div>
+          <div class="acts" style="justify-content:space-between"><span style="color:var(--ink2)">Add anyway</span><span>Open that one</span></div>
         </div>
+        <div class="lbl">Title</div><div class="field ai-fill">Dinner at Nyama Mama <span class="spark">✦</span></div>
+        <div class="lbl">Amount</div><div class="field amount ai-fill"><span><small>$</small>96.40</span><span class="spark" style="font-size:14px">✦</span></div>
         <div class="lbl">How to split</div>
         <div class="methods">
           <div class="m"><i>⚖︎</i>Evenly</div>
@@ -336,7 +294,7 @@
       </div>
       <div class="save">Save &amp; continue</div>
     </div>
-    <p class="note">Shown here so the receipt flow is designed in one place. It matches on the same merchant and total within a day of each other. Built in its own session.</p>
+    <p class="note">Date and payer are chips, so the match is readable at a glance. <b>Add anyway</b> on the left, <b>Open that one</b> on the right. It matches the same merchant and total within a day.</p>
   </div>
 </section>
 
