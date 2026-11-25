@@ -14,6 +14,51 @@
     <priority>0.5</priority>
   </url>
   <url>
+    <loc>https://split-evenly.app/help</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://split-evenly.app/help/split-an-expense-unevenly</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://split-evenly.app/help/split-a-restaurant-bill-by-item</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://split-evenly.app/help/share-with-someone-without-the-app</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://split-evenly.app/help/record-a-payment</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://split-evenly.app/help/change-or-remove-a-payment</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://split-evenly.app/help/add-a-payment-screenshot</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://split-evenly.app/help/get-old-expenses-after-signing-up</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://split-evenly.app/help/settle-up</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
     <loc>https://split-evenly.app/privacy</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>

@@ -12,7 +12,7 @@
  * on a page whose hero is an animation.
  */
 import { build } from 'vite';
-import { readFile, writeFile, rm } from 'node:fs/promises';
+import { readFile, writeFile, rm, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
@@ -67,6 +67,21 @@ for (const { kind, path, file } of PRERENDERED) {
     `<meta name="twitter:title" content="${escape(seo.title)}" />`,
   );
 
+  // The landing row's og/twitter descriptions are hand-tuned in `index.html` and older pages keep them;
+  // a help page shares its own answer instead, since that is what an unfurled link should say.
+  if (kind === 'help' || kind.startsWith('help:')) {
+    html = setTag(
+      html,
+      /<meta\s+property="og:description"[\s\S]*?\/>/,
+      `<meta property="og:description" content="${escape(seo.description)}" />`,
+    );
+    html = setTag(
+      html,
+      /<meta\s+name="twitter:description"[\s\S]*?\/>/,
+      `<meta name="twitter:description" content="${escape(seo.description)}" />`,
+    );
+  }
+
   // A page with no canonical is one we do not want indexed at all (`/home` while the waitlist owns
   // `/`), so the canonical link becomes the `noindex` instead of pointing somewhere.
   html = setTag(
@@ -92,6 +107,7 @@ for (const { kind, path, file } of PRERENDERED) {
   if (head.trim()) html = html.replace('</head>', `${head}\n  </head>`);
   html = html.replace('<div id="app"></div>', `<div id="app">${body}</div>`);
 
+  await mkdir(dirname(resolve(dist, file)), { recursive: true });
   await writeFile(resolve(dist, file), html, 'utf8');
   console.log(`prerendered ${path} → dist/${file} (${(html.length / 1024).toFixed(0)} kB)`);
 }

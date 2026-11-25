@@ -47,6 +47,9 @@
     <section class="site-doc-section">
       <span class="site-sn">01</span>
       <h2>Frequently asked questions</h2>
+      <p>
+        Step-by-step guides, with the exact buttons to tap, are in the <a href="/help">Help Center</a>.
+      </p>
       <ul class="site-faq">
         {#each FAQS as faq}
           <li class="site-faq-item">
