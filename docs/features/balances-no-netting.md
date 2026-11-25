@@ -3,7 +3,7 @@
 **Status:** implemented on `claude/balances-no-netting-c61e3a` (`223d086`), not merged; device hand check pending
 **Owner agent/session:** W1 session of the November 2026 tester round
 (`docs/features/feedback-round-nov-2026.md`)
-**Mockup:** none. Owner call for this round: build from existing components (`PaymentListSection`, the
+**Mockup:** drawn after the build to confirm the §7 design calls (owner kept all four). Owner call for this round: build from existing components (`PaymentListSection`, the
 payment row, `PaymentActionSheet` / `PaymentEditSheet`, `EvSegmented`, the Home row chips) instead of
 waiting for a mock. Design calls that existing UI could not answer are listed in §7.
 
@@ -136,7 +136,8 @@ on the signed-out welcome screen. To check by hand: sign in as a `@sharecost.tes
   owner's call (D-02), and each row's own button says what it does.
 - The new strings pass the jargon blocklist.
 
-**Design calls made without a mock (conservative, owner may adjust):**
+**Design calls made without a mock, confirmed by the owner on 2026-11-25** against a hand-drawn mock canvas
+(https://claude.ai/artifact/GJfDr9DtUWstjjeBgZsW6Y, private):
 - Home group card: when both directions are open, two compact lines ("you owe $X", "you're owed $Y") with the
   existing labels and chips; subtitle "You owe and you're owed".
 - Settle screen: an `EvSegmented` switch ("You pay Bob" / "Bob paid you") only when both sides exist; the
