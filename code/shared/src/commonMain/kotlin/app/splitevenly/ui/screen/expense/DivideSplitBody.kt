@@ -117,6 +117,26 @@ internal class DivideSplitState(
         }
     }
 
+    /** What Save emits: the total, the mode and each share with the raw input behind it. */
+    fun submit(
+        title: String,
+        payerUserId: String,
+        currency: String,
+        categoryId: String?,
+        ids: List<String>,
+        expenseDate: String,
+    ): AddExpenseSubmit =
+        AddExpenseSubmit(
+            amountSubunits = amountSubunits,
+            title = title,
+            payerUserId = payerUserId,
+            mode = mode,
+            currency = currency,
+            categoryId = categoryId,
+            shares = shares(ids),
+            expenseDate = expenseDate,
+        )
+
     /** The computed owed amounts plus the raw inputs that produced them, for the emitted submit. */
     fun shares(ids: List<String>): List<SplitShareInput> {
         val owed = owed(ids)

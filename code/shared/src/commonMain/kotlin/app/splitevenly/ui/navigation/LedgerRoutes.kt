@@ -16,7 +16,6 @@ import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.ReceiptId
 import app.splitevenly.core.id.SettlementId
 import app.splitevenly.core.id.UserId
-import app.splitevenly.core.time.localHour
 import app.splitevenly.core.time.localIsoDate
 import app.splitevenly.core.time.localNoonEpochMillis
 import app.splitevenly.core.time.localToday
@@ -35,14 +34,9 @@ import app.splitevenly.domain.expense.NewShare
 import app.splitevenly.domain.expense.SPLIT_MODE_ITEMIZED
 import app.splitevenly.domain.expense.TipSplitMode
 import app.splitevenly.domain.expense.expenseDateChipLabel
-import app.splitevenly.domain.expense.trustedReceiptDate
-import app.splitevenly.domain.receipt.ReceiptDraft
 import app.splitevenly.domain.receipt.ReceiptOcr
 import app.splitevenly.domain.receipt.ReceiptOcrFile
 import app.splitevenly.domain.receipt.ScanOutcome
-import app.splitevenly.domain.receipt.VenueKind
-import app.splitevenly.domain.receipt.printedHourOf
-import app.splitevenly.domain.receipt.suggestBillTitle
 import app.splitevenly.domain.repository.ActivityRepository
 import app.splitevenly.domain.repository.BillRepository
 import app.splitevenly.domain.repository.CategoryRepository
@@ -63,7 +57,6 @@ import app.splitevenly.ui.screen.bill.ScanErrorKind
 import app.splitevenly.ui.screen.bill.ScanPageUi
 import app.splitevenly.ui.screen.bill.ScanUiState
 import app.splitevenly.ui.screen.bill.analyticsKind
-import app.splitevenly.ui.screen.bill.editBillItemUi
 import app.splitevenly.ui.screen.bill.priceToSubunits
 import app.splitevenly.ui.screen.bill.scanEditStats
 import app.splitevenly.ui.screen.expense.AddExpensePrefill
@@ -105,6 +98,7 @@ fun AddExpenseRoute(
     onBack: () -> Unit,
     onSaved: () -> Unit,
     onCreatedBill: (String, BillNext) -> Unit,
+    onOpenExpense: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
 ) {
     val expenses = koinInject<ExpenseRepository>()
     val bills = koinInject<BillRepository>()
@@ -162,6 +156,7 @@ fun AddExpenseRoute(
             .map { AddParticipantUi(it.userId.value, it.displayName ?: "Someone", it.userId == userId) }
             .ifEmpty { listOfNotNull(userId?.let { AddParticipantUi(it.value, "You", true) }) }
     val currency = group?.baseCurrency ?: "USD"
+    val duplicateCandidates = rememberDuplicateCandidates(gid, userId, expenses, groups)
     val lastExpenseParticipantIds: Set<String> = recentExpenses?.firstOrNull()?.shares?.mapTo(HashSet()) { it.userId.value } ?: emptySet()
 
     fun runScan(
@@ -298,6 +293,8 @@ fun AddExpenseRoute(
             )
         },
         onAddPlaceholder = { name -> scope.launch { groups.addPlaceholder(gid, name, createdBy = userId) } },
+        duplicateCandidates = duplicateCandidates,
+        onOpenExpense = onOpenExpense,
         onPickReceipt =
             cameraGate.wrap { source ->
                 scope.launch {
@@ -433,30 +430,6 @@ fun AddExpenseRoute(
     // Last, so the gate lands over the screen rather than under it.
     CameraPermissionGateHost(cameraGate)
 }
-
-/** OCR draft → the itemized editor's initial items + extras (never a name — the shared header owns that). */
-@OptIn(ExperimentalTime::class)
-private fun ReceiptDraft.toAddEditState(): EditBillState =
-    EditBillState(
-        // A suggestion only: the screen applies it when the user has not typed a name yet.
-        title = suggestBillTitle(merchantName, venueKind, printedHourOf(printedTime), Clock.System.localHour()).orEmpty(),
-        items =
-            items
-                .map { editBillItemUi(null, it.label, it.quantity, it.lineTotalSubunits) }
-                .ifEmpty { listOf(editBillItemUi(null, "", 1, 0L)) },
-        taxText = if (taxSubunits == 0L) "" else format2dp(taxSubunits / 100.0),
-        gratuityText = if (gratuitySubunits == 0L) "" else format2dp(gratuitySubunits / 100.0),
-        tipText = if (tipSubunits == 0L) "" else format2dp(tipSubunits / 100.0),
-        discountText = if (discountSubunits == 0L) "" else format2dp(discountSubunits / 100.0),
-        otherChargesText = if (otherChargesSubunits == 0L) "" else format2dp(otherChargesSubunits / 100.0),
-        verified = verified,
-        categoryKey = if (venueKind == VenueKind.GROCERY) "groceries" else "food",
-        receiptDate = trustedReceiptDate(printedDate, Clock.System.localToday()),
-        merchantName = merchantName,
-        printedTime = printedTime,
-        detectedTotalSubunits = detectedTotalSubunits,
-        receiptCurrency = currency,
-    )
 
 /** Edit expense, wired: prefills the split editor from the saved expense; Save replaces its shares. */
 @OptIn(ExperimentalTime::class)

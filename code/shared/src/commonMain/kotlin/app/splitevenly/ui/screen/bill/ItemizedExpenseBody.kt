@@ -73,6 +73,28 @@ class ItemizedBillState {
 
     /** The named lines only, in the shape [EditBillSubmit] expects. */
     fun namedItems(): List<EditBillItemUi> = items.filter { it.label.trim().isNotEmpty() }
+
+    /** What Save emits for a new bill: the named lines and every extra, with the shared header's fields. */
+    fun submit(
+        title: String,
+        participantIds: Set<String>,
+        payerUserId: String,
+        expenseDate: String,
+        next: BillNext,
+    ): EditBillSubmit =
+        EditBillSubmit(
+            title = title,
+            items = namedItems(),
+            taxSubunits = priceToSubunits(taxText),
+            gratuitySubunits = priceToSubunits(gratuityText),
+            otherChargesSubunits = priceToSubunits(otherChargesText),
+            tipSubunits = priceToSubunits(tipText),
+            discountSubunits = priceToSubunits(discountText),
+            participantIds = participantIds,
+            payerUserId = payerUserId,
+            expenseDate = expenseDate,
+            next = next,
+        )
 }
 
 @Composable

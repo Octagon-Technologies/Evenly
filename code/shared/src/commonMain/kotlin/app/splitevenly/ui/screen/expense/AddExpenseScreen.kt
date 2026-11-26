@@ -27,12 +27,13 @@ import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.core.time.localToday
 import app.splitevenly.domain.expense.CategoryDefaults
 import app.splitevenly.domain.expense.CategoryHistoryEntry
+import app.splitevenly.domain.expense.DuplicateCandidate
+import app.splitevenly.domain.expense.findLikelyDuplicate
 import app.splitevenly.domain.expense.GroupCategory
 import app.splitevenly.domain.expense.guessCategory
 import app.splitevenly.domain.expense.trustedReceiptDate
@@ -53,7 +54,6 @@ import app.splitevenly.ui.screen.bill.EditBillSubmit
 import app.splitevenly.ui.screen.bill.ItemizedExpenseBody
 import app.splitevenly.ui.screen.bill.ScanStateSheets
 import app.splitevenly.ui.screen.bill.ScanUiState
-import app.splitevenly.ui.screen.bill.priceToSubunits
 import app.splitevenly.ui.screen.bill.rememberItemizedBillState
 import app.splitevenly.ui.theme.EvenlyTheme
 import kotlinx.coroutines.launch
@@ -122,6 +122,9 @@ fun AddExpenseScreen(
     onItemizeReceipt: () -> Unit = {},
     // Analytics-only hook (split_approach_chosen), fired when a split tile is tapped.
     onSplitApproachChosen: (SplitApproach) -> Unit = {},
+    // Expenses a scanned receipt might repeat (this group's and one-time splits'), for the duplicate card (W4).
+    duplicateCandidates: List<DuplicateCandidate> = emptyList(),
+    onOpenExpense: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
 ) {
     val c = EvenlyTheme.colors
     val scope = rememberCoroutineScope()
@@ -296,34 +299,9 @@ fun AddExpenseScreen(
             return
         }
         if (isItemized) {
-            onSaveItemized(
-                EditBillSubmit(
-                    title = title.trim(),
-                    items = itemized.namedItems(),
-                    taxSubunits = priceToSubunits(itemized.taxText),
-                    gratuitySubunits = priceToSubunits(itemized.gratuityText),
-                    otherChargesSubunits = priceToSubunits(itemized.otherChargesText),
-                    tipSubunits = priceToSubunits(itemized.tipText),
-                    discountSubunits = priceToSubunits(itemized.discountText),
-                    participantIds = selected,
-                    payerUserId = effectivePayerId,
-                    expenseDate = expenseDate,
-                    next = next,
-                ),
-            )
+            onSaveItemized(itemized.submit(title.trim(), selected, effectivePayerId, expenseDate, next))
         } else {
-            onSave(
-                AddExpenseSubmit(
-                    amountSubunits = divide.amountSubunits,
-                    title = title.trim(),
-                    payerUserId = effectivePayerId,
-                    mode = divide.mode,
-                    currency = currency,
-                    categoryId = categoryId,
-                    shares = divide.shares(ids),
-                    expenseDate = expenseDate,
-                ),
-            )
+            onSave(divide.submit(title.trim(), effectivePayerId, currency, categoryId, ids, expenseDate))
         }
     }
 
@@ -363,6 +341,14 @@ fun AddExpenseScreen(
             scanning = scanState is ScanUiState.Working,
             itemsLine = if (isItemized && scanned != null && itemized.hasItem) itemsLine(itemized, shownCurrency) else null,
         )
+
+    // "Add anyway" hides the card for that match only; a different match (a new receipt) shows again.
+    var dismissedDuplicate by remember { mutableStateOf<String?>(null) }
+    val duplicate =
+        receiptFingerprint(lastRead, scanned, today)
+            ?.takeIf { !editing && rowReceipts.isNotEmpty() }
+            ?.let { findLikelyDuplicate(it, duplicateCandidates, today, currencyCode) }
+            ?.takeIf { it.expenseId != dismissedDuplicate }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(c.page).systemBarsPadding()) {
@@ -404,6 +390,14 @@ fun AddExpenseScreen(
                         onRemoveReceipt = onRemoveReceipt,
                         onRemoveAttachedReceipt = onRemoveAttachedReceipt,
                         onOpen = { viewerIndex = it },
+                    )
+                }
+                duplicate?.let { match ->
+                    DuplicateExpenseCard(
+                        match = match,
+                        today = today,
+                        onAddAnyway = { dismissedDuplicate = match.expenseId },
+                        onOpen = { onOpenExpense(match.groupId, match.expenseId) },
                     )
                 }
 
@@ -591,10 +585,4 @@ fun AddExpenseScreen(
     )
 
     discardDialog()
-}
-
-@Preview
-@Composable
-private fun AddExpensePreview() {
-    EvenlyTheme { AddExpenseScreen() }
 }

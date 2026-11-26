@@ -250,6 +250,9 @@ fun EvenlyNavHost(
                         }
                     }
                 },
+                // The duplicate card's "Open that one" means "don't add this": it replaces the editor, whose
+                // draft would not survive a push anyway, so Back lands where Add expense started.
+                onOpenExpense = { gid, eid -> navController.navigate(Route.ExpenseDetail(gid, eid), leaveEditor) },
             )
         }
         composable<Route.EditExpense> { entry ->

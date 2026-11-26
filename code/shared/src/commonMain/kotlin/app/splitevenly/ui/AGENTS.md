@@ -294,7 +294,7 @@ drifted since the last check, which is the usual way a ceiling stops being one):
 | ------------------------------------------- | ----- |
 | `ui/screen/bill/BillEditScreen.kt`          | 1238  |
 | `ui/screen/expense/ExpenseDetailScreen.kt`  | 1132  |
-| `ui/navigation/LedgerRoutes.kt`             | 802   |
+| `ui/navigation/LedgerRoutes.kt`             | 795   |
 | `ui/screen/auth/WelcomeScreen.kt`           | 740   |
 
 **Add expense is one screen** (W3, 2026-11, `design/brainstorm/unified-add-expense.html`). There is no
@@ -308,6 +308,10 @@ split itself. `AddExpenseScreen.kt` keeps the shell: state, the tile switching, 
 or Exact expense opens with a fourth tile in its own mode so it edits without loss. Switching tiles never
 drops the amount or the items before Save. Edits hide By items (a saved expense can't become a bill in
 place). **`BillEditScreen` still has its own copy of the item-list body**, deliberately.
+**A scanned receipt that repeats an expense gets a warning card** (W4, `DuplicateExpenseCard.kt`) under the
+receipt row: same total, a date within a day, and the merchant's name in the title
+(`domain/expense/DuplicateExpense.kt`, unit-tested). Candidates are this group's expenses plus the user's
+one-time splits (`DuplicateCandidates.kt`). It only warns: "Add anyway" hides it, Save never blocks.
 
 **The bill editor owns the payer and the roster too** (2026-08-08): "Paid by" (`bill/BillPayerRow.kt`,
 reusing the add-expense `PayerSheet`) sits *below* the people, same order as the add-expense editor, and
