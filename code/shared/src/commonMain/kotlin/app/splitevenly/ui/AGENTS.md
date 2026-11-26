@@ -149,8 +149,8 @@ finishing.
 
 ## Feature-specific screen rules
 
-**The split-by-items flow** (`docs/features/split-by-items-flow.md`): a scan opens `ReceiptReviewScreen`
-before anything is saved; every saved-bill entry (just saved, group home, expense details) lands on the
+**The split-by-items flow** (`docs/features/split-by-items-flow.md`): a scan fills the items in place on
+Add expense (the separate receipt review screen is gone, W3); every saved-bill entry (just saved, group home, expense details) lands on the
 `FinishBill` chooser; the phone path is the `BillAssignScreen` accordion; both paths meet at `BillReview`,
 whose exits all go to expense details over group home (`exitBillFlow` in `EvenlyNavHost.kt`).
 
@@ -195,12 +195,11 @@ and are not (`WEB_CLAIM_SPEC.md` §2.7, §2.9, §3.9):
   "updated just now" rather than lying.
 
 **A bill's date is a day, never a time** (`docs/features/bill-dates-and-payments.md`). It shows as the
-"Date" chip beside the title (`TitleWithDateRow`, `expense/ExpenseDateField.kt`) on the add-expense editor,
-the scan review and the bill editor, and defaults to `Clock.localToday()`. Never `todayUtc()` for anything a
+"Date" chip beside the title (`TitleWithDateRow`, `expense/ExpenseDateField.kt`) on the add-expense editor
+and the bill editor, and defaults to `Clock.localToday()`. Never `todayUtc()` for anything a
 person reads: that is the FX rate key only, and it filed a bill added after midnight in Nairobi under the
 day before. A receipt's date fills the chip only through `trustedReceiptDate` and only until someone picks
-one by hand. The scan review ends in two buttons, "Assign items" and "Share link" (`BillNext`), which land
-over the bill's details and skip the chooser.
+one by hand.
 
 **On a bill, payments live on the bill row, not in a section of their own.** Each debtor row ends in a balance chip
 ("210 left ›", `BalanceChip`) for the bill's payer on every row and for each person on their own; it opens
@@ -254,19 +253,15 @@ of a button that swallows taps is the dead end the gate exists to remove. Four e
 `LedgerRoutes`/`BillRoutes` share it; a fifth that skips it is an iOS-only grey-viewfinder bug that Android
 testing cannot surface. See `../platform/AGENTS.md`.
 
-**"Split one amount" reads its receipt on attach** (`ReceiptQuickRead.kt`, `QuickReadReceiptSection`). One
-receipt per expense there, so a pick *replaces* and the row says "Replace". The read fills **only empty
-fields** (`receiptFill`): a typed title or amount is never overwritten, and nothing marks a filled field as
-guessed (no badge, outline, banner or undo: owner call, 2026-11-19). The category picks itself from
-`guessCategory` (group history, then the receipt, then keywords) until someone picks one by hand.
-The receipt card sits **first**, above Title, with an "or fill it in" divider (owner call, 2026-11-22):
-it fills the fields below it, so it comes before them. A restaurant or bar *printed* receipt with two or
-more people asks once (`RestaurantSplitPrompt`) whether to split evenly or by item; "By item" runs the
-full scan on the same pages (`onItemizeReceipt`), never a re-pick.
-
-**The scan card carries its three sources** (`ItemizedExpenseBody`). Tapping it used to open
-`ScanSourceSheet` and only then the OS picker, which is two taps and a sheet between "scan this" and a
-camera. That sheet still exists for the failed-scan re-pick path; the card does not use it.
+**Add expense reads its receipt on attach** (`ReceiptQuickRead.kt`, `AddExpenseReceiptCard`). The card's
+three sources open the camera, photos or files in one tap, with no sheet between. One receipt per expense,
+so a pick replaces. The quick read fills **only empty fields** (`receiptFill`): a typed title or amount is
+never overwritten, and a filled field wears a faint ✦ until it is edited (round-2 mock, replacing the
+2026-11-19 "no marker" call). A printed restaurant or bar receipt (`ReceiptSummary.looksItemized`) is then
+read line by line on the same pages (`onItemizeReceipt`, never a re-pick); two or more named lines switch
+it to By items. The scan picks the tile **only while nobody has tapped one**, and no note says what it
+picked: the highlighted tile is the answer. The category picks itself from `guessCategory` until someone
+picks one by hand.
 
 **Export lives in Group settings and nowhere else.** The Overview tab used to carry an "Export as
 image" button wired to an empty lambda and an "Export" chip in its app bar that `EvChip` gives no
@@ -299,19 +294,24 @@ drifted since the last check, which is the usual way a ceiling stops being one):
 | ------------------------------------------- | ----- |
 | `ui/screen/bill/BillEditScreen.kt`          | 1238  |
 | `ui/screen/expense/ExpenseDetailScreen.kt`  | 1132  |
-| `ui/navigation/LedgerRoutes.kt`             | 802   |
+| `ui/navigation/LedgerRoutes.kt`             | 795   |
 | `ui/screen/auth/WelcomeScreen.kt`           | 740   |
 
-**The add-expense editor is split by feature** (2026-08-02, was 1116 lines): `AddExpenseScreen.kt` keeps
-the shell — state, the shared header, the picker sheets. `SplitApproachChooser.kt` is the up-front
-divide-vs-itemize question; `DivideSplitBody.kt` holds `DivideSplitState` plus the amount/method/preview
-body; `bill/ItemizedExpenseBody.kt` holds `ItemizedBillState` plus the scan hero, item rows and extras,
-next to the `ItemEditorRow`/`ExtrasCard` it already borrowed. Each body owns its own state class and takes
-the participant `ids` as an argument, so selection stays owned by the screen. Both bodies emit their rows
-straight into the caller's `Column`, so the caller's `spacedBy` still spaces them. **`BillEditScreen` still
-has its own copy of the item-list body** — unifying the two was deliberately out of scope, not overlooked.
-The scan sheets (progress, error, source row) came out to `bill/BillScanSheets.kt` on the way through,
-which took `BillEditScreen` from 916 to 813 despite the scan-gate additions.
+**Add expense is one screen** (W3, 2026-11, `design/brainstorm/unified-add-expense.html`). There is no
+up-front chooser and no restaurant prompt. The order is fixed in every mode: receipt card
+(`AddExpenseReceiptCard.kt`), Title, Amount (`AmountField` in `DivideSplitBody.kt`), How to split
+(`SplitModeTiles.kt`: Evenly · Percentage · By items), then people and payer (`PeopleAndPayerRows`) and the
+split itself. `AddExpenseScreen.kt` keeps the shell: state, the tile switching, and the sheets.
+`DivideSplitBody.kt` holds `DivideSplitState` and the per-person preview; `bill/ItemizedExpenseBody.kt` holds
+`ItemizedBillState` and the item rows, and in By items the Amount is read-only ("Adds up from items").
+**By share and Exact are paused, not removed:** `SplitMode` keeps all four wire values, and a saved Share
+or Exact expense opens with a fourth tile in its own mode so it edits without loss. Switching tiles never
+drops the amount or the items before Save. Edits hide By items (a saved expense can't become a bill in
+place). **`BillEditScreen` still has its own copy of the item-list body**, deliberately.
+**A scanned receipt that repeats an expense gets a warning card** (W4, `DuplicateExpenseCard.kt`) under the
+receipt row: same total, a date within a day, and the merchant's name in the title
+(`domain/expense/DuplicateExpense.kt`, unit-tested). Candidates are this group's expenses plus the user's
+one-time splits (`DuplicateCandidates.kt`). It only warns: "Add anyway" hides it, Save never blocks.
 
 **The bill editor owns the payer and the roster too** (2026-08-08): "Paid by" (`bill/BillPayerRow.kt`,
 reusing the add-expense `PayerSheet`) sits *below* the people, same order as the add-expense editor, and
