@@ -167,6 +167,8 @@ fun AddExpenseRoute(
     fun runScan(
         files: List<PickedFile>,
         source: PickSource,
+        // Pages already staged for the quick read move over as they are, instead of being staged twice.
+        staged: List<StagedReceipt>? = null,
     ) {
         if (files.isEmpty()) return
         scanFiles = files
@@ -180,9 +182,10 @@ fun AddExpenseRoute(
         // The pages the user just photographed ARE the receipt, whatever the OCR makes of them. Stage them
         // on a job of their own so a cancelled, failed or blocked scan still leaves the receipt attached —
         // scanJob gets cancelled, and this must not go with it.
+        val superseded = billReceipts
+        if (staged != null) billReceipts = staged
         scope.launch {
-            val superseded = billReceipts
-            billReceipts = uploadManager?.stage(files).orEmpty()
+            if (staged == null) billReceipts = uploadManager?.stage(files).orEmpty()
             uploadManager?.discardStaged(superseded)
         }
         scanJob =
@@ -309,16 +312,15 @@ fun AddExpenseRoute(
                     }
                 }
             },
-        // The restaurant prompt's "Split by item": the attached receipt becomes the bill's scan, so it moves
-        // from the divide flow's slot to the scanned pages instead of being staged twice.
+        // A restaurant receipt is read again line by line: the attached receipt becomes the bill's scan, so it
+        // moves from the quick read's slot to the scanned pages instead of being staged twice.
         onItemizeReceipt = {
             val files = quickRead.files
             quickRead.source?.let { source ->
-                val superseded = pickedReceipts
+                val moved = pickedReceipts
                 pickedReceipts = emptyList()
-                scope.launch { uploadManager?.discardStaged(superseded) }
                 quickRead.clear()
-                runScan(files, source)
+                runScan(files, source, staged = moved)
             }
         },
         onRemoveReceipt = { i ->
@@ -450,6 +452,10 @@ private fun ReceiptDraft.toAddEditState(): EditBillState =
         verified = verified,
         categoryKey = if (venueKind == VenueKind.GROCERY) "groceries" else "food",
         receiptDate = trustedReceiptDate(printedDate, Clock.System.localToday()),
+        merchantName = merchantName,
+        printedTime = printedTime,
+        detectedTotalSubunits = detectedTotalSubunits,
+        receiptCurrency = currency,
     )
 
 /** Edit expense, wired: prefills the split editor from the saved expense; Save replaces its shares. */

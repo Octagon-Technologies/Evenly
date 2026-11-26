@@ -1,5 +1,6 @@
 package app.splitevenly.ui.screen.expense
 
+import app.splitevenly.domain.expense.GroupCategory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -216,5 +217,41 @@ internal fun EditorNotice(
     notice ?: return
     Row(Modifier.fillMaxWidth().clickable { onDismiss() }) {
         EvBanner(notice, variant = BannerVariant.Amber, leadingIcon = EvIcons.Info)
+    }
+}
+
+/**
+ * Who's splitting this, then who paid: the people come first. Testers reached for the payer before adding
+ * anyone, so the payer picker misread as "who's in the split". Category (optional) sits beside Paid by;
+ * By items skips it (the bill is Food & Drink), so Paid by gets the full row.
+ */
+@Composable
+internal fun PeopleAndPayerRows(
+    participants: List<AddParticipantUi>,
+    selected: Set<String>,
+    onSelected: (Set<String>) -> Unit,
+    showErrors: Boolean,
+    onAddClick: () -> Unit,
+    category: GroupCategory?,
+    showCategory: Boolean,
+    onCategoryClick: () -> Unit,
+    payerName: String,
+    payerIsMe: Boolean,
+    onPayerClick: () -> Unit,
+) {
+    ParticipantsField(
+        participants = participants,
+        selected = selected,
+        onToggle = { id -> onSelected(if (id in selected) selected - id else selected + id) },
+        onSelectAll = { onSelected(participants.map { it.userId }.toSet()) },
+        onDeselectAll = { onSelected(emptySet()) },
+        onAddClick = onAddClick,
+    )
+    if (showErrors && selected.isEmpty()) {
+        Text("Pick who is splitting this", color = EvenlyTheme.colors.danger, fontSize = 12.sp)
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (showCategory) CategorySelectField(category, onCategoryClick, Modifier.weight(1f))
+        PaidByField(payerName, isMe = payerIsMe, onClick = onPayerClick, modifier = Modifier.weight(1f))
     }
 }

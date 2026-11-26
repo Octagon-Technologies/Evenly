@@ -54,7 +54,7 @@ object AnalyticsEvents {
     const val SETTLEMENT_APPLIED = "settlement_applied"
     const val BILL_CREATED = "bill_created"
 
-    // The up-front "how are you splitting this?" question (SplitApproachChooser).
+    // A split tile tapped on Add expense (SplitModeTiles): "by_item" or "divide".
     const val SPLIT_APPROACH_CHOSEN = "split_approach_chosen"
 
     // Scan funnel — the single action that costs real money, so every step is tracked even when it's

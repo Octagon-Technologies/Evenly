@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,7 +47,7 @@ import app.splitevenly.ui.components.EvAvatar
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.EvChip
-import app.splitevenly.ui.components.EvSegmented
+import app.splitevenly.ui.components.EvField
 import app.splitevenly.ui.components.clickableClearingFocus
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
@@ -55,7 +56,7 @@ import app.splitevenly.ui.components.topHairline
 import app.splitevenly.ui.theme.EvenlyTheme
 
 /**
- * Editor state for the "Split one amount" body: the total to divide plus the raw per-participant split
+ * Editor state for the divide modes (Evenly, Percentage, and a saved By share or Exact): the total to divide plus the raw per-participant split
  * inputs. An absent share count means 1×; %/Exact are held as text so the user can clear and retype
  * (parsed live), and are seeded by [seed] on first entry to that mode.
  *
@@ -132,8 +133,8 @@ internal class DivideSplitState(
 }
 
 /**
- * "Divide the total": the amount to split, the method (Even/Share/%/Exact), the per-person preview, and
- * the live math footer for the variable modes. What's shown here is exactly what Save emits.
+ * "Divide the total": the per-person preview for the mode picked on the tiles above, and the live math
+ * footer for the variable modes. What's shown here is exactly what Save emits.
  */
 @Composable
 internal fun DivideSplitBody(
@@ -141,55 +142,15 @@ internal fun DivideSplitBody(
     selectedList: List<AddParticipantUi>,
     currency: String,
     symbol: String,
-    showErrors: Boolean,
     saving: Boolean,
-    onCurrencyClick: () -> Unit,
     onSave: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
-    val focusManager = LocalFocusManager.current
     val ids = selectedList.map { it.userId }
     val mode = state.mode
     val amountSubunits = state.amountSubunits
     val owed = state.owed(ids)
 
-    EvCard(padded = true) {
-        Column(
-            Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(symbol, color = c.ink3, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, fontFamily = EvenlyTheme.monoFamily)
-                BasicTextField(
-                    value = state.amountText,
-                    onValueChange = { state.amountText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                    textStyle = EvenlyTheme.amounts.input.copy(color = c.ink),
-                    singleLine = true,
-                    cursorBrush = SolidColor(c.blue),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                    decorationBox = { inner ->
-                        Box {
-                            if (state.amountText.isEmpty()) Text("0.00", style = EvenlyTheme.amounts.input, color = c.ink3)
-                            inner()
-                        }
-                    },
-                )
-            }
-            EvChip(
-                currency,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickableClearingFocus(onClick = onCurrencyClick),
-                variant = ChipVariant.Ghost,
-                leadingIcon = EvIcons.Globe,
-            )
-        }
-    }
-    if (showErrors && amountSubunits <= 0) {
-        Text("Enter an amount", color = c.danger, fontSize = 12.sp)
-    }
-    Text("How to split", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-    EvSegmented(options = SplitMode.labels, selected = state.splitLabel, onSelect = { state.splitLabel = it })
     EvCard(modifier = Modifier.padding(top = 4.dp)) {
         selectedList.forEachIndexed { i, p ->
             Row(
@@ -288,7 +249,7 @@ internal fun DivideSplitBody(
                 )
                 Text(
                     when {
-                        ok -> "All assigned"
+                        ok -> "Adds up to 100%"
                         over -> "${format2dp(-remainingScaled / 100.0)}% over"
                         else -> "${format2dp(remainingScaled / 100.0)}% left to assign"
                     },
@@ -364,7 +325,7 @@ internal fun DivideSplitBody(
         }
     }
     // Save right under the per-person split — where you look when you're done (A4).
-    EvButton(if (saving) "Saving…" else "Save expense", onSave, enabled = !saving)
+    EvButton(if (saving) "Saving…" else "Save", onSave, enabled = !saving)
 }
 
 /** A compact `[-] n× [+]` integer stepper for SHARE weights; clamps at a minimum of one share. */
@@ -458,4 +419,75 @@ private fun InlineNumberField(
             }
         },
     )
+}
+
+/**
+ * The Amount field, the same box in every mode. In By items it is read-only and reads "Adds up from items"
+ * ([note]), because the items' total is the amount. [fromScan] shows a faint ✦ while the value is still the
+ * one a receipt filled in. The currency chip shows only where a currency can be picked ([onCurrencyClick]).
+ */
+@Composable
+internal fun AmountField(
+    amountText: String,
+    onAmount: ((String) -> Unit)?,
+    symbol: String,
+    currency: String,
+    onCurrencyClick: (() -> Unit)?,
+    fromScan: Boolean,
+    note: String?,
+    isError: Boolean,
+) {
+    val c = EvenlyTheme.colors
+    val focusManager = LocalFocusManager.current
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(12.dp)
+    val ring = if (focused) c.blue else if (isError) c.danger else c.borderStrong
+    EvField("Amount") {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clip(shape)
+                .background(c.page)
+                .border(if (focused || isError) 2.dp else 1.dp, ring, shape)
+                .padding(start = 14.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(symbol, color = c.ink3, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = EvenlyTheme.monoFamily)
+            val style = EvenlyTheme.amounts.input.copy(fontSize = 26.sp)
+            if (onAmount == null) {
+                Text(amountText.ifEmpty { "0.00" }, style = style, color = if (amountText.isEmpty()) c.ink3 else c.ink, modifier = Modifier.weight(1f))
+            } else {
+                BasicTextField(
+                    value = amountText,
+                    onValueChange = { onAmount(it.filter { ch -> ch.isDigit() || ch == '.' }) },
+                    textStyle = style.copy(color = c.ink),
+                    singleLine = true,
+                    cursorBrush = SolidColor(c.blue),
+                    interactionSource = interaction,
+                    modifier = Modifier.weight(1f).bringIntoViewOnFocus(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                    decorationBox = { inner ->
+                        Box {
+                            if (amountText.isEmpty()) Text("0.00", style = style, color = c.ink3)
+                            inner()
+                        }
+                    },
+                )
+            }
+            if (fromScan) EvIcon(EvIcons.Sparkle, size = 14.dp, tint = c.blueText, contentDescription = "Filled from the receipt")
+            note?.let { Text(it, color = c.ink3, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+            onCurrencyClick?.let { onClick ->
+                EvChip(
+                    currency,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickableClearingFocus(onClick = onClick),
+                    variant = ChipVariant.Ghost,
+                    leadingIcon = EvIcons.Globe,
+                )
+            }
+        }
+    }
 }
