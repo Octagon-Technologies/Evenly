@@ -89,15 +89,17 @@ internal fun membersStripLabel(count: Int): String = if (count <= 1) "Just you" 
  * The group page's front door to its roster (T2, option A): who is here, and a one-tap way to add more.
  * Solo is tinted and louder, because "how do I add someone?" was the first question a tester had.
  * The whole strip opens [MembersSheet]; so does the pill, which is only a bigger target for the same thing.
+ * [inviteCardShown] keeps it quiet while the invite card below makes the same ask, so a new group shows one.
  */
 @Composable
 internal fun MembersStrip(
     members: List<MemberRowUi>,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
+    inviteCardShown: Boolean = false,
 ) {
     val c = EvenlyTheme.colors
-    val solo = members.size <= 1
+    val solo = members.size <= 1 && !inviteCardShown
     val shape = RoundedCornerShape(12.dp)
     Row(
         modifier

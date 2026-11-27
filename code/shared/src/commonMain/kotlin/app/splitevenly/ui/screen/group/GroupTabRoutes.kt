@@ -31,6 +31,7 @@ import app.splitevenly.domain.balance.Overpayment
 import app.splitevenly.domain.expense.ConflictSide
 import app.splitevenly.domain.group.InviteLink
 import app.splitevenly.domain.group.Member
+import app.splitevenly.domain.group.someoneElseJoined
 import app.splitevenly.domain.repository.BillRepository
 import app.splitevenly.domain.repository.ExpenseRepository
 import app.splitevenly.domain.repository.GroupRepository
@@ -38,12 +39,14 @@ import app.splitevenly.domain.repository.PeopleRepository
 import app.splitevenly.domain.repository.SettlementRepository
 import app.splitevenly.domain.settlement.SettlementRecord
 import app.splitevenly.platform.PlatformShare
+import app.splitevenly.platform.SecureStorage
 import app.splitevenly.ui.components.moneySubunits
 import app.splitevenly.ui.navigation.paymentPreview
 import app.splitevenly.ui.navigation.paymentUi
 import app.splitevenly.ui.navigation.rememberKnownPeople
 import app.splitevenly.ui.navigation.rememberPaymentProofs
 import app.splitevenly.ui.navigation.savePaymentEdit
+import app.splitevenly.ui.navigation.takeShareTip
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -244,6 +247,12 @@ fun GroupExpensesRoute(
     val inviteLink = inviteToken?.let { InviteLink.url(it) } ?: "Generating link…"
     // True from the tap until the share sheet is on screen: the row shows progress and ignores repeat taps.
     var sharingInvite by remember { mutableStateOf(false) }
+    // The invite card waits for the roster (it always holds me once loaded), so a group with friends in it
+    // never flashes the card while members load.
+    val showInviteCard = userId != null && members.isNotEmpty() && !members.someoneElseJoined(userId)
+    val storage = koinInject<SecureStorage>()
+    var showShareTip by remember(groupId) { mutableStateOf(false) }
+    LaunchedEffect(groupId) { showShareTip = storage.takeShareTip(groupId) }
 
     // ── "Is this you?" ───────────────────────────────────────────────────────────────────────────
     val claims = koinInject<PlaceholderClaimCoordinator>()
@@ -375,6 +384,9 @@ fun GroupExpensesRoute(
         onUndoClaim = { scope.launch { claims.undo() } },
         claimNoticeText = claimNotice,
         onDismissClaimNotice = { claims.acknowledge() },
+        showInviteCard = showInviteCard,
+        showShareTip = showShareTip,
+        onDismissShareTip = { showShareTip = false },
     )
 
     pendingAnswer?.let { answer ->
