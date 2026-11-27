@@ -27,6 +27,8 @@ import app.splitevenly.data.db.dao.MemberDao
 import app.splitevenly.data.db.dao.PaymentProofDao
 import app.splitevenly.data.db.dao.PendingItemEditDao
 import app.splitevenly.data.db.dao.PeopleDao
+import app.splitevenly.data.db.dao.GroupSuggestionDismissalDao
+import app.splitevenly.data.db.dao.RegroupDao
 import app.splitevenly.data.db.dao.PersonLinkDao
 import app.splitevenly.data.db.dao.PlaceholderClaimAnswerDao
 import app.splitevenly.data.db.dao.PlaceholderMergeDao
@@ -58,6 +60,7 @@ import app.splitevenly.data.db.entity.ItemShareEntity
 import app.splitevenly.data.db.entity.MemberEntity
 import app.splitevenly.data.db.entity.PaymentProofEntity
 import app.splitevenly.data.db.entity.PendingItemEditEntity
+import app.splitevenly.data.db.entity.GroupSuggestionDismissalEntity
 import app.splitevenly.data.db.entity.PersonLinkEntity
 import app.splitevenly.data.db.entity.PlaceholderClaimAnswerEntity
 import app.splitevenly.data.db.entity.ReceiptEntity
@@ -92,6 +95,7 @@ import kotlinx.coroutines.Dispatchers
         MemberEntity::class,
         PlaceholderClaimAnswerEntity::class,
         PersonLinkEntity::class,
+        GroupSuggestionDismissalEntity::class,
         ExpenseEntity::class,
         ShareEntity::class,
         SettlementEntity::class,
@@ -118,7 +122,7 @@ import kotlinx.coroutines.Dispatchers
         SupersededNoticeEntity::class,
         FeedbackOutboxEntity::class,
     ],
-    version = 36,
+    version = 37,
     exportSchema = true,
 )
 @ConstructedBy(EvenlyDatabaseConstructor::class)
@@ -136,6 +140,10 @@ abstract class EvenlyDatabase : RoomDatabase() {
     abstract fun placeholderClaimAnswerDao(): PlaceholderClaimAnswerDao
 
     abstract fun personLinkDao(): PersonLinkDao
+
+    abstract fun groupSuggestionDismissalDao(): GroupSuggestionDismissalDao
+
+    abstract fun regroupDao(): RegroupDao
 
     abstract fun peopleDao(): PeopleDao
 

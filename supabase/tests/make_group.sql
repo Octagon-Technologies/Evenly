@@ -131,7 +131,11 @@ begin
   -- ...and a comment written offline on the old one-time bill lands in the group.
   insert into public.comments (id, expense_id, group_id, user_id, body, created_at, updated_at)
     values ('c-' || e1, e1, q1, andrew, 'Tip included', 12, 12);
+  update public.groups set merged_into_group_id = null, updated_at = 12 where id = q1;
   reset role;
+  if (select merged_into_group_id from public.groups where id = q1) is distinct from g then
+    raise exception 'FAIL 5e: a stale push un-retired a one-time bill';
+  end if;
   if (select group_id from public.expenses where id = e1) <> g then raise exception 'FAIL 5a: a stale push moved a bill back'; end if;
   if (select user_id from public.shares where id = sh_bob2) <> bob1 then raise exception 'FAIL 5b: a stale push unfolded a name'; end if;
   if (select group_id from public.settlements where id = s1) <> g then raise exception 'FAIL 5c: a stale push moved a payment back'; end if;

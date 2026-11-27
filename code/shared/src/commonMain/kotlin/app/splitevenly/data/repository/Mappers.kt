@@ -37,6 +37,8 @@ internal fun GroupEntity.toDomain(): Group =
         deletedAt = deletedAt,
         deletedBy = deletedBy?.let(::UserId),
         kind = if (kind == GroupEntity.KIND_QUICK) GroupKind.Quick else GroupKind.Group,
+        mergedIntoGroupId = mergedIntoGroupId?.let(::GroupId),
+        splitBackAt = splitBackAt,
     )
 
 internal fun DeletedGroupRow.toDomain(): DeletedGroup =

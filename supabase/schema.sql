@@ -4973,6 +4973,33 @@ begin
   end loop;
 end $$;
 
+-- `merged_into_group_id` and `split_back_at` are server-owned. A device pushes whole `groups` rows, and one
+-- that has not pulled since the move would otherwise un-retire a one-time bill by sending them back null.
+create or replace function public.regroup_groups_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if current_setting('evenly.regroup', true) = '1' then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' then
+    new.merged_into_group_id := old.merged_into_group_id;
+    new.split_back_at := old.split_back_at;
+  else
+    new.merged_into_group_id := null;
+    new.split_back_at := null;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.regroup_groups_guard() from public, anon, authenticated;
+drop trigger if exists regroup_groups_guard on public.groups;
+create trigger regroup_groups_guard before insert or update on public.groups
+  for each row execute function public.regroup_groups_guard();
+
 -- Turns one-time bills into a new group. See the brief §2 for every table. Definer because it rewrites
 -- rows across several groups and the RLS-closed web tables; it re-checks everything RLS would.
 create or replace function public.make_group_from_quick_splits(
@@ -5150,11 +5177,9 @@ begin
   on conflict do nothing;
 
   insert into public.expense_history (id, expense_id, group_id, actor_user_id, type, detail, created_at)
-  select gen_random_uuid()::text, e.id, p_group_id, v_uid, 'MOVED_TO_GROUP',
-         jsonb_build_object('from_group_id', b.old_group_id, 'to_group_id', p_group_id, 'group_name', v_name)::text,
-         v_now
-    from public.expenses e join public.group_merge_bills b on b.expense_id = e.id and b.new_group_id = p_group_id
-   where e.deleted_at is null;
+  select gen_random_uuid()::text, e.id, p_group_id, v_uid, 'MOVED_TO_GROUP', v_name, v_now
+    from public.expenses e join public.group_merge_bills b on b.expense_id = e.id and b.new_group_id = p_group_id;
+  -- Deleted bills get one too: the app reads these rows to know which bills a group was made from.
 
   update public.groups
      set merged_into_group_id = p_group_id, updated_at = greatest(updated_at, v_now), row_version = row_version + 1
@@ -5289,8 +5314,7 @@ begin
   end loop;
 
   insert into public.expense_history (id, expense_id, group_id, actor_user_id, type, detail, created_at)
-  select gen_random_uuid()::text, b.expense_id, b.old_group_id, v_uid, 'MOVED_BACK',
-         jsonb_build_object('from_group_id', p_group_id)::text, v_now
+  select gen_random_uuid()::text, b.expense_id, b.old_group_id, v_uid, 'MOVED_BACK', null, v_now
     from public.group_merge_bills b join public.expenses e on e.id = b.expense_id
    where b.new_group_id = p_group_id and b.undone_at is null and e.deleted_at is null;
 

@@ -32,6 +32,8 @@ data class BillPeople(
     val date: String,
     val createdAt: Long,
     val people: List<BillPerson>,
+    /** On a one-time bill's hidden group; only those can be made into a group. */
+    val isOneTime: Boolean = false,
 )
 
 /**

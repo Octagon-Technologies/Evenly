@@ -53,6 +53,8 @@ interface GroupDao {
           AND m.status = 'ACTIVE'
           AND m.archived_at IS NULL
           AND g.deleted_at IS NULL
+          AND g.merged_into_group_id IS NULL
+          AND g.split_back_at IS NULL
         ORDER BY g.created_at DESC
         """,
     )
@@ -67,6 +69,8 @@ interface GroupDao {
           AND m.status = 'ACTIVE'
           AND m.archived_at IS NOT NULL
           AND g.deleted_at IS NULL
+          AND g.merged_into_group_id IS NULL
+          AND g.split_back_at IS NULL
         ORDER BY g.created_at DESC
         """,
     )
@@ -97,6 +101,8 @@ interface GroupDao {
           AND m.status = 'ACTIVE'
           AND g.deleted_at IS NOT NULL
           AND g.deleted_at >= :cutoff
+          AND g.merged_into_group_id IS NULL
+          AND g.split_back_at IS NULL
         ORDER BY g.deleted_at DESC
         """,
     )

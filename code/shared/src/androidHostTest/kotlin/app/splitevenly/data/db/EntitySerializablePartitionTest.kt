@@ -20,6 +20,7 @@ import app.splitevenly.data.db.entity.ItemShareEntity
 import app.splitevenly.data.db.entity.MemberEntity
 import app.splitevenly.data.db.entity.PaymentProofEntity
 import app.splitevenly.data.db.entity.PendingItemEditEntity
+import app.splitevenly.data.db.entity.GroupSuggestionDismissalEntity
 import app.splitevenly.data.db.entity.PersonLinkEntity
 import app.splitevenly.data.db.entity.PlaceholderClaimAnswerEntity
 import app.splitevenly.data.db.entity.ReceiptEntity
@@ -55,6 +56,7 @@ class EntitySerializablePartitionTest {
             MemberEntity::class to typeOf<MemberEntity>(),
             PlaceholderClaimAnswerEntity::class to typeOf<PlaceholderClaimAnswerEntity>(),
             PersonLinkEntity::class to typeOf<PersonLinkEntity>(),
+            GroupSuggestionDismissalEntity::class to typeOf<GroupSuggestionDismissalEntity>(),
             ExpenseEntity::class to typeOf<ExpenseEntity>(),
             ShareEntity::class to typeOf<ShareEntity>(),
             SettlementEntity::class to typeOf<SettlementEntity>(),

@@ -37,6 +37,7 @@ interface SignOutWipeDao {
         clearMembers()
         clearPlaceholderClaimAnswers()
         clearPersonLinks()
+        clearGroupSuggestionDismissals()
         clearExpenses()
         clearShares()
         clearSettlements()
@@ -83,6 +84,9 @@ interface SignOutWipeDao {
 
     @Query("DELETE FROM person_links")
     suspend fun clearPersonLinks()
+
+    @Query("DELETE FROM group_suggestion_dismissals")
+    suspend fun clearGroupSuggestionDismissals()
 
     @Query("DELETE FROM expenses")
     suspend fun clearExpenses()
@@ -171,6 +175,7 @@ internal val WIPED_TABLES: List<String> =
         "members",
         "placeholder_claim_answers",
         "person_links",
+        "group_suggestion_dismissals",
         "expenses",
         "shares",
         "settlements",
