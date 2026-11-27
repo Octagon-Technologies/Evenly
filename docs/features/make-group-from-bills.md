@@ -218,7 +218,7 @@ least one other person. Fully settled bills count (owner call 2026-11-26).
 5. Account Bob on one bill, typed "Bob" on the other, no link → **different** (no fuzzy account match), SOME.
 6. Same, with the caller's `SAME` link → SAME for matching; the plan does **not** fold the name into the
    account.
-7. Two typed "Bob"s with the caller's `NOT_SAME` ("New person named Bob") → different people; not folded.
+7. Two typed "Bob"s with the caller's `NOT_SAME` ("Add new person named Bob") → different people; not folded.
 8. A `NOT_SAME` owned by someone else → ignored (only the caller's links count).
 9. Two accounts, both named "Bob" → two people, never folded.
 10. A bill with only the caller → never suggested, never in a section.
@@ -237,7 +237,7 @@ least one other person. Fully settled bills count (owner call 2026-11-26).
 18. `nameSuggestions("sa")`: one row per person (a `SAME` cluster counts once), prefix match on the
     normalized name, newest last bill first, at most 3, never the caller; each row carries that person's
     newest bill title and date.
-19. Choosing "New person named Sam" with two Sams suggested writes two `NOT_SAME` links; choosing a
+19. Choosing "Add new person named Sam" with two Sams suggested writes two `NOT_SAME` links; choosing a
     suggestion writes one `SAME` link and nothing else.
 
 
@@ -312,12 +312,12 @@ whose name starts with what you typed. Each row shows the name and, under it, **
 grey line: the last bill you split with that person, then its date**, "Dinner at Nopa · Nov 12"
 (`expenseDateChipLabel`: "Dec 30, 2025" in another year; a long title truncates, the date never does). No
 emoji, no co-people. A filled tint **Add** pill adds that person. Below the rows, a full-width button
-**+ New person named "Sam"** adds someone new. Adding someone new is always a separate, explicit choice.
+**+ Add new person named "Sam"** (plus sign first) adds someone new. Adding someone new is always a separate, explicit choice.
 
 What each choice writes, all local-first and synced as today:
 - **Add (existing Sam):** the bill still gets its own placeholder (names are group-scoped), plus one
   `person_links` row `SAME` (owner = me, `user_id` = the new placeholder, `person_id` = the chosen one).
-- **New person:** the placeholder, plus one `NOT_SAME` link to each Sam that was suggested, so they are
+- **Add new person:** the placeholder, plus one `NOT_SAME` link to each Sam that was suggested, so they are
   never folded and never suggested as the same.
 - No suggestion shown (a name you've never typed): just the placeholder, as today.
 
