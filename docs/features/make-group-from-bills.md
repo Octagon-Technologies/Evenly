@@ -305,13 +305,14 @@ The guard trigger (§2.3) protects both directions.
 
 ### 2.8 Picking the right Sam when the name is typed (owner call 2026-11-26)
 
-**Mock:** `design/brainstorm/make-group-name-suggest.html`, layout V2. Ideas A-D and 2-5 were not chosen.
+**Mock:** `design/brainstorm/make-group-name-suggest.html`, section "Final". Ideas A-D and 2-5 were not chosen.
 
 On the people step of a **new one-time bill**, typing a name suggests people you have split with before
-whose name starts with what you typed. Each row shows the name and **one chip with the last bill you split
-with that person: its title, then its date** (`expenseDateChipLabel`: "Nov 12", "Dec 30, 2025" in another
-year). No emoji, no co-people. An outlined **Add** pill adds that person. Below the rows, a dashed row
-**"New person named "Sam""** adds someone new. Adding someone new is always a separate, explicit choice.
+whose name starts with what you typed. Each row shows the name and, under it, **one chip holding a single
+grey line: the last bill you split with that person, then its date**, "Dinner at Nopa · Nov 12"
+(`expenseDateChipLabel`: "Dec 30, 2025" in another year; a long title truncates, the date never does). No
+emoji, no co-people. A filled tint **Add** pill adds that person. Below the rows, a full-width button
+**+ New person named "Sam"** adds someone new. Adding someone new is always a separate, explicit choice.
 
 What each choice writes, all local-first and synced as today:
 - **Add (existing Sam):** the bill still gets its own placeholder (names are group-scoped), plus one
@@ -398,9 +399,8 @@ one-time bills" until the group is used (§2.7); old links join the new group (�
 the next matching bill and follows the account, with a separate "Don't suggest" (§2.6); no older app
 versions to support.
 
-Same-name people: settled by asking when the name is typed (§2.8, idea 1 of
-`design/brainstorm/make-group-same-name-ideas.html`), row layout still to confirm (V2 recommended in
-`design/brainstorm/make-group-name-suggest.html`).
+Same-name people: settled by asking when the name is typed (§2.8). Row layout chosen: the "Final"
+section of `design/brainstorm/make-group-name-suggest.html`.
 
 Still open:
 1. **Old links now open the whole group.** A friend who only had the link to one dinner can see every
