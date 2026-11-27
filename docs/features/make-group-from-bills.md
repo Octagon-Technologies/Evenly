@@ -409,3 +409,32 @@ section of `design/brainstorm/make-group-name-suggest.html`.
 Still open:
 1. **Old links now open the whole group.** A friend who only had the link to one dinner can see every
    bill in the group once they join. This follows from the decision above; flagged so it is a known choice.
+
+---
+
+## 7. Completion report (2026-11-26)
+
+**Commits** on `claude/make-group-from-bills-f3f5cd`: `523d9ef` matching logic, `a3005b7` name suggestions,
+`233f126` server, `f68bed5` data layer, `fe784df` screens, Home card and undo.
+
+**Verification actually run**
+- `compileAndroidMain`, `compileKotlinIosSimulatorArm64`, `testAndroidHostTest`, `iosSimulatorArm64Test`,
+  `androidApp:assembleDebug`, `linkReleaseFrameworkIosArm64`: green. `MakeGroupTest` 20/20, `MakeGroupRepositoryTest` 6/6,
+  `MakeGroupLabelsTest` 2/2.
+- SQL: on a local Postgres 16 with Supabase stubs, `make_group.sql` (move, refusals, money unchanged,
+  stale pushes, old link, undo) and the existing `payment_edits`, `web_group_page`, `payment_proofs` pass.
+  The migration alone (the changed functions plus the W11 section of `schema.sql`) was applied to a copy
+  of the pre-change schema, passed the same four tests, and re-applied cleanly.
+- iOS simulator: name suggestions (slice 1b) walked and their links checked in the local database.
+
+**Not verified**
+- **The live Supabase project is not migrated.** Until it is, this build cannot sync: it pushes the new
+  `groups` columns and reads `group_suggestion_dismissals`. Nothing of slices 3 to 6 has run on a
+  simulator for that reason, and `ux-firsttimer` has not been walked on 3.1, 3.4, 3.5, 3.6 or the undo.
+- The two-device case (another member's phone picking up the move) is covered only by the SQL test.
+
+**Discovered, out of scope**
+- `GroupExpensesTab.kt` (710 lines) is over the 600-line ceiling and not in the quarantine table; this
+  change added one parameter.
+- A guest who claims a name in the new group after a move, from a bill that is then moved back, keeps a
+  session on the hidden group and has to tap their name again.
