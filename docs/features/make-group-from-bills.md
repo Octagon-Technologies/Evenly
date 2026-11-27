@@ -1,7 +1,7 @@
 # Make a group from one-time bills (W11)
 
-**Status:** Phase 1 (data + logic model) drafted 2026-11-26, **waiting for the owner's agreement**. No app
-code, no migration applied.
+**Status:** Built 2026-11-26 on `claude/make-group-from-bills-f3f5cd` (slices 1 to 6). **The server
+migration is not applied to the live project** (see §7); the app build needs it before it can sync.
 **Owner agent/session:** W11 make-group session (`claude/make-group-from-bills-f3f5cd`)
 **Mockup:** `design/brainstorm/home-cards-and-make-group.html` §3, frames 3.1, 3.4, 3.5, 3.6. A faithful
 mock of the final screens comes after this model is agreed (AGENTS.md §7).
@@ -23,7 +23,8 @@ does not change.
   hides it for that set of people for good (§2.4).
 - **3.4 Long-press menu** on a one-time bill: "Make a group with Bob, Tom".
 - **3.5 Pick the bills:** three sections, *Same people* (pre-ticked), *Some of the same people*
-  (unticked), *Other bills* (unticked). The bill you came from is always ticked.
+  (unticked), *Other bills* (unticked). The bill you came from starts ticked and can be unticked like any
+other; Next with nothing ticked says "Tick at least one bill."
 - **3.6 Name it** (name + emoji, prefilled from the people) and **Create**.
 - **Undo for accidents:** inside the new group, above the expenses, "Back to one-time bills" until the
   group is used as a group (§2.7).
@@ -67,7 +68,7 @@ history (its creator, its created_at) leaks into the new group's identity.
 | `members` | One ACTIVE row per *person* in the new group (§2.2). Source quick-group `members` rows **stay ACTIVE**. Soft-leaving them would drop the old group from `pull`'s `activeGroupIds`, so no device would ever learn it was retired (same reason as group delete, `supabase/AGENTS.md`). |
 | Placeholder `users` (hand-typed names) | Survivor of each fold: `placeholder_group_id` → new. Folded-away losers: `placeholder_group_id` → new as well (see the purge row), plus a LEFT `members` row in the new group with `placeholder_claim_completed_at` + `placeholder_claimed_by = survivor`, the same shape a claimed name has today, so old rows still resolve a name. |
 | `placeholder_claim_answers` ("not me") | `group_id` → new, `placeholder_user_id` remapped. A collision on the unique key keeps the existing row and leaves the duplicate behind on the old group (no delete grant exists, by design). |
-| `person_links` (per-owner) | Any owner's link naming a loser is rewritten to the survivor. A link that becomes self-to-self is soft-deleted (`deleted_at`). |
+| `person_links` (per-owner) | **Untouched.** A folded-away name is a LEFT member of the new group, so no reader matches on it any more, and leaving its links as they were is what keeps the undo exact. |
 | Identity claim in flight | `claim_placeholder` with a retired group id is redirected to `merged_into_group_id` and the remapped user, so a device that queued a claim before the move still lands it. |
 | `web_bill_links` | `group_id` → new. Same token, same hash: **every shared link and printed QR keeps working.** |
 | `web_sessions` | `group_id` → new, `user_id` remapped. A guest who tapped "That's me" stays signed in as the right name. |

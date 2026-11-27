@@ -375,6 +375,7 @@ fun GroupExpensesRoute(
         onUndoClaim = { scope.launch { claims.undo() } },
         claimNoticeText = claimNotice,
         onDismissClaimNotice = { claims.acknowledge() },
+        topBanner = { app.splitevenly.ui.navigation.SplitBackBanner(groupId, onDone = onBack) },
     )
 
     pendingAnswer?.let { answer ->

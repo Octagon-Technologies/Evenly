@@ -90,6 +90,7 @@ fun EvenlyNavHost(
                 },
                 onOpenPerson = { navController.navigate(Route.Person(it)) },
                 onShareQuickSplit = { gid, eid -> navController.navigate(Route.ShareBillLink(gid, eid)) },
+                onMakeGroup = { anchor, preselect -> navController.navigate(Route.MakeGroup(anchor, preselect)) },
             )
         }
         composable<Route.Person> { entry ->
@@ -118,6 +119,16 @@ fun EvenlyNavHost(
             NewGroupRoute(
                 onDismiss = { navController.popBackStack() },
                 onCreated = { id -> navController.navigate(Route.GroupHome(id)) { popUpTo(Route.Home) } },
+            )
+        }
+        composable<Route.MakeGroup> { entry ->
+            val r = entry.toRoute<Route.MakeGroup>()
+            MakeGroupRoute(
+                anchorGroupId = r.anchorGroupId,
+                preselect = r.preselect,
+                onBack = { navController.popBackStack() },
+                // Into the new group, with Home underneath: Back from it should not land on the picker again.
+                onOpenGroup = { id -> navController.navigate(Route.GroupHome(id)) { popUpTo<Route.Home>() } },
             )
         }
         composable<Route.QuickSplitNew> {

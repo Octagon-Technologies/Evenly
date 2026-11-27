@@ -68,6 +68,7 @@ fun MainShell(
     onEditExpense: (groupId: String, expenseId: String, itemized: Boolean) -> Unit = { _, _, _ -> },
     onOpenPerson: (String) -> Unit = {},
     onShareQuickSplit: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
+    onMakeGroup: (anchorGroupId: String, preselect: String) -> Unit = { _, _ -> },
 ) {
     val c = EvenlyTheme.colors
     var tab by rememberSaveable(stateSaver = RootTabSaver) { mutableStateOf(RootTab.Groups) }
@@ -100,6 +101,7 @@ fun MainShell(
                             },
                             onEditExpense = onEditExpense,
                             onShareQuickSplit = onShareQuickSplit,
+                onMakeGroup = onMakeGroup,
                         )
                     }
 

@@ -78,6 +78,8 @@ class PeopleRepositoryImpl(
                             BillPerson(it.userId, it.displayName.orEmpty(), it.isPlaceholder, it.userCreatedAt)
                         },
                     isOneTime = first.groupKind == GroupEntity.KIND_QUICK,
+                    amountSubunits = first.amountSubunits,
+                    currency = first.currency,
                 )
             }
         }

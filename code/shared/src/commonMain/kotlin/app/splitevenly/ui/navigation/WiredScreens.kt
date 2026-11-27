@@ -339,6 +339,7 @@ fun HomeRoute(
     onOpenSettings: () -> Unit = {},
     onEditExpense: (groupId: String, expenseId: String, itemized: Boolean) -> Unit = { _, _, _ -> },
     onShareQuickSplit: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
+    onMakeGroup: (anchorGroupId: String, preselect: String) -> Unit = { _, _ -> },
 ) {
     val vm = koinViewModel<HomeViewModel>()
     val scope = rememberCoroutineScope()
@@ -363,6 +364,7 @@ fun HomeRoute(
     val state by vm.state.collectAsStateWithLifecycle()
     val profile by profiles.observeProfile().collectAsStateWithLifecycle(null)
     val name = profile?.displayName?.takeIf { it.isNotBlank() && it != "You" } ?: "there"
+    val suggestion = rememberMakeGroupSuggestion(meId)
     HomeScreen(
         state = state,
         userName = name,
@@ -394,6 +396,11 @@ fun HomeRoute(
             }
         },
         onShareQuickSplit = onShareQuickSplit,
+        onMakeGroup = onMakeGroup,
+        makeGroupCard = suggestion?.card,
+        onMakeGroupFromCard = { suggestion?.let { onMakeGroup(it.anchorGroupId, it.preselect) } },
+        onMakeGroupNotNow = { suggestion?.notNow?.invoke() },
+        onMakeGroupNever = { suggestion?.never?.invoke() },
         onDeleteQuickSplit = { id -> meId?.let { me -> scope.launch { groups.deleteGroup(GroupId(id), me) } } },
         onArchive = { id -> meId?.let { me -> scope.launch { groups.setArchived(GroupId(id), me, archived = true) } } },
         onUnarchive = { id -> meId?.let { me -> scope.launch { groups.setArchived(GroupId(id), me, archived = false) } } },
@@ -590,6 +597,7 @@ fun HomeGateRoute(
     onEditExpense: (groupId: String, expenseId: String, itemized: Boolean) -> Unit = { _, _, _ -> },
     onOpenPerson: (String) -> Unit = {},
     onShareQuickSplit: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
+    onMakeGroup: (anchorGroupId: String, preselect: String) -> Unit = { _, _ -> },
 ) {
     val auth = koinInject<AuthSession>()
     val gate = koinViewModel<HomeGateViewModel>()
@@ -626,6 +634,7 @@ fun HomeGateRoute(
                 onEditExpense = onEditExpense,
                 onOpenPerson = onOpenPerson,
                 onShareQuickSplit = onShareQuickSplit,
+                onMakeGroup = onMakeGroup,
             )
         }
     }

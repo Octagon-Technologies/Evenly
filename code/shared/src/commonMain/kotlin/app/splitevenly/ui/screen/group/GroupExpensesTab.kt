@@ -163,6 +163,8 @@ fun GroupExpensesTab(
     /** How a finished claim ended, when that needs saying (someone else won it, or it couldn't be confirmed). */
     claimNoticeText: String? = null,
     onDismissClaimNotice: () -> Unit = {},
+    // A route-owned prompt at the very top of the feed (make-a-group's "Back to one-time bills").
+    topBanner: @Composable () -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
     val rowActions = ExpenseRowActions(onOpenExpense, onEditExpense, onDeleteExpense)
@@ -236,6 +238,7 @@ fun GroupExpensesTab(
                     item(key = "feed-header") {
                         Column {
                             if (offline) EvBanner("Offline. Your changes will sync.")
+                            topBanner()
                             if (filterActive) FilterChipRow(onClearFilter)
                             if (unresolvedBills.isNotEmpty()) {
                                 UnresolvedBillsSection(unresolvedBills, claimsExpanded, { claimsExpanded = !claimsExpanded }, onOpenBill)

@@ -42,4 +42,6 @@ data class BillPersonRow(
     @ColumnInfo(name = "is_placeholder") val isPlaceholder: Boolean,
     @ColumnInfo(name = "user_created_at") val userCreatedAt: Long,
     @ColumnInfo(name = "group_kind") val groupKind: String,
+    @ColumnInfo(name = "amount_subunits") val amountSubunits: Long,
+    @ColumnInfo(name = "currency") val currency: String,
 )
