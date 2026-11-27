@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telling two Sams apart</title>
+<style>
+  :root {
+    --page: #F6F7FB; --card: #FFFFFF; --ink: #0F1222; --ink2: #545A70; --ink3: #8A90A6;
+    --blue: #3762E3; --blueText: #3762E3; --blueTint: #E8EEFD; --border: #E3E6EF;
+    --frame: #E9EBF2; --green: #1F9D63; --greenTint: #E4F5EC; --amber: #B7791F; --amberTint: #FDF4E3;
+    --red: #C2412D; --redTint: #FBEAE6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--frame); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif; color: var(--ink); }
+  header, .sec-head { max-width: 1280px; margin: 0 auto; padding: 28px 16px 4px; }
+  h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: -.3px; }
+  h2 { font-size: 18px; margin: 0 0 4px; }
+  header p, .sec-head p { margin: 0 0 6px; color: var(--ink2); max-width: 860px; }
+  .rec { display: inline-block; background: var(--greenTint); color: var(--green); font-weight: 700; font-size: 12px; border-radius: 999px; padding: 2px 9px; margin-left: 6px; vertical-align: 2px; }
+  .flow { max-width: 1280px; margin: 0 auto; padding: 16px 16px 30px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px; }
+  .step-label { font-weight: 700; font-size: 13px; margin-bottom: 4px; }
+  .note { font-size: 12.5px; color: var(--ink2); margin: 0 0 10px; max-width: 340px; min-height: 52px; }
+  .phone { width: 100%; max-width: 340px; aspect-ratio: 340/600; background: var(--page); border-radius: 34px; border: 8px solid #10131F; position: relative; overflow: hidden; }
+  .scroll { position: absolute; inset: 0; overflow: hidden; padding: 0 14px; }
+  .bar { height: 46px; display: flex; align-items: center; font-weight: 700; font-size: 15px; gap: 10px; }
+  .bar .back { color: var(--blueText); font-size: 22px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px; margin-bottom: 9px; }
+  .muted { color: var(--ink3); font-size: 12.5px; }
+  .btn { display: block; text-align: center; border-radius: 11px; padding: 10px; font-weight: 600; font-size: 13.5px; }
+  .btn.pri { background: var(--blue); color: #fff; }
+  .btn.sec { background: var(--blueTint); color: var(--blueText); }
+  .btn.ghost { color: var(--ink2); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--card); border-radius: 22px 22px 0 0; padding: 10px 14px 16px; box-shadow: 0 -6px 24px rgba(0,0,0,.14); }
+  .dim { position: absolute; inset: 0; background: rgba(15,18,34,.35); }
+  .grab { width: 36px; height: 4px; border-radius: 4px; background: var(--border); margin: 0 auto 10px; }
+  .sheet h3 { margin: 0 0 6px; font-size: 16px; }
+  .av { width: 30px; height: 30px; border-radius: 50%; background: var(--blueTint); color: var(--blueText); display: grid; place-items: center; font-weight: 700; font-size: 12px; flex: none; }
+  .av.b { background: var(--amberTint); color: var(--amber); }
+  .row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+  .row:last-child { border-bottom: 0; }
+  .row .r { margin-left: auto; text-align: right; }
+  .mono { font-family: ui-monospace, Menlo, monospace; font-weight: 700; }
+  .owed { color: var(--green); }
+  .lnk { color: var(--blueText); font-weight: 600; font-size: 12.5px; }
+  .field { border: 1.5px solid var(--blue); border-radius: 11px; padding: 9px 11px; font-size: 14px; margin: 4px 0 10px; background: var(--card); }
+  .label { font-size: 12px; font-weight: 600; color: var(--ink2); margin-top: 8px; }
+  .secttl { font-size: 12px; font-weight: 700; color: var(--ink3); text-transform: uppercase; letter-spacing: .4px; margin: 14px 0 7px; }
+  .bad { background: var(--redTint); border: 1px solid #F1C6BD; border-radius: 12px; padding: 10px 11px; font-size: 12.5px; color: var(--red); margin-top: 8px; }
+  .pill { display: inline-block; font-size: 11.5px; font-weight: 600; background: var(--page); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; color: var(--ink2); margin: 3px 4px 0 0; }
+  .cmp { max-width: 1280px; margin: 0 auto 40px; padding: 0 16px; }
+  table { border-collapse: collapse; width: 100%; background: var(--card); border-radius: 14px; overflow: hidden; border: 1px solid var(--border); }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: top; }
+  th { background: var(--page); font-size: 12px; color: var(--ink2); }
+  .tw { overflow-x: auto; }
+  @media (max-width: 420px) { .flow { grid-template-columns: 1fr; } }
+</style>
+<style>
+  .chip { display:inline-flex; align-items:center; gap:4px; font-size:11.5px; font-weight:600; border-radius:999px; padding:3px 9px; margin:4px 4px 0 0; background:var(--blueTint); color:var(--blueText); white-space:nowrap; }
+  .chip.am { background:var(--amberTint); color:var(--amber); }
+  .chip.on { box-shadow:0 0 0 2px var(--blue); }
+  .case { display:inline-block; font-size:11px; font-weight:700; border-radius:6px; padding:1px 7px; margin-right:6px; vertical-align:1px; }
+  .case.same { background:var(--greenTint); color:var(--green); }
+  .case.diff { background:var(--amberTint); color:var(--amber); }
+  .pop { position:absolute; left:40px; right:14px; background:var(--card); border:1px solid var(--border); border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,.14); font-size:13px; z-index:3; }
+  .pop div { padding:10px 12px; border-bottom:1px solid var(--border); } .pop div:last-child { border-bottom:0; }
+  .sugg { border-bottom:1px solid var(--border); padding:9px 0; display:flex; gap:10px; align-items:center; font-size:13.5px; }
+  .kb { position:absolute; left:0; right:0; bottom:0; height:150px; background:#D3D6DE; }
+  .tick { width:20px; height:20px; border-radius:6px; border:2px solid var(--border); flex:none; display:grid; place-items:center; font-size:12px; }
+  .tick.on { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .web { background:#fff; }
+  .url { font-family:ui-monospace,Menlo,monospace; font-size:11px; color:var(--ink3); text-align:center; padding:8px 0 4px; }
+  .sig { font-size:12px; color:var(--ink2); display:flex; gap:6px; align-items:flex-start; margin-top:6px; }
+  .verdict { max-width:1280px; margin:0 auto 40px; padding:0 16px; }
+  .verdict .card { max-width:860px; }
+</style>
+</head><body>
+<header>
+  <h1>Telling two Sams apart, using what the app already knows</h1>
+  <p>We don't know "from work" or "neighbour". We do know, for every hand-typed name: <b>which bill</b> it was on (title,
+  emoji, date, amount), <b>who else</b> was on it, <b>who typed it</b>, and whether a <b>phone claimed it</b> from the link.
+  Each idea below uses some of those, and is shown for both cases:
+  <span class="case same">Same Sam</span> (the usual case, which must stay effortless) and
+  <span class="case diff">Two Sams</span>.</p>
+</header>
+
+<!-- ───────────── 1 ───────────── -->
+<div class="sec-head"><h2>1 · Ask when the name is typed, not when the group is made <span class="rec">Recommended</span></h2>
+  <p>When you add "Sam" to a new one-time bill and you already have a Sam, the app offers the existing Sam, with
+  the bill you last split with them as the reminder. That is the moment you know who you mean, so the question is
+  answered before it ever becomes a grouping problem. Pick the suggestion and they're the same person. Pick "Someone
+  new" and they're kept apart for good.</p></div>
+<div class="flow">
+  <div>
+    <div class="step-label"><span class="case same">Same Sam</span>Typing "Sam" on the Uber bill</div>
+    <p class="note">One tap on the suggestion, which is no more work than finishing the name. The reminder is the last bill and
+    who was on it.</p>
+    <div class="phone"><div class="scroll">
+      <div class="bar"><span class="back">‹</span>Who's splitting?</div>
+      <div class="field">Sam|</div>
+      <div class="sugg"><div class="av">S</div><div><b>Sam</b><div class="muted">🍝 Dinner at Nopa · Nov 12 · with Bob</div></div><span class="r lnk" style="margin-left:auto">Add</span></div>
+      <div class="sugg"><div class="av" style="background:var(--page);color:var(--ink3)">+</div><div>Someone new named "Sam"</div></div>
+      <div class="kb"></div>
+    </div></div>
+  </div>
+  <div>
+    <div class="step-label"><span class="case diff">Two Sams</span>Tap "Someone new"</div>
+    <p class="note">The new Sam is saved as "not the Nopa Sam". If two Sams are ever on screen together, each is shown with its
+    own bill as a chip (idea 2), so no extra naming is needed.</p>
+    <div class="phone"><div class="scroll">
+      <div class="bar"><span class="back">‹</span>Who's splitting?</div>
+      <div class="field">Sam|</div>
+      <div class="sugg"><div class="av">S</div><div><b>Sam</b><div class="muted">🍝 Dinner at Nopa · Nov 12 · with Bob</div></div></div>
+      <div class="sugg" style="background:var(--blueTint);margin:0 -14px;padding:9px 14px"><div class="av b">+</div><div><b>Someone new named "Sam"</b></div></div>
+      <div class="kb"></div>
+    </div></div>
+  </div>
+  <div>
+    <div class="step-label">Later: the group already knows</div>
+    <p class="note">When the make-a-group card appears, there is nothing left to ask. In the two-Sams case the card
+    doesn't even appear, because the people aren't the same.</p>
+    <div class="phone"><div class="scroll">
+      <div class="bar">Home</div>
+      <div class="card" style="border:1.5px solid var(--blue)"><span class="case same">Same Sam</span>
+        <b style="display:block;margin-top:6px">Make a group with Bob and Sam?</b>
+        <div class="muted" style="margin:3px 0 10px">You've split 2 bills with the same people.</div>
+        <span class="btn pri">Make a group</span></div>
+      <div class="card"><span class="case diff">Two Sams</span>
+        <div class="muted" style="margin-top:6px">No card. Bob is on both bills, but each Sam is on only one, so the bills show up under
+        "Some of the same people" if you open the picker yourself.</div></div>
+    </div></div>
+  </div>
+</div>
+
+<!-- ───────────── 2 ───────────── -->
+<div class="sec-head"><h2>2 · Bills as chips on each person</h2>
+  <p>This is your chip idea, with the bill standing in for "from work". On the naming screen (3.6), every person shows the
+  bills they're on as chips. A combined Sam has two chips. If that's wrong, drag a chip out, or tap it and choose
+  "A different Sam". The person who was on that bill is pulled out, and the chip becomes their label.</p></div>
+<div class="flow">
+  <div>
+    <div class="step-label"><span class="case same">Same Sam</span>3.6 as it opens</div>
+    <p class="note">Reads naturally: Sam was at both. Nothing to do; Create.</p>
+    <div class="phone"><div class="scroll">
+      <div class="bar"><span class="back">‹</span>New group</div>
+      <div class="label">Name</div><div class="field">🏔️ Bob &amp; Sam</div>
+      <div class="secttl">People</div>
+      <div class="card" style="padding:4px 12px">
+        <div class="row"><div class="av">B</div><div>Bob<div><span class="chip">🍝 Nopa</span><span class="chip">🚕 Uber</span></div></div></div>
+        <div class="row"><div class="av">S</div><div>Sam<div><span class="chip">🍝 Nopa</span><span class="chip">🚕 Uber</span></div></div></div>
+      </div>
+      <div style="position:absolute;left:14px;right:14px;bottom:16px"><span class="btn pri">Create group</span></div>
+    </div></div>
+  </div>
+  <div>
+    <div class="step-label"><span class="case diff">Two Sams</span>Tap Sam's Uber chip</div>
+    <p class="note">The choices name the bill and the people, so the question answers itself.</p>
+    <div class="phone"><div class="scroll">
+      <div class="bar"><span class="back">‹</span>New group</div>
+      <div class="label">Name</div><div class="field">🏔️ Bob &amp; Sam</div>
+      <div class="secttl">People</div>
+      <div class="card" style="padding:4px 12px">
+        <div class="row"><div class="av">B</div><div>Bob<div><span class="chip">🍝 Nopa</span><span class="chip">🚕 Uber</span></div></div></div>
+        <div class="row"><div class="av">S</div><div>Sam<div><span class="chip">🍝 Nopa</span><span class="chip on">🚕 Uber</span></div></div></div>
+      </div>
+      <div class="pop" style="top:300px"><div class="muted">Sam on 🚕 Uber to the airport, Nov 19</div><div><b>A different Sam</b></div><div>Same Sam</div></div>
+    </div></div>
+  </div>
+  <div>
+    <div class="step-label">After: two Sams, told apart by their bill</div>
+    <p class="note">In the group they read "Sam · Nopa" and "Sam · Uber" until one of them signs in and their real name
+    takes over. No typing.</p>
+    <div class="phone"><div class="scroll">
+      <div class="bar"><span class="back">‹</span>New group</div>
+      <div class="label">Name</div><div class="field">🏔️ Bob &amp; Sam</div>
+      <div class="secttl">People</div>
+      <div class="card" style="padding:4px 12px">
+        <div class="row"><div class="av">B</div><div>Bob<div><span class="chip">🍝 Nopa</span><span class="chip">🚕 Uber</span></div></div></div>
+        <div class="row"><div class="av">S</div><div>Sam<div><span class="chip">🍝 Nopa</span></div></div></div>
+        <div class="row"><div class="av b">S</div><div>Sam<div><span class="chip am">🚕 Uber</span></div></div></div>
+      </div>
+      <div style="position:absolute;left:14px;right:14px;bottom:16px"><span class="btn pri">Create group</span></div>
+    </div></div>
+  </div>
+</div>
+
+<!-- ───────────── 3 ───────────── -->
+<div class="sec-head"><h2>3 · Let Sam sort it out</h2>
+  <p>Sam is the one person who knows for sure. When Sam taps "That's me" on the group's link, the page lists the bills
+  under that name and asks which ones were him. You never have to think about it, but it only catches the mix-up
+  once one of the Sams opens the link.</p></div>
+<div class="flow">
+  <div>
+    <div class="step-label"><span class="case same">Same Sam</span>Sam opens the link</div>
+    <p class="note">Both are ticked already. "That's right" is one tap, the same as today's claim.</p>
+    <div class="phone web"><div class="scroll">
+      <div class="url">split-evenly.app</div>
+      <h3 style="margin:10px 0 4px">Hi Sam. Were these yours?</h3>
+      <div class="muted" style="margin-bottom:8px">Andrew split these with someone called Sam.</div>
+      <div class="card"><div class="row"><div class="tick on">✓</div><div>🍝 Dinner at Nopa<div class="muted">Nov 12 · with Bob · $32.00</div></div></div>
+        <div class="row"><div class="tick on">✓</div><div>🚕 Uber to the airport<div class="muted">Nov 19 · with Bob · $16.00</div></div></div></div>
+      <div style="position:absolute;left:14px;right:14px;bottom:16px"><span class="btn pri">That's right</span></div>
+    </div></div>
+  </div>
+  <div>
+    <div class="step-label"><span class="case diff">Two Sams</span>Work-Sam unticks the Uber</div>
+    <p class="note">He claims only Nopa. The Uber stays with an unclaimed "Sam" for the neighbour, and Andrew sees a quiet
+    "Sam was only on Nopa" in the group's history.</p>
+    <div class="phone web"><div class="scroll">
+      <div class="url">split-evenly.app</div>
+      <h3 style="margin:10px 0 4px">Hi Sam. Were these yours?</h3>
+      <div class="muted" style="margin-bottom:8px">Andrew split these with someone called Sam.</div>
+      <div class="card"><div class="row"><div class="tick on">✓</div><div>🍝 Dinner at Nopa<div class="muted">Nov 12 · with Bob · $32.00</div></div></div>
+        <div class="row"><div class="tick"></div><div>🚕 Uber to the airport<div class="muted">Nov 19 · with Bob · $16.00</div></div></div></div>
+      <div style="position:absolute;left:14px;right:14px;bottom:16px"><span class="btn pri">Only these were mine</span></div>
+    </div></div>
+  </div>
+</div>
+
+<!-- ───────────── 4 ───────────── -->
+<div class="sec-head"><h2>4 · Only ask when the clues disagree</h2>
+  <p>The app combines silently unless something points the other way. Clues it has: two <b>different phones</b> each
+  claimed "Sam" from a link, or the two Sams were <b>typed by different people</b> (you typed one, Bob typed the other).
+  Only then does 3.6 show one line with the clue. (The "same phone" clue needs a small addition: the web page would
+  send all the names that browser has claimed, not just this bill's.)</p></div>
+<div class="flow">
+  <div>
+    <div class="step-label"><span class="case same">Same Sam</span>No conflicting clue</div>
+    <p class="note">Nothing shown. Today's 3.6, unchanged.</p>
+    <div class="phone short" style="aspect-ratio:340/420"><div class="scroll">
+      <div class="bar"><span class="back">‹</span>New group</div>
+      <div class="secttl">People</div>
+      <div class="card" style="padding:4px 12px">
+        <div class="row"><div class="av">B</div>Bob</div><div class="row"><div class="av">S</div>Sam</div></div>
+    </div></div>
+  </div>
+  <div>
+    <div class="step-label"><span class="case diff">Two Sams</span>Two phones each said "I'm Sam"</div>
+    <p class="note">One line, with the clue in plain words and the two answers. It never appears without a reason.</p>
+    <div class="phone short" style="aspect-ratio:340/420"><div class="scroll">
+      <div class="bar"><span class="back">‹</span>New group</div>
+      <div class="secttl">People</div>
+      <div class="card" style="padding:4px 12px">
+        <div class="row"><div class="av">B</div>Bob</div>
+        <div class="row"><div class="av">S</div><div>Sam<div class="sig">⚠︎ Two different phones claimed Sam: one on 🍝 Nopa, one on 🚕 Uber.</div>
+          <div><span class="chip">Same Sam</span><span class="chip am">Two people</span></div></div></div></div>
+    </div></div>
+  </div>
+</div>
+
+<!-- ───────────── 5 ───────────── -->
+<div class="sec-head"><h2>5 · Fix it any time from the person</h2>
+  <p>Not a prompt, a repair. In the group, tap Sam: his total is already broken down by bill (balances are never
+  netted), so each bill row can offer "Not this Sam". It works long after the group is in use, which the undo does not.</p></div>
+<div class="flow">
+  <div>
+    <div class="step-label"><span class="case same">Same Sam</span>Sam's page in the group</div>
+    <p class="note">Looks like any person's page. The option sits in each bill's menu, out of the way.</p>
+    <div class="phone short" style="aspect-ratio:340/440"><div class="scroll">
+      <div class="bar"><span class="back">‹</span>Sam</div>
+      <div class="card"><div class="muted">Owes you</div><div class="mono owed" style="font-size:24px">$48.00</div></div>
+      <div class="card" style="padding:4px 12px">
+        <div class="row">🍝 Dinner at Nopa<div class="r mono owed">$32.00</div></div>
+        <div class="row">🚕 Uber to the airport<div class="r mono owed">$16.00</div></div></div>
+    </div></div>
+  </div>
+  <div>
+    <div class="step-label"><span class="case diff">Two Sams</span>Long-press the Uber row</div>
+    <p class="note">Moves that bill's Sam out into a separate person, labelled by the bill, with his payments.
+    Works only on bills that came from a one-time split; later bills are assigned to one Sam or the other when they're added.</p>
+    <div class="phone short" style="aspect-ratio:340/440"><div class="scroll">
+      <div class="bar"><span class="back">‹</span>Sam</div>
+      <div class="card"><div class="muted">Owes you</div><div class="mono owed" style="font-size:24px">$48.00</div></div>
+      <div class="card" style="padding:4px 12px">
+        <div class="row">🍝 Dinner at Nopa<div class="r mono owed">$32.00</div></div>
+        <div class="row" style="background:var(--blueTint);margin:0 -12px;padding:9px 12px">🚕 Uber to the airport<div class="r mono owed">$16.00</div></div></div>
+      <div class="pop" style="top:236px"><div><b>Not this Sam</b><div class="muted">A different Sam was on this bill</div></div><div>Open bill</div></div>
+    </div></div>
+  </div>
+</div>
+
+<div class="verdict"><div class="card">
+  <b>How they combine.</b>
+  <p class="muted" style="margin:6px 0 0;font-size:13px">Idea 1 stops most mix-ups when the name is typed. Idea 2 is the visible check when the group is made,
+  and in the usual case it costs nothing. Idea 5 is the repair that is always there. Ideas 3 and 4 need web or server work
+  and can come later. All five share one model: a person in a group remembers which bill they came from, so
+  separating them is always exact, never a guess.</p>
+</div></div>
+</body></html>

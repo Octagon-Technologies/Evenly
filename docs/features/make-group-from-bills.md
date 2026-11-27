@@ -362,6 +362,7 @@ versions to support.
 
 Still open:
 1. **Two different people with the same typed name** (e.g. two Sams) get treated as one person. See the
-   mock `design/brainstorm/make-group-same-name.html` for the situation and the options; pick one.
+   mocks `design/brainstorm/make-group-same-name.html` (the situation; A-D rejected by the owner) and
+   `design/brainstorm/make-group-same-name-ideas.html` (ideas 1-5 using bill context); pick one.
 2. **Old links now open the whole group.** A friend who only had the link to one dinner can see every
    bill in the group once they join. This follows from the decision above; flagged so it is a known choice.
