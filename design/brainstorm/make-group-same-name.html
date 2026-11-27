@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two Sams, one group</title>
+<style>
+  :root {
+    --page: #F6F7FB; --card: #FFFFFF; --ink: #0F1222; --ink2: #545A70; --ink3: #8A90A6;
+    --blue: #3762E3; --blueText: #3762E3; --blueTint: #E8EEFD; --border: #E3E6EF;
+    --frame: #E9EBF2; --green: #1F9D63; --greenTint: #E4F5EC; --amber: #B7791F; --amberTint: #FDF4E3;
+    --red: #C2412D; --redTint: #FBEAE6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--frame); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif; color: var(--ink); }
+  header, .sec-head { max-width: 1280px; margin: 0 auto; padding: 28px 16px 4px; }
+  h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: -.3px; }
+  h2 { font-size: 18px; margin: 0 0 4px; }
+  header p, .sec-head p { margin: 0 0 6px; color: var(--ink2); max-width: 860px; }
+  .rec { display: inline-block; background: var(--greenTint); color: var(--green); font-weight: 700; font-size: 12px; border-radius: 999px; padding: 2px 9px; margin-left: 6px; vertical-align: 2px; }
+  .flow { max-width: 1280px; margin: 0 auto; padding: 16px 16px 30px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px; }
+  .step-label { font-weight: 700; font-size: 13px; margin-bottom: 4px; }
+  .note { font-size: 12.5px; color: var(--ink2); margin: 0 0 10px; max-width: 340px; min-height: 52px; }
+  .phone { width: 100%; max-width: 340px; aspect-ratio: 340/600; background: var(--page); border-radius: 34px; border: 8px solid #10131F; position: relative; overflow: hidden; }
+  .scroll { position: absolute; inset: 0; overflow: hidden; padding: 0 14px; }
+  .bar { height: 46px; display: flex; align-items: center; font-weight: 700; font-size: 15px; gap: 10px; }
+  .bar .back { color: var(--blueText); font-size: 22px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px; margin-bottom: 9px; }
+  .muted { color: var(--ink3); font-size: 12.5px; }
+  .btn { display: block; text-align: center; border-radius: 11px; padding: 10px; font-weight: 600; font-size: 13.5px; }
+  .btn.pri { background: var(--blue); color: #fff; }
+  .btn.sec { background: var(--blueTint); color: var(--blueText); }
+  .btn.ghost { color: var(--ink2); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--card); border-radius: 22px 22px 0 0; padding: 10px 14px 16px; box-shadow: 0 -6px 24px rgba(0,0,0,.14); }
+  .dim { position: absolute; inset: 0; background: rgba(15,18,34,.35); }
+  .grab { width: 36px; height: 4px; border-radius: 4px; background: var(--border); margin: 0 auto 10px; }
+  .sheet h3 { margin: 0 0 6px; font-size: 16px; }
+  .av { width: 30px; height: 30px; border-radius: 50%; background: var(--blueTint); color: var(--blueText); display: grid; place-items: center; font-weight: 700; font-size: 12px; flex: none; }
+  .av.b { background: var(--amberTint); color: var(--amber); }
+  .row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+  .row:last-child { border-bottom: 0; }
+  .row .r { margin-left: auto; text-align: right; }
+  .mono { font-family: ui-monospace, Menlo, monospace; font-weight: 700; }
+  .owed { color: var(--green); }
+  .lnk { color: var(--blueText); font-weight: 600; font-size: 12.5px; }
+  .field { border: 1.5px solid var(--blue); border-radius: 11px; padding: 9px 11px; font-size: 14px; margin: 4px 0 10px; background: var(--card); }
+  .label { font-size: 12px; font-weight: 600; color: var(--ink2); margin-top: 8px; }
+  .secttl { font-size: 12px; font-weight: 700; color: var(--ink3); text-transform: uppercase; letter-spacing: .4px; margin: 14px 0 7px; }
+  .bad { background: var(--redTint); border: 1px solid #F1C6BD; border-radius: 12px; padding: 10px 11px; font-size: 12.5px; color: var(--red); margin-top: 8px; }
+  .pill { display: inline-block; font-size: 11.5px; font-weight: 600; background: var(--page); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; color: var(--ink2); margin: 3px 4px 0 0; }
+  .cmp { max-width: 1280px; margin: 0 auto 40px; padding: 0 16px; }
+  table { border-collapse: collapse; width: 100%; background: var(--card); border-radius: 14px; overflow: hidden; border: 1px solid var(--border); }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: top; }
+  th { background: var(--page); font-size: 12px; color: var(--ink2); }
+  .tw { overflow-x: auto; }
+  @media (max-width: 420px) { .flow { grid-template-columns: 1fr; } }
+</style></head><body>
+
+<header>
+  <h1>Two different Sams, one group</h1>
+  <p>Open question 1 from <code>docs/features/make-group-from-bills.md</code>. People typed by hand have no account,
+  so the app can only go by their name. When two one-time bills each have a "Sam", the app guesses they are the same
+  person. That is right almost every time. This page shows the one time it is wrong, and four ways to handle it.</p>
+</header>
+
+<div class="sec-head"><h2>1 · How it goes wrong</h2>
+  <p>You split a dinner with Bob and <b>Sam from work</b>. A week later you split an Uber with Bob and
+  <b>Sam your neighbour</b>. You typed "Sam" both times.</p></div>
+<div class="flow">
+  <div>
+    <div class="step-label">a · Two one-time bills</div>
+    <p class="note">Two different Sams. Nothing on screen tells them apart, because you only typed a first name.</p>
+    <div class="phone"><div class="scroll">
+      <div class="bar">Home</div>
+      <div class="card"><b>Dinner at Nopa</b><div class="muted">You, Bob, Sam · $96.00</div>
+        <div class="row"><div class="av">S</div>Sam <span class="muted">(from work)</span><div class="r mono owed">$32.00</div></div></div>
+      <div class="card"><b>Uber to the airport</b><div class="muted">You, Bob, Sam · $48.00</div>
+        <div class="row"><div class="av b">S</div>Sam <span class="muted">(neighbour)</span><div class="r mono owed">$16.00</div></div></div>
+      <p class="muted">The grey labels are for this mock only. The app doesn't show them.</p>
+    </div></div>
+  </div>
+  <div>
+    <div class="step-label">b · The app suggests a group</div>
+    <p class="note">To the app, both bills have "Bob and Sam", so it shows the strong card (3.1).</p>
+    <div class="phone"><div class="scroll">
+      <div class="bar">Home</div>
+      <div class="card" style="border:1.5px solid var(--blue)">
+        <b>Make a group with Bob and Sam?</b>
+        <div class="muted" style="margin:3px 0 10px">You've split 2 bills with the same people.</div>
+        <span class="btn pri">Make a group</span><span class="btn ghost">Not now</span></div>
+    </div></div>
+  </div>
+  <div>
+    <div class="step-label">c · The result: one Sam</div>
+    <p class="note">Both Sams become one "Sam" who owes $48. When work-Sam opens the link and taps "That's me", he sees
+    the neighbour's Uber too.</p>
+    <div class="phone"><div class="scroll">
+      <div class="bar"><span class="back">‹</span>Bob &amp; Sam</div>
+      <div class="card">
+        <div class="row"><div class="av">B</div>Bob<div class="r mono owed">$48.00</div></div>
+        <div class="row"><div class="av">S</div>Sam<div class="r mono owed">$48.00</div></div></div>
+      <div class="bad">Wrong: $32 is work-Sam's and $16 is the neighbour's. Neither of them owes $48.</div>
+    </div></div>
+  </div>
+</div>
+
+<div class="sec-head"><h2>2 · Option A: show who's being combined, with a one-tap split <span class="rec">Recommended</span></h2>
+  <p>The naming screen (3.6) lists the people. A name that comes from more than one bill says which bills it is on,
+  and has a "Different people?" link. You only notice it if it's wrong. If it's right, you don't have to do anything.</p></div>
+<div class="flow">
+  <div>
+    <div class="step-label">A1 · 3.6, with the people listed</div>
+    <p class="note">The extra line under each combined name is the only change. Create works exactly as before.</p>
+    <div class="phone"><div class="scroll">
+      <div class="bar"><span class="back">‹</span>New group</div>
+      <div class="label">Name</div><div class="field">🏔️ Bob &amp; Sam</div>
+      <div class="secttl">People</div>
+      <div class="card" style="padding:4px 12px">
+        <div class="row"><div class="av">Y</div>You</div>
+        <div class="row"><div class="av">B</div><div>Bob<div class="muted">On both bills</div></div></div>
+        <div class="row"><div class="av">S</div><div>Sam<div class="muted">On both bills</div></div><span class="r lnk">Different people?</span></div>
+      </div>
+      <div style="position:absolute;left:14px;right:14px;bottom:16px"><span class="btn pri">Create group</span></div>
+    </div></div>
+  </div>
+  <div>
+    <div class="step-label">A2 · Tap "Different people?"</div>
+    <p class="note">One question, naming the bills. Two Sams can't share one name in a group, so the second one
+    needs a short label, which is prefilled and can be edited.</p>
+    <div class="phone"><div class="scroll">
+      <div class="bar"><span class="back">‹</span>New group</div>
+      <div class="dim"></div>
+      <div class="sheet"><div class="grab"></div>
+        <h3>Two different Sams?</h3>
+        <div class="muted" style="margin-bottom:8px">Sam on <b>Dinner at Nopa</b> and Sam on <b>Uber to the airport</b>.</div>
+        <div class="label">Name the Sam on Uber to the airport</div>
+        <div class="field">Sam 2</div>
+        <span class="btn pri">They're different</span>
+        <span class="btn ghost">Same person</span>
+      </div>
+    </div></div>
+  </div>
+  <div>
+    <div class="step-label">A3 · Back on 3.6</div>
+    <p class="note">Now there are two names, each on one bill. The app also remembers "these are not the same", so the
+    People tab and future suggestions agree.</p>
+    <div class="phone"><div class="scroll">
+      <div class="bar"><span class="back">‹</span>New group</div>
+      <div class="label">Name</div><div class="field">🏔️ Bob &amp; Sam</div>
+      <div class="secttl">People</div>
+      <div class="card" style="padding:4px 12px">
+        <div class="row"><div class="av">Y</div>You</div>
+        <div class="row"><div class="av">B</div><div>Bob<div class="muted">On both bills</div></div></div>
+        <div class="row"><div class="av">S</div><div>Sam<div class="muted">Dinner at Nopa</div></div></div>
+        <div class="row"><div class="av b">S</div><div>Sam 2<div class="muted">Uber to the airport</div></div><span class="r lnk">Same person?</span></div>
+      </div>
+      <div style="position:absolute;left:14px;right:14px;bottom:16px"><span class="btn pri">Create group</span></div>
+    </div></div>
+  </div>
+</div>
+
+<div class="sec-head"><h2>3 · The other options</h2></div>
+<div class="flow">
+  <div>
+    <div class="step-label">B · Always ask before combining</div>
+    <p class="note">Every combined name gets this question before Create. Safe, but it asks "Is Bob the same Bob?" every
+    time, and that question is almost always pointless.</p>
+    <div class="phone"><div class="scroll">
+      <div class="bar"><span class="back">‹</span>New group</div>
+      <div class="dim"></div>
+      <div class="sheet"><div class="grab"></div>
+        <h3>Same people on both bills?</h3>
+        <div class="row"><div class="av">B</div>Bob<span class="r"><span class="pill">Same</span><span class="pill">Different</span></span></div>
+        <div class="row"><div class="av">S</div>Sam<span class="r"><span class="pill">Same</span><span class="pill">Different</span></span></div>
+        <span class="btn pri" style="margin-top:10px">Continue</span>
+      </div>
+    </div></div>
+  </div>
+  <div>
+    <div class="step-label">C · Never combine typed names</div>
+    <p class="note">Every name stays separate: "Sam" and "Sam 2", "Bob" and "Bob 2". It's never wrong, but it's wrong to
+    look at in the common case, and there is no tool to combine them later inside a group.</p>
+    <div class="phone"><div class="scroll">
+      <div class="bar"><span class="back">‹</span>Bob &amp; Sam</div>
+      <div class="card">
+        <div class="row"><div class="av">B</div>Bob<div class="r mono owed">$32.00</div></div>
+        <div class="row"><div class="av">B</div>Bob 2<div class="r mono owed">$16.00</div></div>
+        <div class="row"><div class="av">S</div>Sam<div class="r mono owed">$32.00</div></div>
+        <div class="row"><div class="av b">S</div>Sam 2<div class="r mono owed">$16.00</div></div></div>
+    </div></div>
+  </div>
+  <div>
+    <div class="step-label">D · Combine silently, rely on undo</div>
+    <p class="note">What the brief does today. If you notice, "Back to one-time bills" undoes it, but only until
+    someone adds an expense. After that, the two Sams stay one person for good.</p>
+    <div class="phone"><div class="scroll">
+      <div class="bar"><span class="back">‹</span>Bob &amp; Sam</div>
+      <div class="card" style="display:flex;align-items:center;gap:8px">
+        <span class="muted" style="flex:1">Made from 2 one-time bills</span><span class="lnk">Back to one-time bills</span></div>
+      <div class="card">
+        <div class="row"><div class="av">B</div>Bob<div class="r mono owed">$48.00</div></div>
+        <div class="row"><div class="av">S</div>Sam<div class="r mono owed">$48.00</div></div></div>
+    </div></div>
+  </div>
+</div>
+
+<div class="cmp"><div class="tw"><table>
+  <tr><th>Option</th><th>Extra taps when names are right</th><th>Catches two Sams</th><th>Cost</th></tr>
+  <tr><td><b>A · Show + split</b> (recommended)</td><td>0</td><td>If you glance at the list</td><td>One list on 3.6 and one sheet. Keeps D's undo as a backstop.</td></tr>
+  <tr><td>B · Always ask</td><td>1 per combined name</td><td>Yes, every time</td><td>Nags in the common case, and slows the "three taps" promise.</td></tr>
+  <tr><td>C · Never combine</td><td>0, but a messy group</td><td>Yes</td><td>Duplicate names in nearly every group made this way.</td></tr>
+  <tr><td>D · Silent + undo</td><td>0</td><td>Only until an expense is added</td><td>Cheapest. A wrong combine becomes permanent once the group is used.</td></tr>
+</table></div></div>
+
+</body></html>

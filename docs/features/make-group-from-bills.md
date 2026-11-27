@@ -25,10 +25,11 @@ does not change.
 - **3.5 Pick the bills:** three sections, *Same people* (pre-ticked), *Some of the same people*
   (unticked), *Other bills* (unticked). The bill you came from is always ticked.
 - **3.6 Name it** (name + emoji, prefilled from the people) and **Create**.
+- **Undo for accidents:** inside the new group, above the expenses, "Back to one-time bills" until the
+  group is used as a group (§2.7).
 
 **Non-goals.**
 - No overlap hint (3.2) and no New-sheet entry (3.3).
-- No undo / "split the group back into one-time bills" in v1 (§5 Q3).
 - Moving bills between two *normal* groups, or moving a bill into an *existing* group.
 - No change to balance math, the split engine, the claim model, or D-02 (no netting).
 - Web guests cannot run it, and the web page gets no new UI. Their links keep working (§2.1).
@@ -55,7 +56,7 @@ history (its creator, its created_at) leaks into the new group's identity.
 | Object | What happens |
 | --- | --- |
 | `groups` (new) | Inserted: name, emoji, `base_currency` from 3.6 (default: the caller's), `kind='group'`, `created_by`/`admin_user_id` = caller. |
-| `groups` (each source quick group) | **Kept, emptied, retired.** New column `merged_into_group_id` = new id, plus `deleted_at`/`deleted_by` stamped. Never hard-deleted. |
+| `groups` (each source quick group) | **Kept, emptied, retired.** New column `merged_into_group_id` = new id. Not `deleted_at`-stamped, so it never shows in Recently deleted and the 30-day purge never sees it. Never hard-deleted. |
 | `expenses` | `group_id` → new. `updated_at` → server now (so `keepNewer` lets the move win on every device). Zone-1 `*_updated_at` and `split_version` untouched: no money changed. |
 | `shares` | No `group_id`; only `user_id` remapped for folded people. Ids kept, so allocations stay attached. |
 | `expense_items`, `item_claims`, `item_shares`, `bill_participants`, `pending_item_edits`, `web_expense_edits` | `group_id` → new; `user_id` / `claimer` / `proposed_by` columns remapped for folded people. |
@@ -70,22 +71,21 @@ history (its creator, its created_at) leaks into the new group's identity.
 | Identity claim in flight | `claim_placeholder` with a retired group id is redirected to `merged_into_group_id` and the remapped user, so a device that queued a claim before the move still lands it. |
 | `web_bill_links` | `group_id` → new. Same token, same hash: **every shared link and printed QR keeps working.** |
 | `web_sessions` | `group_id` → new, `user_id` remapped. A guest who tapped "That's me" stays signed in as the right name. |
-| `resolve_quick_split_by_bill_token` | Only matches `kind='quick'`, so a moved bill's link **stops pulling app users into a group** and becomes claim-only, the normal-group rule (`WEB_CLAIM_SPEC.md` §2.9). See §5 Q4. |
+| `resolve_quick_split_by_bill_token` | **Old links join the new group** (owner call 2026-11-26). It matches `kind='quick'` today; it also matches a bill listed in `group_merge_bills` for its current group, so opening a moved bill's link in the app joins that person to the new group through the ordinary invite path. Links of bills added to the group later stay claim-only, as in any group (`WEB_CLAIM_SPEC.md` §2.9). Consequence: whoever holds a moved bill's link can see every bill in the group. |
 | `group_activity` | New group's row is created by the triggers; old groups get bumped by their `groups` update. |
 | `group_passes`, `receipt_scan_log` | Untouched (purchase record and cost ledger). |
 | `expense_history` (new rows) | One `moved_to_group` row per moved bill: actor, from group, to group. This is the user-facing record; the Rule-4 audit log is still not built (P0 in `data/AGENTS.md`). |
 
 **Purge safety (load-bearing).** `purge_deleted_groups()` hard-deletes a deleted group's placeholder
-`users` by `placeholder_group_id` **and** every object under `receipts/<group_id>/`. A retired quick group
-is `deleted_at`-stamped, and the moved receipts' bytes still live under its prefix. So the purge must
-**skip any group with `merged_into_group_id` set**, and every placeholder of a source group is re-pointed
-(survivors and losers). The purge is unscheduled today, which is the only reason this is not already a
-data-loss bug; it lands in the same migration as the RPC.
+`users` by `placeholder_group_id` **and** every object under `receipts/<group_id>/`. Two consequences:
+every placeholder of a source group is re-pointed to the new group (survivors and losers), and when the
+*new* group is later deleted and purged, the purge must also delete the `receipts/<old_group_id>/`
+prefixes of the groups merged into it, because the moved bills' photos still live there. Without that,
+"gone for good" is false for exactly those photos. The purge is unscheduled today; the change lands in
+the same migration as the RPC.
 
-**Why both `deleted_at` and `merged_into_group_id`.** New clients hide a merged group everywhere, including
-Recently deleted, and refuse to restore it. Older clients, which do not know the column, at least stop
-showing an empty card on Home (they show it under Recently deleted, where a restore yields an empty
-one-time split: harmless, noted in §5).
+The client hides any group with `merged_into_group_id` set, everywhere. The app has not been
+distributed, so there is no older client to account for.
 
 ### 2.2 Who becomes a member, and folding people
 
@@ -123,7 +123,7 @@ returns jsonb               -- {ok, group_id} | {ok:false, code, ...}
   owners' `person_links`, and the RLS-closed `web_bill_links` / `web_sessions`.
 - **Who may run it:** an app user who is an **ACTIVE member of every source group**. Hand-typed people
   cannot (no login), web guests cannot (no `auth.uid()`). Other app users on the bills **are not asked**:
-  they are added and see a history row plus the existing new-group push (§5 Q1 asks the owner to confirm).
+  they are added and see a history row plus the existing new-group push (owner call 2026-11-26: no accept step).
 - **Checks, inside one transaction:** every source is `kind='quick'`, not deleted, not already merged
   (else `ALREADY_MOVED` with the group it went to, so the app can open it); 1 to 50 sources; the plan only
   folds placeholders that pass §2.2 against the caller's own links; `p_group_id` unused (or already this
@@ -139,9 +139,11 @@ upserts, so a device that edited a moved payment offline would push it back with
 silently pull the row out of the new group. A `BEFORE UPDATE` trigger on every re-parented table resets
 `NEW.group_id := OLD.group_id` unless the RPC set a transaction-local flag (`set_config('evenly.regroup',
 '1', true)`). A `BEFORE INSERT` arm redirects a row aimed at a merged group to `merged_into_group_id` and
-remaps user ids through a small server-only table, `group_merges (old_group_id, old_user_id, new_user_id,
-new_group_id, merged_at)`, RLS on with zero policies (like `web_sessions`). That table is also what makes
-the redirected `claim_placeholder` and the idempotent retry possible. It is a trigger, not a policy, for
+remaps user ids through two small server-only tables, RLS on with zero policies (like `web_sessions`):
+`group_merges (new_group_id, old_group_id, old_user_id, new_user_id, merged_at, undone_at)` and
+`group_merge_bills (new_group_id, expense_id, old_group_id)`. They are also what make the redirected
+`claim_placeholder`, the idempotent retry, old links joining (§2.1) and the undo (§2.7) possible.
+It is a trigger, not a policy, for
 the same reason `settlement_party_guard` is: a policy would refuse the unchanged rows a device re-sends.
 `merge_expense` never writes `group_id` on update, so expenses are safe already; the trigger covers it
 anyway.
@@ -187,12 +189,18 @@ fun identityPlan(selected: List<QuickBill>, ...): List<Fold>
 
 /** Stable key for "Not now": the sorted identity keys joined. */
 fun suggestionKey(people: Set<String>): String
+
+/** Whether a dismissed set should show again: NEVER never does; NOT_NOW does once a new bill id appears. */
+fun isDismissed(key: String, billIds: Set<String>, dismissals: List<SuggestionDismissal>): Boolean
+
+/** §2.7: no added expense and no payment spanning two moved bills. */
+fun canSplitBack(movedBillIds: Set<String>, groupExpenseIds: Set<String>, allocations: List<AllocationRef>): Boolean
 ```
 
 An identity key is `u:<accountId>` for an account (or for a placeholder the caller `SAME`-linked to an
 account), else `n:<normalizedName>`, split with a suffix where a `NOT_SAME` keeps two equal names apart.
 Bills considered: live (`deleted_at` null), `kind='quick'`, not merged, caller is an ACTIVE member, at
-least one other person. Settled bills count (§5 Q2).
+least one other person. Fully settled bills count (owner call 2026-11-26).
 
 **Test cases (`commonTest`, `MakeGroupTest`):**
 
@@ -209,33 +217,95 @@ least one other person. Settled bills count (§5 Q2).
 10. A bill with only the caller → never suggested, never in a section.
 11. Deleted, merged, or normal-group bills → excluded.
 12. Three bills with the same people → one suggestion naming 3 bills, not three pairs.
-13. Dismissed key → no card; the same people on a 4th bill stays dismissed; adding Henry is a new set.
+13. `NOT_NOW` with bills {A, B} → no card; a new bill C with the same people → card returns (3 bills);
+    B deleted and C added → still returns (ids, not a count); `NEVER` → no card after C either; adding
+    Henry is a new set.
 14. The caller is never in any set, even when typed as a name on someone else's bill (they appear as an
     account).
 15. Fold plan: survivor is the oldest placeholder; no two folds target one share (collision → error).
 16. `suggestionKey` is independent of bill order and name case.
+17. `canSplitBack`: true for a fresh merged group; false after any expense is added (even deleted);
+    false after a payment covering two moved bills; still true after a single-bill payment, a comment,
+    a rename or a link join.
 
 ### 2.6 Where "Not now" lives
 
-**Device-local, in `SecureStorage`** (the existing device KV, already a Koin single), key
-`make_group_dismissed`, value the set of `suggestionKey`s. It is a personal UI preference nobody else in
-the group needs, so it gets no table, no migration and no sync. The cost: it comes back after a reinstall
-or on a second phone. The card is the only thing it hides; 3.4 and 3.5 still work for a dismissed set.
-(If the owner wants it to follow the account, a nullable `users.dismissed_group_suggestions` jsonb is the
-cheap upgrade.)
+**Behavior (owner call 2026-11-26).** The card has two ways out besides Create:
+- **Not now** hides the card *until the next one-time bill with the same people*. A new matching bill
+  brings it back, now counting one more bill.
+- **Don't suggest for these people** hides it for that set for good.
+
+Both follow the account: a reinstall or a second phone does not bring the card back.
+
+**Storage: a new synced, owner-scoped table**, shaped like `person_links` and for the same reasons (one
+account's private choice, no other member may read it, no `group_id`, so no doorbell trigger and the 60s
+tick carries it):
+
+```
+group_suggestion_dismissals (
+  id text pk, owner_user_id text not null,
+  people_key text not null,        -- suggestionKey(): sorted identity keys
+  kind text not null check (kind in ('NOT_NOW', 'NEVER')),
+  seen_expense_ids text not null,  -- sorted, comma-joined ids of the matching bills when dismissed
+  created_at, updated_at bigint not null, row_version bigint not null default 1, deleted_at bigint,
+  unique (owner_user_id, people_key)
+)
+```
+
+RLS `owner_user_id = (select auth.uid())::text` for all, delete revoked. `NOT_NOW` is cleared by the
+matcher, not a timer: the card shows again when the set's live bills include an id not in
+`seen_expense_ids`. Ids, not a count or a date, so deleting one bill and adding another still counts as
+new, and clock skew cannot hide a bill. Dismissing again rewrites the row. Never sent to anyone else.
+
+Two known edges: a dismissal stored by name (`n:sam`) stops matching once Sam claims the name (`u:<id>`),
+so the card can return once after a claim; and a `NEVER` is undone only by deleting the row, which no
+screen does in v1. 3.4 and 3.5 work for a dismissed set either way.
+
+### 2.7 Back to one-time bills (undo)
+
+**Behavior (owner call 2026-11-26).** Inside a group made this way, a row right above the expenses offers
+"Back to one-time bills". It exists for accidents, so it disappears the moment the group is used as a
+group, and never comes back:
+- any expense is **added** to the group (even if deleted again), or
+- a payment is recorded that covers **more than one** of the moved bills (it cannot be split back onto
+  one bill without guessing).
+
+Payments on a single moved bill, comments, receipts, claims, a rename and people joining by link do not
+lock it. Any ACTIVE app member can use it, the same rule as deleting a group.
+
+**RPC `split_group_back(p_group_id, p_now)`**, definer, `authenticated` only, same locking (sources then
+the group, ordered by id). Refuses with `IN_USE` if either lock condition holds, checked under the lock.
+Otherwise it reverses the move using `group_merge_bills` and `group_merges`:
+- each bill and every row that belongs to it goes back to its own quick group;
+- folded people unfold per bill: on a row from source group S, the survivor id maps back to the id that
+  came from S (deterministic, because each source had at most one row per person);
+- links and web sessions return to their source groups;
+- the source groups' `merged_into_group_id` is cleared; the new group gets `split_back_at` (new nullable
+  column) and is hidden everywhere, never `deleted_at`-stamped;
+- people who joined the new group by link but are on none of its bills keep an ACTIVE row on the hidden
+  group (soft, harmless) and see the one-time bills only if they are on them;
+- `group_merges.undone_at` is stamped, and each bill gets a `moved_back` history row.
+
+The guard trigger (§2.3) protects both directions.
 
 ---
 
 ## 3. Acceptance criteria
 
 - Given two live one-time bills with exactly Bob and Tom, then Home shows the 3.1 card naming both.
-- Given I tap "Not now", then the card never returns for Bob and Tom on this device, even after a third bill.
+- Given I tap "Not now", then the card stays hidden on every device I sign in on, until a new one-time
+  bill with Bob and Tom appears, and then it returns.
+- Given I tap "Don't suggest for these people", then it never returns for Bob and Tom.
+- Given I just made "Ski trip" by accident, when I tap "Back to one-time bills", then the bills are
+  one-time bills again with their payments and names exactly as before, and "Ski trip" is gone.
+- Given anyone added an expense to "Ski trip", then "Back to one-time bills" is gone for good.
+- Given Henry opens an old link to one of the moved bills in the app, then he joins "Ski trip".
 - Given I long-press a one-time bill with Bob and Tom, then the menu offers "Make a group with Bob, Tom".
 - Given 3.5, then same-people bills are pre-ticked, partial-overlap bills are unticked in the middle
   section, the rest are under Other bills, and the anchor bill cannot be unticked.
 - Given I create "Ski trip" from three bills, then one group holds those bills; every balance, payment,
   receipt and comment is unchanged; Bob and Tom each appear once; the three one-time cards are gone
-  from Home and Recently deleted.
+  from Home and never appear in Recently deleted.
 - Given Bob had opened a bill's link before, then the same link and QR still open his bill and his name.
 - Given Tom has an account and is offline, then on his next sync he is in "Ski trip" and the old cards are gone.
 - Given Tom edited a moved payment offline, then after he syncs the payment is still in "Ski trip".
@@ -256,8 +326,10 @@ cheap upgrade.)
 
 ## 4. Constraints, tests, slices
 
-- **Server first.** `groups.merged_into_group_id text` (nullable) and `group_merges` land before the Room
-  column. Old clients omit the column on upsert and keep working (null default).
+- **Server first.** `groups.merged_into_group_id` and `groups.split_back_at` (nullable), the server-only
+  `group_merges` / `group_merge_bills`, and the synced `group_suggestion_dismissals` land before their
+  Room counterparts. The new synced table joins `SYNCED_TABLES`, the sign-out wipe and
+  `EntitySerializablePartitionTest` like `person_links`.
 - **Realtime.** Nothing added to the publication. Proof: `select … from pg_publication_tables` still lists
   only `group_activity`.
 - **Soft-delete only.** The RPC issues no `DELETE`. Proof: a grep of its body in the SQL test.
@@ -265,7 +337,9 @@ cheap upgrade.)
   person identical before/after; every table's row count by id unchanged; old links resolve via
   `web-claim`'s lookup; a third-party caller is refused; a stale full-row upsert with the old `group_id`
   stays put; a racing second call gets `ALREADY_MOVED`; purge skips a merged group and its receipt prefix;
-  `anon` has no EXECUTE.
+  `anon` has no EXECUTE; `split_group_back` restores every row and id exactly and refuses with `IN_USE`
+  after an added expense or a two-bill payment; a moved bill's link resolves to the new group; purging the
+  new group also clears the old receipt prefixes.
 - **Client:** `MakeGroupTest` (§2.5), a repository test that the push-RPC-pull order holds and that a
   merged group is hidden from Home and Recently deleted, then the iOS sim walk and `ux-firsttimer`.
 
@@ -274,23 +348,20 @@ Slices (each a commit, both targets green):
 2. Server: migration + RPC + guard + purge skip + SQL test, in `schema.sql` only, applied by the owner.
 3. Data: Room column, repository call, hide merged groups.
 4. UI: 3.4 menu → 3.5 → 3.6 (mock first).
-5. UI: 3.1 Home card + "Not now".
+5. Server + UI: "Back to one-time bills".
+6. UI: 3.1 Home card, "Not now" and "Don't suggest" (dismissal table synced).
 
 ---
 
-## 5. Risks and open questions for the owner
+## 5. Decisions and what is still open
 
-1. **Consent.** Other app users on the bills are added without being asked (they can leave). OK, or should
-   they get an "Ann put these bills in Ski trip" notice they must accept?
-2. **Settled bills.** Count fully settled one-time bills toward the suggestion and list them in 3.5? Proposed: yes.
-3. **No undo in v1.** A group made by mistake can be deleted (30-day restore) but the bills don't go back
-   to being one-time. OK for v1?
-4. **Shared links change role slightly.** After the move, opening a bill's old link in the app no longer
-   joins the person to anything automatically; it opens the bill for claiming, like a normal group's link.
-   Joining the group needs its invite link. Acceptable, or should moved links keep joining people (to
-   the new group)?
-5. **Same name, different person.** Two hand-typed "Sam"s who are different people fold into one unless
-   the user said "not the same" on the People tab. 3.5/3.6 should show the folded people list so this can
-   be caught; is a per-name "these are different" toggle on 3.6 wanted?
-6. **Old app versions** see the retired one-time bills under Recently deleted. Harmless, but visible to
-   anyone not updated.
+Owner calls, 2026-11-26: no accept step for other app users; fully settled bills count; undo via "Back to
+one-time bills" until the group is used (§2.7); old links join the new group (§2.1); "Not now" lasts until
+the next matching bill and follows the account, with a separate "Don't suggest" (§2.6); no older app
+versions to support.
+
+Still open:
+1. **Two different people with the same typed name** (e.g. two Sams) get treated as one person. See the
+   mock `design/brainstorm/make-group-same-name.html` for the situation and the options; pick one.
+2. **Old links now open the whole group.** A friend who only had the link to one dinner can see every
+   bill in the group once they join. This follows from the decision above; flagged so it is a known choice.
