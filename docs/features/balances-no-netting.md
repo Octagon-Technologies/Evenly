@@ -1,6 +1,6 @@
 # Balances without netting, plus a Payments list (W1)
 
-**Status:** implemented on `claude/balances-no-netting-c61e3a` (`223d086`), not merged; device hand check pending
+**Status:** implemented on `claude/balances-no-netting-c61e3a` (`223d086`), not merged; checked by hand on the iOS sim
 **Owner agent/session:** W1 session of the November 2026 tester round
 (`docs/features/feedback-round-nov-2026.md`)
 **Mockup:** drawn after the build to confirm the §7 design calls (owner kept all four). Owner call for this round: build from existing components (`PaymentListSection`, the
@@ -116,11 +116,10 @@ is still running. The worktree needed the gitignored `GoogleService-Info.plist` 
 only Bob's direction) are proven by the iOS end-to-end test against the real repositories. The row mapping
 (two rows, own breakdowns, distinct keys) is proven by `BalanceRowsTest`.
 
-**Not verified on a device:** the hand check of the Bob/Tom screens. The simulator tool needs the owner to
-grant this session access to `Evenly-balances-no-netting-c61e3a`, and that prompt went unanswered. The app sits
-on the signed-out welcome screen. To check by hand: sign in as a `@sharecost.test` user, make a group, and add
-"Bob" by name. Add $100 paid by you (split evenly) and $200 paid by Bob (split evenly). Balances should show
-"You owe Bob $100" and "Bob owes you $50", Settle should ask for $100, and "Bob paid you" should open at $50.
+**Checked by hand on the iOS sim (2026-11-26):** signed in as `claude@sharecost.test`, group with Bob where
+you owe $1,250 (Guides) and Bob owes you $3,400 (Po). Home card shows both lines; Balances lists Bob under
+"You owe" $1,250 and "Owes you" $3,400 with the Payments list and "Change" below; Settle shows "Payments with
+Bob" at the top, the switch, $1,250 on "You pay Bob" and "Record $3,400.00 from Bob" on "Bob paid you".
 
 **`ux-firsttimer` (build-time, walked from the screens' code as Sam and Mara, not on a device):**
 - Job 4 (Sam: "do I owe or am I owed?"): pass. Bob sits under the "You owe" label with an amber chip and
