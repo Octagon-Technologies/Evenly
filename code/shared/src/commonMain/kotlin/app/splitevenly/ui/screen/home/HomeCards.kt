@@ -1,7 +1,10 @@
 package app.splitevenly.ui.screen.home
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,8 +16,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import app.splitevenly.platform.isIOS
@@ -22,11 +30,13 @@ import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.EvContextMenu
+import app.splitevenly.ui.components.EvDot
 import app.splitevenly.ui.components.EvMenuAction
 import app.splitevenly.ui.components.EvModalScaffold
 import app.splitevenly.ui.components.EvSwipeAction
 import app.splitevenly.ui.components.EvSwipeActions
 import app.splitevenly.ui.components.icon.EvIcons
+import app.splitevenly.ui.components.money
 import app.splitevenly.ui.screen.expense.WindowOrigin
 import app.splitevenly.ui.screen.settings.DeleteGroupSheet
 import app.splitevenly.ui.screen.settings.GroupDeleteImpactUi
@@ -184,5 +194,59 @@ internal fun HomeGroupDeleteFlow(
                 }
             }
         }
+    }
+}
+
+internal fun peopleCount(n: Int): String = if (n == 1) "1 person" else "$n people"
+
+/**
+ * A Home card's name. It wraps to a second line rather than cutting off, because the people count
+ * sits on its own line below and the balance sits to the right.
+ */
+@Composable
+internal fun CardTitle(
+    name: String,
+    unread: Boolean = false,
+) {
+    val t = EvenlyTheme.text
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(name, style = t.itemTitle, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (unread) EvDot()
+    }
+}
+
+/**
+ * The card's balance on its right edge: a small "you owe" / "you're owed" label over the amount, both
+ * in the same colour, the way the group's expense rows show a stake. A group can show both, stacked.
+ */
+@Composable
+internal fun BalanceStack(
+    owe: Double?,
+    owed: Double?,
+) {
+    val c = EvenlyTheme.colors
+    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        owe?.let { BalanceAmount("you owe", it, c.ink) }
+        owed?.let { BalanceAmount("you're owed", it, c.settled) }
+    }
+}
+
+@Composable
+private fun BalanceAmount(
+    label: String,
+    amount: Double,
+    color: Color,
+) {
+    Column(horizontalAlignment = Alignment.End) {
+        Text(label, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        Text(
+            money(amount),
+            color = color,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = EvenlyTheme.monoFamily,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }

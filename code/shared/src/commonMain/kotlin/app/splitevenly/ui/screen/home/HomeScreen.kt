@@ -52,7 +52,6 @@ import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.EvChip
 import app.splitevenly.ui.components.EvDivider
-import app.splitevenly.ui.components.EvDot
 import app.splitevenly.ui.components.EvEmptyState
 import app.splitevenly.ui.components.EvSegmented
 import app.splitevenly.ui.components.EvSheetScaffold
@@ -455,18 +454,16 @@ fun GroupRow(
         Box(Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)).background(c.blueTint), contentAlignment = Alignment.Center) {
             Text(groupIconLabel(g.emoji, g.name), fontSize = 24.sp, color = c.ink)
         }
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    g.name,
-                    style = t.itemTitle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (g.unread) EvDot()
-            }
+        // Title (wrapping) with the people count under it; a balance sits on the right as "you owe" /
+        // "you're owed" over the amount (W10, owner's revision of frame 4.4).
+        val owes = g.status == GroupBalanceStatus.Owe
+        val hasBalance = owes || g.status == GroupBalanceStatus.Owed
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            CardTitle(g.name, g.unread)
+            // "Settled" on the right already says it, so a settled or balance card's subtitle is just the count.
+            val countOnly = hasBalance || (!archived && g.status == GroupBalanceStatus.Settled)
             Text(
-                "${g.members} ${if (g.members == 1) "member" else "members"} · ${g.last}",
+                if (countOnly) peopleCount(g.members) else "${peopleCount(g.members)} · ${g.last}",
                 style = t.description,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -477,41 +474,19 @@ fun GroupRow(
                 EvChip("Unarchive", variant = ChipVariant.Ghost, leadingIcon = EvIcons.Archive)
             }
 
-            g.status == GroupBalanceStatus.Empty -> {
-                Unit
-            }
-
-            // no expenses yet → no status chip, just the "No expenses yet" subtitle
             g.status == GroupBalanceStatus.Settled -> {
                 Text("Settled", style = t.chip.copy(color = c.settled))
             }
 
+            hasBalance -> {
+                BalanceStack(
+                    owe = if (owes) g.amount ?: 0.0 else null,
+                    owed = if (owes) g.alsoOwedAmount else g.amount ?: 0.0,
+                )
+            }
+
             else -> {
-                // Group-level balance, color-coded: you owe → blue (the action); you're owed / in credit →
-                // green (money coming back to you, matching settled balances).
-                val owed = g.status == GroupBalanceStatus.Owed
-                val alsoOwed = g.alsoOwedAmount
-                if (alsoOwed != null && !owed) {
-                    // Both directions open: one compact line each, same labels and chips as the single case.
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("you owe", style = t.chip.copy(color = c.owe))
-                            EvChip(money(g.amount ?: 0.0), variant = ChipVariant.Owe, mono = true)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("you're owed", style = t.chip.copy(color = c.settled))
-                            EvChip(money(alsoOwed), variant = ChipVariant.Owed, mono = true)
-                        }
-                    }
-                } else {
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            if (owed) "you're owed" else "you owe",
-                            style = t.chip.copy(color = if (owed) c.settled else c.owe),
-                        )
-                        EvChip(money(g.amount ?: 0.0), variant = if (owed) ChipVariant.Owed else ChipVariant.Owe, mono = true)
-                    }
-                }
+                Unit
             }
         }
     }
