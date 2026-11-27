@@ -313,6 +313,9 @@ grey line: the last bill you split with that person, then its date**, "Dinner at
 (`expenseDateChipLabel`: "Dec 30, 2025" in another year; a long title truncates, the date never does). No
 emoji, no co-people. A filled tint **Add** pill adds that person. Below the rows, a full-width button
 **+ Add new person named "Sam"** (plus sign first) adds someone new. Adding someone new is always a separate, explicit choice.
+That button shows only when someone listed has exactly the typed name; while a name is half typed, the
+field's own Add adds it as typed. With an exact match, Return, the field's Add and Next all keep the name
+and say "Pick Sam below, or add a new person." (built 2026-11-26, iOS sim checked).
 
 What each choice writes, all local-first and synced as today:
 - **Add (existing Sam):** the bill still gets its own placeholder (names are group-scoped), plus one

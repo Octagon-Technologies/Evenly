@@ -2,6 +2,7 @@ package app.splitevenly.data.db.dao
 
 import androidx.room.Dao
 import androidx.room.Query
+import app.splitevenly.data.db.projection.BillPersonRow
 import app.splitevenly.data.db.projection.PeopleLineRow
 import app.splitevenly.data.db.projection.PeopleRosterRow
 import kotlinx.coroutines.flow.Flow
@@ -54,4 +55,20 @@ interface PeopleDao {
         """,
     )
     fun observeRoster(me: String): Flow<List<PeopleRosterRow>>
+
+    /** Everyone on each live bill in [me]'s live groups, one row per person per bill. */
+    @Query(
+        """
+        SELECT e.group_id AS group_id, e.id AS expense_id, e.title AS title, e.expense_date AS expense_date,
+               e.created_at AS expense_created_at, s.user_id AS user_id, u.display_name AS display_name,
+               COALESCE(u.is_placeholder, 0) AS is_placeholder, COALESCE(u.created_at, 0) AS user_created_at
+        FROM shares s
+        INNER JOIN expenses e ON e.id = s.expense_id
+        INNER JOIN groups g ON g.id = e.group_id
+        INNER JOIN members me ON me.group_id = e.group_id AND me.user_id = :me AND me.status = 'ACTIVE'
+        LEFT JOIN users u ON u.id = s.user_id
+        WHERE g.deleted_at IS NULL AND e.deleted_at IS NULL AND s.deleted_at IS NULL
+        """,
+    )
+    fun observeBillPeople(me: String): Flow<List<BillPersonRow>>
 }

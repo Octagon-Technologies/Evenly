@@ -8,6 +8,8 @@ import app.splitevenly.data.db.dao.PeopleDao
 import app.splitevenly.data.db.dao.PersonLinkDao
 import app.splitevenly.data.db.entity.GroupEntity
 import app.splitevenly.data.db.entity.PersonLinkEntity
+import app.splitevenly.domain.group.BillPeople
+import app.splitevenly.domain.group.BillPerson
 import app.splitevenly.domain.people.GroupLabel
 import app.splitevenly.domain.people.LinkKind
 import app.splitevenly.domain.people.NameLink
@@ -22,6 +24,7 @@ import app.splitevenly.domain.settlement.NewSettlement
 import app.splitevenly.newId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlin.time.Clock
 
 class PeopleRepositoryImpl(
@@ -56,23 +59,29 @@ class PeopleRepositoryImpl(
                         )
                     },
                 roster = roster.map { RosterEntry(it.groupId, it.groupName, it.groupEmoji, it.userId, it.displayName, it.isPlaceholder) },
-                links =
-                    links.map {
-                        NameLink(
-                            it.id,
-                            it.userId,
-                            it.personId,
-                            if (it.kind ==
-                                PersonLinkEntity.KIND_NOT_SAME
-                            ) {
-                                LinkKind.NOT_SAME
-                            } else {
-                                LinkKind.SAME
-                            },
-                        )
-                    },
+                links = links.map { it.toNameLink() },
             )
         }
+
+    override fun observeBillPeople(me: UserId): Flow<List<BillPeople>> =
+        peopleDao.observeBillPeople(me.value).map { rows ->
+            rows.groupBy { it.expenseId }.values.map { bill ->
+                val first = bill.first()
+                BillPeople(
+                    groupId = first.groupId,
+                    expenseId = first.expenseId,
+                    title = first.title,
+                    date = first.expenseDate,
+                    createdAt = first.expenseCreatedAt,
+                    people =
+                        bill.distinctBy { it.userId }.map {
+                            BillPerson(it.userId, it.displayName.orEmpty(), it.isPlaceholder, it.userCreatedAt)
+                        },
+                )
+            }
+        }
+
+    override fun observeLinks(me: UserId): Flow<List<NameLink>> = linkDao.observeLive(me.value).map { links -> links.map { it.toNameLink() } }
 
     override fun observeGroupLabels(me: UserId): Flow<Map<String, GroupLabel>> =
         combine(peopleDao.observeRoster(me.value), peopleDao.observeLines(me.value)) { roster, lines ->
@@ -155,3 +164,6 @@ class PeopleRepositoryImpl(
         return AppResult.Ok(Unit)
     }
 }
+
+private fun PersonLinkEntity.toNameLink(): NameLink =
+    NameLink(id, userId, personId, if (kind == PersonLinkEntity.KIND_NOT_SAME) LinkKind.NOT_SAME else LinkKind.SAME)
