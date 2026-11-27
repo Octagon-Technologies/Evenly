@@ -94,9 +94,11 @@ rule as the matcher** (§2.3), computed by the client as an *identity plan* and 
 server**:
 
 - An **account** is always itself. Two accounts never fold.
-- **Hand-typed names fold into one placeholder** when their normalized names are equal (case and spacing
-  ignored, `normalizeName`) or the caller has a `SAME` person link between them, **and** the caller has no
-  `NOT_SAME` link between them. The survivor is the oldest placeholder.
+- **Hand-typed names fold into one placeholder only when the caller has a `SAME` person link between
+  them** (directly or through a chain). That link is written when the name is typed (§2.8), so the decision
+  was made by the person who knew. Equal names with no link are **not** assumed to be one person: every
+  name the caller types now carries a decision, so an undecided pair was typed by someone else. The
+  survivor is the oldest placeholder.
 - **A hand-typed name never folds into an account**, even with a `SAME` link. Saying "this name is Bob" on
   Bob's behalf is the claim flow's job (first claim wins, `claim_placeholder`). The name joins the new group
   unclaimed, and Bob gets the existing "Is this you?" card there. The matcher still treats them as the same
@@ -193,25 +195,30 @@ fun suggestionKey(people: Set<String>): String
 /** Whether a dismissed set should show again: NEVER never does; NOT_NOW does once a new bill id appears. */
 fun isDismissed(key: String, billIds: Set<String>, dismissals: List<SuggestionDismissal>): Boolean
 
+/** §2.8: people to offer while a name is typed, each with their newest bill. */
+fun nameSuggestions(typed: String, me: String, people: List<BillPerson>, bills: List<QuickBill>, links: List<NameLink>): List<NameSuggestion>
+
 /** §2.7: no added expense and no payment spanning two moved bills. */
 fun canSplitBack(movedBillIds: Set<String>, groupExpenseIds: Set<String>, allocations: List<AllocationRef>): Boolean
 ```
 
 An identity key is `u:<accountId>` for an account (or for a placeholder the caller `SAME`-linked to an
-account), else `n:<normalizedName>`, split with a suffix where a `NOT_SAME` keeps two equal names apart.
+account), else `p:<oldest placeholder id>` of the caller's `SAME` cluster. Names alone never join two
+people (owner call 2026-11-26, §2.8).
 Bills considered: live (`deleted_at` null), `kind='quick'`, not merged, caller is an ACTIVE member, at
 least one other person. Fully settled bills count (owner call 2026-11-26).
 
 **Test cases (`commonTest`, `MakeGroupTest`):**
 
-1. Two bills, both "Bob, Tom" typed by hand → SAME; one suggestion.
-2. Case and spacing: "bob " and "Bob" → same person.
+1. Two bills, both "Bob, Tom" typed by hand, the second picked from the suggestions (§2.8) → SAME; one
+   suggestion.
+2. Same two bills, but no links (names typed by someone else) → NONE: equal names alone are not one person.
 3. "Bob, Tom" and "Bob, Tom, Henry" → SOME, no Home card, listed in 3.5's middle section.
 4. "Bob, Tom" and "Ann" → NONE, listed under Other bills.
 5. Account Bob on one bill, typed "Bob" on the other, no link → **different** (no fuzzy account match), SOME.
 6. Same, with the caller's `SAME` link → SAME for matching; the plan does **not** fold the name into the
    account.
-7. Two typed "Bob"s with the caller's `NOT_SAME` → different people; not folded.
+7. Two typed "Bob"s with the caller's `NOT_SAME` ("New person named Bob") → different people; not folded.
 8. A `NOT_SAME` owned by someone else → ignored (only the caller's links count).
 9. Two accounts, both named "Bob" → two people, never folded.
 10. A bill with only the caller → never suggested, never in a section.
@@ -227,6 +234,12 @@ least one other person. Fully settled bills count (owner call 2026-11-26).
 17. `canSplitBack`: true for a fresh merged group; false after any expense is added (even deleted);
     false after a payment covering two moved bills; still true after a single-bill payment, a comment,
     a rename or a link join.
+18. `nameSuggestions("sa")`: one row per person (a `SAME` cluster counts once), prefix match on the
+    normalized name, newest last bill first, at most 3, never the caller; each row carries that person's
+    newest bill title and date.
+19. Choosing "New person named Sam" with two Sams suggested writes two `NOT_SAME` links; choosing a
+    suggestion writes one `SAME` link and nothing else.
+
 
 ### 2.6 Where "Not now" lives
 
@@ -290,6 +303,29 @@ The guard trigger (§2.3) protects both directions.
 
 ---
 
+### 2.8 Picking the right Sam when the name is typed (owner call 2026-11-26)
+
+**Mock:** `design/brainstorm/make-group-name-suggest.html`, layout V2. Ideas A-D and 2-5 were not chosen.
+
+On the people step of a **new one-time bill**, typing a name suggests people you have split with before
+whose name starts with what you typed. Each row shows the name and **one chip with the last bill you split
+with that person: its title, then its date** (`expenseDateChipLabel`: "Nov 12", "Dec 30, 2025" in another
+year). No emoji, no co-people. An outlined **Add** pill adds that person. Below the rows, a dashed row
+**"New person named "Sam""** adds someone new. Adding someone new is always a separate, explicit choice.
+
+What each choice writes, all local-first and synced as today:
+- **Add (existing Sam):** the bill still gets its own placeholder (names are group-scoped), plus one
+  `person_links` row `SAME` (owner = me, `user_id` = the new placeholder, `person_id` = the chosen one).
+- **New person:** the placeholder, plus one `NOT_SAME` link to each Sam that was suggested, so they are
+  never folded and never suggested as the same.
+- No suggestion shown (a name you've never typed): just the placeholder, as today.
+
+These are the People tab's own links, so its pages agree with the grouping for free. Suggestions come
+from names in any of my groups and one-time bills (including names someone else typed, which picking
+then links), up to 3, one per person, newest first. Accounts are not suggested here in v1: adding an
+account to a one-time bill without an invite is a separate decision. Normal groups' pickers are unchanged
+(they already list the group's own people).
+
 ## 3. Acceptance criteria
 
 - Given two live one-time bills with exactly Bob and Tom, then Home shows the 3.1 card naming both.
@@ -345,6 +381,8 @@ The guard trigger (§2.3) protects both directions.
 
 Slices (each a commit, both targets green):
 1. Domain: `MakeGroup.kt` + tests.
+1b. Data + UI: name suggestions on the one-time people step (§2.8). First, because the grouping only
+    recognises people through the links it writes.
 2. Server: migration + RPC + guard + purge skip + SQL test, in `schema.sql` only, applied by the owner.
 3. Data: Room column, repository call, hide merged groups.
 4. UI: 3.4 menu → 3.5 → 3.6 (mock first).
@@ -360,9 +398,10 @@ one-time bills" until the group is used (§2.7); old links join the new group (�
 the next matching bill and follows the account, with a separate "Don't suggest" (§2.6); no older app
 versions to support.
 
+Same-name people: settled by asking when the name is typed (§2.8, idea 1 of
+`design/brainstorm/make-group-same-name-ideas.html`), row layout still to confirm (V2 recommended in
+`design/brainstorm/make-group-name-suggest.html`).
+
 Still open:
-1. **Two different people with the same typed name** (e.g. two Sams) get treated as one person. See the
-   mocks `design/brainstorm/make-group-same-name.html` (the situation; A-D rejected by the owner) and
-   `design/brainstorm/make-group-same-name-ideas.html` (ideas 1-5 using bill context); pick one.
-2. **Old links now open the whole group.** A friend who only had the link to one dinner can see every
+1. **Old links now open the whole group.** A friend who only had the link to one dinner can see every
    bill in the group once they join. This follows from the decision above; flagged so it is a known choice.
