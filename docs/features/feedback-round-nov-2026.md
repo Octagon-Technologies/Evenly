@@ -235,9 +235,27 @@ needs a server design (new RPC over `person_links` + group joins, RLS). Write it
 
 ---
 
+### W10 · Home card layout (owner call 2026-11-26)
+
+Mock: `design/brainstorm/home-cards-and-make-group.html`, frame "4.4 revised". Every group and one-time card:
+title with a small grey "· N people" on the same line (the name ellipsizes first), then the balance chips right
+under the title, left-aligned: "Owe $50" (amber) and/or "Owed $100" (green), one chip or two. The subtitle that
+repeated "You owe and you're owed" goes. A settled card keeps today's layout: people count under the name,
+"Settled" on the right.
+
+### W11 · Make a group from one-time bills (owner call 2026-11-26)
+
+Same mock, section 3. Chosen: **3.1** (a strong card at the top of Home when 2+ one-time bills have exactly the
+same people; "Not now" hides it for that set for good), **3.4** ("Make a group with Bob, Tom" in a one-time
+bill's long-press menu), **3.5** (pick the bills, grouped Same people / Some of the same people / Other bills,
+matches pre-ticked) and **3.6** (name it, create). Not chosen: the overlap hint (3.2) and the New-sheet entry
+(3.3). Partial overlap still shows up in 3.5's middle section. Needs a data model first: a one-time bill is a
+hidden one-bill group (`Group.isQuick`), so "moving" bills means re-parenting expenses, payments and people
+across groups, server-side. Agree that model with the owner before Compose.
+
 ## Parked (future release, not scheduled)
 
-- **One-time splits → group** moved out of Parked (owner call 2026-11-25): suggest from **2** one-time splits.
+- **One-time splits → group** moved out of Parked, now W11 (owner call 2026-11-25): suggest from **2** one-time splits.
   The same people in both is a strong suggestion; a large overlap (Bob+Tom, then Bob+Tom+Henry) is a quiet
   hint. 3C (card opens a pre-ticked selection) is the direction; entry points get their own mock first.
 - **Verified payments.** A second tick on payments that have a screenshot.
