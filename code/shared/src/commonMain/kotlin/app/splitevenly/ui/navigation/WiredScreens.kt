@@ -541,6 +541,7 @@ fun NewGroupRoute(
                 when (val result = groups.createGroup(input)) {
                     is AppResult.Ok -> {
                         storage.recordRecentEmoji(emoji)
+                        storage.queueShareTip(result.value.id.value)
                         onCreated(result.value.id.value)
                     }
 
