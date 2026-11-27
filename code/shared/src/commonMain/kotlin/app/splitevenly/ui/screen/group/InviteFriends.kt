@@ -87,7 +87,7 @@ internal fun InviteFriendsCard(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
-            EvChip("No app needed", variant = ChipVariant.Solid, leadingIcon = EvIcons.Check)
+            EvChip("No app needed", variant = ChipVariant.Solid)
         }
         Text("They open the link to see and add expenses.", color = c.ink2, fontSize = 13.5.sp)
         Text(
