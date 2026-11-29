@@ -3,9 +3,9 @@ package app.splitevenly.domain.balance
 import app.splitevenly.core.id.UserId
 
 /**
- * A net amount [debtorUserId] owes [creditorUserId] in a single [currency].
+ * What [debtorUserId] owes [creditorUserId] in a single [currency], in that direction only.
  *
- * Always strictly positive: a zero or negative net never produces a [Debt].
+ * Always strictly positive: a direction with nothing outstanding never produces a [Debt].
  */
 data class Debt(
     val debtorUserId: UserId,
@@ -15,55 +15,24 @@ data class Debt(
 )
 
 /**
- * Collapses [shares] into bilateral debts per (debtor, creditor, currency) — spec
- * 03-business-rules.md §2.2, principle D-02.
+ * Sums [shares] into one debt per (debtor, creditor, currency) direction: spec
+ * 03-business-rules.md §2.2, principle D-02 ("never netted").
  *
- * Each unordered pair of users is netted independently within each currency. The
- * engine NEVER simplifies across triangles and NEVER nets across currencies: a
- * triangle of mutual debts stays a triangle, and the same direction in two
- * currencies stays two rows.
+ * Nothing nets, not even inside a pair: if Bob owes Tom $50 and Tom owes Bob $100, both debts come
+ * back. Each figure is then exactly what settling that direction asks for, which a pairwise net is not
+ * (the Nov 2026 tester round saw Balances say $50 while Settle asked for $100). Triangles and
+ * currencies stay separate for the same reason.
  */
-fun buildBilateralBalances(shares: List<Share>): List<Debt> {
-    // Sum remaining owed within each (currency, payer, participant) direction.
-    val owedByDirection = mutableMapOf<Triple<String, UserId, UserId>, Long>()
+fun buildDirectedBalances(shares: List<Share>): List<Debt> {
+    val owedByDirection = linkedMapOf<Triple<String, UserId, UserId>, Long>()
     for (share in shares) {
         if (share.remainingSubunits <= 0L) continue
+        if (share.payerUserId == share.participantUserId) continue
         val key = Triple(share.currency, share.payerUserId, share.participantUserId)
         owedByDirection[key] = (owedByDirection[key] ?: 0L) + share.remainingSubunits
     }
-
-    val debts = mutableListOf<Debt>()
-    val handled = mutableSetOf<Triple<String, UserId, UserId>>()
-
-    for ((key, forward) in owedByDirection) {
-        if (key in handled) continue
+    return owedByDirection.map { (key, amount) ->
         val (currency, payer, participant) = key
-
-        // The reversed direction in the same currency cancels against this one.
-        val reverseKey = Triple(currency, participant, payer)
-        val reverse = owedByDirection[reverseKey] ?: 0L
-
-        handled += key
-        handled += reverseKey
-
-        // forward: participant owes payer. net > 0 means participant is the debtor.
-        val net = forward - reverse
-        when {
-            net > 0L -> debts += Debt(
-                debtorUserId = participant,
-                creditorUserId = payer,
-                currency = currency,
-                amountSubunits = net,
-            )
-            net < 0L -> debts += Debt(
-                debtorUserId = payer,
-                creditorUserId = participant,
-                currency = currency,
-                amountSubunits = -net,
-            )
-            // net == 0: exact cancellation, emit nothing.
-        }
+        Debt(debtorUserId = participant, creditorUserId = payer, currency = currency, amountSubunits = amount)
     }
-
-    return debts
 }

@@ -1,15 +1,9 @@
 package app.splitevenly.ui.screen.bill
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,10 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.splitevenly.platform.PickSource
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.clickableClearingFocus
@@ -81,14 +73,36 @@ class ItemizedBillState {
 
     /** The named lines only, in the shape [EditBillSubmit] expects. */
     fun namedItems(): List<EditBillItemUi> = items.filter { it.label.trim().isNotEmpty() }
+
+    /** What Save emits for a new bill: the named lines and every extra, with the shared header's fields. */
+    fun submit(
+        title: String,
+        participantIds: Set<String>,
+        payerUserId: String,
+        expenseDate: String,
+        next: BillNext,
+    ): EditBillSubmit =
+        EditBillSubmit(
+            title = title,
+            items = namedItems(),
+            taxSubunits = priceToSubunits(taxText),
+            gratuitySubunits = priceToSubunits(gratuityText),
+            otherChargesSubunits = priceToSubunits(otherChargesText),
+            tipSubunits = priceToSubunits(tipText),
+            discountSubunits = priceToSubunits(discountText),
+            participantIds = participantIds,
+            payerUserId = payerUserId,
+            expenseDate = expenseDate,
+            next = next,
+        )
 }
 
 @Composable
 fun rememberItemizedBillState(): ItemizedBillState = remember { ItemizedBillState() }
 
 /**
- * "By what each had": the scan hero card, the unverified-receipt notice, the item editor rows, the bill
- * extras and the derived total. Emits its rows straight into the caller's `Column`, so the caller's
+ * "By items": the unverified-receipt notice, the item editor rows, the bill extras and the derived total.
+ * The receipt card that scans into it sits at the top of the editor, not here. Emits its rows straight into the caller's `Column`, so the caller's
  * arrangement still spaces them.
  */
 @Composable
@@ -102,15 +116,12 @@ fun ItemizedExpenseBody(
     showErrors: Boolean,
     saving: Boolean,
     saveLabel: String,
-    onScanSource: (PickSource) -> Unit,
     onSave: () -> Unit,
-    // Add expense lifts these above its Title until the first scan, so the body can leave them out.
-    showScanHero: Boolean = true,
+    // Add expense shows its receipt in the card at the top, so it leaves the strip out.
     showReceipts: Boolean = true,
 ) {
     val c = EvenlyTheme.colors
-    if (showScanHero) ScanReceiptHero(onScanSource)
-    // Sits directly under the scan card, above the items it is talking about.
+    // Sits above the items it is talking about.
     if (state.showUnverifiedNotice) {
         UnverifiedReceiptNotice(onDismiss = { state.showUnverifiedNotice = false })
     }
@@ -123,12 +134,6 @@ fun ItemizedExpenseBody(
             onRemoveReceipt = onRemoveAttachedReceipt,
             onOpenReceipt = onOpenAttachedReceipt,
         )
-    }
-    // A quiet "or add items by hand" divider under the scan hero, then the item list.
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.weight(1f).height(1.dp).background(c.border))
-        Text("or add items by hand", color = c.ink3, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        Box(Modifier.weight(1f).height(1.dp).background(c.border))
     }
     Text("Items", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     EvCard {
@@ -155,7 +160,7 @@ fun ItemizedExpenseBody(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         EvIcon(EvIcons.Plus, size = 15.dp, tint = c.blueText)
-        Text("Add item", color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text("Add an item by hand", color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
     if (showErrors && !state.hasItem) {
         Text("Add at least one item with a name", color = c.danger, fontSize = 12.sp)
@@ -178,93 +183,4 @@ fun ItemizedExpenseBody(
     )
     // Save right under the total — where you look when you're done (A4).
     EvButton(if (saving) "Saving…" else saveLabel, onSave, enabled = !saving)
-}
-
-/** One source on the scan card. Equal thirds, so the row reads as three ways into the same job. */
-@Composable
-private fun ScanSourceTile(
-    modifier: Modifier,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-) {
-    val c = EvenlyTheme.colors
-    Column(
-        modifier
-            .clip(RoundedCornerShape(11.dp))
-            .background(c.selectionTint)
-            .border(1.dp, c.border, RoundedCornerShape(11.dp))
-            .clickableClearingFocus(onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        EvIcon(icon, size = 19.dp, tint = c.blueText)
-        Text(
-            label,
-            color = c.ink,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-/** The "Scan the receipt" hero with its three sources on the card. */
-@Composable
-fun ScanReceiptHero(
-    onScanSource: (PickSource) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val c = EvenlyTheme.colors
-    // Scan is the marquee action — a hero card at the top. A whisper-soft neutral shadow
-    // (same restraint as EvButton/EvFab: no colored glow) lifts it off the page as the
-    // primary tap target; the icon chip gets its own matching lift so it reads as a button,
-    // not just a decorative glyph next to a chevron.
-    //
-    // The three sources sit ON the card rather than behind it. Tapping the card used to open
-    // ScanSourceSheet and only then the OS picker, which put two taps and a sheet between "scan this"
-    // and a camera; the sheet's own explanation now lives in the subtitle, which is the only part of it
-    // that was load-bearing.
-    val scanCardShape = RoundedCornerShape(16.dp)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(scanCardShape)
-            .background(c.page)
-            .border(1.dp, c.blue, scanCardShape)
-            .padding(start = 14.dp, end = 14.dp, top = 15.dp, bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(13.dp),
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(13.dp),
-        ) {
-            Box(
-                Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(c.blue),
-                contentAlignment = Alignment.Center,
-            ) {
-                EvIcon(EvIcons.Camera, size = 22.dp, tint = c.onAccent)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Scan the receipt", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "We'll read the line items. Several pages count as one bill.",
-                    color = c.ink2,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                )
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ScanSourceTile(Modifier.weight(1f), EvIcons.Camera, "Camera") { onScanSource(PickSource.Camera) }
-            ScanSourceTile(Modifier.weight(1f), EvIcons.Image, "Photos") { onScanSource(PickSource.Photos) }
-            ScanSourceTile(Modifier.weight(1f), EvIcons.Archive, "File or PDF") { onScanSource(PickSource.Files) }
-        }
-    }
 }

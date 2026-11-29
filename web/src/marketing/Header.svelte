@@ -8,7 +8,7 @@
    */
   import { storeUrl, PRE_LAUNCH } from '../lib/format.ts';
 
-  const { current }: { current: 'home' | 'privacy' | 'terms' | 'delete-account' | 'support' } = $props();
+  const { current }: { current: 'home' | 'privacy' | 'terms' | 'delete-account' | 'support' | 'help' } = $props();
 </script>
 
 <div class="site-header-bar">
@@ -23,6 +23,7 @@
     </a>
     <nav class="site-nav">
       <a href="/#how-it-works">How it works</a>
+      <a href="/help" class={current === 'help' ? 'site-current' : ''}>Help</a>
       <a href="/support" class={current === 'support' ? 'site-current' : ''}>Support</a>
       <a href="/privacy" class={current === 'privacy' ? 'site-current' : ''}>Privacy</a>
       <a href="/terms" class={current === 'terms' ? 'site-current' : ''}>Terms</a>

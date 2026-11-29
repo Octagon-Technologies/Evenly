@@ -208,6 +208,11 @@ a.site-badge { display: inline-flex; line-height: 0; }
 .site-doc-note b { color: var(--site-ink); }
 
 .site-faq { list-style: none; margin: 0; padding: 0; }
+.site-doc-section .site-help-list { list-style: none; margin: 0; padding: 0; }
+.site-doc-section .site-help-list li { padding: 14px 0; border-top: 1px solid var(--site-line); }
+.site-doc-section .site-help-list li:first-child { border-top: none; padding-top: 0; }
+.site-doc-section .site-help-list a { font-size: 16.5px; }
+.site-doc-section .site-help-list p { margin: 4px 0 0; font-size: 14.5px; line-height: 1.6; }
 .site-faq-item { border-top: 1px solid var(--site-line); }
 .site-faq-item:last-child { border-bottom: 1px solid var(--site-line); }
 .site-faq-item summary {

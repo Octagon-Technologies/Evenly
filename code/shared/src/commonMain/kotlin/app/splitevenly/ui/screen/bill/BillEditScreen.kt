@@ -147,6 +147,11 @@ data class EditBillState(
     val receiptDate: String? = null,
     // A saved bill's date. Null for a new bill, which starts at today.
     val expenseDate: String? = null,
+    // Receipt header facts from a scan, for Add expense's receipt row and its duplicate check. Null otherwise.
+    val merchantName: String? = null,
+    val printedTime: String? = null,
+    val detectedTotalSubunits: Long = 0L,
+    val receiptCurrency: String? = null,
 )
 
 /** A group member shown as a selectable participant chip on the bill. */

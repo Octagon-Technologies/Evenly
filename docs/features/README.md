@@ -30,3 +30,5 @@ Precedence is unchanged: the nearest `AGENTS.md` > root `AGENTS.md` > `design/` 
 | Bill dates + payments on the bill | In progress | [bill-dates-and-payments.md](bill-dates-and-payments.md) |
 | People tab (who owes you, across groups) | In progress | [people-tab.md](people-tab.md) |
 | Payment proof + web bill parity | In progress | [payment-proof.md](payment-proof.md) |
+| Tester feedback Nov 2026 (coordination, W1–W9) | Planned | [feedback-round-nov-2026.md](feedback-round-nov-2026.md) |
+| Make a group from one-time bills (W11) | Model revised with owner calls, one question open | [make-group-from-bills.md](make-group-from-bills.md) |

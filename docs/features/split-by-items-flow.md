@@ -123,7 +123,7 @@ Each implementation slice should be verified on both platforms before its featur
 
 ## 9. Completion report
 
-- **Built:** receipt review (`ReceiptReviewScreen`), chooser (`BillChooserScreen`, `Route.FinishBill`), accordion
+- **Built:** scanned items fill Add expense in place (the `ReceiptReviewScreen` step was removed in W3, Nov 2026), chooser (`BillChooserScreen`, `Route.FinishBill`), accordion
   (`BillAssignScreen`/`BillAssignCard`, ordering in `domain/expense/AssignOrder.kt`), review (`BillReviewScreen`,
   `Route.BillReview`), progress and share updates, home and expense-detail entry copy. `BillClaimScreen.kt` removed.
 - **Multi-serving lines** open the existing `ServingsSheet` from the card; the per-serving rows in frame 6A are not

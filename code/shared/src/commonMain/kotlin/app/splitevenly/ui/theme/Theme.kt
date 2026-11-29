@@ -17,6 +17,12 @@ import androidx.compose.runtime.CompositionLocalProvider
  * color is intentionally OFF — blue carries domain meaning. The appearance setting (Profile, §10)
  * overrides [darkTheme] later.
  */
+/**
+ * Off while the dark palette is still being revised: the app renders light regardless of the OS or the
+ * saved appearance preference, and Profile hides the Appearance picker. Flip to true to bring both back.
+ */
+const val DARK_MODE_ENABLED = false
+
 private val LightColorScheme =
     lightColorScheme(
         primary = EvBlue,
@@ -89,7 +95,7 @@ private val DarkColorScheme =
 
 @Composable
 fun EvenlyTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = DARK_MODE_ENABLED && isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme

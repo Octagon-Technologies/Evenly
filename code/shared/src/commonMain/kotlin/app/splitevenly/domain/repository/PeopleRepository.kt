@@ -2,6 +2,9 @@ package app.splitevenly.domain.repository
 
 import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.id.UserId
+import app.splitevenly.domain.group.BillPeople
+import app.splitevenly.domain.people.GroupLabel
+import app.splitevenly.domain.people.NameLink
 import app.splitevenly.domain.people.PeopleSummary
 import app.splitevenly.domain.people.Person
 import kotlinx.coroutines.flow.Flow
@@ -9,6 +12,15 @@ import kotlinx.coroutines.flow.Flow
 /** The People tab: who owes the viewer across every group, and the viewer's private name links. */
 interface PeopleRepository {
     fun observePeople(me: UserId): Flow<PeopleSummary>
+
+    /** Every live bill in [me]'s groups with its people, for the name suggestions and making a group. */
+    fun observeBillPeople(me: UserId): Flow<List<BillPeople>>
+
+    /** [me]'s own live name links. */
+    fun observeLinks(me: UserId): Flow<List<NameLink>>
+
+    /** Name and emoji of every live group [me] is in, by id, for the "Same person?" cards. */
+    fun observeGroupLabels(me: UserId): Flow<Map<String, GroupLabel>>
 
     /** Attach each of [userIds] (names typed by hand) to the person whose key is [personKey]. */
     suspend fun link(

@@ -61,6 +61,8 @@ data class QuickCardUi(
     val allSettled: Boolean,
     val settledAt: Long?,
     val itemized: Boolean = false,
+    /** Everyone on the bill but the viewer, for "Make a group with Bob, Tom". */
+    val others: List<String> = emptyList(),
 ) {
     fun inHistory(now: Long): Boolean = allSettled && settledAt != null && now - settledAt >= QUICK_SPLIT_HISTORY_DELAY_MS
 }
@@ -77,6 +79,7 @@ internal fun quickSplitCard(
     debts: List<Debt>,
     bill: ExpenseWithShares?,
     lastPaymentAt: Long?,
+    otherNames: List<String> = emptyList(),
 ): GroupCardUi {
     val netSubunits =
         debts.sumOf { d ->
@@ -101,6 +104,7 @@ internal fun quickSplitCard(
             allSettled = allSettled,
             settledAt = if (allSettled) lastPaymentAt ?: bill?.expense?.createdAt else null,
             itemized = bill?.expense?.splitMode == SPLIT_MODE_ITEMIZED,
+            others = otherNames,
         )
     return GroupCardUi(
         id = group.id.value,
@@ -141,6 +145,8 @@ internal fun QuickSplitCardWithMenu(
     onEdit: (expenseId: String, itemized: Boolean) -> Unit,
     onDelete: () -> Unit,
     onArchive: () -> Unit = {},
+    onShare: (expenseId: String) -> Unit = {},
+    onMakeGroup: () -> Unit = {},
     swipeOpen: Boolean = false,
     onSwipeOpenChange: (Boolean) -> Unit = {},
 ) {
@@ -169,8 +175,14 @@ internal fun QuickSplitCardWithMenu(
             actions =
                 buildList {
                     add(EvMenuAction("Open", EvIcons.ChevR, onClick = onOpen))
+                    // A draft with no saved bill has no link yet, so it offers no Share.
+                    quick.expenseId?.let { id -> add(EvMenuAction("Share", EvIcons.Share) { onShare(id) }) }
                     quick.expenseId?.let { id ->
                         add(EvMenuAction(if (quick.itemized) "Edit bill" else "Edit expense", EvIcons.Edit) { onEdit(id, quick.itemized) })
+                    }
+                    // 3.4 of make-group-from-bills.md: only for a saved bill with someone else on it.
+                    if (quick.expenseId != null && quick.others.isNotEmpty()) {
+                        add(EvMenuAction(makeGroupLabel(quick.others), EvIcons.Users, onClick = onMakeGroup))
                     }
                     add(EvMenuAction("Archive", EvIcons.Archive, onClick = onArchive))
                     add(EvMenuAction("Delete", EvIcons.Trash, destructive = true) { confirmDelete = true })
@@ -258,4 +270,10 @@ private fun InitialsStack(names: List<String>) {
             }
         }
     }
+}
+
+/** "Make a group with Bob, Tom"; past three names, "Bob, Tom and 2 others". */
+internal fun makeGroupLabel(others: List<String>): String {
+    val names = if (others.size <= 3) others.joinToString(", ") else others.take(2).joinToString(", ") + " and ${others.size - 2} others"
+    return "Make a group with $names"
 }

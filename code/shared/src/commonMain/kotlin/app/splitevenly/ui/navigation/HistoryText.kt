@@ -28,6 +28,8 @@ internal fun historyText(
             HistoryEventType.COMMENTED -> "commented"
             HistoryEventType.RECEIPT_ADDED -> "added a receipt"
             HistoryEventType.DELETED -> "deleted this expense"
+            HistoryEventType.MOVED_TO_GROUP -> "moved this into a group"
+            HistoryEventType.MOVED_BACK -> "made this a one-time bill again"
         }
     val passive =
         when (ev.type) {
@@ -39,6 +41,8 @@ internal fun historyText(
             HistoryEventType.COMMENTED -> "commented on"
             HistoryEventType.RECEIPT_ADDED -> "updated"
             HistoryEventType.DELETED -> "deleted"
+            HistoryEventType.MOVED_TO_GROUP -> "moved into a group"
+            HistoryEventType.MOVED_BACK -> "made a one-time bill again"
         }
     val base = if (ev.actorUserId != null) "${nameOf(ev.actorUserId)} $verb" else "This expense was $passive"
     return ev.detail?.let { "$base · ${renderDetail(it, currency)}" } ?: base

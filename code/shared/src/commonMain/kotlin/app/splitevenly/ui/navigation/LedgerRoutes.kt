@@ -16,7 +16,6 @@ import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.ReceiptId
 import app.splitevenly.core.id.SettlementId
 import app.splitevenly.core.id.UserId
-import app.splitevenly.core.time.localHour
 import app.splitevenly.core.time.localIsoDate
 import app.splitevenly.core.time.localNoonEpochMillis
 import app.splitevenly.core.time.localToday
@@ -35,14 +34,9 @@ import app.splitevenly.domain.expense.NewShare
 import app.splitevenly.domain.expense.SPLIT_MODE_ITEMIZED
 import app.splitevenly.domain.expense.TipSplitMode
 import app.splitevenly.domain.expense.expenseDateChipLabel
-import app.splitevenly.domain.expense.trustedReceiptDate
-import app.splitevenly.domain.receipt.ReceiptDraft
 import app.splitevenly.domain.receipt.ReceiptOcr
 import app.splitevenly.domain.receipt.ReceiptOcrFile
 import app.splitevenly.domain.receipt.ScanOutcome
-import app.splitevenly.domain.receipt.VenueKind
-import app.splitevenly.domain.receipt.printedHourOf
-import app.splitevenly.domain.receipt.suggestBillTitle
 import app.splitevenly.domain.repository.ActivityRepository
 import app.splitevenly.domain.repository.BillRepository
 import app.splitevenly.domain.repository.CategoryRepository
@@ -63,7 +57,6 @@ import app.splitevenly.ui.screen.bill.ScanErrorKind
 import app.splitevenly.ui.screen.bill.ScanPageUi
 import app.splitevenly.ui.screen.bill.ScanUiState
 import app.splitevenly.ui.screen.bill.analyticsKind
-import app.splitevenly.ui.screen.bill.editBillItemUi
 import app.splitevenly.ui.screen.bill.priceToSubunits
 import app.splitevenly.ui.screen.bill.scanEditStats
 import app.splitevenly.ui.screen.expense.AddExpensePrefill
@@ -105,6 +98,7 @@ fun AddExpenseRoute(
     onBack: () -> Unit,
     onSaved: () -> Unit,
     onCreatedBill: (String, BillNext) -> Unit,
+    onOpenExpense: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
 ) {
     val expenses = koinInject<ExpenseRepository>()
     val bills = koinInject<BillRepository>()
@@ -162,11 +156,14 @@ fun AddExpenseRoute(
             .map { AddParticipantUi(it.userId.value, it.displayName ?: "Someone", it.userId == userId) }
             .ifEmpty { listOfNotNull(userId?.let { AddParticipantUi(it.value, "You", true) }) }
     val currency = group?.baseCurrency ?: "USD"
+    val duplicateCandidates = rememberDuplicateCandidates(gid, userId, expenses, groups)
     val lastExpenseParticipantIds: Set<String> = recentExpenses?.firstOrNull()?.shares?.mapTo(HashSet()) { it.userId.value } ?: emptySet()
 
     fun runScan(
         files: List<PickedFile>,
         source: PickSource,
+        // Pages already staged for the quick read move over as they are, instead of being staged twice.
+        staged: List<StagedReceipt>? = null,
     ) {
         if (files.isEmpty()) return
         scanFiles = files
@@ -180,9 +177,10 @@ fun AddExpenseRoute(
         // The pages the user just photographed ARE the receipt, whatever the OCR makes of them. Stage them
         // on a job of their own so a cancelled, failed or blocked scan still leaves the receipt attached —
         // scanJob gets cancelled, and this must not go with it.
+        val superseded = billReceipts
+        if (staged != null) billReceipts = staged
         scope.launch {
-            val superseded = billReceipts
-            billReceipts = uploadManager?.stage(files).orEmpty()
+            if (staged == null) billReceipts = uploadManager?.stage(files).orEmpty()
             uploadManager?.discardStaged(superseded)
         }
         scanJob =
@@ -295,6 +293,8 @@ fun AddExpenseRoute(
             )
         },
         onAddPlaceholder = { name -> scope.launch { groups.addPlaceholder(gid, name, createdBy = userId) } },
+        duplicateCandidates = duplicateCandidates,
+        onOpenExpense = onOpenExpense,
         onPickReceipt =
             cameraGate.wrap { source ->
                 scope.launch {
@@ -309,16 +309,15 @@ fun AddExpenseRoute(
                     }
                 }
             },
-        // The restaurant prompt's "Split by item": the attached receipt becomes the bill's scan, so it moves
-        // from the divide flow's slot to the scanned pages instead of being staged twice.
+        // A restaurant receipt is read again line by line: the attached receipt becomes the bill's scan, so it
+        // moves from the quick read's slot to the scanned pages instead of being staged twice.
         onItemizeReceipt = {
             val files = quickRead.files
             quickRead.source?.let { source ->
-                val superseded = pickedReceipts
+                val moved = pickedReceipts
                 pickedReceipts = emptyList()
-                scope.launch { uploadManager?.discardStaged(superseded) }
                 quickRead.clear()
-                runScan(files, source)
+                runScan(files, source, staged = moved)
             }
         },
         onRemoveReceipt = { i ->
@@ -431,26 +430,6 @@ fun AddExpenseRoute(
     // Last, so the gate lands over the screen rather than under it.
     CameraPermissionGateHost(cameraGate)
 }
-
-/** OCR draft → the itemized editor's initial items + extras (never a name — the shared header owns that). */
-@OptIn(ExperimentalTime::class)
-private fun ReceiptDraft.toAddEditState(): EditBillState =
-    EditBillState(
-        // A suggestion only: the screen applies it when the user has not typed a name yet.
-        title = suggestBillTitle(merchantName, venueKind, printedHourOf(printedTime), Clock.System.localHour()).orEmpty(),
-        items =
-            items
-                .map { editBillItemUi(null, it.label, it.quantity, it.lineTotalSubunits) }
-                .ifEmpty { listOf(editBillItemUi(null, "", 1, 0L)) },
-        taxText = if (taxSubunits == 0L) "" else format2dp(taxSubunits / 100.0),
-        gratuityText = if (gratuitySubunits == 0L) "" else format2dp(gratuitySubunits / 100.0),
-        tipText = if (tipSubunits == 0L) "" else format2dp(tipSubunits / 100.0),
-        discountText = if (discountSubunits == 0L) "" else format2dp(discountSubunits / 100.0),
-        otherChargesText = if (otherChargesSubunits == 0L) "" else format2dp(otherChargesSubunits / 100.0),
-        verified = verified,
-        categoryKey = if (venueKind == VenueKind.GROCERY) "groceries" else "food",
-        receiptDate = trustedReceiptDate(printedDate, Clock.System.localToday()),
-    )
 
 /** Edit expense, wired: prefills the split editor from the saved expense; Save replaces its shares. */
 @OptIn(ExperimentalTime::class)

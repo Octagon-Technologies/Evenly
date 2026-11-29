@@ -130,3 +130,13 @@ fun ReceiptSummary.sourceLabel(): String =
                 else -> "Receipt"
             }
     }
+
+/** Venues whose receipt is a list of things different people ordered, so it is worth reading line by line. */
+private val ItemizedVenues = setOf(VenueKind.RESTAURANT, VenueKind.BAR)
+
+/**
+ * True when a quick read looks like a bill people split by what each had: a printed restaurant or bar
+ * receipt. A card or payment-app screenshot of the same place has no lines to split, so it stays one total.
+ */
+fun ReceiptSummary.looksItemized(): Boolean =
+    (source == ReceiptSource.RECEIPT || source == ReceiptSource.OTHER) && kind in ItemizedVenues

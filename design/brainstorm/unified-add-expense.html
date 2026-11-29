@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unified add expense</title>
+<style>
+  :root {
+    --page: #F6F7FB; --card: #FFFFFF; --ink: #0F1222; --ink2: #545A70; --ink3: #8A90A6;
+    --blue: #3762E3; --blueText: #3762E3; --blueTint: #E8EEFD; --border: #E3E6EF; --borderStrong: #CDD2E0;
+    --frame: #E9EBF2; --green: #1F9D63; --amber: #B7791F; --amberTint: #FDF4E3;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--frame); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif; color: var(--ink); }
+  header, .sec-head { max-width: 1280px; margin: 0 auto; padding: 28px 16px 4px; }
+  h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: -.3px; }
+  h2 { font-size: 17px; margin: 0 0 4px; }
+  header p, .sec-head p { margin: 0; color: var(--ink2); max-width: 820px; }
+  .flow { max-width: 1280px; margin: 0 auto; padding: 16px 16px 30px; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 22px; }
+  .step-label { font-weight: 700; font-size: 13px; margin-bottom: 8px; }
+  .step-label span { color: var(--ink3); font-weight: 600; }
+  .phone { width: 100%; max-width: 310px; aspect-ratio: 310/660; background: var(--page); border-radius: 34px; border: 8px solid #10131F; position: relative; overflow: hidden; }
+  .scroll { position: absolute; inset: 0 0 64px; overflow: hidden; padding: 0 14px; }
+  .bar { height: 46px; display: flex; align-items: center; font-weight: 700; font-size: 15px; gap: 10px; }
+  .bar .back { color: var(--blueText); font-size: 22px; }
+  .lbl { font-size: 12px; font-weight: 600; color: var(--ink2); margin: 12px 0 5px; }
+  .field { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
+  .field.ph { color: var(--ink3); }
+  .amount { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 26px; font-weight: 700; padding: 8px 12px; }
+  .amount small { font-size: 15px; color: var(--ink3); margin-right: 4px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: 5px 10px; font-size: 12.5px; }
+  .chip.on { background: var(--blueTint); border-color: var(--blue); color: var(--blueText); font-weight: 600; }
+  .save { position: absolute; left: 14px; right: 14px; bottom: 14px; background: var(--blue); color: #fff; text-align: center; border-radius: 12px; padding: 12px; font-weight: 600; }
+
+  /* receipt cards */
+  .spark { display: inline-block; color: var(--blueText); }
+  .rA { background: var(--card); border: 1.5px solid var(--blue); border-radius: 16px; padding: 12px; margin-top: 2px; }
+  .rA .top { display: flex; gap: 11px; align-items: center; }
+  .tile { width: 42px; height: 42px; border-radius: 12px; background: var(--blue); color: #fff; display: grid; place-items: center; font-size: 20px; flex: none; }
+  .rA b { font-size: 15.5px; display: block; }
+  .pill { display: inline-flex; align-items: center; gap: 4px; background: var(--blueTint); color: var(--blueText); font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 3px 8px; margin-top: 3px; }
+  .srcs { display: flex; gap: 6px; margin-top: 10px; }
+  .src { flex: 1; border: 1px solid var(--border); border-radius: 10px; padding: 7px 0; text-align: center; font-size: 11.5px; font-weight: 600; color: var(--ink2); background: var(--page); }
+  .src i { display: block; font-style: normal; font-size: 15px; }
+
+  .rB { border-radius: 16px; padding: 14px; margin-top: 2px; background: linear-gradient(135deg, #3762E3 0%, #5B7FEA 100%); color: #fff; display: flex; gap: 12px; align-items: center; }
+  .rB .tile { background: rgba(255,255,255,.18); }
+  .rB b { font-size: 15.5px; display: block; }
+  .rB .pill { background: rgba(255,255,255,.2); color: #fff; }
+  .rB .go { margin-left: auto; font-size: 20px; opacity: .9; }
+
+  .rC { background: var(--blueTint); border-radius: 16px; padding: 12px; margin-top: 2px; display: flex; gap: 11px; align-items: center; border: 1px solid #C9D6FA; }
+  .rC b { font-size: 15px; display: block; }
+  .rC .cam { margin-left: auto; background: var(--blue); color: #fff; font-weight: 600; font-size: 12.5px; border-radius: 10px; padding: 8px 10px; white-space: nowrap; }
+  .rC .tile { background: var(--card); color: var(--blueText); }
+
+  /* split method */
+  .methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .m { background: var(--card); border: 1.5px solid var(--border); border-radius: 12px; padding: 9px 4px 8px; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--ink2); }
+  .m i { display: block; font-style: normal; font-size: 18px; margin-bottom: 2px; }
+  .m.on { border-color: var(--blue); background: var(--blueTint); color: var(--blueText); }
+  .people { background: var(--card); border: 1px solid var(--border); border-radius: 12px; margin-top: 8px; }
+  .p { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .p:last-child { border-bottom: 0; }
+  .p .v { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-weight: 600; }
+  .p .pct { border: 1px solid var(--border); border-radius: 8px; padding: 2px 8px; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
+  .avatar { width: 22px; height: 22px; border-radius: 11px; background: #DCE3F8; color: var(--blueText); font-size: 10.5px; font-weight: 700; display: inline-grid; place-items: center; margin-right: 7px; vertical-align: middle; }
+
+  /* after-scan */
+  .filled { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 9px; display: flex; gap: 10px; align-items: center; }
+  .thumb { width: 38px; height: 46px; border-radius: 6px; background: repeating-linear-gradient(180deg, #fff 0 5px, #EEF0F5 5px 6px); border: 1px solid var(--border); flex: none; }
+  .filled b { font-size: 13.5px; display: block; }
+  .filled small { color: var(--ink3); font-size: 11.5px; }
+  .ai-note { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--blueText); background: var(--blueTint); border-radius: 10px; padding: 7px 9px; margin-top: 7px; font-weight: 600; }
+  .ai-fill { background: linear-gradient(90deg, #F2F5FE, #fff); }
+  .item { display: flex; justify-content: space-between; padding: 7px 12px; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+  .item:last-child { border-bottom: 0; }
+  .who { display: flex; gap: 3px; }
+  .who span { width: 17px; height: 17px; border-radius: 9px; background: #DCE3F8; color: var(--blueText); font-size: 9px; font-weight: 700; display: grid; place-items: center; }
+  .who .add { background: var(--page); border: 1px dashed var(--borderStrong); color: var(--ink3); }
+  .dup { background: var(--amberTint); border: 1px solid #F1D9A8; border-radius: 12px; padding: 10px 11px; font-size: 12.5px; margin-top: 8px; }
+  .dup b { display: block; margin-bottom: 2px; }
+  .dup .acts { display: flex; gap: 12px; margin-top: 6px; font-weight: 700; color: var(--blueText); }
+
+  .note { font-size: 12.5px; color: var(--ink2); margin-top: 10px; max-width: 310px; }
+  .note b { color: var(--ink); }
+  .rules { max-width: 1280px; margin: 0 auto 40px; padding: 0 16px; }
+  .rules div { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
+  .rules h2 { font-size: 15px; margin: 0 0 8px; }
+  .rules ul { margin: 0; padding-left: 18px; color: var(--ink2); }
+  .rules li { margin-bottom: 5px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: var(--blueTint); color: var(--blueText); margin-left: 6px; vertical-align: 1px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>One "Add expense" screen</h1>
+  <p>No up-front "How are you splitting this?" question. <b>Add expense</b> opens one screen. A receipt card at the top fills it in. Three large split choices (<b>Evenly · Percentage · By items</b>) sit right under the amount, and the scan picks one for you. "By share" and "Exact amounts" are paused for now.</p>
+</header>
+
+<div class="sec-head">
+  <h2>1 · The receipt card <span class="tag">chosen: A</span></h2>
+  <p>Outlined card with the sources on it. The order is fixed in every mode: receipt card, Title, Amount, then How to split. Nothing moves when you switch modes.</p>
+</div>
+<section class="flow">
+  <div>
+    <div class="step-label">A · Outlined card + sources</div>
+    <div class="phone">
+      <div class="scroll">
+        <div class="bar"><span class="back">‹</span> New expense</div>
+        <div class="rA">
+          <div class="top">
+            <div class="tile">🧾</div>
+            <div><b>Scan a receipt</b><span class="pill"><span>✦</span> Fills this in for you</span></div>
+          </div>
+          <div class="srcs">
+            <div class="src"><i>📷</i>Camera</div>
+            <div class="src"><i>🖼</i>Photos</div>
+            <div class="src"><i>📄</i>File</div>
+          </div>
+        </div>
+        <div class="lbl">Title</div><div class="field ph">What was it for?</div>
+        <div class="lbl">Amount</div><div class="field amount"><span><small>$</small>0.00</span></div>
+        <div class="lbl">How to split</div>
+        <div class="methods">
+          <div class="m on"><i>⚖︎</i>Evenly</div>
+          <div class="m"><i>%</i>Percentage</div>
+          <div class="m"><i>🍽</i>By items</div>
+        </div>
+      </div>
+      <div class="save">Save</div>
+    </div>
+    <p class="note">One tap straight to the camera, with no sheet in between (the hero already does this). The blue outline stands out from the white fields below it without shouting.</p>
+  </div>
+
+</section>
+
+<div class="sec-head">
+  <h2>2 · The split choice, made prominent</h2>
+  <p>Three equal tiles right under the amount, before the people list, so the choice is seen before anyone is picked. Today it is a small row of four chips below the participants. Each tile changes the list below it in place, with no separate screen.</p>
+</div>
+<section class="flow">
+  <div>
+    <div class="step-label">Evenly</div>
+    <div class="phone">
+      <div class="scroll">
+        <div class="bar"><span class="back">‹</span> New expense</div>
+        <div class="lbl">Amount</div><div class="field amount"><span><small>$</small>84.00</span></div>
+        <div class="lbl">How to split</div>
+        <div class="methods">
+          <div class="m on"><i>⚖︎</i>Evenly</div>
+          <div class="m"><i>%</i>Percentage</div>
+          <div class="m"><i>🍽</i>By items</div>
+        </div>
+        <div class="lbl">Who's splitting · Paid by You</div>
+        <div class="people">
+          <div class="p"><span><span class="avatar">Y</span>You</span><span class="v">$28.00</span></div>
+          <div class="p"><span><span class="avatar">B</span>Bob</span><span class="v">$28.00</span></div>
+          <div class="p"><span><span class="avatar">T</span>Tom</span><span class="v">$28.00</span></div>
+          <div class="p" style="color:var(--ink3)"><span><span class="avatar" style="background:#EEF0F5;color:var(--ink3)">H</span>Henry</span><span>Not in this</span></div>
+        </div>
+      </div>
+      <div class="save">Save</div>
+    </div>
+    <p class="note">Tap a person to take them in or out. The amounts update as you tap.</p>
+  </div>
+
+  <div>
+    <div class="step-label">Percentage</div>
+    <div class="phone">
+      <div class="scroll">
+        <div class="bar"><span class="back">‹</span> New expense</div>
+        <div class="lbl">Amount</div><div class="field amount"><span><small>$</small>84.00</span></div>
+        <div class="lbl">How to split</div>
+        <div class="methods">
+          <div class="m"><i>⚖︎</i>Evenly</div>
+          <div class="m on"><i>%</i>Percentage</div>
+          <div class="m"><i>🍽</i>By items</div>
+        </div>
+        <div class="lbl">Who's splitting · Paid by You</div>
+        <div class="people">
+          <div class="p"><span><span class="avatar">Y</span>You</span><span><span class="pct">50%</span> <span class="v" style="color:var(--ink3);font-size:12px">$42.00</span></span></div>
+          <div class="p"><span><span class="avatar">B</span>Bob</span><span><span class="pct">25%</span> <span class="v" style="color:var(--ink3);font-size:12px">$21.00</span></span></div>
+          <div class="p"><span><span class="avatar">T</span>Tom</span><span><span class="pct">25%</span> <span class="v" style="color:var(--ink3);font-size:12px">$21.00</span></span></div>
+        </div>
+        <div style="font-size:12px;color:var(--green);font-weight:600;margin-top:6px">✓ Adds up to 100%</div>
+      </div>
+      <div class="save">Save</div>
+    </div>
+    <p class="note">Starts with an even split (33/33/34), so it adds up from the first second. Save stays live. If it's off, it says by how much.</p>
+  </div>
+
+  <div>
+    <div class="step-label">By items <span>(no receipt yet)</span></div>
+    <div class="phone">
+      <div class="scroll">
+        <div class="bar"><span class="back">‹</span> New expense</div>
+        <div class="rA">
+          <div class="top"><div class="tile">🧾</div><div><b>Scan a receipt</b><span class="pill">✦ Fills this in for you</span></div></div>
+          <div class="srcs"><div class="src"><i>📷</i>Camera</div><div class="src"><i>🖼</i>Photos</div><div class="src"><i>📄</i>File</div></div>
+        </div>
+        <div class="lbl">Title</div><div class="field ph">What was it for?</div>
+        <div class="lbl">Amount</div><div class="field amount"><span><small>$</small>0.00</span><span style="font-size:11.5px;color:var(--ink3);font-family:inherit;font-weight:600">Adds up from items</span></div>
+        <div class="lbl">How to split</div>
+        <div class="methods">
+          <div class="m"><i>⚖︎</i>Evenly</div>
+          <div class="m"><i>%</i>Percentage</div>
+          <div class="m on"><i>🍽</i>By items</div>
+        </div>
+        <div class="lbl">Items</div>
+        <div class="people">
+          <div class="item" style="color:var(--blueText);font-weight:600">+ Add an item by hand</div>
+        </div>
+      </div>
+      <div class="save">Save &amp; continue</div>
+    </div>
+    <p class="note">Same order as every other mode. In By items the Amount is the items' total, so it fills in as you add items instead of being typed.</p>
+  </div>
+</section>
+
+<div class="sec-head">
+  <h2>3 · After a scan, the receipt picks the split</h2>
+  <p>A receipt with several items is set to By items. A single-total receipt (Uber, Airbnb, a card slip) is set to Evenly. No message is shown: the highlighted tile is the answer, and it can be changed with one tap.</p>
+</div>
+<section class="flow">
+  <div>
+    <div class="step-label">Uber receipt → Evenly</div>
+    <div class="phone">
+      <div class="scroll">
+        <div class="bar"><span class="back">‹</span> New expense</div>
+        <div class="filled"><div class="thumb"></div><div><b>Uber · Nov 24, 11:42 PM</b><small>Receipt read</small></div><span style="margin-left:auto;color:var(--ink3)">✕</span></div>
+        <div class="lbl">Title</div><div class="field ai-fill">Uber to the airport <span class="spark">✦</span></div>
+        <div class="lbl">Amount</div><div class="field amount ai-fill"><span><small>$</small>42.80</span><span class="spark" style="font-size:14px">✦</span></div>
+        <div class="lbl">How to split</div>
+        <div class="methods">
+          <div class="m on"><i>⚖︎</i>Evenly</div>
+          <div class="m"><i>%</i>Percentage</div>
+          <div class="m"><i>🍽</i>By items</div>
+        </div>
+      </div>
+      <div class="save">Save</div>
+    </div>
+    <p class="note">The scan picks the split on its own, with no message. Fields it filled get a faint ✦, which disappears once edited. The receipt card turns into a slim "receipt read" row.</p>
+  </div>
+
+  <div>
+    <div class="step-label">Restaurant receipt → By items</div>
+    <div class="phone">
+      <div class="scroll">
+        <div class="bar"><span class="back">‹</span> New expense</div>
+        <div class="filled"><div class="thumb"></div><div><b>Nyama Mama · Nov 24</b><small>6 items · $96.40 with tax &amp; tip</small></div><span style="margin-left:auto;color:var(--ink3)">✕</span></div>
+        <div class="lbl">Title</div><div class="field ai-fill">Dinner at Nyama Mama <span class="spark">✦</span></div>
+        <div class="lbl">Amount</div><div class="field amount ai-fill"><span><small>$</small>96.40</span><span class="spark" style="font-size:14px">✦</span></div>
+        <div class="lbl">How to split</div>
+        <div class="methods">
+          <div class="m"><i>⚖︎</i>Evenly</div>
+          <div class="m"><i>%</i>Percentage</div>
+          <div class="m on"><i>🍽</i>By items</div>
+        </div>
+        <div class="lbl">Items</div>
+        <div class="people">
+          <div class="item"><span>Chicken wings</span><span class="who"><span>Y</span><span>B</span></span></div>
+          <div class="item"><span>Beef ribs</span><span class="who"><span class="add">+</span></span></div>
+          <div class="item"><span>Fries ×2</span><span class="who"><span class="add">+</span></span></div>
+          <div class="item"><span>Tusker ×3</span><span class="who"><span class="add">+</span></span></div>
+        </div>
+      </div>
+      <div class="save">Save &amp; continue</div>
+    </div>
+    <p class="note">This is the case where a restaurant bill should just be split evenly: one tap on <b>Evenly</b> keeps the total and drops the items, with no re-scan.</p>
+  </div>
+
+  <div>
+    <div class="step-label">Same receipt twice → flagged <span class="tag">separate brief</span></div>
+    <div class="phone">
+      <div class="scroll">
+        <div class="bar"><span class="back">‹</span> New expense</div>
+        <div class="filled"><div class="thumb"></div><div><b>Nyama Mama · Nov 24</b><small>6 items · $96.40</small></div><span style="margin-left:auto;color:var(--ink3)">✕</span></div>
+        <div class="dup">
+          <b>This expense seems like a duplicate</b>
+          <div style="margin:2px 0 6px">"Dinner at Nyama Mama" · $96.40</div>
+          <div class="chips"><span class="chip">📅 Nov 24</span><span class="chip">Paid by Bob</span></div>
+          <div class="acts" style="justify-content:space-between"><span style="color:var(--ink2)">Add anyway</span><span>Open that one</span></div>
+        </div>
+        <div class="lbl">Title</div><div class="field ai-fill">Dinner at Nyama Mama <span class="spark">✦</span></div>
+        <div class="lbl">Amount</div><div class="field amount ai-fill"><span><small>$</small>96.40</span><span class="spark" style="font-size:14px">✦</span></div>
+        <div class="lbl">How to split</div>
+        <div class="methods">
+          <div class="m"><i>⚖︎</i>Evenly</div>
+          <div class="m"><i>%</i>Percentage</div>
+          <div class="m on"><i>🍽</i>By items</div>
+        </div>
+      </div>
+      <div class="save">Save &amp; continue</div>
+    </div>
+    <p class="note">Date and payer are chips, so the match is readable at a glance. <b>Add anyway</b> on the left, <b>Open that one</b> on the right. It matches the same merchant and total within a day.</p>
+  </div>
+</section>
+
+<section class="rules">
+  <div>
+    <h2>Rules this mock commits to</h2>
+    <ul>
+      <li>The "How are you splitting this?" chooser screen and the after-scan "This looks like a restaurant" prompt both go away. The tiles replace them.</li>
+      <li>By share and Exact amounts are hidden, not deleted. Existing expenses that use them still open and edit in their own mode, which shows as a fourth, read-only tile labelled with that mode.</li>
+      <li>Switching Evenly ↔ Percentage never loses the amount. Switching away from By items keeps the scanned total and keeps the items in memory until Save, so switching back restores them.</li>
+      <li>The scan never overrides a choice the user already tapped. It only picks a mode while the tiles are still on the default.</li>
+      <li>Editing an existing expense uses the same screen, so the payment and history rules there are unchanged.</li>
+    </ul>
+  </div>
+</section>
+</body>
+</html>

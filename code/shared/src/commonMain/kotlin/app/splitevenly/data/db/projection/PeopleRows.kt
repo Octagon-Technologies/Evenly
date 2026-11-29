@@ -29,3 +29,19 @@ data class PeopleRosterRow(
     @ColumnInfo(name = "display_name") val displayName: String?,
     @ColumnInfo(name = "is_placeholder") val isPlaceholder: Boolean,
 )
+
+/** One person on one live bill in a group the viewer is ACTIVE in: what the name suggestions match on. */
+data class BillPersonRow(
+    @ColumnInfo(name = "group_id") val groupId: String,
+    @ColumnInfo(name = "expense_id") val expenseId: String,
+    @ColumnInfo(name = "title") val title: String,
+    @ColumnInfo(name = "expense_date") val expenseDate: String,
+    @ColumnInfo(name = "expense_created_at") val expenseCreatedAt: Long,
+    @ColumnInfo(name = "user_id") val userId: String,
+    @ColumnInfo(name = "display_name") val displayName: String?,
+    @ColumnInfo(name = "is_placeholder") val isPlaceholder: Boolean,
+    @ColumnInfo(name = "user_created_at") val userCreatedAt: Long,
+    @ColumnInfo(name = "group_kind") val groupKind: String,
+    @ColumnInfo(name = "amount_subunits") val amountSubunits: Long,
+    @ColumnInfo(name = "currency") val currency: String,
+)

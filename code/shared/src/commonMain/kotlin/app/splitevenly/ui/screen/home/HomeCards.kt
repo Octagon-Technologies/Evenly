@@ -84,6 +84,7 @@ internal fun homeSwipeActions(
 internal fun GroupCardWithActions(
     g: GroupCardUi,
     onOpen: () -> Unit,
+    onShare: () -> Unit,
     onArchive: () -> Unit,
     onDelete: () -> Unit,
     swipeOpen: Boolean,
@@ -112,6 +113,7 @@ internal fun GroupCardWithActions(
             actions =
                 listOf(
                     EvMenuAction("Open", EvIcons.ChevR, onClick = onOpen),
+                    EvMenuAction("Share", EvIcons.Share, onClick = onShare),
                     EvMenuAction("Archive (only for you)", EvIcons.Archive, onClick = onArchive),
                     EvMenuAction("Delete for everyone", EvIcons.Trash, destructive = true, onClick = onDelete),
                 ),

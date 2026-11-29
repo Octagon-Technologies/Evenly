@@ -1,6 +1,7 @@
 package app.splitevenly.ui.screen.expense
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -214,7 +217,9 @@ private fun PaymentHistoryCard(
     onAddProof: (PaymentUi) -> Unit,
 ) {
     val c = EvenlyTheme.colors
-    var open by remember { mutableStateOf(false) }
+    // A short history starts open so each payment's "Change" link is visible without a hunt; longer ones
+    // collapse to a count so "Record payment" stays on screen.
+    var open by remember { mutableStateOf(history.size <= 2) }
     Column(
         Modifier
             .fillMaxWidth()
@@ -253,10 +258,26 @@ private fun HistoryLine(
     onAddProof: (PaymentUi) -> Unit,
 ) {
     val c = EvenlyTheme.colors
+    val focusManager = LocalFocusManager.current
+    // An editable row opens the edit on a tap anywhere, and also shows a "Change" link so editing is
+    // visibly offered rather than discovered (feedback-round-nov-2026.md W2).
+    val editRow =
+        if (p.canEdit) {
+            Modifier.clickable(
+                role = Role.Button,
+                onClickLabel = "Change this ${moneySubunits(p.amountSubunits, currencyCode)} payment",
+            ) {
+                focusManager.clearFocus()
+                onEdit(p)
+            }
+        } else {
+            Modifier
+        }
     Row(
         Modifier
             .fillMaxWidth()
             .topHairline(c.border)
+            .then(editRow)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -290,7 +311,7 @@ private fun HistoryLine(
         }
         if (p.canEdit) {
             Text(
-                "Edit",
+                "Change",
                 color = c.blueText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,

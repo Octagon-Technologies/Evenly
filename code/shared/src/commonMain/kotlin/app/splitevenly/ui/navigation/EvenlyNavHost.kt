@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
+import androidx.navigation.NavOptionsBuilder
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -88,6 +89,8 @@ fun EvenlyNavHost(
                     navController.navigate(if (itemized) Route.SplitBill(gid, eid) else Route.EditExpense(gid, eid))
                 },
                 onOpenPerson = { navController.navigate(Route.Person(it)) },
+                onShareQuickSplit = { gid, eid -> navController.navigate(Route.ShareBillLink(gid, eid)) },
+                onMakeGroup = { anchor, preselect -> navController.navigate(Route.MakeGroup(anchor, preselect)) },
             )
         }
         composable<Route.Person> { entry ->
@@ -118,10 +121,21 @@ fun EvenlyNavHost(
                 onCreated = { id -> navController.navigate(Route.GroupHome(id)) { popUpTo(Route.Home) } },
             )
         }
+        composable<Route.MakeGroup> { entry ->
+            val r = entry.toRoute<Route.MakeGroup>()
+            MakeGroupRoute(
+                anchorGroupId = r.anchorGroupId,
+                preselect = r.preselect,
+                onBack = { navController.popBackStack() },
+                // Into the new group, with Home underneath: Back from it should not land on the picker again.
+                onOpenGroup = { id -> navController.navigate(Route.GroupHome(id)) { popUpTo<Route.Home>() } },
+            )
+        }
         composable<Route.QuickSplitNew> {
             QuickSplitNewRoute(
                 onBack = { navController.popBackStack() },
-                onCreated = { id -> navController.navigate(Route.AddExpense(id)) { popUpTo(Route.Home) } },
+                // The names step stays underneath: Back from the bill step returns to it to fix the list.
+                onCreated = { id -> navController.navigate(Route.AddExpense(id)) { launchSingleTop = true } },
             )
         }
         composable<Route.QuickSplit> { entry ->
@@ -175,6 +189,7 @@ fun EvenlyNavHost(
                     onSearch = { navController.navigate(Route.Search(r.groupId)) },
                     onOpenSettings = { navController.navigate(Route.GroupSettings(r.groupId)) },
                     onSettlePeer = { peer -> navController.navigate(Route.SettlePerson(r.groupId, peer)) },
+                    onRecordReceived = { peer -> navController.navigate(Route.SettlePerson(r.groupId, peer, received = true)) },
                     onClaimNames = {
                         navController.navigate(Route.Reconcile(r.groupId, source = PlaceholderClaimSources.GROUP_HOME))
                     },
@@ -208,15 +223,22 @@ fun EvenlyNavHost(
         composable<Route.AddExpense> { entry ->
             val r = entry.toRoute<Route.AddExpense>()
             val quickSplit = rememberIsQuickSplit(r.groupId)
+            // A new quick split keeps its names step under the editor for Back; once the bill is saved, that
+            // step goes too, so Back from the bill lands on Home rather than on the names.
+            val leaveEditor: NavOptionsBuilder.() -> Unit = {
+                if (navController.hasQuickSplitNamesStep()) {
+                    popUpTo<Route.QuickSplitNew> { inclusive = true }
+                } else {
+                    popUpTo(Route.AddExpense(r.groupId, r.draftId)) { inclusive = true }
+                }
+            }
             AddExpenseRoute(
                 groupId = r.groupId,
                 onBack = { navController.popBackStack() },
                 // A quick split's bill goes straight to sharing: the link is the whole point of it (mockup 4).
                 onSaved = {
                     if (quickSplit) {
-                        navController.navigate(Route.QuickSplit(r.groupId, justCreated = true)) {
-                            popUpTo(Route.AddExpense(r.groupId, r.draftId)) { inclusive = true }
-                        }
+                        navController.navigate(Route.QuickSplit(r.groupId, justCreated = true), leaveEditor)
                     } else {
                         navController.popBackStack()
                     }
@@ -228,21 +250,20 @@ fun EvenlyNavHost(
                 onCreatedBill = { newId, next ->
                     when (next) {
                         BillNext.Choose -> {
-                            navController.navigate(Route.FinishBill(r.groupId, newId, justSaved = true)) {
-                                popUpTo(Route.AddExpense(r.groupId)) { inclusive = true }
-                            }
+                            navController.navigate(Route.FinishBill(r.groupId, newId, justSaved = true), leaveEditor)
                         }
 
                         BillNext.Assign, BillNext.Share -> {
-                            navController.navigate(Route.ExpenseDetail(r.groupId, newId)) {
-                                popUpTo(Route.AddExpense(r.groupId)) { inclusive = true }
-                            }
+                            navController.navigate(Route.ExpenseDetail(r.groupId, newId), leaveEditor)
                             navController.navigate(
                                 if (next == BillNext.Assign) Route.ClaimBill(r.groupId, newId) else Route.ShareBillLink(r.groupId, newId),
                             )
                         }
                     }
                 },
+                // The duplicate card's "Open that one" means "don't add this": it replaces the editor, whose
+                // draft would not survive a push anyway, so Back lands where Add expense started.
+                onOpenExpense = { gid, eid -> navController.navigate(Route.ExpenseDetail(gid, eid), leaveEditor) },
             )
         }
         composable<Route.EditExpense> { entry ->
@@ -334,6 +355,7 @@ fun EvenlyNavHost(
             SettlePersonRoute(
                 groupId = r.groupId,
                 peerUserId = r.peerUserId,
+                received = r.received,
                 onBack = { navController.popBackStack() },
                 onSettled = { navController.popBackStack() },
             )

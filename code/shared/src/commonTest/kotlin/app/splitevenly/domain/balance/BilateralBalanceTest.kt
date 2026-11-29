@@ -6,10 +6,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Unit tests for [buildBilateralBalances] (spec 03-business-rules.md §2.2, D-02).
+ * Unit tests for [buildDirectedBalances] (spec 03-business-rules.md §2.2, D-02).
  *
- * Bilateral balances are computed strictly per (debtor, creditor, currency) pair.
- * The engine NEVER simplifies across triangles and NEVER nets across currencies.
+ * One debt per (debtor, creditor, currency) direction. Nothing nets: not inside a pair, not across a
+ * triangle, not across currencies.
  */
 class BilateralBalanceTest {
 
@@ -52,7 +52,7 @@ class BilateralBalanceTest {
             share(payer = A, participant = A, remaining = 0L),
         )
 
-        val debts = buildBilateralBalances(shares)
+        val debts = buildDirectedBalances(shares)
 
         assertEquals(2, debts.size)
         assertEquals(1000L, debts.find(debtor = B, creditor = A)?.amountSubunits)
@@ -72,7 +72,7 @@ class BilateralBalanceTest {
             share(payer = A, participant = C, remaining = 1000L),
         )
 
-        val debts = buildBilateralBalances(shares)
+        val debts = buildDirectedBalances(shares)
 
         assertEquals(3, debts.size)
         assertEquals(1000L, debts.find(debtor = A, creditor = B)?.amountSubunits)
@@ -89,7 +89,7 @@ class BilateralBalanceTest {
             share(payer = B, participant = A, remaining = 1500L, currency = EUR, expenseId = "e2"),
         )
 
-        val debts = buildBilateralBalances(shares)
+        val debts = buildDirectedBalances(shares)
 
         assertEquals(2, debts.size)
         assertEquals(2000L, debts.find(debtor = A, creditor = B, currency = USD)?.amountSubunits)
@@ -103,37 +103,77 @@ class BilateralBalanceTest {
             share(payer = A, participant = B, remaining = 0L),
         )
 
-        val debts = buildBilateralBalances(shares)
+        val debts = buildDirectedBalances(shares)
 
         assertTrue(debts.isEmpty())
     }
 
-    // Net cancellation within a pair+currency: A owes B $10 on E1; B owes A $6 on E2.
-    // Net A->B = $4. Single Debt row.
+    // The tester case (Nov 2026): Bob owes Tom $50 and Tom owes Bob $100. Both directions come back,
+    // each at exactly what settling it asks for. The old pairwise net showed one "$50" row instead.
     @Test
-    fun netCancellation_samePairSameCurrency_collapsesToNet() {
+    fun opposingDebtsInOnePair_bothDirectionsKept() {
         val shares = listOf(
-            // B paid e1; A owes B $10
-            share(payer = B, participant = A, remaining = 1000L, expenseId = "e1"),
-            // A paid e2; B owes A $6
-            share(payer = A, participant = B, remaining = 600L, expenseId = "e2"),
+            // B paid e1; A owes B $50
+            share(payer = B, participant = A, remaining = 5000L, expenseId = "e1"),
+            // A paid e2; B owes A $100
+            share(payer = A, participant = B, remaining = 10000L, expenseId = "e2"),
         )
 
-        val debts = buildBilateralBalances(shares)
+        val debts = buildDirectedBalances(shares)
 
-        assertEquals(1, debts.size)
-        assertEquals(400L, debts.find(debtor = A, creditor = B)?.amountSubunits)
+        assertEquals(2, debts.size)
+        assertEquals(5000L, debts.find(debtor = A, creditor = B)?.amountSubunits)
+        assertEquals(10000L, debts.find(debtor = B, creditor = A)?.amountSubunits)
     }
 
-    // Exact cancellation: equal and opposite shares net to zero -> no Debt row.
+    // Equal and opposite debts do not cancel: each person still owes the other.
     @Test
-    fun exactCancellation_netZero_producesNoDebt() {
+    fun equalOpposingDebts_neverCancel() {
         val shares = listOf(
             share(payer = B, participant = A, remaining = 1000L, expenseId = "e1"),
             share(payer = A, participant = B, remaining = 1000L, expenseId = "e2"),
         )
 
-        val debts = buildBilateralBalances(shares)
+        val debts = buildDirectedBalances(shares)
+
+        assertEquals(2, debts.size)
+        assertEquals(1000L, debts.find(debtor = A, creditor = B)?.amountSubunits)
+        assertEquals(1000L, debts.find(debtor = B, creditor = A)?.amountSubunits)
+    }
+
+    // Several expenses in the same direction and currency sum into one row.
+    @Test
+    fun sameDirection_sumsAcrossExpenses() {
+        val shares = listOf(
+            share(payer = B, participant = A, remaining = 1000L, expenseId = "e1"),
+            share(payer = B, participant = A, remaining = 250L, expenseId = "e2"),
+        )
+
+        val debts = buildDirectedBalances(shares)
+
+        assertEquals(1, debts.size)
+        assertEquals(1250L, debts.find(debtor = A, creditor = B)?.amountSubunits)
+    }
+
+    // Opposing debts in different currencies stay two rows (they never netted, and still don't).
+    @Test
+    fun opposingDebtsDifferentCurrencies_twoRows() {
+        val shares = listOf(
+            share(payer = B, participant = A, remaining = 1000L, currency = USD, expenseId = "e1"),
+            share(payer = A, participant = B, remaining = 1000L, currency = EUR, expenseId = "e2"),
+        )
+
+        val debts = buildDirectedBalances(shares)
+
+        assertEquals(2, debts.size)
+        assertEquals(1000L, debts.find(debtor = A, creditor = B, currency = USD)?.amountSubunits)
+        assertEquals(1000L, debts.find(debtor = B, creditor = A, currency = EUR)?.amountSubunits)
+    }
+
+    // A negative remaining (an over-payment) is the double-payment banner's business, not a balance.
+    @Test
+    fun negativeRemaining_producesNoDebt() {
+        val debts = buildDirectedBalances(listOf(share(payer = A, participant = B, remaining = -500L)))
 
         assertTrue(debts.isEmpty())
     }
@@ -148,7 +188,7 @@ class BilateralBalanceTest {
             share(payer = A, participant = C, remaining = 1000L),
         )
 
-        val debts = buildBilateralBalances(shares)
+        val debts = buildDirectedBalances(shares)
 
         // Per user net position (credited minus debited) must sum to zero across the group.
         val net = mutableMapOf<UserId, Long>()

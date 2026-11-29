@@ -52,6 +52,8 @@ fun GroupHomeScreen(
     onSearch: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onSettlePeer: (String) -> Unit = {},
+    /** "<name> paid you" on an owes-you balance row: the settle screen opened on the received side. */
+    onRecordReceived: (String) -> Unit = {},
     /** "See all N" on the identity card, and the settings row, both open the full-screen list. */
     onClaimNames: () -> Unit = {},
 ) {
@@ -108,7 +110,7 @@ fun GroupHomeScreen(
                         }
 
                         GroupTab.Balances -> {
-                            GroupBalancesRoute(groupId, onBack = onBack, onSettleNav = onSettlePeer)
+                            GroupBalancesRoute(groupId, onBack = onBack, onSettleNav = onSettlePeer, onRecordReceivedNav = onRecordReceived)
                         }
 
                         GroupTab.Conflicts -> {

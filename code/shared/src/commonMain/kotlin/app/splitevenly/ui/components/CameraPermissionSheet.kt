@@ -3,27 +3,21 @@ package app.splitevenly.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +41,6 @@ enum class CameraPromptKind { Primer, Blocked }
  *
  * [photosLabel] differs per platform because the two OSes name the app the picker opens differently.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun CameraPermissionSheet(
     kind: CameraPromptKind,
@@ -61,63 +54,24 @@ fun CameraPermissionSheet(
     // being replaced by a screen that never arrived.
     settingsFailed: Boolean = false,
 ) {
-    val c = EvenlyTheme.colors
-    val sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    PermissionSheetFrame(onDismiss = onDismiss, modifier = modifier) {
+        when (kind) {
+            CameraPromptKind.Primer -> PrimerBody(onAllow, onDismiss)
+            CameraPromptKind.Blocked -> BlockedBody(settingsFailed)
+        }
 
-    // Closes like every other sheet: Back, a swipe down anywhere on it, or a tap outside.
-    BackHandler(onBack = onDismiss)
-    val swipe = rememberSheetSwipe(onDismiss = onDismiss)
-
-    Box(modifier.fillMaxSize()) {
-        Box(
-            Modifier.fillMaxSize().clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss,
-            ),
-        )
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .then(swipe)
-                .fillMaxWidth()
-                .clip(sheetShape)
-                .background(c.page)
-                .border(1.dp, c.border, sheetShape)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Box(
-                    Modifier
-                        .padding(vertical = 6.dp)
-                        .size(width = 40.dp, height = 5.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(c.borderStrong),
-                )
-            }
-
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             when (kind) {
-                CameraPromptKind.Primer -> PrimerBody(onAllow, onDismiss)
-                CameraPromptKind.Blocked -> BlockedBody(settingsFailed)
+                CameraPromptKind.Primer -> EvButton("Allow", onAllow)
+                CameraPromptKind.Blocked -> EvButton("Open Settings", onOpenSettings)
             }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                when (kind) {
-                    CameraPromptKind.Primer -> EvButton("Allow", onAllow)
-                    CameraPromptKind.Blocked -> EvButton("Open Settings", onOpenSettings)
-                }
-                EvButton(
-                    photosLabel,
-                    onUsePhotos,
-                    // The Text variant sizes to its content, so without this it hugs the left edge.
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                    variant = ButtonVariant.Text,
-                )
-            }
+            EvButton(
+                photosLabel,
+                onUsePhotos,
+                // The Text variant sizes to its content, so without this it hugs the left edge.
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                variant = ButtonVariant.Text,
+            )
         }
     }
 }
@@ -154,14 +108,14 @@ private fun ColumnScope.BlockedBody(settingsFailed: Boolean) {
         )
     }
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Step(1, "Tap Open Settings below, then Evenly")
-        Step(2, "Turn on Camera")
+        PermissionStep(1, "Tap Open Settings below, then Evenly")
+        PermissionStep(2, "Turn on Camera")
     }
     SettingsRowPreview()
 }
 
 @Composable
-private fun Step(number: Int, text: String) {
+internal fun PermissionStep(number: Int, text: String) {
     val c = EvenlyTheme.colors
     Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.Top) {
         Box(
@@ -279,7 +233,7 @@ private fun SettingsRowPreview() {
 }
 
 @Composable
-private fun SettingsToggleRow(
+internal fun SettingsToggleRow(
     icon: ImageVector,
     label: String,
     on: Boolean,

@@ -6,6 +6,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.first
+import app.splitevenly.platform.PlatformShare
+import app.splitevenly.domain.group.InviteLink
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -39,6 +44,7 @@ import app.splitevenly.domain.settlement.resolvePreferredPaymentApp
 import app.splitevenly.platform.AnalyticsEvents
 import app.splitevenly.platform.AppleSignIn
 import app.splitevenly.platform.EvAnalytics
+import app.splitevenly.platform.AppForeground
 import app.splitevenly.platform.NotificationPermission
 import app.splitevenly.platform.NotificationPermissionStatus
 import app.splitevenly.platform.SecureStorage
@@ -332,6 +338,8 @@ fun HomeRoute(
     onOpenPutAway: (filter: HomeFilter, showDeleted: Boolean) -> Unit,
     onOpenSettings: () -> Unit = {},
     onEditExpense: (groupId: String, expenseId: String, itemized: Boolean) -> Unit = { _, _, _ -> },
+    onShareQuickSplit: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
+    onMakeGroup: (anchorGroupId: String, preselect: String) -> Unit = { _, _ -> },
 ) {
     val vm = koinViewModel<HomeViewModel>()
     val scope = rememberCoroutineScope()
@@ -340,6 +348,9 @@ fun HomeRoute(
     val groups = koinInject<GroupRepository>()
     val auth = koinInject<AuthSession>()
     val storage = koinInject<SecureStorage>()
+    val share = koinInject<PlatformShare>()
+    // True from the Share tap until the sheet is up, so a second tap can't queue a second sheet.
+    var sharingGroup by remember { mutableStateOf(false) }
     val meId by auth.currentUserId.collectAsStateWithLifecycle()
     val deletedGroups by remember(meId) {
         meId?.let { groups.observeDeletedGroups(it) } ?: flowOf(emptyList())
@@ -353,6 +364,7 @@ fun HomeRoute(
     val state by vm.state.collectAsStateWithLifecycle()
     val profile by profiles.observeProfile().collectAsStateWithLifecycle(null)
     val name = profile?.displayName?.takeIf { it.isNotBlank() && it != "You" } ?: "there"
+    val suggestion = rememberMakeGroupSuggestion(meId)
     HomeScreen(
         state = state,
         userName = name,
@@ -366,6 +378,29 @@ fun HomeRoute(
         onOpenSettings = onOpenSettings,
         onRetry = vm::retry,
         onEditQuickSplit = onEditExpense,
+        onShareGroup = { id ->
+            if (!sharingGroup) {
+                sharingGroup = true
+                scope.launch {
+                    // Same message and sheet as the group's top-bar Share. The token lands with the
+                    // group's first sync; wait for it instead of dropping the tap.
+                    val (name, token) =
+                        groups.observeGroup(GroupId(id)).mapNotNull { g -> g?.inviteToken?.let { g.name to it } }.first()
+                    // The first iOS share sheet of a launch loads every extension on the main thread;
+                    // two frames first so the menu's dismissal finishes drawing.
+                    repeat(2) { withFrameNanos { } }
+                    share.shareText(InviteLink.shareMessage(name, token), "Join $name on Evenly") {
+                        sharingGroup = false
+                    }
+                }
+            }
+        },
+        onShareQuickSplit = onShareQuickSplit,
+        onMakeGroup = onMakeGroup,
+        makeGroupCard = suggestion?.card,
+        onMakeGroupFromCard = { suggestion?.let { onMakeGroup(it.anchorGroupId, it.preselect) } },
+        onMakeGroupNotNow = { suggestion?.notNow?.invoke() },
+        onMakeGroupNever = { suggestion?.never?.invoke() },
         onDeleteQuickSplit = { id -> meId?.let { me -> scope.launch { groups.deleteGroup(GroupId(id), me) } } },
         onArchive = { id -> meId?.let { me -> scope.launch { groups.setArchived(GroupId(id), me, archived = true) } } },
         onUnarchive = { id -> meId?.let { me -> scope.launch { groups.setArchived(GroupId(id), me, archived = false) } } },
@@ -561,6 +596,8 @@ fun HomeGateRoute(
     onSendFeedback: () -> Unit,
     onEditExpense: (groupId: String, expenseId: String, itemized: Boolean) -> Unit = { _, _, _ -> },
     onOpenPerson: (String) -> Unit = {},
+    onShareQuickSplit: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
+    onMakeGroup: (anchorGroupId: String, preselect: String) -> Unit = { _, _ -> },
 ) {
     val auth = koinInject<AuthSession>()
     val gate = koinViewModel<HomeGateViewModel>()
@@ -596,6 +633,8 @@ fun HomeGateRoute(
                 onSendFeedback = onSendFeedback,
                 onEditExpense = onEditExpense,
                 onOpenPerson = onOpenPerson,
+                onShareQuickSplit = onShareQuickSplit,
+                onMakeGroup = onMakeGroup,
             )
         }
     }
@@ -627,7 +666,10 @@ fun ProfileRoute(
     var notifStatus by remember { mutableStateOf(NotificationPermissionStatus.NotDetermined) }
     var deleteAccountError by remember { mutableStateOf<String?>(null) }
     val signOutFlow = rememberSignOutFlow(auth, onSignedOut)
-    LaunchedEffect(Unit) { notifStatus = notificationPermission.status() }
+    val notifGate = rememberNotificationPermissionGate()
+    val foreground = koinInject<AppForeground>()
+    // Re-read on every return to the app: the grant can change in system settings while we're away.
+    LaunchedEffect(Unit) { foreground.state.collect { if (it) notifStatus = notificationPermission.status() } }
     // A pref only means something if the OS will actually show the notification. Rows created before the
     // default flipped to off still say "on" for people who never granted, so gate the display on the grant
     // instead of trusting the stored value.
@@ -663,25 +705,21 @@ fun ProfileRoute(
         onPrivacy = { urlOpener.open("https://split-evenly.app/privacy") },
         onTerms = { urlOpener.open("https://split-evenly.app/terms") },
         notifications = shownNotifications,
-        notificationsBlocked = notifStatus == NotificationPermissionStatus.Denied,
         onNotificationsChange = { prefs ->
             // Diff against what the user SEES, not what is stored: a stored "on" without an OS grant shows
             // as off, and tapping it must reach the permission prompt rather than look like a no-op.
             val current = shownNotifications
             val turnedOn = (prefs.newExpenses && !current.newExpenses) || (prefs.payments && !current.payments)
-            scope.launch {
-                // A toggle switching ON needs the OS permission first — request() shows the one-time
-                // system prompt if it hasn't fired yet, or just reports the existing grant/refusal. If
-                // refused, the pref stays at its previous (off) value instead of silently persisting "on".
-                val toApply =
-                    if (turnedOn) {
-                        val granted = notifStatus == NotificationPermissionStatus.Granted || notificationPermission.request()
-                        notifStatus = notificationPermission.status()
-                        if (granted) prefs else current
-                    } else {
-                        prefs
-                    }
-                profiles.updateNotificationPrefs(toApply)
+            // Turning one ON goes through the gate: explain, then the OS prompt, or the way back to
+            // system settings after a refusal. Refused or dismissed, the stored pref is left as it was.
+            val save = { scope.launch { profiles.updateNotificationPrefs(prefs) }; Unit }
+            if (turnedOn) {
+                notifGate.turnOn {
+                    scope.launch { notifStatus = notificationPermission.status() }
+                    save()
+                }
+            } else {
+                save()
             }
         },
         themeMode = profile?.themeMode ?: ThemeMode.System,
@@ -697,6 +735,7 @@ fun ProfileRoute(
         deleteAccountError = deleteAccountError,
     )
     signOutFlow.Dialog()
+    NotificationPermissionGateHost(notifGate)
 }
 
 /** Payment-handles editor, wired: streams the current account's handles and saves edits in place. */

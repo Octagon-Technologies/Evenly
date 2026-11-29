@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.time.Clock
 
 /**
@@ -110,6 +109,7 @@ class HomeViewModel(
                 debts = debts,
                 bill = bills.minByOrNull { it.expense.createdAt },
                 lastPaymentAt = payments.maxOfOrNull { it.settledAt },
+                otherNames = members.filter { it.userId != uid }.map { it.displayName?.takeIf(String::isNotBlank) ?: "?" },
             )
         }
 
@@ -123,22 +123,14 @@ class HomeViewModel(
             expenses.observeBalances(group.id),
             expenses.observeExpenses(group.id),
         ) { members, debts, groupExpenses ->
-            // creditor==you → owed to you (+); debtor==you → you owe (−). Sum nets across peers.
-            val netSubunits =
-                if (archived) {
-                    0L
-                } else {
-                    debts.sumOf { d ->
-                        when (uid) {
-                            d.creditorUserId -> d.amountSubunits
-                            d.debtorUserId -> -d.amountSubunits
-                            else -> 0L
-                        }
-                    }
-                }
+            // Both directions, never one net (D-02): "you owe $50" beside "you're owed $100" is what the
+            // Balances tab shows, and a net "$50 owed" here would be the same mismatch again.
+            val oweSubunits = if (archived) 0L else debts.filter { it.debtorUserId == uid }.sumOf { it.amountSubunits }
+            val owedSubunits = if (archived) 0L else debts.filter { it.creditorUserId == uid }.sumOf { it.amountSubunits }
             group.toCard(
                 memberCount = members.size.coerceAtLeast(1),
-                netSubunits = netSubunits,
+                oweSubunits = oweSubunits,
+                owedSubunits = owedSubunits,
                 hasExpenses = groupExpenses.isNotEmpty(),
             )
         }
@@ -172,7 +164,8 @@ class HomeViewModel(
 
 private fun Group.toCard(
     memberCount: Int,
-    netSubunits: Long,
+    oweSubunits: Long,
+    owedSubunits: Long,
     hasExpenses: Boolean,
 ): GroupCardUi =
     GroupCardUi(
@@ -185,16 +178,24 @@ private fun Group.toCard(
         status =
             when {
                 !hasExpenses -> GroupBalanceStatus.Empty
-                netSubunits > 0L -> GroupBalanceStatus.Owed
-                netSubunits < 0L -> GroupBalanceStatus.Owe
+                oweSubunits > 0L -> GroupBalanceStatus.Owe
+                owedSubunits > 0L -> GroupBalanceStatus.Owed
                 else -> GroupBalanceStatus.Settled
             },
-        amount = if (netSubunits == 0L) null else abs(netSubunits) / 100.0,
+        amount =
+            when {
+                oweSubunits > 0L -> oweSubunits / 100.0
+                owedSubunits > 0L -> owedSubunits / 100.0
+                else -> null
+            },
+        // Only when both directions are open: the card then shows a line for each.
+        alsoOwedAmount = if (oweSubunits > 0L && owedSubunits > 0L) owedSubunits / 100.0 else null,
         last =
             when {
                 !hasExpenses -> "No expenses yet"
-                netSubunits > 0L -> "You're owed"
-                netSubunits < 0L -> "You owe"
+                oweSubunits > 0L && owedSubunits > 0L -> "You owe and you're owed"
+                oweSubunits > 0L -> "You owe"
+                owedSubunits > 0L -> "You're owed"
                 else -> "All settled up"
             },
     )

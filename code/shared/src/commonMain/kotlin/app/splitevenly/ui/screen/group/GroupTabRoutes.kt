@@ -39,7 +39,11 @@ import app.splitevenly.domain.repository.SettlementRepository
 import app.splitevenly.domain.settlement.SettlementRecord
 import app.splitevenly.platform.PlatformShare
 import app.splitevenly.ui.components.moneySubunits
+import app.splitevenly.ui.navigation.paymentPreview
+import app.splitevenly.ui.navigation.paymentUi
 import app.splitevenly.ui.navigation.rememberKnownPeople
+import app.splitevenly.ui.navigation.rememberPaymentProofs
+import app.splitevenly.ui.navigation.savePaymentEdit
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -49,7 +53,8 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 /**
- * Maps the current user's bilateral [Debt]s to display rows (one per counterparty + currency),
+ * Maps the current user's [Debt]s to display rows (one per counterparty, direction and currency; a
+ * person you owe who also owes you gets a row in each section, never a net, D-02),
  * attaching the per-expense breakdown ([items], filtered to the row's direction + currency). Only the
  * user's own balances are shown — what they owe or are owed — not the full who-owes-whom log. Each
  * breakdown line is in its own expense's currency, matched to the (per-currency) debt it belongs to.
@@ -88,6 +93,7 @@ fun buildBalances(
             amountText = moneySubunits(d.amountSubunits, d.currency),
             owedToYou = owedToYou,
             lines = lines,
+            currency = d.currency,
         )
     }
 }
@@ -369,6 +375,7 @@ fun GroupExpensesRoute(
         onUndoClaim = { scope.launch { claims.undo() } },
         claimNoticeText = claimNotice,
         onDismissClaimNotice = { claims.acknowledge() },
+        topBanner = { app.splitevenly.ui.navigation.SplitBackBanner(groupId, onDone = onBack) },
     )
 
     pendingAnswer?.let { answer ->
@@ -424,6 +431,7 @@ fun GroupBalancesRoute(
     groupId: String,
     onBack: () -> Unit,
     onSettleNav: (String) -> Unit,
+    onRecordReceivedNav: (String) -> Unit = onSettleNav,
 ) {
     val expenses = koinInject<ExpenseRepository>()
     val groups = koinInject<GroupRepository>()
@@ -440,15 +448,45 @@ fun GroupBalancesRoute(
     val settlementList by remember(gid) { settlements.observeSettlements(gid) }.collectAsStateWithLifecycle(emptyList())
     val coveredTitles by remember(gid) { settlements.observeCoveredExpenseTitles(gid) }.collectAsStateWithLifecycle(emptyMap())
     val today = remember { Clock.System.localToday() }
+    val group by remember(gid) { groups.observeGroup(gid) }.collectAsStateWithLifecycle(null)
+    val proofs = rememberPaymentProofs(gid, userId)
     val rows = buildBalances(debts, items, members, userId, today)
     val overpaymentsUi = buildOverpayments(overpaymentsRaw, settlementList, members, userId, coveredTitles)
     val scope = rememberCoroutineScope()
+
+    fun nameOf(id: UserId?): String =
+        when (id) {
+            null -> "Someone"
+            userId -> "You"
+            else -> members.firstOrNull { it.userId == id }?.displayName ?: "Someone"
+        }
+    // Every live payment the viewer is in, newest first (the repository's order). A payment is shown at its
+    // whole total, so editing it re-spreads across the bills it covered, same as the settle screen.
+    val payments =
+        settlementList
+            .filter { it.fromUserId == userId || it.toUserId == userId }
+            .map { s ->
+                proofs.decorate(
+                    paymentUi(s, userId, s.paymentAmountSubunits, coveredTitles[s.id]?.size ?: 1) { nameOf(it) }
+                        .copy(currency = s.paymentCurrency),
+                )
+            }
     GroupBalancesTab(
         debts = rows,
         overpayments = overpaymentsUi,
         onBack = onBack,
         onSettle = { onSettleNav(it.peerUserId) },
+        onRecordReceived = { onRecordReceivedNav(it.peerUserId) },
         onVoidPayment = { id -> scope.launch { settlements.voidSettlement(SettlementId(id), userId) } },
+        payments = payments,
+        currencyCode = group?.baseCurrency ?: "USD",
+        previewPayment = { id, amount ->
+            val currency = settlementList.firstOrNull { it.id.value == id }?.paymentCurrency ?: group?.baseCurrency ?: "USD"
+            paymentPreview(settlements, id, amount, currency, scopeExpenseId = null)
+        },
+        onSavePayment = { id, amount -> savePaymentEdit(settlements, id, amount, userId, scopeExpenseId = null) },
+        onAddProof = { p -> scope.launch { proofs.pickAndAttach(p.chainId) } },
+        onRemoveProof = { p -> p.proofId?.let { id -> scope.launch { proofs.remove(id) } } },
     )
 }
 

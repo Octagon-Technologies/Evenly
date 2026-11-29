@@ -98,16 +98,18 @@ owed, to whom, how much? Then expand one row — does the per-expense detail mak
 
 **Path:** `GroupBalancesTab` → expand a "You owe" row → "Settle up" → `Route.SettlePerson` →
 `SettlePersonScreen` (tick expenses, pick payment app) → "Pay with Venmo" (deep link) →
-`DeepLinkConfirmSheet` → confirm. *(Single-expense variant: `ExpenseDetail` → Settle →
-`SettleSingleSheet`.)*
+`DeepLinkConfirmSheet` → confirm. *(Single-expense variant: the bill page's "$X left" chip →
+`RecordPaymentSheet`. Received side: an "Owes you" row → "<name> paid you" → the same screen on its
+"<name> paid you" side. Balances are never netted, so a person can sit in both sections.)*
 
 **Cold script:** Mara owes Sam $24. She wants to pay through Venmo and mark it done. This is
 Evenly's **signature advantage** (pay a single expense, through your own app, no bank link) —
 it has to be the smoothest thing in the app or the whole thesis is forfeit.
 
 **Trap spots**
-- Two entry points (per-person `SettlePersonScreen` vs per-expense `SettleSingleSheet`): does Mara
-  find the one she wants, or get lost between them?
+- Two entry points (per-person `SettlePersonScreen` vs the bill page's `RecordPaymentSheet`): does Mara
+  find the one she wants, or get lost between them? And does a person in both "You owe" and "Owes you"
+  read as two separate debts, each with its own button?
 - The tick-which-expenses list: is it obvious everything's pre-ticked and she can pay a subset?
 - Payment-app choice: is Sam's *preferred* app clearly the default? What if Mara doesn't have it?
 - The deep-link round trip: after Venmo opens pre-filled and she comes back, is the "Did it go

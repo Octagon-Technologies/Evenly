@@ -13,6 +13,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -25,9 +29,17 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.id.GroupId
+import app.splitevenly.core.id.UserId
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.group.GroupKind
 import app.splitevenly.domain.group.NewGroup
+import app.splitevenly.domain.group.nameSuggestions
+import app.splitevenly.domain.group.personKeys
+import app.splitevenly.domain.repository.PeopleRepository
+import app.splitevenly.core.time.localToday
+import app.splitevenly.ui.screen.quick.QuickName
+import kotlinx.coroutines.flow.flowOf
+import kotlin.time.Clock
 import app.splitevenly.domain.repository.ExpenseRepository
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.domain.repository.ProfileRepository
@@ -61,9 +73,24 @@ fun QuickSplitNewRoute(
     val groups = koinInject<GroupRepository>()
     val profiles = koinInject<ProfileRepository>()
     val auth = koinInject<AuthSession>()
+    val people = koinInject<PeopleRepository>()
     val scope = rememberCoroutineScope()
     val profile by profiles.observeProfile().collectAsStateWithLifecycle(null)
-    val names = remember { mutableStateListOf<String>() }
+    val me = auth.currentUserId.collectAsStateWithLifecycle().value
+    val bills by remember(me) { me?.let { people.observeBillPeople(it) } ?: flowOf(emptyList()) }
+        .collectAsStateWithLifecycle(emptyList())
+    val links by remember(me) { me?.let { people.observeLinks(it) } ?: flowOf(emptyList()) }
+        .collectAsStateWithLifecycle(emptyList())
+    val today = remember { Clock.System.localToday() }
+    // Saveable, not plain remember: Back from the bill step returns here, and the names (plus the split
+    // already created for them) must still be there so a forgotten person can be added.
+    val names = rememberSaveable(saver = quickNameListSaver) { mutableStateListOf() }
+    var groupId by rememberSaveable { mutableStateOf<String?>(null) }
+    // This split's own bill (after Back from the bill step) never suggests its own names.
+    val others = remember(bills, groupId) { bills.filter { it.groupId != groupId } }
+    val keys = remember(others, links) { personKeys(others, links) }
+    // Name to placeholder user id for the names already written to [groupId].
+    var written by rememberSaveable { mutableStateOf(emptyMap<String, String>()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -74,36 +101,71 @@ fun QuickSplitNewRoute(
         onBack = onBack,
         busy = busy,
         error = error,
+        suggestionsFor = { typed -> me?.let { nameSuggestions(typed, it.value, others, keys) }.orEmpty() },
+        today = today,
         onNext = {
             val uid = auth.currentUserId.value ?: return@QuickSplitNamesScreen
             if (busy || names.isEmpty()) return@QuickSplitNamesScreen
             busy = true
             error = null
             scope.launch {
-                val input =
-                    NewGroup(
-                        name = QUICK_SPLIT_DEFAULT_NAME,
-                        baseCurrency = profile?.baseCurrency ?: "USD",
-                        creatorUserId = uid,
-                        emoji = "🧾",
-                        kind = GroupKind.Quick,
-                    )
-                when (val created = groups.createGroup(input)) {
-                    is AppResult.Ok -> {
-                        // Local writes: these only fail on a validation problem the names step already ruled out.
-                        names.forEach { groups.addPlaceholder(created.value.id, it, createdBy = uid) }
-                        onCreated(created.value.id.value)
+                val gid =
+                    groupId?.let(::GroupId) ?: run {
+                        val input =
+                            NewGroup(
+                                name = QUICK_SPLIT_DEFAULT_NAME,
+                                baseCurrency = profile?.baseCurrency ?: "USD",
+                                creatorUserId = uid,
+                                emoji = "🧾",
+                                kind = GroupKind.Quick,
+                            )
+                        when (val created = groups.createGroup(input)) {
+                            is AppResult.Ok -> created.value.id.also { groupId = it.value }
+                            is AppResult.Err -> null
+                        }
                     }
-
-                    is AppResult.Err -> {
-                        error = "Couldn't start the split. Please try again."
+                if (gid == null) {
+                    error = "Couldn't start the split. Please try again."
+                    busy = false
+                    return@launch
+                }
+                // Coming back from the bill step re-uses the same split: only the names that changed are
+                // written, so going back never leaves a duplicate split or a dropped name still on it.
+                // Local writes: these only fail on a validation problem the names step already ruled out.
+                val next = written.toMutableMap()
+                (written.keys - names.map { it.name }.toSet()).forEach { gone ->
+                    next.remove(gone)?.let { groups.removeMember(gid, UserId(it)) }
+                }
+                names.filterNot { it.name in written }.forEach { entry ->
+                    val added = groups.addPlaceholder(gid, entry.name, createdBy = uid)
+                    if (added is AppResult.Ok) {
+                        val newId = added.value.userId.value
+                        next[entry.name] = newId
+                        // The viewer's own statement of who this is, so a later "make a group" recognises
+                        // the same friend across bills (make-group-from-bills.md §2.8).
+                        entry.sameAs?.let { people.link(uid, listOf(newId), it) }
+                        entry.notSameWith.forEach { people.ruleOut(uid, listOf(newId), it) }
                     }
                 }
+                written = next
                 busy = false
+                onCreated(gid.value)
             }
         },
     )
 }
+
+private val quickNameListSaver =
+    listSaver<SnapshotStateList<QuickName>, List<String>>(
+        save = { list -> list.map { listOf(it.name, it.sameAs.orEmpty()) + it.notSameWith } },
+        restore = { saved ->
+            saved.map { QuickName(it[0], it[1].ifEmpty { null }, it.drop(2)) }.toMutableStateList()
+        },
+    )
+
+/** True while a new quick split's names step sits under the current screen. */
+internal fun NavHostController.hasQuickSplitNamesStep(): Boolean =
+    currentBackStack.value.any { it.destination.hasRoute<Route.QuickSplitNew>() }
 
 /**
  * The only door into a quick split. Resolves its one bill and lands on it, or resumes the editor when

@@ -51,6 +51,8 @@
 	<!-- Branded launch screen: the white feather on brand blue, matching Theme.Evenly.Splash on
 	     Android and EvenlySplashBlue in Compose. White-on-blue needs no dark-mode variant, and the
 	     Compose SplashScreen picks up the same blue so the hand-off is one continuous screen. -->
+	<key>UIUserInterfaceStyle</key>
+	<string>Light</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

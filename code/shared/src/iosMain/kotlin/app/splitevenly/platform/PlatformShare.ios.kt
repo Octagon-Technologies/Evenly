@@ -12,6 +12,7 @@ import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
 import platform.UIKit.UIViewController
 import platform.UIKit.UIWindow
+import platform.UIKit.transitionCoordinator
 import platform.darwin.NSObject
 
 /**
@@ -22,17 +23,15 @@ import platform.darwin.NSObject
 actual class PlatformShare {
 
     actual fun shareText(text: String, subject: String?, onShown: () -> Unit) {
-        val presenter = topViewController() ?: return onShown()
         // The item carries its own link preview: handed a bare string with a URL in it, the sheet fetches
         // that page over the network to build its header, which added seconds before the header settled.
         val item = ShareTextItem(text, subject)
         val activityVC = UIActivityViewController(activityItems = listOf(item), applicationActivities = null)
-        presenter.presentViewController(activityVC, animated = true, completion = onShown)
+        presentWhenSettled(activityVC, onShown)
     }
 
     @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
     actual fun shareFile(fileName: String, mimeType: String, content: String, subject: String?) {
-        val presenter = topViewController() ?: return
         // NSTemporaryDirectory, not Documents: this is a copy of the group's money data, and Documents is
         // user-visible in Files and included in iCloud backup. The OS reclaims temp on its own schedule.
         val path = NSTemporaryDirectory() + fileName
@@ -47,14 +46,34 @@ actual class PlatformShare {
         if (!written) return
         val url = NSURL.fileURLWithPath(path)
         val activityVC = UIActivityViewController(activityItems = listOf(url), applicationActivities = null)
-        presenter.presentViewController(activityVC, animated = true, completion = null)
+        presentWhenSettled(activityVC) {}
     }
 
+    /**
+     * Presents [controller] once no transition is running. A share fired from a context menu lands while
+     * the menu's Compose popup (its own presented controller) is still going away; presented on or over
+     * that dying controller, the sheet is torn down with it and never shows.
+     */
+    private fun presentWhenSettled(controller: UIViewController, onShown: () -> Unit) {
+        val presenter = topViewController() ?: return onShown()
+        val coordinator = presenter.transitionCoordinator
+        if (coordinator == null) {
+            presenter.presentViewController(controller, animated = true, completion = onShown)
+            return
+        }
+        coordinator.animateAlongsideTransition(null) { _ ->
+            topViewController()?.presentViewController(controller, animated = true, completion = onShown) ?: onShown()
+        }
+    }
+
+    /** The top presented controller, skipping one that is already being dismissed. */
     private fun topViewController(): UIViewController? {
         val application = UIApplication.sharedApplication
         var controller = (application.keyWindow ?: application.windows.firstOrNull() as? UIWindow)?.rootViewController
-        while (controller?.presentedViewController != null) {
-            controller = controller.presentedViewController
+        while (true) {
+            val next = controller?.presentedViewController ?: break
+            if (next.isBeingDismissed()) break
+            controller = next
         }
         return controller
     }

@@ -133,6 +133,27 @@ than following the server, because after the server purge there is nothing left 
 stops appearing in any pull response, and `land()` only ever upserts what came back. The two windows
 are the same number in two places (`domain/group/RecentlyDeleted.WINDOW_DAYS`) and must move together.
 
+## Make a group from one-time bills — rows move, ids never change (`docs/features/make-group-from-bills.md`)
+
+`make_group_from_quick_splits` and `split_group_back` (definer, `authenticated` only) re-parent a one-time
+bill's rows into a new group and back **in place**: same ids, new `group_id`, and folded hand-typed names
+re-pointed. Links, QR codes, payments and history keep working because nothing is copied. Retired one-time
+groups carry `merged_into_group_id`, a split-back group carries `split_back_at`; **neither is `deleted_at`**,
+so they never reach Recently deleted or the purge. `group_merges` / `group_merge_bills` (RLS on, zero
+policies) record who became whom and which bills came from where; the undo, the redirected
+`claim_placeholder`, and "old links join the new group" all read them.
+
+**`_regroup_tables()` is the one list of tables a move rewrites, with their person columns.** The move,
+the undo and the guard all read it. **A new table with a `group_id`, or with a column naming a person on a
+bill, must be added there**, or a move leaves its rows behind in a retired group.
+
+**`regroup_guard` makes `group_id` and folded person ids immutable outside those two RPCs.** The client's
+full-row upsert would otherwise push a moved row straight back from a stale device. Same reason it is a
+trigger and not a policy as `settlement_party_guard`. The RPCs pass it, and `settlement_party_guard`, with
+the transaction-local `evenly.regroup` flag and clear it before returning. Never set that flag anywhere else.
+
+Proof: `supabase/tests/make_group.sql` (rolls back; "MAKE GROUP: ALL PASSED" is green).
+
 ## The guest's Zone-2 write path — the one thing `merge_expense` cannot do
 
 `merge_expense` runs as the authenticated caller. The `web-claim` edge function has a service key and

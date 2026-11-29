@@ -17,6 +17,7 @@ import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.crossfade
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.auth.ThemeMode
+import app.splitevenly.ui.theme.DARK_MODE_ENABLED
 import app.splitevenly.platform.AppForeground
 import app.splitevenly.platform.SecureStorage
 import app.splitevenly.platform.imageCacheDir
@@ -61,7 +62,7 @@ fun App() {
     }
     // Appearance follows the signed-in user's saved preference (Profile → Appearance); System honours the OS.
     val profile by koinInject<ProfileRepository>().observeProfile().collectAsStateWithLifecycle(null)
-    val darkTheme = when (profile?.themeMode ?: ThemeMode.System) {
+    val darkTheme = DARK_MODE_ENABLED && when (profile?.themeMode ?: ThemeMode.System) {
         ThemeMode.System -> isSystemInDarkTheme()
         ThemeMode.Light -> false
         ThemeMode.Dark -> true

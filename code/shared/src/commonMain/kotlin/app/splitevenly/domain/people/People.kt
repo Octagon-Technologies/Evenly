@@ -42,7 +42,7 @@ data class NameLink(
     val kind: LinkKind,
 )
 
-/** What one person owes the viewer in one group, in one currency: that group's own balance between them. */
+/** What one person owes the viewer in one group, in one currency: that group's "Owes you" row for them. */
 data class PersonGroup(
     val groupId: String,
     /** Which of the person's names this group knows them by: the debtor on a payment recorded here. */
@@ -71,7 +71,7 @@ data class PersonExpense(
     val alias: String?,
 )
 
-/** In a group where they owe you, what you owe them there, which that group's balance already takes off. */
+/** In a group where they owe you, what you also owe them there. Shown beside, never subtracted (D-02). */
 data class PersonOffset(
     val groupId: String,
     val groupName: String,
@@ -158,9 +158,9 @@ private class UnionFind {
 /**
  * Builds the People tab. [me] is the viewer.
  *
- * A person's amount in a group is the group's own net between them and the viewer in that currency, so
- * it always equals what that group's Balances tab shows. Groups where the viewer owes them, or is even,
- * are left out entirely; nothing is netted across groups.
+ * A person's amount in a group is what they owe the viewer there in that currency, so it always equals
+ * that group's "Owes you" row. Nothing is netted (D-02): not against what the viewer owes them in the
+ * same group, which is listed as an offset instead, and not across groups.
  */
 fun buildPeople(
     me: String,
@@ -242,12 +242,7 @@ fun buildPeople(
 
     fun owedByCurrency(id: String): Map<String, Long> {
         val out = mutableMapOf<String, Long>()
-        val forward = owedToMe[id].orEmpty()
-        val reverse = iOwe[id].orEmpty()
-        for ((k, v) in forward) {
-            val net = v - (reverse[k] ?: 0L)
-            if (net > 0) out[k.currency] = (out[k.currency] ?: 0L) + net
-        }
+        for ((k, v) in owedToMe[id].orEmpty()) out[k.currency] = (out[k.currency] ?: 0L) + v
         return out
     }
 
@@ -283,8 +278,7 @@ fun buildPeople(
         for (k in keys) {
             val forward = ids.sumOf { owedToMe[it]?.get(k) ?: 0L }
             val reverse = ids.sumOf { iOwe[it]?.get(k) ?: 0L }
-            val net = forward - reverse
-            if (net <= 0) continue
+            if (forward <= 0) continue
             owedGroupCurrencies += k
             val meta = groupMeta[k.groupId]
             val idHere = ids.firstOrNull { k.groupId in groupsOf[it].orEmpty() }
@@ -303,7 +297,7 @@ fun buildPeople(
                     groupEmoji = meta?.second ?: "💸",
                     isQuick = meta?.third ?: false,
                     currency = k.currency,
-                    amountSubunits = net,
+                    amountSubunits = forward,
                     alias = hereName?.takeIf { normalizeName(it) != norm },
                     oldestDate = oldest,
                 )

@@ -74,6 +74,8 @@ data class PaymentUi(
     val proofMine: Boolean = false,
     // The local copy while the screenshot is still uploading.
     val proofUploadingModel: String? = null,
+    /** The payment's own currency, for a list that spans groups; blank means the list's currency. */
+    val currency: String = "",
 ) {
     val hasProof: Boolean get() = proofUrl != null || proofUploadingModel != null
 
@@ -314,8 +316,9 @@ private fun PaymentEditSheetPreview() {
 }
 
 /**
- * "Payments" between you and one person, newest first. Rows you're a party to open [onOpen]; the rest
- * have no chevron and do nothing (mockup 8: the missing chevron is the whole explanation).
+ * A list of payments, newest first, under [title]. Rows you're a party to say "Change" and open [onOpen]
+ * (the round's rule: an edit is visibly offered, never hidden behind a bare row tap); the rest show no
+ * control and do nothing.
  */
 @Composable
 fun PaymentListSection(
@@ -324,11 +327,12 @@ fun PaymentListSection(
     onOpen: (PaymentUi) -> Unit,
     onOpenProof: (PaymentUi) -> Unit = {},
     onAddProof: (PaymentUi) -> Unit = {},
+    title: String = "Payments",
 ) {
     if (payments.isEmpty()) return
     val c = EvenlyTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Payments", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         EvCard {
             payments.forEachIndexed { i, p ->
                 Row(
@@ -356,14 +360,21 @@ fun PaymentListSection(
                             ).joinToString(" · ")
                         if (sub.isNotEmpty()) Text(sub, color = c.ink2, fontSize = 12.sp)
                     }
-                    Text(
-                        moneySubunits(p.amountSubunits, currencyCode),
-                        color = c.ink,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = EvenlyTheme.monoFamily,
-                    )
-                    if (p.canEdit) EvIcon(EvIcons.ChevR, size = 18.dp, tint = c.ink3)
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            moneySubunits(p.amountSubunits, p.currency.ifBlank { currencyCode }),
+                            color = c.ink,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = EvenlyTheme.monoFamily,
+                        )
+                        if (p.canEdit) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                EvIcon(EvIcons.Edit, size = 13.dp, tint = c.blueText)
+                                Text("Change", color = c.blueText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -36,6 +36,9 @@ fun expenseDateLongLabel(date: String): String {
     return "$dow, ${shortLabel(d, withYear = false)}"
 }
 
+/** "Nov 24": month and day only, for a compact label. Unparseable input comes back unchanged. */
+fun expenseDateShortLabel(date: String): String = parseOrNull(date)?.let { shortLabel(it, withYear = false) } ?: date
+
 /** [date] moved by [days] (negative is earlier); unparseable input comes back unchanged. */
 fun shiftIsoDate(
     date: String,

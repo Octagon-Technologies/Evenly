@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.domain.auth.NotificationPrefs
 import app.splitevenly.domain.auth.ThemeMode
+import app.splitevenly.ui.theme.DARK_MODE_ENABLED
 import app.splitevenly.domain.fx.CurrencyInfo
 import app.splitevenly.domain.fx.FxCurrencyDefaults
 import app.splitevenly.ui.components.AvatarSize
@@ -76,7 +77,6 @@ fun ProfileScreen(
     onPrivacy: () -> Unit = {},
     onTerms: () -> Unit = {},
     notifications: NotificationPrefs = NotificationPrefs(),
-    notificationsBlocked: Boolean = false,
     onNotificationsChange: (NotificationPrefs) -> Unit = {},
     themeMode: ThemeMode = ThemeMode.System,
     onThemeModeChange: (ThemeMode) -> Unit = {},
@@ -172,16 +172,6 @@ fun ProfileScreen(
 
             // ── Notifications ──────────────────────────────────
             ProfileGroup("Notifications") {
-                // Only shown once the OS permission has actually been asked and refused — explains why
-                // the toggles below won't turn on (a constraint the user needs to act on, not marketing).
-                if (notificationsBlocked) {
-                    Text(
-                        "Blocked in system settings",
-                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
-                        color = c.ink3,
-                        fontSize = 12.sp,
-                    )
-                }
                 NotifRow(
                     "Someone adds an expense",
                     notifications.newExpenses,
@@ -215,13 +205,15 @@ fun ProfileScreen(
             }
 
             // ── Appearance ─────────────────────────────────────
-            ProfileGroup("Appearance") {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    EvSegmented(
-                        options = listOf("System", "Light", "Dark"),
-                        selected = themeMode.name,
-                        onSelect = { onThemeModeChange(ThemeMode.fromName(it)) },
-                    )
+            if (DARK_MODE_ENABLED) {
+                ProfileGroup("Appearance") {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        EvSegmented(
+                            options = listOf("System", "Light", "Dark"),
+                            selected = themeMode.name,
+                            onSelect = { onThemeModeChange(ThemeMode.fromName(it)) },
+                        )
+                    }
                 }
             }
 

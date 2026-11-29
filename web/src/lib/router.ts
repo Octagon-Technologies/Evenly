@@ -6,6 +6,8 @@
  * path gets the "no token" screen instead of a request that could only ever fail.
  */
 
+import { articleBySlug } from './help.ts';
+
 /**
  * `/j/:token` is the group invite link (a UUID-shaped token), not a bill. Matched by shape like the bill one.
  *
@@ -53,6 +55,8 @@ export type Route =
   | { kind: 'terms' }
   | { kind: 'delete-account' }
   | { kind: 'support' }
+  | { kind: 'help' }
+  | { kind: 'help-article'; slug: string }
   | { kind: 'waitlist' }
   | { kind: 'admin' };
 
@@ -66,6 +70,11 @@ export function resolveRoute(loc: { pathname: string; search: string } = window.
   if (path === '/terms') return { kind: 'terms' };
   if (path === '/delete-account') return { kind: 'delete-account' };
   if (path === '/support') return { kind: 'support' };
+  if (path === '/help') return { kind: 'help' };
+  // Only a slug `lib/help.ts` knows is an article; anything else falls through like any unknown path,
+  // which is also what the host serves for it (the catch-all rewrite to `/`).
+  const help = /^\/help\/([a-z0-9-]+)$/.exec(path);
+  if (help && articleBySlug(help[1])) return { kind: 'help-article', slug: help[1] };
   if (path === '/waitlist') return { kind: 'waitlist' };
   if (path === '/home') return { kind: 'home' };
   if (path === '/admin') return { kind: 'admin' };

@@ -2,6 +2,7 @@ package app.splitevenly.platform
 
 import platform.Foundation.NSURL
 import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationOpenNotificationSettingsURLString
 import platform.UIKit.UIApplicationOpenSettingsURLString
 
 /**
@@ -24,6 +25,12 @@ actual class UrlOpener {
     // would reject the one URL iOS guarantees will work.
     actual fun openAppSettings(): Boolean {
         val settings = NSURL.URLWithString(UIApplicationOpenSettingsURLString) ?: return false
+        UIApplication.sharedApplication.openURL(settings, options = emptyMap<Any?, Any?>(), completionHandler = null)
+        return true
+    }
+
+    actual fun openNotificationSettings(): Boolean {
+        val settings = NSURL.URLWithString(UIApplicationOpenNotificationSettingsURLString) ?: return openAppSettings()
         UIApplication.sharedApplication.openURL(settings, options = emptyMap<Any?, Any?>(), completionHandler = null)
         return true
     }

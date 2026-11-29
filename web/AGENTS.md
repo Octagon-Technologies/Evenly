@@ -75,6 +75,13 @@ Three things follow, and each is load-bearing:
    `prerender-entry.ts`'s `PRERENDERED` (which files get written), and `vercel.json` +
    `public/_redirects` (which path serves which file). Adding a marketing route means all three.
 
+**`/help` is the help center (added 2026-11-25), and its content is one table.** `lib/help.ts` holds every
+article; the route, `seo.ts` rows, `PRERENDERED` entries (`help/<slug>.html`, served by `cleanUrls`) and the
+`HowTo`/`FAQPage` JSON-LD are all derived from it, and `test/help.test.ts` fails if `public/sitemap.xml` misses
+one. Every `**bold**` label is copied from the Kotlin UI copy (each article names its source files), so when an
+app screen's wording changes, its article changes in the same commit. The JSON-LD sits in the body, not
+`<svelte:head>`, because `main.ts` empties `#app` before mounting and a head script would be added twice.
+
 **`/waitlist` is a second visual system inside `src/marketing/`, on purpose.** Home, privacy and
 terms are the editorial one: white paper, Fraunces serif accents, hairline rules. The waitlist is
 not — cool ground, no white page, one bloom colour per card, sans-only display at 58px. Its mockup is
