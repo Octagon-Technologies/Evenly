@@ -1,7 +1,7 @@
 # Make a group from one-time bills (W11)
 
-**Status:** Built 2026-11-26 on `claude/make-group-from-bills-f3f5cd` (slices 1 to 6). **The server
-migration is not applied to the live project** (see §7); the app build needs it before it can sync.
+**Status:** Built on `claude/make-group-from-bills-f3f5cd` (slices 1 to 6). Server migration applied to
+the live project 2026-11-28 (owner's go-ahead); every screen walked on the iOS simulator against it.
 **Owner agent/session:** W11 make-group session (`claude/make-group-from-bills-f3f5cd`)
 **Mockup:** `design/brainstorm/home-cards-and-make-group.html` §3, frames 3.1, 3.4, 3.5, 3.6. A faithful
 mock of the final screens comes after this model is agreed (AGENTS.md §7).
@@ -425,13 +425,21 @@ Still open:
   stale pushes, old link, undo) and the existing `payment_edits`, `web_group_page`, `payment_proofs` pass.
   The migration alone (the changed functions plus the W11 section of `schema.sql`) was applied to a copy
   of the pre-change schema, passed the same four tests, and re-applied cleanly.
-- iOS simulator: name suggestions (slice 1b) walked and their links checked in the local database.
+- Live project (2026-11-28): migration applied as `w11_make_group_from_one_time_bills` after checking the
+  four replaced functions differed from live only in comments; `make_group.sql` passes on live (rolls
+  back); security advisors show no new finding beyond the deliberate patterns (server-only tables with no
+  policies, signed-in-only definer RPCs).
+- iOS simulator against live, as the debug account: long-press "Make a group with Ann, Ben, Dan" (3.4),
+  pick screen and its "Tick at least one bill." hint (3.5), name screen and Create (3.6) for one bill and
+  for two bills; the two-bill group showed 4 members (names folded) and $22.00 each on Balances
+  ($10 + $12); "Back to one-time bills" restored both cards; the Home card (3.1) appeared for two bills with
+  the same people, pre-ticked both, and "Not now" hid it and synced (`NOT_NOW`, 2 bills).
+- `ux-firsttimer` (Priya, organiser): no P0/P1. P2: a brief blank page while navigating into the new
+  group; "Not now" gives no confirmation, the card just goes.
 
 **Not verified**
-- **The live Supabase project is not migrated.** Until it is, this build cannot sync: it pushes the new
-  `groups` columns and reads `group_suggestion_dismissals`. Nothing of slices 3 to 6 has run on a
-  simulator for that reason, and `ux-firsttimer` has not been walked on 3.1, 3.4, 3.5, 3.6 or the undo.
 - The two-device case (another member's phone picking up the move) is covered only by the SQL test.
+- Android was not run on an emulator (iOS is the default check, AGENTS.md §5); it builds and its tests pass.
 
 **Discovered, out of scope**
 - `GroupExpensesTab.kt` (710 lines) is over the 600-line ceiling and not in the quarantine table; this
