@@ -1,7 +1,6 @@
 # Unified balances (People with a group filter) + cross-group name claims
 
-**Status:** brief agreed, not started. Owner answered the open questions on 2026-11-28 (§10); only O1 and the
-Payments-list placement (O7) are still open.
+**Status:** brief agreed, not started. Owner answered the open questions on 2026-11-28 (§10); only O1 is still open.
 **Owner agent/session:** design session 2026-11-25 (remote); implementation to run in a local session.
 **Mockup:** not yet made. Required before any Compose (AGENTS.md §7): the filtered People screen, the in-group
 entry point, and the "Are these you?" Home card.
@@ -80,6 +79,7 @@ Cross-group claims ("offers")
 - Given you open a group's balances tab, then the People screen opens filtered to that group with a scope chip; tapping "See all groups" switches to the People tab on All.
 - Given you tap a person while filtered, then their page shows only that group's expenses and amount, still labelled with the scope. *(Default; confirm in mock.)*
 - The total cards show "Owed to you" and "You owe" per currency, with the scope in the label.
+- A "Payments ›" row sits at the bottom on every filter and opens a Payments screen with the same filter. It lists only payments you made or received (never between two other people), newest first by month, each with "Change".
 - *Record payment* works in both directions: on an *Owe you* row it records them paying you (today's flow); on a *You owe* row it records you paying them. Split across groups oldest-first, editable, same validation as today.
 - Group filter options list only groups (and "One-time") where you have a non-zero or recently settled balance; empty groups are not offered.
 
@@ -232,7 +232,7 @@ it in the People tests. Ship this first; it does not depend on anything else her
 - [ ] **2. "You owe" in the domain**: PeopleBalances returns both directions, no netting, plus group-scoped variant. Tests.
 - [ ] **3. Mockups** (`design/brainstorm/`): People with filter + both sections + scope labels; in-group entry; offer card on Groups home. Owner signs off.
 - [ ] **4. People screen**: filter, *You owe* section, scope labels, Record payment both directions.
-- [ ] **5. Group tab → scoped People**: replace `GroupBalancesTab` content, scope chip, "See all groups".
+- [ ] **5. Group tab → scoped People**: replace `GroupBalancesTab` content, scope chip, "See all groups". Carry the double-payment alert to the top. Replace the inline Payments list with the "Payments ›" row and a new Payments screen (O7): your payments only, filter-aware, reusing `PaymentEditOverlays`.
 - [ ] **6. Server**: `identity_offers` table + RLS + creation on link/claim + `identity_offer_summaries` / `accept_identity_offer` / `decline_identity_offer`. Apply straight to the project.
 - [ ] **7. Client data**: Room entity, DAO, sync, sign-out wipe; linker-side NOT_ME → NOT_SAME link.
 - [ ] **8. Offer card UI** on Groups home + accept flow (RPC → pull → merge → push) + Dismiss for now (session-local) + "isn't her" note on linker's People.
@@ -270,7 +270,7 @@ it in the People tests. Ship this first; it does not depend on anything else her
 | O4 | Linker left the group before Yes: void the offer, or keep it if another current member also linked it? | **Decided:** keep if any current member of G has an equivalent live link; void otherwise. |
 | O5 | Offers created server-side (trigger/RPC) vs by the linker's client on pull? | Server-side (§4.3) so claims get offers immediately. |
 | O6 | D10 interpretation: "automatic for that particular name" = a re-link of a name the claimer already confirmed is silently resolved. | **Confirmed** by owner: same name silent, different name in the same group prompts. |
-| O7 | Where the group tab's Payments list goes once that tab is scoped People. | Open. Options A/B/C in `design/brainstorm/scoped-people-payments.html`; A (section only when filtered to one group) recommended. |
+| O7 | Where the group tab's Payments list goes once that tab is scoped People. | **Decided (option C of `design/brainstorm/scoped-people-payments.html`):** one "Payments ›" row at the bottom of People on every filter, opening a Payments screen with the same filter, grouped by month. It lists **only payments you made or received**, in every filter: never a payment between two other people. Every row there is yours, so every row has "Change". |
 | O8 | Filter: what counts as a "recently settled" group. | **Decided:** settled within the last 30 days. |
 | O9 | Rate-limit offers per linker. | **Decided:** not in v1. |
 | O10 | Order of work. | **Decided:** slices 1 and 2 (domain) first, then one mockup with all three screens for sign-off before any Compose. |
