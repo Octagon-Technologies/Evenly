@@ -109,6 +109,7 @@ class HomeViewModel(
                 debts = debts,
                 bill = bills.minByOrNull { it.expense.createdAt },
                 lastPaymentAt = payments.maxOfOrNull { it.settledAt },
+                otherNames = members.filter { it.userId != uid }.map { it.displayName?.takeIf(String::isNotBlank) ?: "?" },
             )
         }
 

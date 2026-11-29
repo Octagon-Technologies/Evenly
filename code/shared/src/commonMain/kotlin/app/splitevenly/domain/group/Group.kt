@@ -23,8 +23,14 @@ data class Group(
     val deletedAt: Long? = null,
     val deletedBy: UserId? = null,
     val kind: GroupKind = GroupKind.Group,
+    /** The group this one-time bill moved into, if it has (docs/features/make-group-from-bills.md). */
+    val mergedIntoGroupId: GroupId? = null,
+    val splitBackAt: Long? = null,
 ) {
     val isQuick: Boolean get() = kind == GroupKind.Quick
+
+    /** Retired by "make a group" or its undo: no list shows it, and it is never restorable. */
+    val isRetired: Boolean get() = mergedIntoGroupId != null || splitBackAt != null
 }
 
 /** A normal group, or a quick split: a hidden group holding one bill (docs/features/one-time-splits.md). */

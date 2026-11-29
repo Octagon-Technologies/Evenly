@@ -33,7 +33,22 @@ data class Receipt(
 }
 
 /** The kinds of events recorded in an expense's activity log. Names are the stable wire enum. */
-enum class HistoryEventType { CREATED, EDITED, SETTLED, SETTLEMENT_EDITED, SETTLEMENT_REMOVED, COMMENTED, RECEIPT_ADDED, DELETED }
+enum class HistoryEventType {
+    CREATED,
+    EDITED,
+    SETTLED,
+    SETTLEMENT_EDITED,
+    SETTLEMENT_REMOVED,
+    COMMENTED,
+    RECEIPT_ADDED,
+    DELETED,
+
+    /** Written by the server when "make a group" moves this bill; [HistoryEvent.detail] is the group's name. */
+    MOVED_TO_GROUP,
+
+    /** Written by the server when "Back to one-time bills" returns it. */
+    MOVED_BACK,
+}
 
 /**
  * One entry in an expense's activity log (06 §3). The actor's display name is resolved at render time

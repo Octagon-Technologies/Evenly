@@ -71,8 +71,9 @@ edits is safe: `keepNewer` keeps the newer local copy. Sign-out reports *why* a 
 matching the list), and `SyncedTablesTest` pins `SignOutWipeDao.WIPED_TABLES` against it. Four hand-kept
 copies is what it was, and two had already drifted. **Adding a table to `push` means adding it here.**
 
-**Not every synced table is group-scoped.** `person_links` (People tab name links) is pulled by
-`owner_user_id` rather than `group_id`, so it lands only in `pull`'s main branch (an account with no groups
+**Not every synced table is group-scoped.** `person_links` (People tab name links) and
+`group_suggestion_dismissals` (the Home make-a-group card's "Not now") are pulled by `owner_user_id` rather
+than `group_id`, so it lands only in `pull`'s main branch (an account with no groups
 has nothing to link). It still goes in `SYNCED_TABLES`, the sign-out wipe, and `EntitySerializablePartitionTest`
 like any other wire mirror.
 
@@ -121,6 +122,14 @@ rest of the account's cache. That is deliberate and asymmetric with the receipt 
 let the next account on the device flush a stranger's bug report under their own token, which is exactly
 what the edge function refuses to do server-side. `countPendingLocalWrites` does not see it either (it
 walks `SYNCED_TABLES`), so sign-out will not warn about one.
+
+## Making a group from one-time bills is a server move, not a Room write
+
+`MakeGroupRepository` pushes, calls `make_group_from_quick_splits` / `split_group_back`, then pulls
+(`docs/features/make-group-from-bills.md`). Rows keep their ids and arrive with a new `group_id` and a newer
+`updated_at`, so `keepNewer` takes them. Retired groups (`merged_into_group_id` or `split_back_at` set) stay in
+Room so their members stay ACTIVE and the pull keeps reaching them, and every group list filters them out.
+**A new query that lists groups must filter both columns too.**
 
 ## Expenses sync through a ZONE-AWARE MERGE RPC
 

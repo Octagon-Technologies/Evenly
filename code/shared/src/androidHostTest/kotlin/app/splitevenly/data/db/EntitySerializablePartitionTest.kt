@@ -14,6 +14,7 @@ import app.splitevenly.data.db.entity.FxBakedEntity
 import app.splitevenly.data.db.entity.FxCurrencyEntity
 import app.splitevenly.data.db.entity.FxRateEntity
 import app.splitevenly.data.db.entity.GroupEntity
+import app.splitevenly.data.db.entity.GroupSuggestionDismissalEntity
 import app.splitevenly.data.db.entity.HistoryEventEntity
 import app.splitevenly.data.db.entity.ItemClaimEntity
 import app.splitevenly.data.db.entity.ItemShareEntity
@@ -55,6 +56,7 @@ class EntitySerializablePartitionTest {
             MemberEntity::class to typeOf<MemberEntity>(),
             PlaceholderClaimAnswerEntity::class to typeOf<PlaceholderClaimAnswerEntity>(),
             PersonLinkEntity::class to typeOf<PersonLinkEntity>(),
+            GroupSuggestionDismissalEntity::class to typeOf<GroupSuggestionDismissalEntity>(),
             ExpenseEntity::class to typeOf<ExpenseEntity>(),
             ShareEntity::class to typeOf<ShareEntity>(),
             SettlementEntity::class to typeOf<SettlementEntity>(),

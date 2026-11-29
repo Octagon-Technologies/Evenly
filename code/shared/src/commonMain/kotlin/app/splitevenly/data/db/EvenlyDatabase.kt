@@ -20,6 +20,7 @@ import app.splitevenly.data.db.dao.FxCurrencyDao
 import app.splitevenly.data.db.dao.FxRateDao
 import app.splitevenly.data.db.dao.GroupDao
 import app.splitevenly.data.db.dao.GroupPurgeDao
+import app.splitevenly.data.db.dao.GroupSuggestionDismissalDao
 import app.splitevenly.data.db.dao.HistoryEventDao
 import app.splitevenly.data.db.dao.ItemClaimDao
 import app.splitevenly.data.db.dao.ItemShareDao
@@ -32,6 +33,7 @@ import app.splitevenly.data.db.dao.PlaceholderClaimAnswerDao
 import app.splitevenly.data.db.dao.PlaceholderMergeDao
 import app.splitevenly.data.db.dao.ReceiptDao
 import app.splitevenly.data.db.dao.ReceiptUploadDao
+import app.splitevenly.data.db.dao.RegroupDao
 import app.splitevenly.data.db.dao.RowSyncStateDao
 import app.splitevenly.data.db.dao.SettlementDao
 import app.splitevenly.data.db.dao.ShareDao
@@ -52,6 +54,7 @@ import app.splitevenly.data.db.entity.FxBakedEntity
 import app.splitevenly.data.db.entity.FxCurrencyEntity
 import app.splitevenly.data.db.entity.FxRateEntity
 import app.splitevenly.data.db.entity.GroupEntity
+import app.splitevenly.data.db.entity.GroupSuggestionDismissalEntity
 import app.splitevenly.data.db.entity.HistoryEventEntity
 import app.splitevenly.data.db.entity.ItemClaimEntity
 import app.splitevenly.data.db.entity.ItemShareEntity
@@ -92,6 +95,7 @@ import kotlinx.coroutines.Dispatchers
         MemberEntity::class,
         PlaceholderClaimAnswerEntity::class,
         PersonLinkEntity::class,
+        GroupSuggestionDismissalEntity::class,
         ExpenseEntity::class,
         ShareEntity::class,
         SettlementEntity::class,
@@ -118,7 +122,7 @@ import kotlinx.coroutines.Dispatchers
         SupersededNoticeEntity::class,
         FeedbackOutboxEntity::class,
     ],
-    version = 36,
+    version = 37,
     exportSchema = true,
 )
 @ConstructedBy(EvenlyDatabaseConstructor::class)
@@ -136,6 +140,10 @@ abstract class EvenlyDatabase : RoomDatabase() {
     abstract fun placeholderClaimAnswerDao(): PlaceholderClaimAnswerDao
 
     abstract fun personLinkDao(): PersonLinkDao
+
+    abstract fun groupSuggestionDismissalDao(): GroupSuggestionDismissalDao
+
+    abstract fun regroupDao(): RegroupDao
 
     abstract fun peopleDao(): PeopleDao
 

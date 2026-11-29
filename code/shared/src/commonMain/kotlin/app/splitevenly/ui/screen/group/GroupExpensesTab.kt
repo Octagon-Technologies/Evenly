@@ -166,6 +166,8 @@ fun GroupExpensesTab(
     /** How a finished claim ended, when that needs saying (someone else won it, or it couldn't be confirmed). */
     claimNoticeText: String? = null,
     onDismissClaimNotice: () -> Unit = {},
+    // A route-owned prompt at the very top of the feed (make-a-group's "Back to one-time bills").
+    topBanner: @Composable () -> Unit = {},
     /** Until someone else joins (the route decides; see `someoneElseJoined`). */
     showInviteCard: Boolean = false,
     /** The one-time tip under the share button, right after creating the group. */
@@ -262,6 +264,7 @@ fun GroupExpensesTab(
                     item(key = "feed-header") {
                         Column {
                             if (offline) EvBanner("Offline. Your changes will sync.")
+                            topBanner()
                             if (showInviteCard) InviteFriendsCard(inviteLink, onShare = onShareInvite, onCopy = onCopyInvite)
                             if (filterActive) FilterChipRow(onClearFilter)
                             if (unresolvedBills.isNotEmpty()) {

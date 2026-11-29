@@ -60,6 +60,16 @@ data class GroupEntity(
      */
     @ColumnInfo(name = "kind", defaultValue = KIND_GROUP)
     val kind: String = KIND_GROUP,
+    /**
+     * Set on a one-time bill's hidden group once its bill has moved into a real group
+     * (docs/features/make-group-from-bills.md). Retired, never deleted: hidden everywhere, and never in
+     * Recently deleted.
+     */
+    @ColumnInfo(name = "merged_into_group_id")
+    val mergedIntoGroupId: String? = null,
+    /** Set on a group made from one-time bills once "Back to one-time bills" returned them. Hidden. */
+    @ColumnInfo(name = "split_back_at")
+    val splitBackAt: Long? = null,
 ) {
     companion object {
         const val KIND_GROUP = "group"

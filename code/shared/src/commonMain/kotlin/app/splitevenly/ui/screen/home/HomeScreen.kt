@@ -154,6 +154,12 @@ fun HomeScreen(
     onShareGroup: (groupId: String) -> Unit = {},
     /** The card menu's Share: the same bill link screen as the split's own Share button. */
     onShareQuickSplit: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
+    onMakeGroup: (anchorGroupId: String, preselect: String) -> Unit = { _, _ -> },
+    // 3.1 · the make-a-group suggestion; null when there is nothing to suggest.
+    makeGroupCard: MakeGroupCardUi? = null,
+    onMakeGroupFromCard: () -> Unit = {},
+    onMakeGroupNotNow: () -> Unit = {},
+    onMakeGroupNever: () -> Unit = {},
     onArchive: (groupId: String) -> Unit = {},
     onUnarchive: (groupId: String) -> Unit = {},
     onLeaveGroup: (groupId: String) -> Unit = {},
@@ -273,6 +279,11 @@ fun HomeScreen(
                                 swipedId = null
                             },
                         )
+                        if (filter != HomeFilter.Groups) {
+                            makeGroupCard?.let {
+                                MakeGroupSuggestionCard(it, onMakeGroupFromCard, onMakeGroupNotNow, onMakeGroupNever)
+                            }
+                        }
                         if (shown.isEmpty()) {
                             HomeTabEmpty(filter, onSplitBill = onSplitBill, onNewGroup = onNewGroup)
                         } else {
@@ -290,6 +301,7 @@ fun HomeScreen(
                                                 },
                                                 onArchive = { archive(g) },
                                                 onShare = { expenseId -> onShareQuickSplit(g.id, expenseId) },
+                                                onMakeGroup = { onMakeGroup(g.id, "") },
                                                 swipeOpen = swipedId == g.id,
                                                 onSwipeOpenChange = { open -> swipedId = if (open) g.id else null },
                                             )

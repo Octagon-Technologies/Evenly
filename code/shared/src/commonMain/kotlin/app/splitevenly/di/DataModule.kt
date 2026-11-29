@@ -12,7 +12,9 @@ import app.splitevenly.data.remote.supabase.JoinItemPortionGateway
 import app.splitevenly.data.remote.supabase.PlaceholderClaimGateway
 import app.splitevenly.data.remote.supabase.ReceiptOcrHttp
 import app.splitevenly.data.remote.supabase.ReceiptStorage
+import app.splitevenly.data.remote.supabase.RegroupGateway
 import app.splitevenly.data.remote.supabase.RemoteGroupGateway
+import app.splitevenly.data.remote.supabase.SyncEngine
 import app.splitevenly.data.remote.supabase.WebBillLinkGateway
 import app.splitevenly.data.repository.ActivityRepositoryImpl
 import app.splitevenly.data.repository.BillRepositoryImpl
@@ -20,6 +22,7 @@ import app.splitevenly.data.repository.CategoryRepositoryImpl
 import app.splitevenly.data.repository.ExpenseRepositoryImpl
 import app.splitevenly.data.repository.FxRepositoryImpl
 import app.splitevenly.data.repository.GroupRepositoryImpl
+import app.splitevenly.data.repository.MakeGroupRepositoryImpl
 import app.splitevenly.data.repository.PeopleRepositoryImpl
 import app.splitevenly.data.repository.ProfileRepositoryImpl
 import app.splitevenly.data.repository.SettlementRepositoryImpl
@@ -33,6 +36,7 @@ import app.splitevenly.domain.repository.CategoryRepository
 import app.splitevenly.domain.repository.ExpenseRepository
 import app.splitevenly.domain.repository.FxRepository
 import app.splitevenly.domain.repository.GroupRepository
+import app.splitevenly.domain.repository.MakeGroupRepository
 import app.splitevenly.domain.repository.PeopleRepository
 import app.splitevenly.domain.repository.ProfileRepository
 import app.splitevenly.domain.repository.SettlementRepository
@@ -142,6 +146,17 @@ val dataModule: Module =
         single<WebBillLinkRepository> { WebBillLinkRepositoryImpl(getOrNull<WebBillLinkGateway>(), get()) }
         single<PeopleRepository> {
             PeopleRepositoryImpl(get<EvenlyDatabase>().peopleDao(), get<EvenlyDatabase>().personLinkDao(), get())
+        }
+        // Make a group from one-time bills, and back. The moves are server RPCs, so the gateway and the sync
+        // engine are optional: the offline build has no server and reports the move as unavailable.
+        single<MakeGroupRepository> {
+            MakeGroupRepositoryImpl(
+                people = get(),
+                dismissalDao = get<EvenlyDatabase>().groupSuggestionDismissalDao(),
+                regroupDao = get<EvenlyDatabase>().regroupDao(),
+                gateway = getOrNull<RegroupGateway>(),
+                sync = getOrNull<SyncEngine>(),
+            )
         }
         single<SettlementRepository> {
             SettlementRepositoryImpl(

@@ -16,6 +16,7 @@ import app.splitevenly.data.db.entity.ExpenseEntity
 import app.splitevenly.data.db.entity.ExpenseItemEntity
 import app.splitevenly.data.db.entity.ExpenseSyncStateEntity
 import app.splitevenly.data.db.entity.GroupEntity
+import app.splitevenly.data.db.entity.GroupSuggestionDismissalEntity
 import app.splitevenly.data.db.entity.HistoryEventEntity
 import app.splitevenly.data.db.entity.ItemClaimEntity
 import app.splitevenly.data.db.entity.ItemShareEntity
@@ -252,6 +253,10 @@ class SyncEngine(
             // People tab name links: owner-scoped (RLS `owner_user_id = auth.uid()`), so only the owner's own
             // rows ever exist locally and a plain upsert is enough.
             SyncTable("person_links", { db.personLinkDao().allForSync() }, { it.id }, { upsertAll("person_links", it) }),
+            // Home "make a group" card answers: owner-scoped exactly like person_links.
+            SyncTable("group_suggestion_dismissals", { db.groupSuggestionDismissalDao().allForSync() }, {
+                it.id
+            }, { upsertAll("group_suggestion_dismissals", it) }),
         )
 
     init {
@@ -329,6 +334,8 @@ class SyncEngine(
                     val claimAnswers = selectIn<PlaceholderClaimAnswerEntity>("placeholder_claim_answers", "group_id", groupIds)
                     // People tab links are the owner's own, never group-scoped.
                     val personLinks = selectIn<PersonLinkEntity>("person_links", "owner_user_id", listOf(userId))
+                    val dismissals =
+                        selectIn<GroupSuggestionDismissalEntity>("group_suggestion_dismissals", "owner_user_id", listOf(userId))
                     val editConflicts = selectIn<ExpenseEditConflictEntity>("expense_edit_conflicts", "group_id", groupIds)
                     // Expense activity (F5) hangs off the expenses, keyed by expense_id like shares.
                     val comments = if (expenseIds.isEmpty()) emptyList() else selectIn<CommentEntity>("comments", "expense_id", expenseIds)
@@ -527,6 +534,9 @@ class SyncEngine(
                     land("person_links", personLinks, db.personLinkDao().allForSync(), { it.id }, { it.updatedAt }) {
                         db.personLinkDao().upsertAll(it)
                     }
+                    land("group_suggestion_dismissals", dismissals, db.groupSuggestionDismissalDao().allForSync(), {
+                        it.id
+                    }, { it.updatedAt }) { db.groupSuggestionDismissalDao().upsertAll(it) }
                     // Allocations are append-only ground truth (no updated_at); blind upsert is correct.
                     if (allocations.isNotEmpty()) {
                         db.settlementDao().upsertAllocations(allocations)
@@ -1004,6 +1014,7 @@ class SyncEngine(
                 "pending_item_edits",
                 "placeholder_claim_answers",
                 "person_links",
+                "group_suggestion_dismissals",
             )
     }
 }

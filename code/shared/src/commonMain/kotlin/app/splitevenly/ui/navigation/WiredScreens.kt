@@ -6,16 +6,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import kotlinx.coroutines.flow.mapNotNull
-import kotlinx.coroutines.flow.first
-import app.splitevenly.platform.PlatformShare
-import app.splitevenly.domain.group.InviteLink
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.error.AppError
@@ -34,6 +30,7 @@ import app.splitevenly.domain.fx.CurrencyInfo
 import app.splitevenly.domain.fx.FxCurrencyDefaults
 import app.splitevenly.domain.group.DeletedGroup
 import app.splitevenly.domain.group.Group
+import app.splitevenly.domain.group.InviteLink
 import app.splitevenly.domain.group.NewGroup
 import app.splitevenly.domain.group.RecentlyDeleted
 import app.splitevenly.domain.repository.FxRepository
@@ -42,11 +39,12 @@ import app.splitevenly.domain.repository.ProfileRepository
 import app.splitevenly.domain.settlement.PaymentApp
 import app.splitevenly.domain.settlement.resolvePreferredPaymentApp
 import app.splitevenly.platform.AnalyticsEvents
+import app.splitevenly.platform.AppForeground
 import app.splitevenly.platform.AppleSignIn
 import app.splitevenly.platform.EvAnalytics
-import app.splitevenly.platform.AppForeground
 import app.splitevenly.platform.NotificationPermission
 import app.splitevenly.platform.NotificationPermissionStatus
+import app.splitevenly.platform.PlatformShare
 import app.splitevenly.platform.SecureStorage
 import app.splitevenly.platform.UrlOpener
 import app.splitevenly.platform.deviceCurrencyCode
@@ -73,7 +71,9 @@ import app.splitevenly.ui.screen.settings.PaymentHandlesScreen
 import app.splitevenly.ui.screen.settings.ProfileScreen
 import app.splitevenly.ui.screen.settle.appLabel
 import app.splitevenly.ui.theme.EvenlyTheme
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import org.koin.compose.getKoin
 import org.koin.compose.koinInject
@@ -339,6 +339,7 @@ fun HomeRoute(
     onOpenSettings: () -> Unit = {},
     onEditExpense: (groupId: String, expenseId: String, itemized: Boolean) -> Unit = { _, _, _ -> },
     onShareQuickSplit: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
+    onMakeGroup: (anchorGroupId: String, preselect: String) -> Unit = { _, _ -> },
 ) {
     val vm = koinViewModel<HomeViewModel>()
     val scope = rememberCoroutineScope()
@@ -363,6 +364,7 @@ fun HomeRoute(
     val state by vm.state.collectAsStateWithLifecycle()
     val profile by profiles.observeProfile().collectAsStateWithLifecycle(null)
     val name = profile?.displayName?.takeIf { it.isNotBlank() && it != "You" } ?: "there"
+    val suggestion = rememberMakeGroupSuggestion(meId)
     HomeScreen(
         state = state,
         userName = name,
@@ -394,6 +396,11 @@ fun HomeRoute(
             }
         },
         onShareQuickSplit = onShareQuickSplit,
+        onMakeGroup = onMakeGroup,
+        makeGroupCard = suggestion?.card,
+        onMakeGroupFromCard = { suggestion?.let { onMakeGroup(it.anchorGroupId, it.preselect) } },
+        onMakeGroupNotNow = { suggestion?.notNow?.invoke() },
+        onMakeGroupNever = { suggestion?.never?.invoke() },
         onDeleteQuickSplit = { id -> meId?.let { me -> scope.launch { groups.deleteGroup(GroupId(id), me) } } },
         onArchive = { id -> meId?.let { me -> scope.launch { groups.setArchived(GroupId(id), me, archived = true) } } },
         onUnarchive = { id -> meId?.let { me -> scope.launch { groups.setArchived(GroupId(id), me, archived = false) } } },
@@ -591,6 +598,7 @@ fun HomeGateRoute(
     onEditExpense: (groupId: String, expenseId: String, itemized: Boolean) -> Unit = { _, _, _ -> },
     onOpenPerson: (String) -> Unit = {},
     onShareQuickSplit: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
+    onMakeGroup: (anchorGroupId: String, preselect: String) -> Unit = { _, _ -> },
 ) {
     val auth = koinInject<AuthSession>()
     val gate = koinViewModel<HomeGateViewModel>()
@@ -627,6 +635,7 @@ fun HomeGateRoute(
                 onEditExpense = onEditExpense,
                 onOpenPerson = onOpenPerson,
                 onShareQuickSplit = onShareQuickSplit,
+                onMakeGroup = onMakeGroup,
             )
         }
     }
@@ -704,7 +713,10 @@ fun ProfileRoute(
             val turnedOn = (prefs.newExpenses && !current.newExpenses) || (prefs.payments && !current.payments)
             // Turning one ON goes through the gate: explain, then the OS prompt, or the way back to
             // system settings after a refusal. Refused or dismissed, the stored pref is left as it was.
-            val save = { scope.launch { profiles.updateNotificationPrefs(prefs) }; Unit }
+            val save = {
+                scope.launch { profiles.updateNotificationPrefs(prefs) }
+                Unit
+            }
             if (turnedOn) {
                 notifGate.turnOn {
                     scope.launch { notifStatus = notificationPermission.status() }

@@ -1682,9 +1682,21 @@ declare
   v_row public.members%rowtype;
   v_updated int;
   v_winner text;
+  v_moved_group text;
+  v_moved_user text;
 begin
   if v_uid is null or v_uid is distinct from p_claimer_user_id then
     raise exception 'claim_placeholder: caller may only claim as themselves';
+  end if;
+  -- A claim queued before its one-time bill moved into a group lands on the name it became there.
+  select gm.new_group_id, gm.new_user_id into v_moved_group, v_moved_user
+    from public.group_merges gm
+    join public.groups g on g.id = gm.old_group_id and g.merged_into_group_id = gm.new_group_id
+   where gm.old_group_id = p_group_id and gm.old_user_id = p_placeholder_user_id and gm.undone_at is null
+   limit 1;
+  if v_moved_group is not null then
+    p_group_id := v_moved_group;
+    p_placeholder_user_id := v_moved_user;
   end if;
   -- security definer bypasses RLS, so this membership check is what stops a claim into a group you are
   -- not in (which would rewrite money for people you have no relationship with).
@@ -3535,6 +3547,14 @@ begin
       -- `<group_id>/<expense_id>/<receipt_id>.<ext>`), never bucket-wide.
       delete from storage.objects
         where bucket_id = 'receipts' and name like target_id || '/%';
+      -- Bills that moved in with "make a group" keep their photos under their old one-time group's
+      -- prefix, so those prefixes go with this group. Each is still prefix-scoped, never bucket-wide.
+      delete from storage.objects o
+        using public.group_merge_bills b
+        where b.new_group_id = target_id and b.undone_at is null
+          and o.bucket_id = 'receipts' and o.name like b.old_group_id || '/' || b.expense_id || '/%';
+      delete from public.group_merge_bills where new_group_id = target_id;
+      delete from public.group_merges      where new_group_id = target_id;
 
       delete from public.group_activity         where group_id = target_id;
       delete from public.members                where group_id = target_id;
@@ -3593,7 +3613,9 @@ as $$
 declare
   v_uid text := (select auth.uid())::text;
 begin
-  if v_uid is null then
+  -- Making a group from one-time bills (or undoing it) re-points a payment's people when it folds two
+  -- hand-typed names; it never changes an amount, and its own checks stand in for this one.
+  if v_uid is null or current_setting('evenly.regroup', true) = '1' then
     return new;
   end if;
   if tg_op = 'INSERT' then
@@ -4046,13 +4068,18 @@ alter table public.groups add constraint groups_kind_check check (kind in ('grou
 -- `resolve_group_by_invite_token` (a joiner is not a member, so no RLS policy can express this read).
 -- Quick splits only: a normal group's bill link is claim-only and must never grant membership
 -- (WEB_CLAIM_SPEC.md §2.9). A revoked, expired or deleted link resolves to nothing.
+-- A bill that moved into a group with "make a group" keeps joining people, now to that group (owner
+-- call 2026-11-26). Bills added to a group later stay claim-only. plpgsql so the reference to
+-- group_merge_bills, created further down, resolves at call time on a fresh install.
 create or replace function public.resolve_quick_split_by_bill_token(p_token text)
 returns setof public.groups
-language sql
+language plpgsql
 stable
 security definer
 set search_path = public, pg_temp
 as $$
+begin
+  return query
   select g.*
   from public.web_bill_links l
   join public.groups g on g.id = l.group_id
@@ -4062,8 +4089,12 @@ as $$
     and (l.expires_at is null or l.expires_at > (extract(epoch from now()) * 1000)::bigint)
     and e.deleted_at is null
     and g.deleted_at is null
-    and g.kind = 'quick'
+    and g.split_back_at is null
+    and (g.kind = 'quick'
+         or exists (select 1 from public.group_merge_bills b
+                    where b.new_group_id = g.id and b.expense_id = e.id and b.undone_at is null))
   limit 1;
+end;
 $$;
 
 revoke all on function public.resolve_quick_split_by_bill_token(text) from public, anon;
@@ -4766,3 +4797,539 @@ create trigger welcome_email_on_signup_email_added
   after update of email on auth.users
   for each row when (old.email is null and new.email is not null)
   execute function public.welcome_email_on_signup();
+
+-- ── Make a group from one-time bills (docs/features/make-group-from-bills.md, W11) ─────────────────
+-- Bills move in place: every row keeps its id and only its group_id (and, for folded hand-typed names,
+-- a user id) changes, so links, QR codes, payments and history all keep pointing at the same rows. The
+-- source one-time groups are retired with `merged_into_group_id`, never deleted_at-stamped: they must
+-- stay out of Recently deleted and out of the purge, whose receipt-prefix delete would otherwise take
+-- the moved bills' photos (they stay under `receipts/<old group>/`).
+alter table public.groups add column if not exists merged_into_group_id text;
+-- Set on a group made from one-time bills once "Back to one-time bills" has returned them. Hidden, kept.
+alter table public.groups add column if not exists split_back_at bigint;
+
+-- Who became whom in a move, per source group. Every placeholder of a source gets a row (survivors map
+-- to themselves), which is what lets the undo route each row back and lets a stale device's insert or
+-- claim aimed at a retired group be redirected. Server-only: RLS on, zero policies, no client grants.
+create table if not exists public.group_merges (
+  id text primary key default gen_random_uuid()::text,
+  new_group_id text not null,
+  old_group_id text not null,
+  old_user_id text not null,
+  new_user_id text not null,
+  merged_at bigint not null,
+  undone_at bigint
+);
+create index if not exists group_merges_new_idx on public.group_merges (new_group_id);
+create index if not exists group_merges_old_idx on public.group_merges (old_group_id, old_user_id);
+create index if not exists group_merges_pair_idx on public.group_merges (old_user_id, new_user_id);
+alter table public.group_merges enable row level security;
+revoke all on public.group_merges from anon, authenticated;
+
+-- Which bills a move brought in, and from where. Also what "old links join the new group" checks.
+create table if not exists public.group_merge_bills (
+  new_group_id text not null,
+  expense_id text not null,
+  old_group_id text not null,
+  merged_at bigint not null,
+  undone_at bigint,
+  primary key (new_group_id, expense_id)
+);
+create index if not exists group_merge_bills_expense_idx on public.group_merge_bills (expense_id);
+alter table public.group_merge_bills enable row level security;
+revoke all on public.group_merge_bills from anon, authenticated;
+
+-- "Not now" / "Don't suggest" on the Home make-a-group card. One account's private choice, so it is
+-- owner-scoped like person_links: no group_id, no doorbell trigger, carried by the 60s pull tick.
+create table if not exists public.group_suggestion_dismissals (
+  id text primary key,
+  owner_user_id text not null,
+  people_key text not null,
+  kind text not null default 'NOT_NOW' check (kind in ('NOT_NOW', 'NEVER')),
+  -- Sorted, comma-joined ids of the matching bills when dismissed. NOT_NOW ends when a bill not in this
+  -- list appears: ids, not a count or a date, so a delete-and-add still counts as new.
+  seen_expense_ids text not null default '',
+  created_at bigint not null,
+  updated_at bigint not null,
+  row_version bigint not null default 1,
+  deleted_at bigint,
+  unique (owner_user_id, people_key)
+);
+alter table public.group_suggestion_dismissals enable row level security;
+drop policy if exists group_suggestion_dismissals_owner_rw on public.group_suggestion_dismissals;
+create policy group_suggestion_dismissals_owner_rw on public.group_suggestion_dismissals
+  for all to authenticated
+  using (owner_user_id = (select auth.uid())::text)
+  with check (owner_user_id = (select auth.uid())::text);
+revoke delete, truncate on public.group_suggestion_dismissals from anon, authenticated;
+-- ⚠️ Deliberately NOT in the `supabase_realtime` publication and no doorbell trigger (no group_id).
+
+-- The tables a move rewrites, and the person columns on each. One list, read by the move, the undo and
+-- the guard, so a table added to one cannot be forgotten by the others.
+create or replace function public._regroup_tables()
+returns table (tbl text, user_cols text[])
+language sql
+immutable
+set search_path = ''
+as $$
+  values
+    ('expenses',               array['payer_user_id','created_by','split_updated_by']),
+    ('shares',                 array['user_id']),
+    ('settlements',            array['from_user_id','to_user_id','created_by']),
+    ('settlement_allocations', array[]::text[]),
+    ('expense_items',          array[]::text[]),
+    ('item_claims',            array['user_id']),
+    ('item_shares',            array['user_id','added_by']),
+    ('bill_participants',      array['user_id']),
+    ('comments',               array['user_id']),
+    ('receipts',               array['uploaded_by']),
+    ('payment_proofs',         array['uploaded_by']),
+    ('expense_history',        array['actor_user_id']),
+    ('pending_item_edits',     array['proposed_by','decided_by']),
+    ('conflicts',              array['added_user_id','triggered_by_user_id']),
+    ('expense_edit_conflicts', array['rejected_by','resolved_by','server_actor']),
+    ('superseded_split_edits', array['superseded_by']),
+    ('expense_blocked_users',  array['blocker_user_id','blocked_user_id']),
+    ('web_expense_edits',      array['actor_user_id','undone_by']),
+    ('web_bill_links',         array['created_by']),
+    ('web_sessions',           array['user_id'])
+$$;
+
+-- group_id and the folded person ids are immutable outside the two RPCs below. The client's push is a
+-- full-row upsert, so a device that edited a moved payment offline would otherwise push it straight
+-- back into the retired one-time group, or put a folded name back. A trigger, not a policy, for the
+-- same reason as settlement_party_guard: a policy would refuse the unchanged rows a device re-sends.
+-- The RPCs set the transaction-local `evenly.regroup` flag to pass.
+create or replace function public.regroup_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_new jsonb;
+  v_old jsonb;
+  v_col text;
+  v_target text;
+  v_changed boolean := false;
+  v_has_group boolean := tg_table_name <> 'shares';
+begin
+  if current_setting('evenly.regroup', true) = '1' then
+    return new;
+  end if;
+  -- Nothing has ever been moved: the common case costs one index probe.
+  if not exists (select 1 from public.group_merges limit 1) then
+    return new;
+  end if;
+  v_new := to_jsonb(new);
+  if tg_op = 'UPDATE' then
+    v_old := to_jsonb(old);
+    if v_has_group and v_new->>'group_id' is distinct from v_old->>'group_id' then
+      v_new := jsonb_set(v_new, '{group_id}', v_old->'group_id');
+      v_changed := true;
+    end if;
+    foreach v_col in array tg_argv loop
+      if v_new->>v_col is distinct from v_old->>v_col and exists (
+        select 1 from public.group_merges gm
+        where (gm.old_user_id = v_new->>v_col and gm.new_user_id = v_old->>v_col)
+           or (gm.new_user_id = v_new->>v_col and gm.old_user_id = v_old->>v_col)
+      ) then
+        v_new := jsonb_set(v_new, array[v_col], v_old->v_col);
+        v_changed := true;
+      end if;
+    end loop;
+  elsif v_has_group then
+    -- A row created offline in a group that has since moved goes where its bill went.
+    select g.merged_into_group_id into v_target
+      from public.groups g where g.id = v_new->>'group_id' and g.merged_into_group_id is not null;
+    if v_target is not null then
+      foreach v_col in array tg_argv loop
+        v_new := jsonb_set(v_new, array[v_col], coalesce(to_jsonb((
+          select gm.new_user_id from public.group_merges gm
+          where gm.old_group_id = v_new->>'group_id' and gm.old_user_id = v_new->>v_col
+            and gm.undone_at is null limit 1)), v_new->v_col));
+      end loop;
+      v_new := jsonb_set(v_new, '{group_id}', to_jsonb(v_target));
+      v_changed := true;
+    end if;
+  end if;
+  if v_changed then
+    new := jsonb_populate_record(new, v_new);
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.regroup_guard() from public, anon, authenticated;
+
+do $$
+declare r record;
+begin
+  for r in select * from public._regroup_tables() loop
+    execute format('drop trigger if exists regroup_guard on public.%I;', r.tbl);
+    execute format(
+      'create trigger regroup_guard before insert or update on public.%I '
+      'for each row execute function public.regroup_guard(%s);',
+      r.tbl, coalesce((select string_agg(quote_literal(c), ',') from unnest(r.user_cols) c), ''));
+  end loop;
+end $$;
+
+-- `merged_into_group_id` and `split_back_at` are server-owned. A device pushes whole `groups` rows, and one
+-- that has not pulled since the move would otherwise un-retire a one-time bill by sending them back null.
+create or replace function public.regroup_groups_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if current_setting('evenly.regroup', true) = '1' then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' then
+    new.merged_into_group_id := old.merged_into_group_id;
+    new.split_back_at := old.split_back_at;
+  else
+    new.merged_into_group_id := null;
+    new.split_back_at := null;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.regroup_groups_guard() from public, anon, authenticated;
+drop trigger if exists regroup_groups_guard on public.groups;
+create trigger regroup_groups_guard before insert or update on public.groups
+  for each row execute function public.regroup_groups_guard();
+
+-- Turns one-time bills into a new group. See the brief §2 for every table. Definer because it rewrites
+-- rows across several groups and the RLS-closed web tables; it re-checks everything RLS would.
+create or replace function public.make_group_from_quick_splits(
+  p_group_id text,
+  p_name text,
+  p_emoji text,
+  p_base_currency text,
+  p_source_group_ids text[],
+  p_identity_plan jsonb,
+  p_now bigint
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid text := (select auth.uid())::text;
+  v_now bigint := public._clamp_client_ts(p_now);
+  v_sources text[];
+  v_src record;
+  v_fold record;
+  v_tbl record;
+  v_sets text;
+  v_where text;
+  v_name text := btrim(coalesce(p_name, ''));
+  -- Every placeholder of every source (v_old, with its group in v_grp) and who it becomes (v_new).
+  v_old text[];
+  v_new text[];
+  v_grp text[];
+  v_i int;
+  v_j int;
+begin
+  if v_uid is null then
+    raise exception 'make_group_from_quick_splits: sign in first' using errcode = '42501';
+  end if;
+  select array_agg(distinct s order by s) into v_sources from unnest(p_source_group_ids) s;
+  if v_sources is null or cardinality(v_sources) > 50 then
+    return jsonb_build_object('ok', false, 'code', 'BAD_SOURCES');
+  end if;
+  if v_name = '' or length(v_name) > 80 then
+    return jsonb_build_object('ok', false, 'code', 'BAD_NAME');
+  end if;
+
+  -- Retry of a move that already landed: same answer, nothing done twice.
+  if exists (select 1 from public.groups where id = p_group_id) then
+    if exists (select 1 from public.groups g where g.id = p_group_id and g.created_by = v_uid)
+       and exists (select 1 from public.group_merge_bills b where b.new_group_id = p_group_id) then
+      return jsonb_build_object('ok', true, 'group_id', p_group_id);
+    end if;
+    return jsonb_build_object('ok', false, 'code', 'ID_TAKEN');
+  end if;
+
+  -- Ordered locks: two people moving overlapping bills serialize here instead of deadlocking, and the
+  -- second sees ALREADY_MOVED. Every check below runs inside this lock (supabase/AGENTS.md).
+  perform 1 from public.groups where id = any(v_sources) order by id for update;
+  if (select count(*) from public.groups where id = any(v_sources)) <> cardinality(v_sources) then
+    return jsonb_build_object('ok', false, 'code', 'NOT_FOUND');
+  end if;
+  for v_src in select g.* from public.groups g where g.id = any(v_sources) loop
+    if v_src.merged_into_group_id is not null then
+      return jsonb_build_object('ok', false, 'code', 'ALREADY_MOVED', 'group_id', v_src.merged_into_group_id);
+    end if;
+    if v_src.kind <> 'quick' or v_src.deleted_at is not null then
+      return jsonb_build_object('ok', false, 'code', 'NOT_ONE_TIME', 'source', v_src.id);
+    end if;
+    if not exists (select 1 from public.members m
+                   where m.group_id = v_src.id and m.user_id = v_uid and m.status = 'ACTIVE') then
+      return jsonb_build_object('ok', false, 'code', 'NOT_MEMBER', 'source', v_src.id);
+    end if;
+  end loop;
+
+  select coalesce(array_agg(u.id order by u.id), '{}'), coalesce(array_agg(u.placeholder_group_id order by u.id), '{}')
+    into v_old, v_grp
+    from public.users u
+   where u.is_placeholder and u.placeholder_group_id = any(v_sources);
+  v_new := v_old;
+
+  for v_fold in
+    select f->>'from_user_id' as f_id, f->>'to_user_id' as t_id
+      from jsonb_array_elements(coalesce(p_identity_plan, '[]'::jsonb)) f
+  loop
+    v_i := array_position(v_old, v_fold.f_id);
+    v_j := array_position(v_old, v_fold.t_id);
+    -- Both hand-typed and on these bills, from different bills, the target not itself folded, and
+    -- joined by the caller's own SAME links (never by name alone), with no NOT_SAME between them.
+    if v_i is null or v_j is null or v_grp[v_i] = v_grp[v_j]
+       or exists (select 1 from jsonb_array_elements(p_identity_plan) x where x->>'from_user_id' = v_fold.t_id)
+       or exists (select 1 from public.person_links l
+                  where l.owner_user_id = v_uid and l.kind = 'NOT_SAME' and l.deleted_at is null
+                    and ((l.user_id = v_fold.f_id and l.person_id = v_fold.t_id)
+                      or (l.user_id = v_fold.t_id and l.person_id = v_fold.f_id)))
+       or not exists (
+         with recursive reach(id) as (
+           select v_fold.f_id
+           union
+           select case when l.user_id = r.id then l.person_id else l.user_id end
+             from reach r
+             join public.person_links l
+               on l.owner_user_id = v_uid and l.kind = 'SAME' and l.deleted_at is null
+              and (l.user_id = r.id or l.person_id = r.id)
+         )
+         select 1 from reach where id = v_fold.t_id)
+    then
+      return jsonb_build_object('ok', false, 'code', 'BAD_PLAN', 'from_user_id', v_fold.f_id);
+    end if;
+    v_new[v_i] := v_fold.t_id;
+  end loop;
+  -- Two names from one bill landing on one person would collide on a share.
+  if exists (select 1 from unnest(v_grp, v_new) m(g, n) group by g, n having count(*) > 1) then
+    return jsonb_build_object('ok', false, 'code', 'FOLD_COLLISION');
+  end if;
+
+  perform set_config('evenly.regroup', '1', true);
+
+  insert into public.groups (id, name, emoji, base_currency, admin_user_id, invite_token, created_at,
+                             created_by, updated_at, kind)
+  values (p_group_id, v_name, coalesce(nullif(p_emoji, ''), '💸'), coalesce(nullif(p_base_currency, ''), 'USD'),
+          v_uid, gen_random_uuid()::text, v_now, v_uid, v_now, 'group');
+
+  insert into public.group_merges (new_group_id, old_group_id, old_user_id, new_user_id, merged_at)
+  select p_group_id, g, o, n, v_now from unnest(v_grp, v_old, v_new) m(g, o, n);
+  insert into public.group_merge_bills (new_group_id, expense_id, old_group_id, merged_at)
+  select p_group_id, e.id, e.group_id, v_now from public.expenses e where e.group_id = any(v_sources);
+
+  -- Members: one row per person. Accounts keep their status; a surviving name keeps its own; a
+  -- folded-away name is LEFT and claimed by its survivor, the shape every reader already knows from a
+  -- claim, so historical rows still resolve a name.
+  insert into public.members (id, group_id, user_id, status, is_admin, joined_at, left_at,
+                              placeholder_claim_completed_at, placeholder_claimed_by,
+                              created_at, updated_at)
+  select distinct on (m.user_id)
+         gen_random_uuid()::text, p_group_id, m.user_id,
+         case when fm.n is distinct from fm.o and fm.o is not null then 'LEFT' else m.status end,
+         m.user_id = v_uid,
+         v_now,
+         case when fm.n is distinct from fm.o and fm.o is not null then v_now else m.left_at end,
+         case when fm.n is distinct from fm.o and fm.o is not null then v_now else m.placeholder_claim_completed_at end,
+         case when fm.n is distinct from fm.o and fm.o is not null then fm.n else m.placeholder_claimed_by end,
+         v_now, v_now
+    from public.members m
+    left join unnest(v_old, v_new) fm(o, n) on fm.o = m.user_id
+   where m.group_id = any(v_sources)
+   order by m.user_id, (m.status = 'ACTIVE') desc
+  on conflict (group_id, user_id) do nothing;
+
+  update public.users
+     set placeholder_group_id = p_group_id, updated_at = greatest(updated_at, v_now), row_version = row_version + 1
+   where id = any(v_old);
+
+  -- Every bill-side row: new group, folded ids, and a newer updated_at so keepNewer takes the move.
+  for v_tbl in select * from public._regroup_tables() loop
+    v_sets := public._regroup_set_clause(v_tbl.tbl, v_tbl.user_cols, p_group_id, v_now);
+    v_where := case when v_tbl.tbl = 'shares'
+      then 't.expense_id in (select id from public.expenses where group_id = $3)'
+      else 't.group_id = any($4)' end;
+    execute format('update public.%I t set %s where %s', v_tbl.tbl, v_sets, v_where)
+      using v_old, v_new, p_group_id, v_sources;
+  end loop;
+
+  -- Copies, not moves, so each source keeps its own for an undo: "not me" answers and the custom
+  -- categories the moved bills use.
+  insert into public.placeholder_claim_answers (id, group_id, placeholder_user_id, answered_by_user_id,
+                                                answered_at, created_at, updated_at)
+  select gen_random_uuid()::text, p_group_id, coalesce(fm.n, a.placeholder_user_id),
+         a.answered_by_user_id, a.answered_at, v_now, v_now
+    from public.placeholder_claim_answers a
+    left join unnest(v_old, v_new) fm(o, n) on fm.o = a.placeholder_user_id
+   where a.group_id = any(v_sources)
+  on conflict do nothing;
+  insert into public.categories (id, group_id, key, label, icon, color, sort_order, is_default, created_at, updated_at)
+  select gen_random_uuid()::text, p_group_id, c.key, c.label, c.icon, c.color, c.sort_order, false, v_now, v_now
+    from public.categories c
+   where c.group_id = any(v_sources) and c.deleted_at is null and not c.is_default
+     and c.key in (select category_id from public.expenses where group_id = p_group_id)
+  on conflict do nothing;
+
+  insert into public.expense_history (id, expense_id, group_id, actor_user_id, type, detail, created_at)
+  select gen_random_uuid()::text, e.id, p_group_id, v_uid, 'MOVED_TO_GROUP', v_name, v_now
+    from public.expenses e join public.group_merge_bills b on b.expense_id = e.id and b.new_group_id = p_group_id;
+  -- Deleted bills get one too: the app reads these rows to know which bills a group was made from.
+
+  update public.groups
+     set merged_into_group_id = p_group_id, updated_at = greatest(updated_at, v_now), row_version = row_version + 1
+   where id = any(v_sources);
+
+  perform set_config('evenly.regroup', '', true);
+  return jsonb_build_object('ok', true, 'group_id', p_group_id);
+end;
+$$;
+revoke all on function public.make_group_from_quick_splits(text, text, text, text, text[], jsonb, bigint) from public, anon;
+grant execute on function public.make_group_from_quick_splits(text, text, text, text, text[], jsonb, bigint) to authenticated;
+
+-- The SET list both RPCs run per table: the group, each person column mapped through $1 -> $2 (old ->
+-- new ids, as arrays), and a newer updated_at/row_version where the table has them. $3 is the group.
+create or replace function public._regroup_set_clause(p_tbl text, p_user_cols text[], p_group text, p_now bigint)
+returns text
+language plpgsql
+stable
+set search_path = public
+as $$
+declare
+  v_sets text[] := '{}';
+  c text;
+begin
+  if p_tbl <> 'shares' then
+    v_sets := v_sets || 'group_id = $3'::text;
+  end if;
+  foreach c in array p_user_cols loop
+    v_sets := v_sets || format('%1$I = coalesce((select m.n from unnest($1, $2) m(o, n) where m.o = t.%1$I), t.%1$I)', c);
+  end loop;
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = p_tbl and column_name = 'updated_at') then
+    v_sets := v_sets || format('updated_at = greatest(t.updated_at, %s)', p_now);
+  end if;
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = p_tbl and column_name = 'row_version') then
+    v_sets := v_sets || 'row_version = t.row_version + 1'::text;
+  end if;
+  return array_to_string(v_sets, ', ');
+end;
+$$;
+revoke all on function public._regroup_set_clause(text, text[], text, bigint) from public, anon, authenticated;
+
+-- "Back to one-time bills": the exact reverse, while the group has only ever held the moved bills and
+-- no payment has covered two of them (§2.7). Rows go back by bill; a folded name goes back to the
+-- name its own bill had, which is exact because each bill's group held at most one row per person.
+create or replace function public.split_group_back(p_group_id text, p_now bigint)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid text := (select auth.uid())::text;
+  v_now bigint := public._clamp_client_ts(p_now);
+  v_sources text[];
+  v_src text;
+  v_tbl record;
+  v_where text;
+  v_from text[];   -- the group's ids ...
+  v_to text[];     -- ... and the ids they were on this bill
+  v_bills text[];
+  v_pays text[];
+  v_homes text[];  -- names whose own bill this was (guest sessions follow them)
+begin
+  if v_uid is null then
+    raise exception 'split_group_back: sign in first' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.members m
+                 where m.group_id = p_group_id and m.user_id = v_uid and m.status = 'ACTIVE') then
+    return jsonb_build_object('ok', false, 'code', 'NOT_MEMBER');
+  end if;
+  select array_agg(distinct old_group_id order by old_group_id) into v_sources
+    from public.group_merge_bills where new_group_id = p_group_id and undone_at is null;
+  if v_sources is null then
+    if exists (select 1 from public.groups where id = p_group_id and split_back_at is not null) then
+      return jsonb_build_object('ok', true, 'group_id', p_group_id);
+    end if;
+    return jsonb_build_object('ok', false, 'code', 'NOT_MADE_FROM_BILLS');
+  end if;
+  perform 1 from public.groups where id = any(v_sources || p_group_id) order by id for update;
+
+  -- Used as a group: an expense that did not come from the bills (deleted ones count), or a payment
+  -- (voided ones count) that covered two of them. Either way the option has gone for good.
+  if exists (select 1 from public.expenses e
+             where e.group_id = p_group_id
+               and not exists (select 1 from public.group_merge_bills b
+                               where b.new_group_id = p_group_id and b.expense_id = e.id))
+     or exists (select 1 from public.settlement_allocations a
+                  join public.shares s on s.id = a.share_id
+                 where a.group_id = p_group_id
+                 group by a.settlement_id having count(distinct s.expense_id) > 1) then
+    return jsonb_build_object('ok', false, 'code', 'IN_USE');
+  end if;
+
+  perform set_config('evenly.regroup', '1', true);
+
+  foreach v_src in array v_sources loop
+    select coalesce(array_agg(new_user_id), '{}'), coalesce(array_agg(old_user_id), '{}')
+      into v_from, v_to
+      from public.group_merges
+     where new_group_id = p_group_id and old_group_id = v_src and undone_at is null;
+    select coalesce(array_agg(old_user_id), '{}') into v_homes
+      from public.group_merges
+     where new_group_id = p_group_id and old_group_id = v_src and undone_at is null and old_user_id = new_user_id;
+    select coalesce(array_agg(expense_id), '{}') into v_bills
+      from public.group_merge_bills where new_group_id = p_group_id and old_group_id = v_src and undone_at is null;
+    -- Payments go with the single bill they cover.
+    select coalesce(array_agg(distinct a.settlement_id), '{}') into v_pays
+      from public.settlement_allocations a join public.shares s on s.id = a.share_id
+     where a.group_id = p_group_id and s.expense_id = any(v_bills);
+
+    for v_tbl in select * from public._regroup_tables() loop
+      v_where := case v_tbl.tbl
+        when 'expenses' then 't.id = any($5)'
+        when 'shares' then 't.expense_id = any($5)'
+        when 'settlements' then 't.id = any($6)'
+        when 'settlement_allocations' then 't.group_id = $4 and t.settlement_id = any($6)'
+        when 'payment_proofs' then
+          't.group_id = $4 and (t.settlement_id = any($6) or t.settlement_id in '
+          '(select original_settlement_id from public.settlements where id = any($6)))'
+        when 'web_sessions' then 't.group_id = $4 and t.user_id = any($7)'
+        else 't.group_id = $4 and t.expense_id = any($5)' end;
+      execute format('update public.%I t set %s where %s', v_tbl.tbl,
+                     public._regroup_set_clause(v_tbl.tbl, v_tbl.user_cols, v_src, v_now), v_where)
+        using v_from, v_to, v_src, p_group_id, v_bills, v_pays, v_homes;
+    end loop;
+
+    update public.users
+       set placeholder_group_id = v_src, updated_at = greatest(updated_at, v_now), row_version = row_version + 1
+     where id = any(v_to);
+  end loop;
+
+  insert into public.expense_history (id, expense_id, group_id, actor_user_id, type, detail, created_at)
+  select gen_random_uuid()::text, b.expense_id, b.old_group_id, v_uid, 'MOVED_BACK', null, v_now
+    from public.group_merge_bills b join public.expenses e on e.id = b.expense_id
+   where b.new_group_id = p_group_id and b.undone_at is null and e.deleted_at is null;
+
+  update public.group_merges set undone_at = v_now where new_group_id = p_group_id and undone_at is null;
+  update public.group_merge_bills set undone_at = v_now where new_group_id = p_group_id and undone_at is null;
+  update public.groups
+     set merged_into_group_id = null, updated_at = greatest(updated_at, v_now), row_version = row_version + 1
+   where id = any(v_sources);
+  update public.groups
+     set split_back_at = v_now, updated_at = greatest(updated_at, v_now), row_version = row_version + 1
+   where id = p_group_id;
+
+  perform set_config('evenly.regroup', '', true);
+  return jsonb_build_object('ok', true, 'group_id', p_group_id);
+end;
+$$;
+revoke all on function public.split_group_back(text, bigint) from public, anon;
+grant execute on function public.split_group_back(text, bigint) to authenticated;

@@ -56,6 +56,14 @@ sealed interface Route {
         val justCreated: Boolean = false,
     ) : Route
 
+    // Make a group from one-time bills (docs/features/make-group-from-bills.md): pick the bills, then name it.
+    // [anchorGroupId] is the one-time bill's hidden group the user started from; [preselect] is a
+    // comma-joined list of more of them to tick (the Home card's whole set).
+    @Serializable data class MakeGroup(
+        val anchorGroupId: String,
+        val preselect: String = "",
+    ) : Route
+
     @Serializable data class Join(
         val token: String,
     ) : Route // sheet + deep link

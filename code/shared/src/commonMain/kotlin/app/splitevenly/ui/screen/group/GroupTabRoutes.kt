@@ -387,6 +387,7 @@ fun GroupExpensesRoute(
         showInviteCard = showInviteCard,
         showShareTip = showShareTip,
         onDismissShareTip = { showShareTip = false },
+        topBanner = { app.splitevenly.ui.navigation.SplitBackBanner(groupId, onDone = onBack) },
     )
 
     pendingAnswer?.let { answer ->
