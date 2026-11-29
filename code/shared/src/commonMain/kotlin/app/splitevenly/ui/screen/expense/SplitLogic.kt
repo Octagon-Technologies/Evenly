@@ -2,6 +2,7 @@ package app.splitevenly.ui.screen.expense
 
 import app.splitevenly.allocate
 import app.splitevenly.core.id.UserId
+import app.splitevenly.domain.expense.ExpenseWithShares
 import kotlin.math.roundToLong
 
 /**
@@ -20,6 +21,25 @@ enum class SplitMode(val label: String, val wire: String) {
         fun fromWire(wire: String): SplitMode = entries.firstOrNull { it.wire == wire } ?: Even
         val labels: List<String> get() = entries.map { it.label }
     }
+}
+
+/**
+ * The split a brand-new expense starts in: the method of the group's last expense, plus its percentages
+ * when that was a percentage split. The screen keeps the percentages only while the selected people match
+ * their keys; any other set re-seeds an even split ([DivideSplitState.seed]).
+ *
+ * Share and Exact can't be picked on a new expense, and a bill (`ITEMIZED`) depends on its receipt, so
+ * those fall back to Even.
+ */
+data class RememberedSplit(
+    val mode: SplitMode,
+    val percentText: Map<String, String> = emptyMap(),
+)
+
+fun rememberedSplitOf(last: ExpenseWithShares?): RememberedSplit {
+    if (last == null || SplitMode.fromWire(last.expense.splitMode) != SplitMode.Percent) return RememberedSplit(SplitMode.Even)
+    val percents = last.shares.mapNotNull { s -> s.sharePercentage?.let { s.userId.value to format2dp(it) } }.toMap()
+    return if (percents.isEmpty()) RememberedSplit(SplitMode.Even) else RememberedSplit(SplitMode.Percent, percents)
 }
 
 /**

@@ -92,6 +92,9 @@ fun AddExpenseScreen(
     // to "whoever was actually there last time" instead of the whole group. Ignored when [prefill] is set
     // (editing always wins) or when nobody in it is a current participant (a fresh/first expense).
     lastExpenseParticipantIds: Set<String> = emptySet(),
+    // The group's last split method (and its percentages), so a new expense starts where the last one
+    // left off. Ignored when [prefill] is set.
+    rememberedSplit: RememberedSplit? = null,
     receipts: List<PickedReceiptUi> = emptyList(),
     receiptsEnabled: Boolean = false,
     receiptRead: ReceiptReadUi = ReceiptReadUi.None, // fills only empty fields; see [receiptFill]
@@ -173,7 +176,7 @@ fun AddExpenseScreen(
     fun startScan(source: PickSource) = onScanReceipt(source)
 
     // On edit, the divide body seeds every field from the saved expense so it re-renders the exact split.
-    val divide = remember { DivideSplitState(prefill) }
+    val divide = remember { DivideSplitState(prefill, rememberedSplit.takeIf { prefill == null }) }
     val itemized = rememberItemizedBillState()
     var byItems by remember { mutableStateOf(false) }
     // A scan only picks the split while nobody has tapped a tile (an edit already has its split).

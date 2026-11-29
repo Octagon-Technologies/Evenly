@@ -66,11 +66,12 @@ import app.splitevenly.ui.theme.EvenlyTheme
 @Stable
 internal class DivideSplitState(
     prefill: AddExpensePrefill?,
+    remembered: RememberedSplit? = null,
 ) {
     var amountText by mutableStateOf(prefill?.let { format2dp(it.amountSubunits / 100.0) } ?: "")
-    var splitLabel by mutableStateOf((prefill?.mode ?: SplitMode.Even).label)
+    var splitLabel by mutableStateOf((prefill?.mode ?: remembered?.mode ?: SplitMode.Even).label)
     var shareUnits by mutableStateOf(prefill?.shareUnits ?: emptyMap<String, Int>())
-    var percentText by mutableStateOf(prefill?.percentText ?: emptyMap<String, String>())
+    var percentText by mutableStateOf(prefill?.percentText ?: remembered?.percentText ?: emptyMap<String, String>())
     var exactText by mutableStateOf(prefill?.exactText ?: emptyMap<String, String>())
 
     val mode: SplitMode get() = SplitMode.fromLabel(splitLabel)
