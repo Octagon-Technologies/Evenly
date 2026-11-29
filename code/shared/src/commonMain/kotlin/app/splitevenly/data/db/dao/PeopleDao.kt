@@ -3,6 +3,7 @@ package app.splitevenly.data.db.dao
 import androidx.room.Dao
 import androidx.room.Query
 import app.splitevenly.data.db.projection.BillPersonRow
+import app.splitevenly.data.db.projection.ClaimedPlaceholderRow
 import app.splitevenly.data.db.projection.PeopleLineRow
 import app.splitevenly.data.db.projection.PeopleRosterRow
 import kotlinx.coroutines.flow.Flow
@@ -55,6 +56,22 @@ interface PeopleDao {
         """,
     )
     fun observeRoster(me: String): Flow<List<PeopleRosterRow>>
+
+    /**
+     * Typed-in names in [me]'s live groups that someone has claimed. The viewer's name links still point at
+     * the placeholder id after a claim, so People maps each one to its claimer before grouping.
+     */
+    @Query(
+        """
+        SELECT DISTINCT m.user_id AS placeholder_id, m.placeholder_claimed_by AS claimed_by
+        FROM members m
+        INNER JOIN groups g ON g.id = m.group_id
+        INNER JOIN members me ON me.group_id = m.group_id AND me.user_id = :me AND me.status = 'ACTIVE'
+        WHERE g.deleted_at IS NULL AND g.merged_into_group_id IS NULL AND g.split_back_at IS NULL
+          AND m.placeholder_claimed_by IS NOT NULL
+        """,
+    )
+    fun observeClaimedPlaceholders(me: String): Flow<List<ClaimedPlaceholderRow>>
 
     /** Everyone on each live bill in [me]'s live groups, one row per person per bill. */
     @Query(

@@ -38,7 +38,8 @@ class PeopleRepositoryImpl(
             peopleDao.observeLines(me.value),
             peopleDao.observeRoster(me.value),
             linkDao.observeLive(me.value),
-        ) { lines, roster, links ->
+            peopleDao.observeClaimedPlaceholders(me.value),
+        ) { lines, roster, links, claimed ->
             buildPeople(
                 me = me.value,
                 lines =
@@ -60,6 +61,7 @@ class PeopleRepositoryImpl(
                     },
                 roster = roster.map { RosterEntry(it.groupId, it.groupName, it.groupEmoji, it.userId, it.displayName, it.isPlaceholder) },
                 links = links.map { it.toNameLink() },
+                claimedBy = claimed.associate { it.placeholderId to it.claimedBy },
             )
         }
 
