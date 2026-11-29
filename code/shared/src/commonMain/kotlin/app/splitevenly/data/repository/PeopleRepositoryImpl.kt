@@ -38,7 +38,8 @@ class PeopleRepositoryImpl(
             peopleDao.observeLines(me.value),
             peopleDao.observeRoster(me.value),
             linkDao.observeLive(me.value),
-        ) { lines, roster, links ->
+            peopleDao.observeClaimedPlaceholders(me.value),
+        ) { lines, roster, links, claimed ->
             buildPeople(
                 me = me.value,
                 lines =
@@ -60,6 +61,7 @@ class PeopleRepositoryImpl(
                     },
                 roster = roster.map { RosterEntry(it.groupId, it.groupName, it.groupEmoji, it.userId, it.displayName, it.isPlaceholder) },
                 links = links.map { it.toNameLink() },
+                claimedBy = claimed.associate { it.placeholderId to it.claimedBy },
             )
         }
 
@@ -84,7 +86,8 @@ class PeopleRepositoryImpl(
             }
         }
 
-    override fun observeLinks(me: UserId): Flow<List<NameLink>> = linkDao.observeLive(me.value).map { links -> links.map { it.toNameLink() } }
+    override fun observeLinks(me: UserId): Flow<List<NameLink>> =
+        linkDao.observeLive(me.value).map { links -> links.map { it.toNameLink() } }
 
     override fun observeGroupLabels(me: UserId): Flow<Map<String, GroupLabel>> =
         combine(peopleDao.observeRoster(me.value), peopleDao.observeLines(me.value)) { roster, lines ->

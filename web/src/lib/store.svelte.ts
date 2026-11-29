@@ -94,6 +94,9 @@ export class ClaimStore {
   payerNotice = $state<string | null>(null);
   /** The guest's own payments on this bill (one-time-splits B4); null until loaded. */
   myPayments = $state<MyPayments | null>(null);
+  /** Bumped on every payments read and write, so a poll that started before a write cannot land after
+   *  it and put the old numbers back. */
+  #paymentsSeq = 0;
 
   /** Whether the person holding this browser is currently the bill's payer. */
   get iAmPayer(): boolean {
@@ -211,6 +214,10 @@ export class ClaimStore {
   }
 
   async refresh(): Promise<void> {
+    // Payments live behind their own call, so a poll that only re-reads the bill leaves "what you
+    // owe" frozen after the payer records a payment or edits the bill in the app. Once the pay row
+    // has loaded them, every poll re-reads them alongside the bill.
+    if (this.myPayments) void this.loadPayments();
     try {
       const bill = await api.bill(this.billToken);
       this.bill = bill;
@@ -305,6 +312,9 @@ export class ClaimStore {
     this.sessionToken = null;
     this.identity = null;
     this.bill = null;
+    // Someone else may pick a name next; never show them the last person's payments.
+    ++this.#paymentsSeq;
+    this.myPayments = null;
     this.stopPolling();
     this.phase = 'loading';
     await this.resolve();
@@ -434,8 +444,10 @@ export class ClaimStore {
   /** Loads what this guest has paid back on this bill. Quietly leaves the last answer on failure. */
   async loadPayments(): Promise<void> {
     if (!this.sessionToken) return;
+    const seq = ++this.#paymentsSeq;
     try {
-      this.myPayments = await api.payments(this.billToken, this.sessionToken);
+      const res = await api.payments(this.billToken, this.sessionToken);
+      if (seq === this.#paymentsSeq) this.myPayments = res;
     } catch {
       // A read the guest did not ask for; the pay row still works without it.
     }
@@ -453,7 +465,9 @@ export class ClaimStore {
 
   async #paymentWrite(call: () => Promise<PaymentWriteResult>): Promise<string | null> {
     return this.#write(async () => {
+      ++this.#paymentsSeq;
       const res = await call();
+      ++this.#paymentsSeq;
       this.myPayments = res;
       if (res.ok) return null;
       if (res.reason === 'ABOVE_CEILING' && res.ceilingSubunits !== null) {

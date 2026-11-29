@@ -33,7 +33,12 @@ class MakeGroupRepositoryTest {
         db = inMemoryTestDatabase()
         repo =
             MakeGroupRepositoryImpl(
-                people = PeopleRepositoryImpl(db.peopleDao(), db.personLinkDao(), SettlementRepositoryImpl(db.settlementDao(), db.shareDao(), clockAt("2026-11-26"))),
+                people =
+                    PeopleRepositoryImpl(
+                        db.peopleDao(),
+                        db.personLinkDao(),
+                        SettlementRepositoryImpl(db.settlementDao(), db.shareDao(), clockAt("2026-11-26")),
+                    ),
                 dismissalDao = db.groupSuggestionDismissalDao(),
                 regroupDao = db.regroupDao(),
                 gateway = null,
@@ -105,8 +110,21 @@ class MakeGroupRepositoryTest {
             group("q1", mergedInto = "g")
             group("g", kind = GroupEntity.KIND_GROUP, splitBackAt = 5)
             group("q2")
-            assertEquals(listOf("q2"), db.groupDao().observeGroupsForUser(me.value).first().map { it.id })
-            assertTrue(db.groupDao().observeDeletedGroupsForUser(me.value, 0).first().isEmpty())
+            assertEquals(
+                listOf("q2"),
+                db
+                    .groupDao()
+                    .observeGroupsForUser(me.value)
+                    .first()
+                    .map { it.id },
+            )
+            assertTrue(
+                db
+                    .groupDao()
+                    .observeDeletedGroupsForUser(me.value, 0)
+                    .first()
+                    .isEmpty(),
+            )
         }
 
     @Test

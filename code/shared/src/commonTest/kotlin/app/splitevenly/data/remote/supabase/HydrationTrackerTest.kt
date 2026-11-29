@@ -109,8 +109,12 @@ class HydrationTrackerTest {
         assertEquals(HomeUiState.Loading, homeState(emptyList(), emptyList(), 0, ListReadiness.Waiting))
         assertEquals(HomeUiState.Empty, homeState(emptyList(), emptyList(), 0, ListReadiness.Ready))
         assertEquals(HomeUiState.Failed(true), homeState(emptyList(), emptyList(), 0, ListReadiness.Failed(true)))
-        // A deleted group alone does not stop the real empty state.
-        assertEquals(HomeUiState.Empty, homeState(emptyList(), emptyList(), 2, ListReadiness.Ready))
+        // A deleted group alone is Content with nothing active: Home draws the welcome plus a
+        // Recently deleted chip, which needs the count Empty cannot carry.
+        assertEquals(
+            HomeUiState.Content(active = emptyList(), archived = emptyList(), deletedCount = 2),
+            homeState(emptyList(), emptyList(), 2, ListReadiness.Ready),
+        )
     }
 
     @Test

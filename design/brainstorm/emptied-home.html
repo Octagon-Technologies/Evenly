@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Emptied Home Options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Brainstorm doc: when every group is archived or deleted, Home becomes the first-run welcome. Four places for the way back in to Archived / Recently deleted. */
+:root{
+  --page:#F4F6FB; --paper:#FFFFFF; --ink:#141A2E; --ink2:#5A6378; --ink3:#8A92A6; --line:#E3E7F0;
+  --blue:#3762E3; --bluePressed:#2A4FC0; --blueText:#2B52C9; --blueTint:#EAF0FF;
+  --owe:#C77A12; --owed:#1E8A55; --red:#D23B3B;
+  --phoneBg:#FFFFFF; --frame:#1B2133;
+  --display:"Space Grotesk",ui-sans-serif,system-ui,sans-serif;
+  --body:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --page:#0E1220; --paper:#161B2C; --ink:#EEF1F8; --ink2:#A7AFC2; --ink3:#78809A; --line:#2A3148;
+  --blueText:#8FA9FF; --blueTint:#1D2747; --owe:#F0A54A; --owed:#4CCB8A; --red:#F06B6B;
+  --phoneBg:#121726; --frame:#3A4360; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --page:#0E1220; --paper:#161B2C; --ink:#EEF1F8; --ink2:#A7AFC2; --ink3:#78809A; --line:#2A3148;
+  --blueText:#8FA9FF; --blueTint:#1D2747; --owe:#F0A54A; --owed:#4CCB8A; --red:#F06B6B;
+  --phoneBg:#121726; --frame:#3A4360; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.55;padding:40px 16px 80px}
+.wrap{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:56px}
+h1,h2{font-family:var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+h1{font-size:clamp(30px,5vw,42px);line-height:1.1}
+h2{font-size:25px}
+p{margin:0;max-width:70ch}
+.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--blueText);font-weight:600}
+.lede{color:var(--ink2);font-size:17px}
+header,.sec{display:flex;flex-direction:column;gap:14px}
+.pc{display:grid;grid-template-columns:1fr 1fr;gap:12px 24px;max-width:760px}
+.pc div{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px 16px;font-size:14px}
+.pc b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
+.pc .pro b{color:var(--owed)} .pc .con b{color:var(--owe)}
+@media (max-width:640px){.pc{grid-template-columns:1fr}}
+.rec{border:2px solid var(--blue);border-radius:16px;padding:16px 18px;background:var(--paper);max-width:760px}
+.phones{display:flex;flex-wrap:wrap;gap:28px;margin-top:8px}
+.ph-col{display:flex;flex-direction:column;gap:10px;width:280px;max-width:100%}
+.cap{font-size:13px;color:var(--ink2)}
+.cap b{color:var(--ink)}
+
+/* phone */
+.phone{width:280px;max-width:100%;height:580px;border-radius:38px;border:8px solid var(--frame);background:var(--phoneBg);position:relative;overflow:hidden;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:8px;padding:22px 16px 8px}
+.bar h4{flex:1;margin:0;font-family:var(--display);font-size:22px;font-weight:700}
+.bar.sub h4{text-align:center;font-size:16px}
+.me{width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center;flex:none}
+.ib{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:var(--ink2);position:relative;flex:none;border:1px solid var(--line);background:var(--paper)}
+.ib svg{width:16px;height:16px}
+.ib.hl{outline:2px solid var(--blue);outline-offset:2px}
+.body{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.hero{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 22px;text-align:center}
+.tileH{width:72px;height:72px;border-radius:20px;background:linear-gradient(135deg,var(--blue),var(--bluePressed));display:grid;place-items:center;color:#fff;margin-bottom:16px}
+.tileH svg{width:34px;height:34px}
+.hero h5{margin:0;font-family:var(--display);font-size:20px;font-weight:700}
+.hero .d{font-size:12.5px;color:var(--ink2);margin:6px 0 18px;max-width:200px}
+.btn{width:100%;max-width:220px;border-radius:999px;padding:10px 0;font:600 13px var(--body);display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:8px}
+.btn svg{width:15px;height:15px}
+.btn.p{background:var(--blue);color:#fff}
+.btn.s{border:1px solid var(--line);color:var(--blueText);background:var(--paper)}
+.btn.t{color:var(--blueText);margin-bottom:0}
+.nav{margin:0 10px 14px;border:1px solid var(--line);border-radius:22px;display:flex;padding:5px;background:var(--paper);box-shadow:0 6px 16px rgba(20,26,46,.08)}
+.nav span{flex:1;border-radius:16px;padding:6px 0;text-align:center;font-size:10.5px;font-weight:600;color:var(--ink3);display:flex;flex-direction:column;align-items:center;gap:2px}
+.nav span svg{width:16px;height:16px}
+.nav span.on{background:var(--blueTint);color:var(--blueText)}
+.seg{margin:4px 14px 10px;display:flex;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg b{flex:1;text-align:center;font-weight:600;font-size:12px;color:var(--ink2);padding:6px 0;border-radius:9px}
+.seg b.on{background:var(--page);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.list{flex:1;overflow:hidden;padding:0 14px;display:flex;flex-direction:column;gap:9px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:11px 12px;display:flex;gap:10px;align-items:center}
+.tile{width:34px;height:34px;border-radius:11px;background:var(--blueTint);display:grid;place-items:center;font-size:17px;flex:none}
+.meta{flex:1;min-width:0}
+.meta .t{font-weight:600;font-size:13px}
+.meta .s{font-size:11px;color:var(--ink3)}
+.amt{font-size:11.5px;font-weight:600}
+.amt.owe{color:var(--owe)} .amt.owed{color:var(--owed)}
+.newbar{margin:6px 14px 8px;background:var(--blue);color:#fff;border-radius:999px;padding:10px 0;text-align:center;font-weight:600;font-size:13px}
+.shelf{margin-top:2px;border:1px solid var(--line);border-radius:14px;padding:11px 12px;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink2);background:var(--page)}
+.shelf svg{width:16px;height:16px;color:var(--ink3)}
+.quiet{display:flex;justify-content:center;align-items:center;gap:6px;font-size:12px;color:var(--ink2);padding:6px 0 10px}
+.quiet svg{width:14px;height:14px;color:var(--ink3)}
+.quiet .sep{color:var(--ink3)}
+.quiet u{text-decoration:none;color:var(--blueText);font-weight:600}
+.hlbox{outline:2px solid var(--blue);outline-offset:3px;border-radius:10px}
+.pills{display:flex;gap:6px;margin-top:18px;justify-content:center}
+.pill{white-space:nowrap;border:1px solid var(--line);border-radius:999px;padding:6px 9px;font-size:11px;font-weight:600;color:var(--ink2);display:flex;align-items:center;gap:5px;background:var(--paper)}
+.pill svg{width:13px;height:13px;color:var(--ink3)}
+.pill .n{color:var(--ink3);font-weight:500}
+.set{padding:4px 14px;display:flex;flex-direction:column;gap:6px;overflow:hidden}
+.set .lb{font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--ink3);margin:8px 2px 2px}
+.grp{border:1px solid var(--line);border-radius:14px;background:var(--paper)}
+.row{display:flex;align-items:center;gap:10px;padding:10px 12px;font-size:12.5px;font-weight:600}
+.row+.row{border-top:1px solid var(--line)}
+.row svg{width:16px;height:16px;color:var(--ink2)}
+.row .v{margin-left:auto;color:var(--ink3);font-weight:500}
+.toast{position:absolute;left:12px;right:12px;bottom:126px;background:#1B2133;color:#fff;border-radius:12px;padding:10px 12px;font-size:11.5px;display:flex;gap:8px;align-items:center}
+.toast u{margin-left:auto;text-decoration:none;color:#9DB6FF;font-weight:700}
+.badge{position:absolute;top:-3px;right:-3px;min-width:15px;height:15px;border-radius:8px;background:var(--ink3);color:#fff;font-size:9px;font-weight:700;display:grid;place-items:center;padding:0 3px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.3-5.5 6.5-5.5s5.9 2.1 6.5 5.5"/><path d="M16 4.8a3.3 3.3 0 0 1 0 6.4M18.5 14.8c1.7.8 2.8 2.6 3 5.2"/></symbol>
+  <symbol id="receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></symbol>
+  <symbol id="link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="archive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V9M10 13h4" stroke-linecap="round"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20H4z"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+</svg>
+
+<template id="welcome">
+  <div class="hero">
+    <div class="tileH"><svg><use href="#users"/></svg></div>
+    <h5>Split your first bill</h5>
+    <div class="d">Split costs and settle up with friends, no spreadsheets.</div>
+    <div class="btn p"><svg><use href="#users"/></svg>Start a trip group</div>
+    <div class="btn s"><svg><use href="#receipt"/></svg>Split a one-time bill</div>
+    <div class="btn t"><svg><use href="#link"/></svg>Join a friend's group</div>
+  </div>
+</template>
+<template id="navbar">
+  <div class="nav"><span class="on"><svg><use href="#home"/></svg>Groups</span><span><svg><use href="#users"/></svg>People</span></div>
+</template>
+<template id="cards">
+  <div class="seg"><b class="on">All</b><b>Groups</b><b>One-time</b></div>
+  <div class="list">
+    <div class="card"><div class="tile">🏔️</div><div class="meta"><div class="t">Tahoe trip</div><div class="s">5 people</div></div><div class="amt owe">You owe $42</div></div>
+    <div class="card"><div class="tile">🏠</div><div class="meta"><div class="t">Apartment</div><div class="s">3 people</div></div><div class="amt owed">Owed $18</div></div>
+    <!--slot-->
+  </div>
+</template>
+
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Brainstorm · Home after everything is put away</span>
+    <h1>When every group is archived or deleted, show the welcome</h1>
+    <p class="lede">Today an emptied Home keeps the filter tabs, a small "Nothing active right now" line and a shelf row, which reads cramped. In all four options below, the emptied Home is the exact first-run welcome screen. The options differ only in where Archived and Recently deleted live. Each option is shown twice: emptied, and with groups, so the way in stays in the same place in both.</p>
+    <p class="lede">This also fixes a gap: if you have only deleted groups (none archived), Home already switches to the welcome screen, but with no way to reach Recently deleted. Every option below gives that case a way in.</p>
+  </header>
+
+  <section class="sec">
+    <span class="eyebrow">Today</span>
+    <h2>What it looks like now</h2>
+    <div class="phones">
+      <div class="ph-col"><div class="phone" data-kind="today"></div><div class="cap"><b>Today:</b> tabs, an empty line and the shelf row, all for nothing active.</div></div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <span class="eyebrow">Option A</span>
+    <h2>A plain text link at the bottom</h2>
+    <p>The welcome stays untouched in the middle. One quiet line sits just above the bottom nav: "Archived 1 · Recently deleted 5". Each word is its own tap target. With groups, the same line sits under the list, replacing today's boxed shelf row.</p>
+    <div class="phones">
+      <div class="ph-col"><div class="phone" data-kind="a-empty"></div><div class="cap"><b>Emptied:</b> welcome plus one footer line.</div></div>
+      <div class="ph-col"><div class="phone" data-kind="a-full"></div><div class="cap"><b>With groups:</b> same line, end of the list.</div></div>
+    </div>
+    <div class="pc"><div class="pro"><b>Good</b>Plain words, no icon to decode. Visible without hunting. Two separate taps, so no extra "pick one" screen.</div><div class="con"><b>Watch</b>Near the bottom edge, a small line can be missed by someone scanning the middle of the screen.</div></div>
+  </section>
+
+  <section class="sec">
+    <span class="eyebrow">Option B</span>
+    <h2>An archive icon in the top bar</h2>
+    <p>A small archive-box button next to your avatar, only while something is put away. It opens the existing Put away screen. The welcome screen is pixel-identical to first run, and the button never moves between the two states.</p>
+    <div class="phones">
+      <div class="ph-col"><div class="phone" data-kind="b-empty"></div><div class="cap"><b>Emptied:</b> welcome is identical to first run.</div></div>
+      <div class="ph-col"><div class="phone" data-kind="b-full"></div><div class="cap"><b>With groups:</b> the shelf row goes away; the icon is the way in.</div></div>
+    </div>
+    <div class="pc"><div class="pro"><b>Good</b>Cleanest screen in both states. Same spot every time, like Mail's archive.</div><div class="con"><b>Watch</b>An icon on its own is a guess for a first-timer. The count badge can look like a notification.</div></div>
+  </section>
+
+  <section class="sec">
+    <span class="eyebrow">Option C</span>
+    <h2>Move both into Settings</h2>
+    <p>Home never shows them. Settings gets a "Your groups" section with Archived and Recently deleted rows. To keep it findable, the undo toast after you archive or delete says where it went and links straight there.</p>
+    <div class="phones">
+      <div class="ph-col"><div class="phone" data-kind="c-empty"></div><div class="cap"><b>Emptied:</b> exact first-run screen, with the toast right after the last archive.</div></div>
+      <div class="ph-col"><div class="phone" data-kind="c-set"></div><div class="cap"><b>Settings:</b> a new "Your groups" section.</div></div>
+    </div>
+    <div class="pc"><div class="pro"><b>Good</b>Home is as simple as it gets. Archive is a "rarely visit" place, and Settings is where rarely-visited things live.</div><div class="con"><b>Watch</b>Once the toast is gone, someone looking for an archived trip has to think of Settings. That's the weakest option for a confused friend.</div></div>
+  </section>
+
+  <section class="sec">
+    <span class="eyebrow">Option D</span>
+    <h2>Two small chips under the welcome</h2>
+    <p>The welcome hero, then two outlined chips right under the buttons: "Archived 1" and "Recently deleted 5". They read as part of the same block, so your eye lands on them right after the actions. With groups, the same two chips sit under the list.</p>
+    <div class="phones">
+      <div class="ph-col"><div class="phone" data-kind="d-empty"></div><div class="cap"><b>Emptied:</b> chips are part of the welcome block.</div></div>
+      <div class="ph-col"><div class="phone" data-kind="d-full"></div><div class="cap"><b>With groups:</b> same chips, end of the list.</div></div>
+    </div>
+    <div class="pc"><div class="pro"><b>Good</b>The most visible option. Labeled with words and icons, and each chip opens its own list.</div><div class="con"><b>Watch</b>It adds weight to the welcome, so the screen is no longer identical to first run. Two more rounded shapes next to three buttons can blur which one is the main action.</div></div>
+  </section>
+
+  <section class="rec">
+    <span class="eyebrow">Recommendation</span>
+    <p style="margin-top:6px"><b>Option A.</b> It keeps the welcome as it is and labels the way back in with words, so a confused friend sees "Archived" without decoding an icon. It sits in the same place with or without groups, and it stays out of the way of "Start a trip group". If you want the screen even cleaner, B is the runner-up. I'd skip C, because it hides archived trips where people won't look for them.</p>
+  </section>
+</div>
+
+<script>
+const T = id => document.getElementById(id).innerHTML;
+const bar = (extra='') => `<div class="bar"><h4>Evenly</h4>${extra}<div class="me">C</div></div>`;
+const archBtn = `<div class="ib hl" title="Archived and deleted"><svg><use href="#archive"/></svg><span class="badge">6</span></div>`;
+const quiet = `<div class="quiet hlbox"><svg><use href="#archive"/></svg><u>Archived 1</u><span class="sep">·</span><u>Recently deleted 5</u></div>`;
+const pills = `<div class="pills hlbox"><span class="pill"><svg><use href="#archive"/></svg>Archived <span class="n">1</span></span><span class="pill"><svg><use href="#trash"/></svg>Recently deleted <span class="n">5</span></span></div>`;
+const cards = slot => T('cards').replace('<!--slot-->', slot);
+const views = {
+  'today': bar() + `<div class="body"><div class="seg"><b class="on">All</b><b>Groups</b><b>One-time</b></div>
+    <div class="list"><div style="text-align:center;font-size:12.5px;color:var(--ink2);margin-top:22px">Nothing active right now</div>
+    <div class="btn s" style="max-width:none"><svg><use href="#users"/></svg>Start a trip group</div>
+    <div class="shelf" style="margin-top:14px"><svg><use href="#archive"/></svg>Archived 1 · Recently deleted 5<svg style="margin-left:auto"><use href="#chev"/></svg></div></div>
+    <div class="newbar">+ New</div></div>` + T('navbar'),
+  'a-empty': bar() + `<div class="body">${T('welcome')}${quiet}</div>` + T('navbar'),
+  'a-full': bar() + `<div class="body">${cards(quiet)}<div class="newbar">+ New</div></div>` + T('navbar'),
+  'b-empty': bar(archBtn) + `<div class="body">${T('welcome')}</div>` + T('navbar'),
+  'b-full': bar(archBtn) + `<div class="body">${cards('')}<div class="newbar">+ New</div></div>` + T('navbar'),
+  'c-empty': bar() + `<div class="body">${T('welcome')}<div class="toast">"Tahoe trip" archived. Find it in Settings.<u>Undo</u></div></div>` + T('navbar'),
+  'c-set': `<div class="bar sub"><svg width="18" height="18" style="color:var(--ink)"><use href="#back"/></svg><h4>Settings</h4><span style="width:18px"></span></div>
+    <div class="set"><div class="grp"><div class="row"><div class="me">C</div><div>Claude</div></div></div>
+    <div class="lb">YOUR GROUPS</div><div class="grp hlbox"><div class="row"><svg><use href="#archive"/></svg>Archived<span class="v">1</span><svg style="width:14px;color:var(--ink3)"><use href="#chev"/></svg></div><div class="row"><svg><use href="#trash"/></svg>Recently deleted<span class="v">5</span><svg style="width:14px;color:var(--ink3)"><use href="#chev"/></svg></div></div>
+    <div class="lb">PREFERENCES</div><div class="grp"><div class="row">Base currency<span class="v">USD</span></div><div class="row">Payment apps<span class="v" style="color:var(--blueText)">Add one</span></div></div></div>`,
+  'd-empty': bar() + `<div class="body">${T('welcome').replace(/<\/div>\s*$/, pills + '</div>')}</div>` + T('navbar'),
+  'd-full': bar() + `<div class="body">${cards(pills)}<div class="newbar">+ New</div></div>` + T('navbar'),
+};
+document.querySelectorAll('.phone').forEach(p => { p.innerHTML = views[p.dataset.kind] || ''; });
+</script>
+</body>
+</html>

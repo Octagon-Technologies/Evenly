@@ -303,7 +303,8 @@ up-front chooser and no restaurant prompt. The order is fixed in every mode: rec
 (`SplitModeTiles.kt`: Evenly · Percentage · By items), then people and payer (`PeopleAndPayerRows`) and the
 split itself. `AddExpenseScreen.kt` keeps the shell: state, the tile switching, and the sheets.
 `DivideSplitBody.kt` holds `DivideSplitState` and the per-person preview; `bill/ItemizedExpenseBody.kt` holds
-`ItemizedBillState` and the item rows, and in By items the Amount is read-only ("Adds up from items").
+`ItemizedBillState` and the item rows. **By items has no Amount field:** it folds away (animated) and the
+total adds up under the items, because a read-only Amount read as one more box to fill in (owner call, 2026-11-28).
 **By share and Exact are paused, not removed:** `SplitMode` keeps all four wire values, and a saved Share
 or Exact expense opens with a fourth tile in its own mode so it edits without loss. Switching tiles never
 drops the amount or the items before Save. Edits hide By items (a saved expense can't become a bill in

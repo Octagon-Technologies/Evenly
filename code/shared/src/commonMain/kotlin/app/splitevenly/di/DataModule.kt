@@ -12,7 +12,9 @@ import app.splitevenly.data.remote.supabase.JoinItemPortionGateway
 import app.splitevenly.data.remote.supabase.PlaceholderClaimGateway
 import app.splitevenly.data.remote.supabase.ReceiptOcrHttp
 import app.splitevenly.data.remote.supabase.ReceiptStorage
+import app.splitevenly.data.remote.supabase.RegroupGateway
 import app.splitevenly.data.remote.supabase.RemoteGroupGateway
+import app.splitevenly.data.remote.supabase.SyncEngine
 import app.splitevenly.data.remote.supabase.WebBillLinkGateway
 import app.splitevenly.data.repository.ActivityRepositoryImpl
 import app.splitevenly.data.repository.BillRepositoryImpl
@@ -20,8 +22,6 @@ import app.splitevenly.data.repository.CategoryRepositoryImpl
 import app.splitevenly.data.repository.ExpenseRepositoryImpl
 import app.splitevenly.data.repository.FxRepositoryImpl
 import app.splitevenly.data.repository.GroupRepositoryImpl
-import app.splitevenly.data.remote.supabase.RegroupGateway
-import app.splitevenly.data.remote.supabase.SyncEngine
 import app.splitevenly.data.repository.MakeGroupRepositoryImpl
 import app.splitevenly.data.repository.PeopleRepositoryImpl
 import app.splitevenly.data.repository.ProfileRepositoryImpl

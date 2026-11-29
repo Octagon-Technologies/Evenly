@@ -18,4 +18,5 @@ data class MemberWithUserRow(
     @ColumnInfo(name = "paypal_handle") val paypalHandle: String? = null,
     @ColumnInfo(name = "zelle_handle") val zelleHandle: String? = null,
     @ColumnInfo(name = "preferred_payment_app") val preferredPaymentApp: String? = null,
+    @ColumnInfo(name = "created_by") val createdBy: String? = null,
 )

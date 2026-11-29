@@ -78,6 +78,43 @@ class PeopleTest {
     }
 
     @Test
+    fun claimingOneLinkedNameKeepsThePersonInOneRow() {
+        // Purity was typed in three groups and linked; she then claimed the New York name, so its history
+        // moved to her account and that placeholder left the roster. The links still name it.
+        val lines = listOf(line("nyc", "pur", me, 100), line("dc", "pdc", me, 200), line("nj", "pnj", me, 300))
+        val r = roster(member("nyc", "pur", "Purity", false), member("dc", "pdc", "Purity"), member("nj", "pnj", "Purity"))
+        val links = listOf(NameLink("l1", "pdc", "pny", LinkKind.SAME), NameLink("l2", "pnj", "pny", LinkKind.SAME))
+
+        // Without the alias both links point at a name no longer in the roster, so all three fall apart.
+        val split = buildPeople(me, lines, r, links)
+        assertEquals(3, split.owing.size)
+
+        val purity = buildPeople(me, lines, r, links, claimedBy = mapOf("pny" to "pur")).owing.single()
+        assertEquals("pur", purity.key)
+        assertTrue(purity.hasAccount)
+        assertEquals(setOf("pur", "pdc", "pnj"), purity.memberIds)
+        assertEquals(mapOf("USD" to 600L), purity.totals)
+    }
+
+    @Test
+    fun ruledOutAgainstAClaimedNameStillRulesOutItsClaimer() {
+        val lines = listOf(line("nyc", "pur", me, 100), line("dc", "pdc", me, 200))
+        val r = roster(member("nyc", "pur", "Purity", false), member("dc", "pdc", "Purity"))
+        val ruledOut = listOf(NameLink("n1", "pdc", "pny", LinkKind.NOT_SAME))
+        val purity = buildPeople(me, lines, r, ruledOut, claimedBy = mapOf("pny" to "pur")).owing.single { it.key == "pur" }
+        assertTrue(purity.sameNameMatches.isEmpty())
+    }
+
+    @Test
+    fun linkedNamesClaimedByTwoAccountsStayTwoPeople() {
+        val lines = listOf(line("nyc", "r1", me, 100), line("dc", "r2", me, 200))
+        val r = roster(member("nyc", "r1", "Purity", false), member("dc", "r2", "Purity", false))
+        val links = listOf(NameLink("l1", "pdc", "pny", LinkKind.SAME))
+        val people = buildPeople(me, lines, r, links, claimedBy = mapOf("pny" to "r1", "pdc" to "r2"))
+        assertEquals(2, people.owing.size)
+    }
+
+    @Test
     fun aLinkBetweenTwoNamesInOneGroupIsIgnored() {
         val lines = listOf(line("nyc", "a", me, 100), line("nyc", "b", me, 200))
         val links = listOf(NameLink("l1", "b", "a", LinkKind.SAME))

@@ -20,6 +20,7 @@ import app.splitevenly.data.db.dao.FxCurrencyDao
 import app.splitevenly.data.db.dao.FxRateDao
 import app.splitevenly.data.db.dao.GroupDao
 import app.splitevenly.data.db.dao.GroupPurgeDao
+import app.splitevenly.data.db.dao.GroupSuggestionDismissalDao
 import app.splitevenly.data.db.dao.HistoryEventDao
 import app.splitevenly.data.db.dao.ItemClaimDao
 import app.splitevenly.data.db.dao.ItemShareDao
@@ -27,13 +28,12 @@ import app.splitevenly.data.db.dao.MemberDao
 import app.splitevenly.data.db.dao.PaymentProofDao
 import app.splitevenly.data.db.dao.PendingItemEditDao
 import app.splitevenly.data.db.dao.PeopleDao
-import app.splitevenly.data.db.dao.GroupSuggestionDismissalDao
-import app.splitevenly.data.db.dao.RegroupDao
 import app.splitevenly.data.db.dao.PersonLinkDao
 import app.splitevenly.data.db.dao.PlaceholderClaimAnswerDao
 import app.splitevenly.data.db.dao.PlaceholderMergeDao
 import app.splitevenly.data.db.dao.ReceiptDao
 import app.splitevenly.data.db.dao.ReceiptUploadDao
+import app.splitevenly.data.db.dao.RegroupDao
 import app.splitevenly.data.db.dao.RowSyncStateDao
 import app.splitevenly.data.db.dao.SettlementDao
 import app.splitevenly.data.db.dao.ShareDao
@@ -54,13 +54,13 @@ import app.splitevenly.data.db.entity.FxBakedEntity
 import app.splitevenly.data.db.entity.FxCurrencyEntity
 import app.splitevenly.data.db.entity.FxRateEntity
 import app.splitevenly.data.db.entity.GroupEntity
+import app.splitevenly.data.db.entity.GroupSuggestionDismissalEntity
 import app.splitevenly.data.db.entity.HistoryEventEntity
 import app.splitevenly.data.db.entity.ItemClaimEntity
 import app.splitevenly.data.db.entity.ItemShareEntity
 import app.splitevenly.data.db.entity.MemberEntity
 import app.splitevenly.data.db.entity.PaymentProofEntity
 import app.splitevenly.data.db.entity.PendingItemEditEntity
-import app.splitevenly.data.db.entity.GroupSuggestionDismissalEntity
 import app.splitevenly.data.db.entity.PersonLinkEntity
 import app.splitevenly.data.db.entity.PlaceholderClaimAnswerEntity
 import app.splitevenly.data.db.entity.ReceiptEntity

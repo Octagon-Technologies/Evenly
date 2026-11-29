@@ -267,7 +267,14 @@ private fun SuggestionRow(
                     .padding(horizontal = 8.dp, vertical = 3.dp),
             ) {
                 // The title gives way to the date: a long title truncates, the date never does.
-                Text(s.billTitle, color = c.ink3, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(
+                    s.billTitle,
+                    color = c.ink3,
+                    fontSize = 12.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
                 Text(" · $dateLabel", color = c.ink3, fontSize = 12.5.sp, maxLines = 1)
             }
         }

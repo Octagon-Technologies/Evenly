@@ -13,14 +13,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,18 +30,15 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.UserId
+import app.splitevenly.core.time.localToday
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.group.GroupKind
 import app.splitevenly.domain.group.NewGroup
 import app.splitevenly.domain.group.nameSuggestions
 import app.splitevenly.domain.group.personKeys
-import app.splitevenly.domain.repository.PeopleRepository
-import app.splitevenly.core.time.localToday
-import app.splitevenly.ui.screen.quick.QuickName
-import kotlinx.coroutines.flow.flowOf
-import kotlin.time.Clock
 import app.splitevenly.domain.repository.ExpenseRepository
 import app.splitevenly.domain.repository.GroupRepository
+import app.splitevenly.domain.repository.PeopleRepository
 import app.splitevenly.domain.repository.ProfileRepository
 import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.EvEmptyState
@@ -51,12 +48,15 @@ import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.screen.home.HomeUiState
 import app.splitevenly.ui.screen.home.HomeViewModel
 import app.splitevenly.ui.screen.home.QuickSplitRow
+import app.splitevenly.ui.screen.quick.QuickName
 import app.splitevenly.ui.screen.quick.QuickSplitNamesScreen
 import app.splitevenly.ui.theme.EvenlyTheme
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+import kotlin.time.Clock
 
 /** The name a quick split's hidden group carries until its bill is saved and lends it a title. */
 private const val QUICK_SPLIT_DEFAULT_NAME = "Quick split"

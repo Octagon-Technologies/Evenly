@@ -1,5 +1,10 @@
 package app.splitevenly.ui.screen.expense
 
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -92,6 +97,9 @@ fun AddExpenseScreen(
     // to "whoever was actually there last time" instead of the whole group. Ignored when [prefill] is set
     // (editing always wins) or when nobody in it is a current participant (a fresh/first expense).
     lastExpenseParticipantIds: Set<String> = emptySet(),
+    // The group's last split method (and its percentages), so a new expense starts where the last one
+    // left off. Ignored when [prefill] is set.
+    rememberedSplit: RememberedSplit? = null,
     receipts: List<PickedReceiptUi> = emptyList(),
     receiptsEnabled: Boolean = false,
     receiptRead: ReceiptReadUi = ReceiptReadUi.None, // fills only empty fields; see [receiptFill]
@@ -173,7 +181,7 @@ fun AddExpenseScreen(
     fun startScan(source: PickSource) = onScanReceipt(source)
 
     // On edit, the divide body seeds every field from the saved expense so it re-renders the exact split.
-    val divide = remember { DivideSplitState(prefill) }
+    val divide = remember { DivideSplitState(prefill, rememberedSplit.takeIf { prefill == null }) }
     val itemized = rememberItemizedBillState()
     var byItems by remember { mutableStateOf(false) }
     // A scan only picks the split while nobody has tapped a tile (an edit already has its split).
@@ -412,22 +420,26 @@ fun AddExpenseScreen(
                 }
                 if (showErrors && title.isBlank()) Text("Give it a title", color = c.danger, fontSize = 12.sp)
 
-                AmountField(
-                    amountText = if (isItemized) itemized.totalSubunits.takeIf { it > 0 }?.let { format2dp(it / 100.0) }.orEmpty() else divide.amountText,
-                    onAmount = if (isItemized) null else ({ divide.amountText = it }),
-                    symbol = shownSymbol,
-                    currency = shownCurrency,
-                    onCurrencyClick = if (isItemized) null else ({ showCurrencyDialog = true }),
-                    fromScan =
-                        if (isItemized) {
-                            scannedItems != null && itemized.items == scannedItems
-                        } else {
-                            amountFromScan != null && divide.amountText == amountFromScan
-                        },
-                    note = if (isItemized) "Adds up from items" else null,
-                    isError = showErrors && !isItemized && divide.amountSubunits <= 0,
-                )
-                if (showErrors && !isItemized && divide.amountSubunits <= 0) Text("Enter an amount", color = c.danger, fontSize = 12.sp)
+                // By items has no Amount to type: the total adds up under the items. The field folds away
+                // rather than sitting there read-only, which read as one more thing to fill in.
+                AnimatedVisibility(
+                    visible = !isItemized,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AmountField(
+                            amountText = divide.amountText,
+                            onAmount = { divide.amountText = it },
+                            symbol = shownSymbol,
+                            currency = shownCurrency,
+                            onCurrencyClick = { showCurrencyDialog = true },
+                            fromScan = amountFromScan != null && divide.amountText == amountFromScan,
+                            isError = showErrors && divide.amountSubunits <= 0,
+                        )
+                        if (showErrors && divide.amountSubunits <= 0) Text("Enter an amount", color = c.danger, fontSize = 12.sp)
+                    }
+                }
 
                 SplitModeTiles(
                     selected = if (isItemized) SplitTile.ByItems else divide.mode.tile(),

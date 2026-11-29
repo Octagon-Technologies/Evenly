@@ -161,13 +161,19 @@ private class UnionFind {
  * A person's amount in a group is what they owe the viewer there in that currency, so it always equals
  * that group's "Owes you" row. Nothing is netted (D-02): not against what the viewer owes them in the
  * same group, which is listed as an offset instead, and not across groups.
+ *
+ * [claimedBy] maps a typed-in name to the account that claimed it. A claim moves the name's history to the
+ * claimer but leaves the viewer's links pointing at the old placeholder id, so every link is read through
+ * this map first; otherwise claiming one linked name splits the person in two.
  */
 fun buildPeople(
     me: String,
     lines: List<PeopleLine>,
     roster: List<RosterEntry>,
     links: List<NameLink>,
+    claimedBy: Map<String, String> = emptyMap(),
 ): PeopleSummary {
+    val resolved = links.map { it.copy(userId = claimedBy[it.userId] ?: it.userId, personId = claimedBy[it.personId] ?: it.personId) }
     val nameOf = mutableMapOf<String, String>()
     val placeholder = mutableMapOf<String, Boolean>()
     val groupsOf = mutableMapOf<String, MutableSet<String>>()
@@ -190,7 +196,7 @@ fun buildPeople(
 
     val uf = UnionFind()
     val members = mutableMapOf<String, MutableSet<String>>().apply { everyone.forEach { put(it, mutableSetOf(it)) } }
-    val sameLinks = links.filter { it.kind == LinkKind.SAME && it.userId in everyone && it.personId in everyone }
+    val sameLinks = resolved.filter { it.kind == LinkKind.SAME && it.userId in everyone && it.personId in everyone }
     for (link in sameLinks.sortedBy { it.id }) {
         val ra = uf.find(link.personId)
         val rb = uf.find(link.userId)
@@ -198,7 +204,8 @@ fun buildPeople(
         val a = members.getValue(ra)
         val b = members.getValue(rb)
         // Two accounts are two people, and nobody is in one group twice. A link that breaks either rule
-        // (a placeholder claimed since, someone added to a group later) is ignored rather than trusted.
+        // (two names later claimed by different accounts, someone added to a group later) is ignored rather
+        // than trusted.
         if (a.any(hasAccount) && b.any(hasAccount)) continue
         if (sharesGroup(a, b, groupsOf)) continue
         uf.union(ra, rb)
@@ -209,7 +216,7 @@ fun buildPeople(
         members[root] = merged
     }
     val notSame =
-        links
+        resolved
             .filter { it.kind == LinkKind.NOT_SAME }
             .flatMap {
                 listOf(

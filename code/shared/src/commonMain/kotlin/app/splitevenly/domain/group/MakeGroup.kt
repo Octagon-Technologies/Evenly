@@ -110,7 +110,11 @@ fun peopleOf(
     bill: BillPeople,
     me: String,
     keys: Map<String, String>,
-): Set<String> = bill.people.filter { it.userId != me }.mapNotNull { keys[it.userId] }.toSet()
+): Set<String> =
+    bill.people
+        .filter { it.userId != me }
+        .mapNotNull { keys[it.userId] }
+        .toSet()
 
 enum class Overlap { SAME, SOME, NONE }
 

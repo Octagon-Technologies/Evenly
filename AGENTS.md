@@ -116,8 +116,8 @@ usually has it open, and running a simulator and an emulator at once burns CPU/R
 code/iosApp/run-ios-sim.sh
 ```
 
-It mirrors the Android Studio "iOS App (Simulator)" run config: boots this checkout's own sim, builds via
-`xcodebuild` (which also compiles the shared Kotlin/Native framework), then installs and launches.
+It boots this checkout's own sim, builds via `xcodebuild` (also compiles the Kotlin/Native framework), installs and
+launches **already signed in** as `claude@sharecost.test`. Never tap through sign-in; see `code/iosApp/AGENTS.md`.
 Reach for the Android emulator only when the change is Android-specific (`androidMain`,
 Compose-on-Android quirks, manifest/Firebase) or the owner asks for Android.
 

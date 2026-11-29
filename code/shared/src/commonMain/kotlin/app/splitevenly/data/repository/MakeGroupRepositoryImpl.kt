@@ -50,7 +50,11 @@ class MakeGroupRepositoryImpl(
                 SuggestionDismissal(
                     peopleKey = it.peopleKey,
                     kind = if (it.kind == GroupSuggestionDismissalEntity.KIND_NEVER) DismissKind.NEVER else DismissKind.NOT_NOW,
-                    seenExpenseIds = it.seenExpenseIds.split(",").filter(String::isNotEmpty).toSet(),
+                    seenExpenseIds =
+                        it.seenExpenseIds
+                            .split(",")
+                            .filter(String::isNotEmpty)
+                            .toSet(),
                 )
             }
         }
@@ -69,7 +73,14 @@ class MakeGroupRepositoryImpl(
                     id = existing?.id ?: newId(),
                     ownerUserId = me.value,
                     peopleKey = peopleKey,
-                    kind = if (kind == DismissKind.NEVER) GroupSuggestionDismissalEntity.KIND_NEVER else GroupSuggestionDismissalEntity.KIND_NOT_NOW,
+                    kind =
+                        if (kind ==
+                            DismissKind.NEVER
+                        ) {
+                            GroupSuggestionDismissalEntity.KIND_NEVER
+                        } else {
+                            GroupSuggestionDismissalEntity.KIND_NOT_NOW
+                        },
                     seenExpenseIds = billIds.sorted().joinToString(","),
                     createdAt = existing?.createdAt ?: now,
                     updatedAt = now,

@@ -66,11 +66,12 @@ import app.splitevenly.ui.theme.EvenlyTheme
 @Stable
 internal class DivideSplitState(
     prefill: AddExpensePrefill?,
+    remembered: RememberedSplit? = null,
 ) {
     var amountText by mutableStateOf(prefill?.let { format2dp(it.amountSubunits / 100.0) } ?: "")
-    var splitLabel by mutableStateOf((prefill?.mode ?: SplitMode.Even).label)
+    var splitLabel by mutableStateOf((prefill?.mode ?: remembered?.mode ?: SplitMode.Even).label)
     var shareUnits by mutableStateOf(prefill?.shareUnits ?: emptyMap<String, Int>())
-    var percentText by mutableStateOf(prefill?.percentText ?: emptyMap<String, String>())
+    var percentText by mutableStateOf(prefill?.percentText ?: remembered?.percentText ?: emptyMap<String, String>())
     var exactText by mutableStateOf(prefill?.exactText ?: emptyMap<String, String>())
 
     val mode: SplitMode get() = SplitMode.fromLabel(splitLabel)
@@ -442,19 +443,17 @@ private fun InlineNumberField(
 }
 
 /**
- * The Amount field, the same box in every mode. In By items it is read-only and reads "Adds up from items"
- * ([note]), because the items' total is the amount. [fromScan] shows a faint ✦ while the value is still the
- * one a receipt filled in. The currency chip shows only where a currency can be picked ([onCurrencyClick]).
+ * The Amount field for Evenly and Percentage (By items hides it; its total adds up under the items).
+ * [fromScan] shows a faint ✦ while the value is still the one a receipt filled in.
  */
 @Composable
 internal fun AmountField(
     amountText: String,
-    onAmount: ((String) -> Unit)?,
+    onAmount: (String) -> Unit,
     symbol: String,
     currency: String,
-    onCurrencyClick: (() -> Unit)?,
+    onCurrencyClick: () -> Unit,
     fromScan: Boolean,
-    note: String?,
     isError: Boolean,
 ) {
     val c = EvenlyTheme.colors
@@ -477,37 +476,30 @@ internal fun AmountField(
         ) {
             Text(symbol, color = c.ink3, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = EvenlyTheme.monoFamily)
             val style = EvenlyTheme.amounts.input.copy(fontSize = 26.sp)
-            if (onAmount == null) {
-                Text(amountText.ifEmpty { "0.00" }, style = style, color = if (amountText.isEmpty()) c.ink3 else c.ink, modifier = Modifier.weight(1f))
-            } else {
-                BasicTextField(
-                    value = amountText,
-                    onValueChange = { onAmount(it.filter { ch -> ch.isDigit() || ch == '.' }) },
-                    textStyle = style.copy(color = c.ink),
-                    singleLine = true,
-                    cursorBrush = SolidColor(c.blue),
-                    interactionSource = interaction,
-                    modifier = Modifier.weight(1f).bringIntoViewOnFocus(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                    decorationBox = { inner ->
-                        Box {
-                            if (amountText.isEmpty()) Text("0.00", style = style, color = c.ink3)
-                            inner()
-                        }
-                    },
-                )
-            }
+            BasicTextField(
+                value = amountText,
+                onValueChange = { onAmount(it.filter { ch -> ch.isDigit() || ch == '.' }) },
+                textStyle = style.copy(color = c.ink),
+                singleLine = true,
+                cursorBrush = SolidColor(c.blue),
+                interactionSource = interaction,
+                modifier = Modifier.weight(1f).bringIntoViewOnFocus(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                decorationBox = { inner ->
+                    Box {
+                        if (amountText.isEmpty()) Text("0.00", style = style, color = c.ink3)
+                        inner()
+                    }
+                },
+            )
             if (fromScan) EvIcon(EvIcons.Sparkle, size = 14.dp, tint = c.blueText, contentDescription = "Filled from the receipt")
-            note?.let { Text(it, color = c.ink3, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
-            onCurrencyClick?.let { onClick ->
-                EvChip(
-                    currency,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickableClearingFocus(onClick = onClick),
-                    variant = ChipVariant.Ghost,
-                    leadingIcon = EvIcons.Globe,
-                )
-            }
+            EvChip(
+                currency,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickableClearingFocus(onClick = onCurrencyClick),
+                variant = ChipVariant.Ghost,
+                leadingIcon = EvIcons.Globe,
+            )
         }
     }
 }

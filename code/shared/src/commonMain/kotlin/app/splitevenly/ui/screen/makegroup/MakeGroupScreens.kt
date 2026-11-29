@@ -66,7 +66,11 @@ fun MakeGroupPickScreen(
     Column(Modifier.fillMaxSize().background(c.page).systemBarsPadding()) {
         EvTopBar(title = "Make a group", navIcon = { EvIconButton(EvIcons.Back, onClick = onBack) })
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Text("Ticked bills move into the new group, payments included.", style = t.description)
@@ -128,7 +132,14 @@ private fun BillRow(
             if (ticked) EvIcon(EvIcons.Check, size = 14.dp, tint = Color.White)
         }
         Column(Modifier.weight(1f)) {
-            Text(bill.title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                bill.title,
+                color = c.ink,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (bill.people.isNotEmpty()) {
                 Text(bill.people, color = c.ink3, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -157,10 +168,20 @@ fun MakeGroupNameScreen(
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
-    Column(Modifier.fillMaxSize().background(c.page).systemBarsPadding().imePadding()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(c.page)
+            .systemBarsPadding()
+            .imePadding(),
+    ) {
         EvTopBar(title = "Name the group", navIcon = { EvIconButton(EvIcons.Back, onClick = onBack) })
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -172,8 +193,18 @@ fun MakeGroupNameScreen(
                 EvSectionLabel("Moving in")
                 EvCard(bordered = true) {
                     bills.forEach { b ->
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(b.title, color = c.ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                b.title,
+                                color = c.ink,
+                                fontSize = 15.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
                             Text(b.amount, color = c.ink2, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }

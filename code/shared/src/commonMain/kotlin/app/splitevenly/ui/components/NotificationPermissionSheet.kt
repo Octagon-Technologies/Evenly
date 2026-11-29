@@ -1,20 +1,29 @@
 package app.splitevenly.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -27,8 +36,9 @@ import app.splitevenly.ui.theme.EvenlyTheme
 enum class NotificationPromptKind { Primer, Blocked }
 
 /**
- * The notification gate's sheet (`design/brainstorm/notification-permission.html`). The explainer exists so
- * the OS's single prompt is only spent on someone who has read what it is for; "Not now" leaves it unspent.
+ * The notification gate's sheet (`design/brainstorm/notification-permission-v2.html`), on the app's standard
+ * sheet so it reads like every other one. The explainer exists so the OS's single prompt is only spent on
+ * someone who has read what it is for; "Not now" leaves it unspent.
  */
 @Composable
 fun NotificationPermissionSheet(
@@ -37,99 +47,89 @@ fun NotificationPermissionSheet(
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    // Set when the OS refused to open its own settings screen: the steps switch to the manual route.
     settingsFailed: Boolean = false,
 ) {
-    PermissionSheetFrame(onDismiss = onDismiss, modifier = modifier) {
-        when (kind) {
-            NotificationPromptKind.Primer -> PrimerBody()
-            NotificationPromptKind.Blocked -> BlockedBody(settingsFailed)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            when (kind) {
-                NotificationPromptKind.Primer -> EvButton("Continue", onContinue)
-                NotificationPromptKind.Blocked -> EvButton("Open Settings", onOpenSettings)
-            }
-            EvButton("Not now", onDismiss, variant = ButtonVariant.Dismiss)
-        }
-    }
-}
-
-@Composable
-private fun PrimerBody() {
-    val c = EvenlyTheme.colors
-    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(c.blueTint), contentAlignment = Alignment.Center) {
-        EvIcon(EvIcons.Bell, size = 22.dp, tint = c.blueText)
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text("Turn on notifications", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "Evenly tells you when a friend adds a bill you're on or pays you back.",
-            color = c.ink2,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
-        )
-    }
-    val shape = RoundedCornerShape(12.dp)
-    Column(
-        Modifier.fillMaxWidth().clip(shape).border(1.dp, c.border, shape).padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    val blocked = kind == NotificationPromptKind.Blocked
+    // "Not now" closes through the sheet's own slide-out, the same exit as a swipe or an outside tap.
+    var closing by remember { mutableStateOf(false) }
+    EvSheetScaffold(
+        onDismiss = onDismiss,
+        modifier = modifier,
+        dismissRequested = closing,
+        title = if (blocked) "Notifications are off" else "Turn on notifications",
+        sub =
+            when {
+                !blocked -> "Receive notifications when"
+                settingsFailed -> "Settings didn't open. Open your phone's Settings app yourself."
+                else -> "You can turn them on in Settings."
+            },
     ) {
-        ExampleNotification("Ann added \"Dinner at Nyama\"")
-        ExampleNotification("Joe paid you back")
+        EvCard(fill = true) {
+            if (blocked) {
+                SheetRow(first = true, lead = { NumberTile(1) }, title = if (settingsFailed) "Find Evenly in Settings" else "Tap Open Settings")
+                // The switch they are about to look for, drawn off. Tapping it goes where it points rather
+                // than doing nothing.
+                SheetRow(first = false, lead = { NumberTile(2) }, title = "Turn on Allow Notifications") {
+                    EvToggle(checked = false, onCheckedChange = { onOpenSettings() })
+                }
+            } else {
+                // The same two events as the switches behind the sheet, so it says exactly what is turning on.
+                SheetRow(first = true, lead = { IconTile(EvIcons.Receipt) }, title = "A friend adds a bill you're on")
+                SheetRow(first = false, lead = { IconTile(EvIcons.Wallet) }, title = "Someone pays you back")
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (blocked) EvButton("Open Settings", onOpenSettings) else EvButton("Continue", onContinue)
+            EvButton("Not now", { closing = true }, variant = ButtonVariant.Dismiss)
+        }
     }
 }
 
-/** A drawing of the banner the user is signing up for; seeing one beats reading about it. */
+/** One row of the sheet's card: a leading tile, a bold line, an optional trailing control; hairline inset past the tile. */
 @Composable
-private fun ExampleNotification(body: String) {
+private fun SheetRow(
+    first: Boolean,
+    lead: @Composable () -> Unit,
+    title: String,
+    trailing: (@Composable () -> Unit)? = null,
+) {
     val c = EvenlyTheme.colors
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.surface).padding(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(c.blue), contentAlignment = Alignment.Center) {
-            EvIcon(EvIcons.Bell, size = 12.dp, tint = c.onAccent)
-        }
-        Column {
-            Text("Evenly", color = c.ink, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-            Text(body, color = c.ink2, fontSize = 11.5.sp)
+        Box(Modifier.padding(vertical = 12.dp)) { lead() }
+        Row(
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .then(if (first) Modifier else Modifier.topHairline(c.border))
+                .padding(end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.ink)
+            trailing?.invoke()
         }
     }
 }
 
 @Composable
-private fun BlockedBody(settingsFailed: Boolean) {
+private fun IconTile(icon: ImageVector) {
     val c = EvenlyTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text("Notifications are off for Evenly", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Text(
-            if (settingsFailed) {
-                "Settings didn't open. Find Evenly in your device settings and turn notifications on."
-            } else {
-                "Your phone only asks once, and it already did. Turn them on in Settings."
-            },
-            color = c.ink2,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
-        )
+    Box(Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)).background(c.page), contentAlignment = Alignment.Center) {
+        EvIcon(icon, size = 20.dp, tint = c.ink2)
     }
-    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        PermissionStep(1, "Tap Open Settings below")
-        PermissionStep(2, "Turn on Allow Notifications")
-    }
-    val shape = RoundedCornerShape(12.dp)
-    Column(
-        Modifier.fillMaxWidth().clip(shape).background(c.surface).border(1.dp, c.border, shape).padding(vertical = 4.dp),
-    ) {
-        Text(
-            "EVENLY · NOTIFICATIONS",
-            color = c.ink3,
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 2.dp),
-        )
-        SettingsToggleRow(EvIcons.Bell, "Allow Notifications", on = false)
+}
+
+@Composable
+private fun NumberTile(number: Int) {
+    val c = EvenlyTheme.colors
+    Box(Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)).background(c.blueTint), contentAlignment = Alignment.Center) {
+        Text("$number", color = c.blueText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
 

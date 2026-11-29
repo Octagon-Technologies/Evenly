@@ -72,6 +72,7 @@ import app.splitevenly.ui.screen.expense.ReceiptUploadUi
 import app.splitevenly.ui.screen.expense.SplitApproach
 import app.splitevenly.ui.screen.expense.SplitMode
 import app.splitevenly.ui.screen.expense.format2dp
+import app.splitevenly.ui.screen.expense.rememberedSplitOf
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.readRawBytes
@@ -243,6 +244,7 @@ fun AddExpenseRoute(
         currencyCode = currency,
         saving = saving,
         lastExpenseParticipantIds = lastExpenseParticipantIds,
+        rememberedSplit = remember(recentExpenses) { rememberedSplitOf(recentExpenses?.firstOrNull()) },
         receipts = pickedReceipts.map { it.toUi() },
         receiptsEnabled = uploadManager != null,
         receiptRead = quickRead.state,

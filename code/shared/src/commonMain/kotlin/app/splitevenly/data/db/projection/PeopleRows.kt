@@ -30,6 +30,12 @@ data class PeopleRosterRow(
     @ColumnInfo(name = "is_placeholder") val isPlaceholder: Boolean,
 )
 
+/** A typed-in name in one of the viewer's groups that a real account has since claimed. */
+data class ClaimedPlaceholderRow(
+    @ColumnInfo(name = "placeholder_id") val placeholderId: String,
+    @ColumnInfo(name = "claimed_by") val claimedBy: String,
+)
+
 /** One person on one live bill in a group the viewer is ACTIVE in: what the name suggestions match on. */
 data class BillPersonRow(
     @ColumnInfo(name = "group_id") val groupId: String,

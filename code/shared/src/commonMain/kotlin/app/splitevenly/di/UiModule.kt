@@ -9,13 +9,13 @@ import app.splitevenly.data.remote.supabase.JoinItemPortionGateway
 import app.splitevenly.data.remote.supabase.PlaceholderClaimGateway
 import app.splitevenly.data.remote.supabase.PushController
 import app.splitevenly.data.remote.supabase.ReceiptStorage
+import app.splitevenly.data.remote.supabase.RegroupGateway
 import app.splitevenly.data.remote.supabase.RemoteGroupGateway
 import app.splitevenly.data.remote.supabase.SupabaseConfig
 import app.splitevenly.data.remote.supabase.SupabaseJoinItemPortionGateway
-import app.splitevenly.data.remote.supabase.RegroupGateway
 import app.splitevenly.data.remote.supabase.SupabasePlaceholderClaimGateway
-import app.splitevenly.data.remote.supabase.SupabaseRegroupGateway
 import app.splitevenly.data.remote.supabase.SupabaseReceiptStorage
+import app.splitevenly.data.remote.supabase.SupabaseRegroupGateway
 import app.splitevenly.data.remote.supabase.SupabaseRemoteGroupGateway
 import app.splitevenly.data.remote.supabase.SupabaseWebBillLinkGateway
 import app.splitevenly.data.remote.supabase.SyncEngine

@@ -11,10 +11,14 @@ import kotlinx.coroutines.flow.Flow
 
 /** What making a group (or undoing it) came to. */
 sealed interface RegroupResult {
-    data class Done(val groupId: GroupId) : RegroupResult
+    data class Done(
+        val groupId: GroupId,
+    ) : RegroupResult
 
     /** Someone already moved one of these bills; [groupId] is where it went. */
-    data class AlreadyMoved(val groupId: GroupId) : RegroupResult
+    data class AlreadyMoved(
+        val groupId: GroupId,
+    ) : RegroupResult
 
     /** The group has been used as a group, so Back to one-time bills is no longer possible. */
     data object InUse : RegroupResult
@@ -23,7 +27,9 @@ sealed interface RegroupResult {
     data object Offline : RegroupResult
 
     /** The server refused; [code] is its reason, for logs. Nothing changed. */
-    data class Refused(val code: String?) : RegroupResult
+    data class Refused(
+        val code: String?,
+    ) : RegroupResult
 }
 
 /** Making a group from one-time bills, and back (docs/features/make-group-from-bills.md). */

@@ -101,7 +101,7 @@ fun MainShell(
                             },
                             onEditExpense = onEditExpense,
                             onShareQuickSplit = onShareQuickSplit,
-                onMakeGroup = onMakeGroup,
+                            onMakeGroup = onMakeGroup,
                         )
                     }
 

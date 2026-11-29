@@ -15,11 +15,13 @@ import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.crossfade
+import app.splitevenly.core.error.AppResult
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.auth.ThemeMode
 import app.splitevenly.ui.theme.DARK_MODE_ENABLED
 import app.splitevenly.platform.AppForeground
 import app.splitevenly.platform.SecureStorage
+import app.splitevenly.platform.debugLaunchLogin
 import app.splitevenly.platform.imageCacheDir
 import app.splitevenly.domain.repository.ProfileRepository
 import app.splitevenly.ui.navigation.EvenlyNavHost
@@ -76,8 +78,10 @@ fun App() {
     val startDestination by produceState<Route?>(initialValue = null) {
         value = when {
             auth.awaitRestoredSession() != null -> Route.Home
-            storage.contains(WELCOME_SEEN_KEY) -> Route.SignIn
-            else -> Route.Welcome
+            else -> signInFromLaunchArgs(auth, storage) ?: when {
+                storage.contains(WELCOME_SEEN_KEY) -> Route.SignIn
+                else -> Route.Welcome
+            }
         }
     }
     EvenlyTheme(darkTheme = darkTheme) {
@@ -86,4 +90,19 @@ fun App() {
         // light and dark mode alike.
         startDestination?.let { EvenlyNavHost(startDestination = it) } ?: SplashScreen()
     }
+}
+
+/**
+ * Debug-only: signs in with the credentials passed at launch (see [debugLaunchLogin]) and returns where to
+ * start, or null to fall through to the normal sign-in path. A restored session always wins, so the
+ * arguments only matter on a signed-out launch.
+ */
+private suspend fun signInFromLaunchArgs(
+    auth: AuthSession,
+    storage: SecureStorage,
+): Route? {
+    val login = debugLaunchLogin() ?: return null
+    if (auth.signInWithPassword(login.email, login.password) !is AppResult.Ok) return null
+    storage.putString(WELCOME_SEEN_KEY, "1")
+    return if (auth.hasOnboardedProfile()) Route.Home else Route.Onboarding
 }

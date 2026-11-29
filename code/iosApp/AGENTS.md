@@ -26,6 +26,21 @@ builds on this 16 GB Mac swap and are slower overall. Debug builds run Gradle wi
 `gradle.properties`' 6g. When you are done, `./run-ios-sim.sh shutdown` frees that simulator's memory. Each
 checkout's console log is `$TMPDIR/evenly-console-<folder>.log`.
 
+**It launches signed in. Never drive the sign-in screen to get a session.** A Debug launch passes
+`-debugEmail claude@sharecost.test -debugPassword test1234`, and on a signed-out launch the app signs in with
+them before the first screen (`platform/DebugLaunchLogin.kt`, read in `App.kt`; ignored in release builds).
+A session already on the simulator wins, whatever account it is. `DEBUG_EMAIL=<x>@sharecost.test` picks another
+seeded test account (password `test1234`); `SIGNED_OUT=1` skips it when the change *is* the sign-in flow. If the
+sim was relaunched some other way (the simulator tool's `launch`, a reinstall) and shows sign-in, relaunch
+with the arguments instead of tapping:
+
+```bash
+xcrun simctl launch --terminate-running-process <udid> app.splitevenly -debugEmail claude@sharecost.test -debugPassword test1234
+```
+
+Android debug builds take the same pair as intent extras:
+`adb shell am start -n app.splitevenly/.MainActivity --es debugEmail claude@sharecost.test --es debugPassword test1234`.
+
 Compile-only check, much faster than a full Xcode build:
 
 ```bash

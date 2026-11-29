@@ -204,8 +204,9 @@ private fun Group.toCard(
  * Home's state from what Room holds plus whether the first pull has landed. Local rows always win so
  * offline-first content never waits on the network; only an empty Room consults [readiness].
  *
- * A group in Recently deleted does NOT keep Home out of its Empty state. Someone whose only group was
- * deleted should get the welcome screen and a way forward, not a blank page with a trash row on it.
+ * Anything put away (archived, settled history, Recently deleted) makes this [HomeUiState.Content] even
+ * with nothing active, because the welcome screen Home then draws needs the counts for its put-away
+ * chips. [HomeUiState.Empty] is the truly empty account, whose welcome has no chips.
  */
 internal fun homeState(
     active: List<GroupCardUi>,
@@ -216,7 +217,7 @@ internal fun homeState(
     deletedOneTimeCount: Int = 0,
 ): HomeUiState =
     when {
-        active.isNotEmpty() || archived.isNotEmpty() -> {
+        active.isNotEmpty() || archived.isNotEmpty() || deletedCount > 0 -> {
             val (history, live) = active.partition { it.quick?.inHistory(now) == true }
             HomeUiState.Content(
                 active = live,

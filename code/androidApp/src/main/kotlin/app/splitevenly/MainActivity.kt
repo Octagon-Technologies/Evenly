@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import app.splitevenly.data.remote.supabase.handleAuthDeeplink
+import app.splitevenly.platform.DebugLaunchArgs
 import app.splitevenly.ui.navigation.PendingInvite
 
 /**
@@ -32,6 +33,8 @@ class MainActivity : ComponentActivity() {
         handleAuthDeeplink(intent)
         // Only a fresh launch: a recreated Activity (rotation) would reopen an invite already handled.
         if (savedInstanceState == null) PendingInvite.offer(intent?.dataString)
+        // Debug runs started with debugEmail/debugPassword extras come up signed in (no-op in release).
+        DebugLaunchArgs.offer(intent)
 
         setContent {
             App()

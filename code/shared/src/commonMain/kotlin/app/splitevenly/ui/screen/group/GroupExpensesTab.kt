@@ -29,7 +29,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -165,6 +168,11 @@ fun GroupExpensesTab(
     onDismissClaimNotice: () -> Unit = {},
     // A route-owned prompt at the very top of the feed (make-a-group's "Back to one-time bills").
     topBanner: @Composable () -> Unit = {},
+    /** Until someone else joins (the route decides; see `someoneElseJoined`). */
+    showInviteCard: Boolean = false,
+    /** The one-time tip under the share button, right after creating the group. */
+    showShareTip: Boolean = false,
+    onDismissShareTip: () -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
     val rowActions = ExpenseRowActions(onOpenExpense, onEditExpense, onDeleteExpense)
@@ -182,7 +190,15 @@ fun GroupExpensesTab(
             if (active.isEmpty() && settled.isEmpty()) null else VisibleDay(day.label, active, settled)
         }
     val populated = state == ExpensesState.Populated && visibleDays.isNotEmpty()
-    Box(Modifier.fillMaxSize()) {
+    var rootPos by remember { mutableStateOf(Offset.Zero) }
+    var rootWidth by remember { mutableStateOf(0) }
+    var shareAnchor by remember { mutableStateOf<Offset?>(null) }
+    Box(
+        Modifier.fillMaxSize().onGloballyPositioned {
+            rootPos = it.positionInRoot()
+            rootWidth = it.size.width
+        },
+    ) {
         Column(Modifier.fillMaxSize().background(c.page)) {
             EvTopBar(
                 title = groupName,
@@ -198,13 +214,23 @@ fun GroupExpensesTab(
                     EvIconButton(EvIcons.Search, onSearch)
                     // Straight to the native share sheet: the group link now opens a full web page for anyone
                     // without the app, so sharing it is the action we most want people to take.
-                    EvIconButton(EvIcons.Share, onShareInvite)
+                    EvIconButton(
+                        EvIcons.Share,
+                        {
+                            onDismissShareTip()
+                            onShareInvite()
+                        },
+                        Modifier.onGloballyPositioned {
+                            val p = it.positionInRoot()
+                            shareAnchor = Offset(p.x + it.size.width / 2f, p.y + it.size.height)
+                        },
+                    )
                     EvIconButton(EvIcons.Gear, onOpenSettings)
                 },
             )
             // The members strip is the one front door for inviting (the top-bar share icon was a second,
             // unlabelled one): a tester's first question in a new group was how to add someone.
-            if (members.isNotEmpty()) MembersStrip(members, onOpen = { showMembers = true })
+            if (members.isNotEmpty()) MembersStrip(members, onOpen = { showMembers = true }, inviteCardShown = showInviteCard)
             // Tab island: a segmented pill below the title (not an underline bar in the app bar), with the
             // advanced-filter funnel beside it so the bar stays uncluttered. This and the top bar are the
             // *only* fixed chrome on the page; see the scroll surface below.
@@ -239,6 +265,7 @@ fun GroupExpensesTab(
                         Column {
                             if (offline) EvBanner("Offline. Your changes will sync.")
                             topBanner()
+                            if (showInviteCard) InviteFriendsCard(inviteLink, onShare = onShareInvite, onCopy = onCopyInvite)
                             if (filterActive) FilterChipRow(onClearFilter)
                             if (unresolvedBills.isNotEmpty()) {
                                 UnresolvedBillsSection(unresolvedBills, claimsExpanded, { claimsExpanded = !claimsExpanded }, onOpenBill)
@@ -381,6 +408,8 @@ fun GroupExpensesTab(
             // way, so the card is still there to try again.
             claimNoticeText != null -> EvUndoToast(claimNoticeText, onDismissClaimNotice, toastModifier, actionLabel = "Got it")
         }
+        val anchor = shareAnchor
+        if (showShareTip && anchor != null) ShareTipBubble(anchor - rootPos, rootWidth, onDismissShareTip)
         if (showMembers) {
             MembersSheet(
                 members = members,

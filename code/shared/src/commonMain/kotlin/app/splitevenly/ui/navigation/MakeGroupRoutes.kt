@@ -14,6 +14,8 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.splitevenly.core.id.GroupId
+import app.splitevenly.core.id.UserId
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.group.BillPeople
 import app.splitevenly.domain.group.DismissKind
@@ -25,15 +27,13 @@ import app.splitevenly.domain.group.sectionBills
 import app.splitevenly.domain.repository.MakeGroupRepository
 import app.splitevenly.domain.repository.RegroupResult
 import app.splitevenly.ui.components.moneySubunits
+import app.splitevenly.ui.screen.group.SplitBackRow
+import app.splitevenly.ui.screen.group.SplitBackSheet
+import app.splitevenly.ui.screen.home.MakeGroupCardUi
 import app.splitevenly.ui.screen.makegroup.MakeGroupNameScreen
 import app.splitevenly.ui.screen.makegroup.MakeGroupPickScreen
 import app.splitevenly.ui.screen.makegroup.MovingBillUi
 import app.splitevenly.ui.screen.makegroup.PickBillUi
-import app.splitevenly.ui.screen.group.SplitBackRow
-import app.splitevenly.ui.screen.home.MakeGroupCardUi
-import app.splitevenly.core.id.UserId
-import app.splitevenly.ui.screen.group.SplitBackSheet
-import app.splitevenly.core.id.GroupId
 import app.splitevenly.ui.theme.EvenlyTheme
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -85,12 +85,22 @@ fun MakeGroupRoute(
         ).toSet()
 
     fun nameOf(key: String): String =
-        bills.asSequence().flatMap { it.people }.firstOrNull { keys[it.userId] == key }?.name?.takeIf(String::isNotBlank) ?: "?"
+        bills
+            .asSequence()
+            .flatMap { it.people }
+            .firstOrNull { keys[it.userId] == key }
+            ?.name
+            ?.takeIf(String::isNotBlank) ?: "?"
 
     fun others(bill: BillPeople): String = peopleOf(bill, me.value, keys).map(::nameOf).sorted().joinToString(", ")
 
     val chosen = bills.filter { it.expenseId in selected }.sortedBy { it.createdAt }
-    val everyone = chosen.flatMap { peopleOf(it, me.value, keys) }.distinct().map(::nameOf).sorted()
+    val everyone =
+        chosen
+            .flatMap { peopleOf(it, me.value, keys) }
+            .distinct()
+            .map(::nameOf)
+            .sorted()
 
     if (!naming) {
         MakeGroupPickScreen(
@@ -147,13 +157,22 @@ fun MakeGroupRoute(
                     }
                 busy = false
                 when (result) {
-                    is RegroupResult.Done -> onOpenGroup(result.groupId.value)
+                    is RegroupResult.Done -> {
+                        onOpenGroup(result.groupId.value)
+                    }
+
                     is RegroupResult.AlreadyMoved -> {
                         existing = result.groupId.value
                         error = "Someone already moved one of these bills into a group."
                     }
-                    RegroupResult.Offline -> error = "This needs a connection. Try again when you're online."
-                    else -> error = "Couldn't make the group. Try again."
+
+                    RegroupResult.Offline -> {
+                        error = "This needs a connection. Try again when you're online."
+                    }
+
+                    else -> {
+                        error = "Couldn't make the group. Try again."
+                    }
                 }
             }
         },
@@ -244,9 +263,15 @@ fun rememberMakeGroupSuggestion(me: UserId?): MakeGroupSuggestion? {
     val top = remember(oneTime, keys, dismissals) { groupSuggestions(oneTime, me.value, keys, dismissals).firstOrNull() } ?: return null
     val names =
         top.people
-            .map { key -> oneTime.asSequence().flatMap { it.people }.firstOrNull { keys[it.userId] == key }?.name ?: "?" }
-            .sorted()
+            .map { key ->
+                oneTime
+                    .asSequence()
+                    .flatMap { it.people }
+                    .firstOrNull { keys[it.userId] == key }
+                    ?.name ?: "?"
+            }.sorted()
     val billIds = top.bills.map { it.expenseId }.toSet()
+
     fun dismiss(kind: DismissKind) {
         scope.launch { repo.dismiss(me, top.key, kind, billIds) }
     }

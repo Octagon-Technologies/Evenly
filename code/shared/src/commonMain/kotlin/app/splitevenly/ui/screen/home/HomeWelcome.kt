@@ -1,6 +1,7 @@
 package app.splitevenly.ui.screen.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,12 +37,19 @@ import app.splitevenly.ui.theme.EvenlyTheme
  * First-run welcome — no template chips, no numbered primer. One hero, one headline, one job: get
  * a trip group started, with "Split a one-time bill" and "Join a friend's group" under it (owner call,
  * 2026-11-24: the group is the primary start; the quick split stays one tap away).
+ *
+ * Also what Home shows once everything is archived or deleted, with [PutAwayChips] under the actions
+ * (owner call, 2026-11-25, option D of `design/brainstorm/emptied-home.html`). The emptied screen
+ * matches first run so a cleared-out Home reads as a fresh start, not a cramped empty list.
  */
 @Composable
 internal fun HomeWelcome(
     onSplitBill: () -> Unit,
     onNewGroup: () -> Unit,
     onJoin: () -> Unit,
+    archivedCount: Int = 0,
+    deletedCount: Int = 0,
+    onOpenPutAway: (showDeleted: Boolean) -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
@@ -92,6 +100,57 @@ internal fun HomeWelcome(
                 leadingIcon = EvIcons.Link,
             )
         }
+        if (archivedCount + deletedCount > 0) {
+            Spacer(Modifier.height(20.dp))
+            PutAwayChips(archivedCount, deletedCount, onOpenPutAway)
+        }
+    }
+}
+
+/**
+ * The way into Put away: one chip per non-empty shelf, each opening Put away on its own card. Draws
+ * nothing when both are empty, so an account that never put anything away never sees a trash can.
+ */
+@Composable
+internal fun PutAwayChips(
+    archivedCount: Int,
+    deletedCount: Int,
+    onOpen: (showDeleted: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (archivedCount + deletedCount == 0) return
+    Row(
+        modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    ) {
+        if (archivedCount > 0) PutAwayChip(EvIcons.Archive, "Archived", archivedCount) { onOpen(false) }
+        if (deletedCount > 0) PutAwayChip(EvIcons.Trash, "Recently deleted", deletedCount) { onOpen(true) }
+    }
+}
+
+@Composable
+private fun PutAwayChip(
+    icon: ImageVector,
+    label: String,
+    count: Int,
+    onClick: () -> Unit,
+) {
+    val c = EvenlyTheme.colors
+    val shape = RoundedCornerShape(50)
+    Row(
+        Modifier
+            .height(34.dp)
+            .clip(shape)
+            .background(c.surface)
+            .border(1.dp, c.border, shape)
+            .clickable(onClickLabel = "Open $label", onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        EvIcon(icon, size = 15.dp, tint = c.ink3)
+        Text(label, style = EvenlyTheme.text.fieldLabel, color = c.ink2, maxLines = 1)
+        Text("$count", style = EvenlyTheme.text.fieldLabel, color = c.ink3, maxLines = 1)
     }
 }
 

@@ -13,6 +13,12 @@
 #     SIM_NAME="iPhone 16" ./run-ios-sim.sh  # device model used when this checkout's sim is first created
 #     CONFIG=Release ./run-ios-sim.sh        # Release build instead of Debug
 #     EVENLY_BUILD_SLOTS=1 ./run-ios-sim.sh  # how many of these builds may run at once machine-wide
+#     SIGNED_OUT=1 ./run-ios-sim.sh          # launch without the debug auto sign-in
+#     DEBUG_EMAIL=steve@sharecost.test ./run-ios-sim.sh  # auto sign-in as another test account (password test1234)
+#
+# Debug launches sign in automatically as claude@sharecost.test (debug-only password sign-in, see
+# platform/DebugLaunchLogin.kt), so no session ever taps through the sign-in screen. It only applies to a
+# signed-out launch: a session already on the simulator is kept, whatever account it is.
 #
 # One simulator per checkout: several agent sessions run in separate git worktrees, and when they all
 # used "whichever simulator is booted" they installed over each other's app, and a launch from one tore
@@ -138,7 +144,11 @@ echo "▸ Launching $BUNDLE_ID"
 # Per-checkout file so parallel sessions don't truncate each other's log.
 CONSOLE_LOG="${CONSOLE_LOG:-${TMPDIR:-/tmp}/evenly-console-$CHECKOUT.log}"
 : > "$CONSOLE_LOG"
-nohup xcrun simctl launch --console-pty --terminate-running-process "$UDID" "$BUNDLE_ID" >"$CONSOLE_LOG" 2>&1 &
+LAUNCH_ARGS=()
+if [ "$CONFIG" = "Debug" ] && [ -z "${SIGNED_OUT:-}" ]; then
+  LAUNCH_ARGS=(-debugEmail "${DEBUG_EMAIL:-claude@sharecost.test}" -debugPassword "${DEBUG_PASSWORD:-test1234}")
+fi
+nohup xcrun simctl launch --console-pty --terminate-running-process "$UDID" "$BUNDLE_ID" ${LAUNCH_ARGS[@]+"${LAUNCH_ARGS[@]}"} >"$CONSOLE_LOG" 2>&1 &
 # Wait for the app to register with launchd before claiming success. Poll rather than sleep-once: under
 # --console-pty it routinely takes >2s to appear, and a single early sample reports a false failure.
 UP=""
