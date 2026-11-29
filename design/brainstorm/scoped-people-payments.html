@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Payments List Placement</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Where the group Balances tab's Payments list goes once that tab becomes People filtered to the group
+   (docs/features/unified-balances-and-cross-group-claims.md, D3). Today + options A, B, C. */
+:root{
+  --page:#F4F6FB; --paper:#FFFFFF; --ink:#141A2E; --ink2:#5A6378; --ink3:#8A92A6; --line:#E3E7F0;
+  --blue:#3762E3; --blueText:#2B52C9; --blueTint:#EAF0FF;
+  --owe:#C77A12; --oweTint:#FFF4E2; --owed:#1E8A55; --owedTint:#E6F6EE;
+  --phoneBg:#F6F8FC; --frame:#1B2133;
+  --display:"Space Grotesk",ui-sans-serif,system-ui,sans-serif;
+  --body:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --page:#0E1220; --paper:#161B2C; --ink:#EEF1F8; --ink2:#A7AFC2; --ink3:#78809A; --line:#2A3148;
+  --blueText:#8FA9FF; --blueTint:#1D2747; --owe:#F0A54A; --oweTint:#33280F; --owed:#4CCB8A; --owedTint:#11301F;
+  --phoneBg:#0B0F1A; --frame:#3A4360; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --page:#0E1220; --paper:#161B2C; --ink:#EEF1F8; --ink2:#A7AFC2; --ink3:#78809A; --line:#2A3148;
+  --blueText:#8FA9FF; --blueTint:#1D2747; --owe:#F0A54A; --oweTint:#33280F; --owed:#4CCB8A; --owedTint:#11301F;
+  --phoneBg:#0B0F1A; --frame:#3A4360; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.55;padding:40px 16px 80px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:48px}
+h1,h2{font-family:var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+h1{font-size:clamp(28px,5vw,40px);line-height:1.1}
+h2{font-size:24px}
+p{margin:0;max-width:72ch}
+.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--blueText);font-weight:600}
+.lede{color:var(--ink2);font-size:17px}
+header,.sec{display:flex;flex-direction:column;gap:14px}
+.note{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px 18px;max-width:780px}
+.note ul{margin:6px 0 0;padding-left:20px}
+.pros{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;max-width:780px}
+.pros div{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px}
+.pros b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink3);margin-bottom:4px}
+.rec{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--blue);color:#fff;vertical-align:middle;margin-left:8px;font-family:var(--body);letter-spacing:0}
+.phones{display:flex;flex-wrap:wrap;gap:28px}
+.ph-col{display:flex;flex-direction:column;gap:10px;width:300px;max-width:100%}
+.cap{font-size:13px;color:var(--ink2)}
+.cap b{color:var(--ink)}
+
+.phone{width:300px;max-width:100%;height:620px;border-radius:38px;border:8px solid var(--frame);background:var(--phoneBg);overflow:hidden;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:8px;padding:16px 14px 6px}
+.top .back{font-size:20px;color:var(--blueText);line-height:1}
+.top h5{margin:0;font-family:var(--display);font-size:17px;flex:1}
+.scope{display:flex;align-items:center;gap:8px;padding:2px 14px 8px}
+.pill{font-size:12px;font-weight:600;padding:5px 10px;border-radius:99px;background:var(--blueTint);color:var(--blueText);white-space:nowrap}
+.scope a{font-size:12px;font-weight:600;color:var(--blueText);text-decoration:none;margin-left:auto;white-space:nowrap}
+.list{flex:1;overflow:auto;padding:0 14px 20px;display:flex;flex-direction:column;gap:8px}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);margin:8px 2px 0}
+.row{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center;flex:none}
+.av{width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center;flex:none}
+.av.p{background:#C2557A}.av.k{background:#2E8C88}.av.d{background:#B8772A}
+.meta{flex:1;min-width:0}
+.meta .t{font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta .s{font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.amt{font-size:13px;font-weight:700;white-space:nowrap}
+.in{color:var(--owed)}.out{color:var(--owe)}
+.totals{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:none}
+.tot{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.tot .k{font-size:10.5px;color:var(--ink3);font-weight:600;line-height:1.3}
+.tot .v{font-family:var(--display);font-size:20px;font-weight:700;line-height:1.2;margin-top:3px}
+.payrows{background:var(--paper);border:1px solid var(--line);border-radius:14px;flex:none}
+.pr{display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--line)}
+.pr:first-child{border-top:0}
+.pr .chg{font-size:12.5px;font-weight:600;color:var(--blueText)}
+.linkrow{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:11px 12px;display:flex;align-items:center;gap:10px;flex:none;font-weight:600;font-size:13.5px}
+.linkrow .n{color:var(--ink3);font-weight:500;font-size:12.5px;margin-left:auto}
+.linkrow .cv{color:var(--ink3)}
+.hl{outline:2px dashed var(--blue);outline-offset:3px}
+.nav{display:flex;border-top:1px solid var(--line);background:var(--paper);padding:9px 0 14px;flex:none}
+.nav div{flex:1;text-align:center;font-size:10.5px;color:var(--ink3);font-weight:600}
+.nav div.on{color:var(--blueText)}
+.hero{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:4px;flex:none}
+.hero .k{font-size:11px;color:var(--ink3);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+.hero .big{font-family:var(--display);font-size:28px;font-weight:700;color:var(--owed);line-height:1.1}
+.btn{height:40px;border-radius:20px;background:var(--blue);color:#fff;font-weight:700;font-size:13.5px;display:grid;place-items:center;flex:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <span class="eyebrow">Unified balances · question 1</span>
+  <h1>Where does the Payments list go?</h1>
+  <p class="lede">Today a group's Balances tab has three parts: who you owe, who owes you, and a <b>Payments</b> list
+    under them (every payment you're part of in that group, each with "Change" to edit it or add proof). The plan
+    turns that tab into the People screen filtered to the group. People has no Payments list today, so it needs a home.</p>
+  <div class="note">In all three options the "Possible double payment" alert stays at the top of the scoped screen,
+    and each person's page still shows the payments between the two of you (it already does today).
+    The dashed outline marks what each option changes.</div>
+</header>
+
+<section class="sec">
+  <h2>Today: the group's Balances tab</h2>
+  <div class="phones">
+    <div class="ph-col">
+      <div class="phone">
+        <div class="top"><span class="back">‹</span><h5>Balances</h5></div>
+        <div class="list">
+          <div class="lbl">You owe</div>
+          <div class="row"><div class="av k">K</div><div class="meta"><div class="t">Kip</div><div class="s">2 expenses</div></div><div class="amt out">$24.00</div></div>
+          <div class="lbl">Owes you</div>
+          <div class="row"><div class="av p">P</div><div class="meta"><div class="t">Purity</div><div class="s">5 expenses</div></div><div class="amt in">$107.84</div></div>
+          <div class="row"><div class="av d">D</div><div class="meta"><div class="t">Dan</div><div class="s">1 expense</div></div><div class="amt in">$40.00</div></div>
+          <div class="lbl">Payments</div>
+          <div class="payrows">
+            <div class="pr"><div class="meta"><div class="t">You paid Kip</div><div class="s">Nov 20 · M-Pesa</div></div><div class="amt">$30.00</div><span class="chg">Change</span></div>
+            <div class="pr"><div class="meta"><div class="t">Purity paid you</div><div class="s">Nov 18 · Cash</div></div><div class="amt">$50.00</div><span class="chg">Change</span></div>
+            <div class="pr"><div class="meta"><div class="t">Dan paid you</div><div class="s">Nov 9 · Venmo</div></div><div class="amt">$15.00</div><span class="chg">Change</span></div>
+          </div>
+        </div>
+        <div class="nav"><div>Expenses</div><div class="on">Balances</div><div>Overview</div></div>
+      </div>
+      <p class="cap"><b>Today.</b> No totals, no scope label, and nothing says these numbers are this group only.</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <h2>A. Keep it as a section, only when filtered to one group <span class="rec">Recommended</span></h2>
+  <div class="phones">
+    <div class="ph-col">
+      <div class="phone">
+        <div class="top"><span class="back">‹</span><h5>Balances</h5></div>
+        <div class="scope"><span class="pill">New York - Bien ▾</span><a>See all groups</a></div>
+        <div class="list">
+          <div class="totals">
+            <div class="tot"><div class="k">Owed to you in New York - Bien</div><div class="v in">$147.84</div></div>
+            <div class="tot"><div class="k">You owe in New York - Bien</div><div class="v out">$24.00</div></div>
+          </div>
+          <div class="lbl">Owe you</div>
+          <div class="row"><div class="av p">P</div><div class="meta"><div class="t">Purity</div><div class="s">5 expenses</div></div><div class="amt in">$107.84</div></div>
+          <div class="row"><div class="av d">D</div><div class="meta"><div class="t">Dan</div><div class="s">1 expense</div></div><div class="amt in">$40.00</div></div>
+          <div class="lbl">You owe</div>
+          <div class="row"><div class="av k">K</div><div class="meta"><div class="t">Kip</div><div class="s">2 expenses</div></div><div class="amt out">$24.00</div></div>
+          <div class="lbl">Payments</div>
+          <div class="payrows hl">
+            <div class="pr"><div class="meta"><div class="t">You paid Kip</div><div class="s">Nov 20 · M-Pesa</div></div><div class="amt">$30.00</div><span class="chg">Change</span></div>
+            <div class="pr"><div class="meta"><div class="t">Purity paid you</div><div class="s">Nov 18 · Cash</div></div><div class="amt">$50.00</div><span class="chg">Change</span></div>
+          </div>
+        </div>
+        <div class="nav"><div>Expenses</div><div class="on">Balances</div><div>Overview</div></div>
+      </div>
+      <p class="cap"><b>Inside a group.</b> Same list as today, under the two sections.</p>
+    </div>
+    <div class="ph-col">
+      <div class="phone">
+        <div class="top"><h5 style="font-size:22px">People</h5></div>
+        <div class="scope"><span class="pill">All groups ▾</span></div>
+        <div class="list">
+          <div class="totals">
+            <div class="tot"><div class="k">Owed to you</div><div class="v in">$466.69</div></div>
+            <div class="tot"><div class="k">You owe</div><div class="v out">$54.00</div></div>
+          </div>
+          <div class="lbl">Owe you</div>
+          <div class="row"><div class="av p">P</div><div class="meta"><div class="t">Purity</div><div class="s">3 groups</div></div><div class="amt in">$426.69</div></div>
+          <div class="row"><div class="av d">D</div><div class="meta"><div class="t">Dan</div><div class="s">New York - Bien</div></div><div class="amt in">$40.00</div></div>
+          <div class="lbl">You owe</div>
+          <div class="row"><div class="av k">K</div><div class="meta"><div class="t">Kip</div><div class="s">2 groups</div></div><div class="amt out">$54.00</div></div>
+        </div>
+        <div class="nav"><div>Groups</div><div class="on">People</div></div>
+      </div>
+      <p class="cap"><b>On All groups.</b> No Payments list. A list of every payment in every group gets long fast;
+        a person's page already shows yours with them.</p>
+    </div>
+  </div>
+  <div class="pros">
+    <div><b>Good</b>Nothing moves for people who already use it. Same component (<code>PaymentListSection</code>) as today.</div>
+    <div><b>Cost</b>The screen is slightly different on All vs one group. That's fine because the scope chip already says which one you're on.</div>
+  </div>
+</section>
+
+<section class="sec">
+  <h2>B. Drop it; payments live only on each person's page</h2>
+  <div class="phones">
+    <div class="ph-col">
+      <div class="phone">
+        <div class="top"><span class="back">‹</span><h5>Balances</h5></div>
+        <div class="scope"><span class="pill">New York - Bien ▾</span><a>See all groups</a></div>
+        <div class="list">
+          <div class="totals">
+            <div class="tot"><div class="k">Owed to you in New York - Bien</div><div class="v in">$147.84</div></div>
+            <div class="tot"><div class="k">You owe in New York - Bien</div><div class="v out">$24.00</div></div>
+          </div>
+          <div class="lbl">Owe you</div>
+          <div class="row hl"><div class="av p">P</div><div class="meta"><div class="t">Purity</div><div class="s">5 expenses · 1 payment</div></div><div class="amt in">$107.84</div></div>
+          <div class="row"><div class="av d">D</div><div class="meta"><div class="t">Dan</div><div class="s">1 expense · 1 payment</div></div><div class="amt in">$40.00</div></div>
+          <div class="lbl">You owe</div>
+          <div class="row"><div class="av k">K</div><div class="meta"><div class="t">Kip</div><div class="s">2 expenses · 1 payment</div></div><div class="amt out">$24.00</div></div>
+        </div>
+        <div class="nav"><div>Expenses</div><div class="on">Balances</div><div>Overview</div></div>
+      </div>
+      <p class="cap"><b>Inside a group.</b> Just balances. Tap a person to see payments.</p>
+    </div>
+    <div class="ph-col">
+      <div class="phone">
+        <div class="top"><span class="back">‹</span><h5>Purity</h5></div>
+        <div class="scope"><span class="pill">New York - Bien</span></div>
+        <div class="list">
+          <div class="hero"><div class="k">Owes you in New York - Bien</div><div class="big">$107.84</div></div>
+          <div class="btn">Record payment</div>
+          <div class="lbl">Payments</div>
+          <div class="payrows hl">
+            <div class="pr"><div class="meta"><div class="t">Purity paid you</div><div class="s">Nov 18 · Cash</div></div><div class="amt">$50.00</div><span class="chg">Change</span></div>
+          </div>
+          <div class="lbl">Expenses</div>
+          <div class="row"><div class="meta"><div class="t">Dinner at Nyama</div><div class="s">Nov 16</div></div><div class="amt in">$42.10</div></div>
+          <div class="row"><div class="meta"><div class="t">Groceries</div><div class="s">Nov 12</div></div><div class="amt in">$31.25</div></div>
+        </div>
+        <div class="nav"><div>Expenses</div><div class="on">Balances</div><div>Overview</div></div>
+      </div>
+      <p class="cap"><b>Person page.</b> Their payments, scoped the same way.</p>
+    </div>
+  </div>
+  <div class="pros">
+    <div><b>Good</b>Simplest screen, and it's identical on All and one group.</div>
+    <div><b>Cost</b>To fix a wrong payment you have to remember who it was with. "Did I already log Kip's payment?" takes a tap per person.</div>
+  </div>
+</section>
+
+<section class="sec">
+  <h2>C. One "Payments" row that opens a full list</h2>
+  <div class="phones">
+    <div class="ph-col">
+      <div class="phone">
+        <div class="top"><span class="back">‹</span><h5>Balances</h5></div>
+        <div class="scope"><span class="pill">New York - Bien ▾</span><a>See all groups</a></div>
+        <div class="list">
+          <div class="totals">
+            <div class="tot"><div class="k">Owed to you in New York - Bien</div><div class="v in">$147.84</div></div>
+            <div class="tot"><div class="k">You owe in New York - Bien</div><div class="v out">$24.00</div></div>
+          </div>
+          <div class="lbl">Owe you</div>
+          <div class="row"><div class="av p">P</div><div class="meta"><div class="t">Purity</div><div class="s">5 expenses</div></div><div class="amt in">$107.84</div></div>
+          <div class="row"><div class="av d">D</div><div class="meta"><div class="t">Dan</div><div class="s">1 expense</div></div><div class="amt in">$40.00</div></div>
+          <div class="lbl">You owe</div>
+          <div class="row"><div class="av k">K</div><div class="meta"><div class="t">Kip</div><div class="s">2 expenses</div></div><div class="amt out">$24.00</div></div>
+          <div class="linkrow hl" style="margin-top:8px">Payments<span class="n">3</span><span class="cv">›</span></div>
+        </div>
+        <div class="nav"><div>Expenses</div><div class="on">Balances</div><div>Overview</div></div>
+      </div>
+      <p class="cap"><b>Any filter.</b> The same row shows on All groups too, counting every group.</p>
+    </div>
+    <div class="ph-col">
+      <div class="phone">
+        <div class="top"><span class="back">‹</span><h5>Payments</h5></div>
+        <div class="scope"><span class="pill">New York - Bien ▾</span></div>
+        <div class="list">
+          <div class="lbl">November</div>
+          <div class="payrows">
+            <div class="pr"><div class="meta"><div class="t">You paid Kip</div><div class="s">Nov 20 · M-Pesa</div></div><div class="amt">$30.00</div><span class="chg">Change</span></div>
+            <div class="pr"><div class="meta"><div class="t">Purity paid you</div><div class="s">Nov 18 · Cash</div></div><div class="amt">$50.00</div><span class="chg">Change</span></div>
+            <div class="pr"><div class="meta"><div class="t">Dan paid you</div><div class="s">Nov 9 · Venmo</div></div><div class="amt">$15.00</div><span class="chg">Change</span></div>
+          </div>
+        </div>
+        <div class="nav"><div>Expenses</div><div class="on">Balances</div><div>Overview</div></div>
+      </div>
+      <p class="cap"><b>Payments screen.</b> Its own filter, grouped by month.</p>
+    </div>
+  </div>
+  <div class="pros">
+    <div><b>Good</b>Works the same on every filter, and the balances screen stays short.</div>
+    <div><b>Cost</b>A new screen to build, and one extra tap compared with today.</div>
+  </div>
+</section>
+
+</div>
+</body>
+</html>
