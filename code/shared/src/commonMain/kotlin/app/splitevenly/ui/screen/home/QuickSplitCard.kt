@@ -216,6 +216,17 @@ internal fun QuickSplitRow(
         Box(Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)).background(c.blueTint), contentAlignment = Alignment.Center) {
             EvIcon(EvIcons.Receipt, size = 22.dp, tint = c.blueText)
         }
+        val owes = g.status == GroupBalanceStatus.Owe
+        if (owes || g.status == GroupBalanceStatus.Owed) {
+            // W10: same shape as a group card. The count and "2 of 3 paid" share the line under the
+            // title; the initials go, since the count says who's in it.
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                CardTitle(g.name)
+                Text("${peopleCount(g.members)} · ${g.last}", style = t.description, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            BalanceStack(owe = if (owes) g.amount ?: 0.0 else null, owed = if (owes) null else g.amount ?: 0.0)
+            return@Row
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(g.name, style = t.itemTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -223,22 +234,10 @@ internal fun QuickSplitRow(
                 Text(g.last, style = t.description, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        when (g.status) {
-            GroupBalanceStatus.Empty -> {
-                EvIcon(EvIcons.ChevR, size = 18.dp, tint = c.ink3)
-            }
-
-            GroupBalanceStatus.Settled -> {
-                Text("Settled", style = t.chip.copy(color = c.settled))
-            }
-
-            else -> {
-                val owed = g.status == GroupBalanceStatus.Owed
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(if (owed) "you're owed" else "you owe", style = t.chip.copy(color = if (owed) c.settled else c.owe))
-                    EvChip(money(g.amount ?: 0.0), variant = if (owed) ChipVariant.Owed else ChipVariant.Owe, mono = true)
-                }
-            }
+        if (g.status == GroupBalanceStatus.Settled) {
+            Text("Settled", style = t.chip.copy(color = c.settled))
+        } else {
+            EvIcon(EvIcons.ChevR, size = 18.dp, tint = c.ink3)
         }
     }
 }
