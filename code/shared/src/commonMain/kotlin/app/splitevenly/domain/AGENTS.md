@@ -90,7 +90,8 @@ The persistence consequences are in `../data/AGENTS.md`.
 `buildDirectedBalances` (`balance/BilateralBalance.kt`) returns one `Debt` per (debtor, creditor, currency)
 direction. If Bob owes Tom $50 and Tom owes Bob $100, both rows exist. Every reader shows these figures
 as they are: the Balances tab, the Overview card, the Home group card (both directions, never one net),
-the People tab (`people/People.kt`: what they owe you in each group, gross) and the web group page. The
+the People tab (`people/People.kt`: *Owe you* and *You owe* per group, gross, with one person in both when
+money runs both ways; a `PeopleScope` filter narrows both to one group or to one-time splits) and the web group page. The
 reason is that each figure must equal what its Settle screen asks for, and Settle pays one direction. A
 pairwise net once showed "$50" on Balances while Settle asked for $100. Don't reintroduce a `forward -
 reverse` anywhere a person reads a balance. `balances.ts` in `web/src/lib/money/` is the TS twin; it has
