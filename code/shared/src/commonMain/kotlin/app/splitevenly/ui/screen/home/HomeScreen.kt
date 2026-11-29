@@ -182,7 +182,9 @@ fun HomeScreen(
         onArchive(g.id)
         undo = HomeUndo("${g.name} archived") { onUnarchive(g.id) }
     }
-    val isContent = state is HomeUiState.Content || state is HomeUiState.Loading
+    // Nothing active, only things put away: Home is the first-run welcome plus put-away chips.
+    val welcomeOnly = state is HomeUiState.Content && state.active.isEmpty()
+    val isContent = (state is HomeUiState.Content && !welcomeOnly) || state is HomeUiState.Loading
 
     // No systemBarsPadding/StatusBarScrim here: the root MainShell paints the status-bar scrim above
     // (both now the true-black page color, so there's no seam at the status bar). Home has no bottom
@@ -223,6 +225,29 @@ fun HomeScreen(
 
                 HomeUiState.Empty -> {
                     HomeWelcome(onSplitBill, onNewGroup, onJoin)
+                }
+
+                is HomeUiState.Content if welcomeOnly -> {
+                    Column(Modifier.fillMaxSize()) {
+                        deletedAlert?.let {
+                            EvBanner(
+                                it,
+                                variant = BannerVariant.Amber,
+                                leadingIcon = EvIcons.Trash,
+                                modifier = Modifier.padding(16.dp).clickable { onOpenPutAway(HomeFilter.All, true) },
+                            )
+                        }
+                        Box(Modifier.weight(1f)) {
+                            HomeWelcome(
+                                onSplitBill,
+                                onNewGroup,
+                                onJoin,
+                                archivedCount = state.archivedCount(HomeFilter.All),
+                                deletedCount = state.deletedCount(HomeFilter.All),
+                                onOpenPutAway = { showDeleted -> onOpenPutAway(HomeFilter.All, showDeleted) },
+                            )
+                        }
+                    }
                 }
 
                 is HomeUiState.Content -> {
@@ -284,19 +309,13 @@ fun HomeScreen(
                                 }
                             }
                         }
-                        // Only when something is actually put away: nobody should carry a permanent trash
-                        // can around, and "Recently deleted (0)" invites the question of what was deleted.
-                        if (archivedCount + deletedCount > 0) {
-                            ShelfRow(
-                                icon = EvIcons.Archive,
-                                label =
-                                    listOfNotNull(
-                                        archivedCount.takeIf { it > 0 }?.let { "Archived $it" },
-                                        deletedCount.takeIf { it > 0 }?.let { "Recently deleted $it" },
-                                    ).joinToString("  ·  "),
-                                onClick = { onOpenPutAway(filter, archivedCount == 0) },
-                            )
-                        }
+                        // Only the chips that have something behind them: nobody should carry a permanent
+                        // trash can around, and "Recently deleted 0" invites the question of what was deleted.
+                        PutAwayChips(
+                            archivedCount = archivedCount,
+                            deletedCount = deletedCount,
+                            onOpen = { showDeleted -> onOpenPutAway(filter, showDeleted) },
+                        )
                         Spacer(Modifier.height(88.dp))
                     }
                 }
@@ -316,7 +335,7 @@ fun HomeScreen(
                             .padding(start = 16.dp, end = 16.dp, bottom = 84.dp),
                 )
             }
-            if (state is HomeUiState.Content) {
+            if (state is HomeUiState.Content && !welcomeOnly) {
                 // A single home-level action — you create or join a *group* here; expenses are only
                 // ever added from inside a group, so "Add an expense" no longer lives at this level. A
                 // full-width bottom pill rather than a corner FAB, matching the approved mockup.
@@ -403,29 +422,6 @@ private fun CreateOrJoinBar(
     ) {
         EvIcon(EvIcons.Plus, size = 20.dp, tint = c.onAccent)
         Text("New", style = t.button.copy(color = c.onAccent, fontWeight = FontWeight.Bold))
-    }
-}
-
-/**
- * A muted "shelf" row under the active groups: Archived, Recently deleted. Both are places groups go
- * rather than groups themselves, so they share one shape and read as secondary to the list above.
- */
-@Composable
-private fun ShelfRow(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-) {
-    val c = EvenlyTheme.colors
-    val t = EvenlyTheme.text
-    EvCard(fill = true, bordered = true, padded = true, onClick = onClick) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                EvIcon(icon, size = 18.dp, tint = c.ink2)
-                Text(label, style = t.fieldLabel)
-            }
-            EvIcon(EvIcons.ChevR, size = 18.dp, tint = c.ink3)
-        }
     }
 }
 
