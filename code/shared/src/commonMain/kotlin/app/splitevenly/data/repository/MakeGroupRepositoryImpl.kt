@@ -40,6 +40,9 @@ class MakeGroupRepositoryImpl(
     private val sync: SyncEngine?,
     private val clock: Clock = Clock.System,
 ) : MakeGroupRepository {
+    private val moveIds = mutableMapOf<Pair<UserId, List<String>>, String>()
+    private val awaitingPull = mutableMapOf<Pair<UserId, String>, RegroupResult>()
+
     override fun observeBills(me: UserId): Flow<List<BillPeople>> = people.observeBillPeople(me)
 
     override fun observeLinks(me: UserId): Flow<List<NameLink>> = people.observeLinks(me)
@@ -100,18 +103,23 @@ class MakeGroupRepositoryImpl(
         folds: List<Fold>,
     ): RegroupResult {
         val gateway = gateway ?: return RegroupResult.Offline
-        val groupId = newId()
-        return regroup(me) {
-            gateway.makeGroup(
-                groupId = groupId,
-                name = name,
-                emoji = emoji,
-                baseCurrency = baseCurrency,
-                sourceGroupIds = bills.map { it.groupId }.distinct(),
-                folds = folds.map { it.fromUserId to it.toUserId },
-                now = clock.nowEpochMillis(),
-            )
-        }
+        val sources = bills.map { it.groupId }.distinct().sorted()
+        val key = me to sources
+        val groupId = moveIds.getOrPut(key) { newId() }
+        val result =
+            regroup(me, groupId) {
+                gateway.makeGroup(
+                    groupId = groupId,
+                    name = name,
+                    emoji = emoji,
+                    baseCurrency = baseCurrency,
+                    sourceGroupIds = sources,
+                    folds = folds.map { it.fromUserId to it.toUserId },
+                    now = clock.nowEpochMillis(),
+                )
+            }
+        if (result != RegroupResult.AwaitingSync && result != RegroupResult.Offline) moveIds.remove(key)
+        return result
     }
 
     override fun observeCanSplitBack(groupId: GroupId): Flow<Boolean> =
@@ -129,15 +137,22 @@ class MakeGroupRepositoryImpl(
         groupId: GroupId,
     ): RegroupResult {
         val gateway = gateway ?: return RegroupResult.Offline
-        return regroup(me) { gateway.splitBack(groupId.value, clock.nowEpochMillis()) }
+        return regroup(me, "undo:" + groupId.value) { gateway.splitBack(groupId.value, clock.nowEpochMillis()) }
     }
 
     private suspend fun regroup(
         me: UserId,
+        operationId: String,
         call: suspend () -> RegroupResponse,
     ): RegroupResult {
+        val key = me to operationId
+        awaitingPull[key]?.let { committed ->
+            if (sync?.pull(me.value) is AppResult.Err) return RegroupResult.AwaitingSync
+            awaitingPull.remove(key)
+            return committed
+        }
         // Pending writes first: a name typed or a payment recorded a moment ago must move with its bill.
-        sync?.push(me.value)
+        if (sync?.push(me.value) is AppResult.Err) return RegroupResult.Offline
         val response =
             try {
                 call()
@@ -155,8 +170,10 @@ class MakeGroupRepositoryImpl(
             }
         if (result is RegroupResult.Done || result is RegroupResult.AlreadyMoved) {
             // Bring the moved rows down now rather than on the next tick, so the screen that follows has them.
-            val pulled = sync?.syncNow(me.value)
-            if (pulled is AppResult.Err) return result
+            if (sync?.pull(me.value) is AppResult.Err) {
+                awaitingPull[key] = result
+                return RegroupResult.AwaitingSync
+            }
         }
         return result
     }

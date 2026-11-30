@@ -1,10 +1,10 @@
 package app.splitevenly.ui.screen.expense
 
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -38,8 +38,8 @@ import app.splitevenly.core.time.localToday
 import app.splitevenly.domain.expense.CategoryDefaults
 import app.splitevenly.domain.expense.CategoryHistoryEntry
 import app.splitevenly.domain.expense.DuplicateCandidate
-import app.splitevenly.domain.expense.findLikelyDuplicate
 import app.splitevenly.domain.expense.GroupCategory
+import app.splitevenly.domain.expense.findLikelyDuplicate
 import app.splitevenly.domain.expense.guessCategory
 import app.splitevenly.domain.expense.trustedReceiptDate
 import app.splitevenly.domain.receipt.ReceiptSummary
@@ -206,10 +206,22 @@ fun AddExpenseScreen(
     fun selectTile(tile: SplitTile) {
         modeTapped = true
         when (tile) {
-            SplitTile.ByItems -> byItems = true
-            SplitTile.Evenly -> leaveItems().also { divide.splitLabel = SplitMode.Even.label }
-            SplitTile.Percentage -> leaveItems().also { divide.splitLabel = SplitMode.Percent.label }
-            SplitTile.Legacy -> leaveItems().also { legacyMode?.let { divide.splitLabel = it.label } }
+            SplitTile.ByItems -> {
+                byItems = true
+                if (receiptRead is ReceiptReadUi.Read) onItemizeReceipt()
+            }
+
+            SplitTile.Evenly -> {
+                leaveItems().also { divide.splitLabel = SplitMode.Even.label }
+            }
+
+            SplitTile.Percentage -> {
+                leaveItems().also { divide.splitLabel = SplitMode.Percent.label }
+            }
+
+            SplitTile.Legacy -> {
+                leaveItems().also { legacyMode?.let { divide.splitLabel = it.label } }
+            }
         }
         onSplitApproachChosen(if (tile == SplitTile.ByItems) SplitApproach.ByItem else SplitApproach.Divide)
     }
@@ -224,6 +236,7 @@ fun AddExpenseScreen(
                 titleFromScan = it.title
             }
             if (!datePicked) it.receiptDate?.let { d -> expenseDate = d }
+            it.receiptCurrency?.let { code -> currency = code }
             itemized.applyScan(it)
             scannedItems = itemized.items
             if (!modeTapped) {
@@ -263,8 +276,7 @@ fun AddExpenseScreen(
     LaunchedEffect(divide.splitLabel, selected) { divide.seed(ids, selected) }
 
     val isItemized = byItems
-    // A bill always saves in the group's currency (the route ignores the editor's), so By items shows that one.
-    val shownCurrency = if (isItemized) currencyCode else currency
+    val shownCurrency = currency
     val shownSymbol = currencySymbol(shownCurrency)
     // A restaurant bill is always "Food & Drink" — no point asking, so the Category field is hidden
     // for this path and the category is set for the user.
@@ -286,7 +298,7 @@ fun AddExpenseScreen(
         fill.currency?.let { currency = it }
         if (!datePicked) trustedReceiptDate(read.summary.printedDate, today)?.let { expenseDate = it }
         // A restaurant or bar receipt is read again line by line, which lands it in By items.
-        if (!editing && !modeTapped && read.summary.looksItemized()) onItemizeReceipt()
+        if (!editing && (byItems || (!modeTapped && read.summary.looksItemized()))) onItemizeReceipt()
     }
     // The category picks itself from the title (and the receipt read) until someone chooses one.
     val receiptCategory = (receiptRead as? ReceiptReadUi.Read)?.summary?.categoryKey
@@ -307,7 +319,7 @@ fun AddExpenseScreen(
             return
         }
         if (isItemized) {
-            onSaveItemized(itemized.submit(title.trim(), selected, effectivePayerId, expenseDate, next))
+            onSaveItemized(itemized.submit(title.trim(), selected, effectivePayerId, expenseDate, next).copy(currency = currency))
         } else {
             onSave(divide.submit(title.trim(), effectivePayerId, currency, categoryId, ids, expenseDate))
         }
@@ -318,10 +330,18 @@ fun AddExpenseScreen(
     // committed on its own, not on Save. The first composition's value is the baseline.
     val entered =
         listOf(
-            title.trim(), expenseDate.takeIf { datePicked }, selected, effectivePayerId,
-            categoryId.takeIf { categoryPicked }, currency, divide.amountSubunits, divide.mode, byItems,
+            title.trim(),
+            expenseDate.takeIf { datePicked },
+            selected,
+            effectivePayerId,
+            categoryId.takeIf { categoryPicked },
+            currency,
+            divide.amountSubunits,
+            divide.mode,
+            byItems,
             if (divide.amountSubunits > 0) divide.shares(ids) else null,
-            receipts.filter { it.remoteUrl == null }.map { it.id }, attachedReceipts.map { it.id },
+            receipts.filter { it.remoteUrl == null }.map { it.id },
+            attachedReceipts.map { it.id },
             itemized.items.map { it.label to it.totalText },
             listOf(itemized.taxText, itemized.gratuityText, itemized.otherChargesText, itemized.tipText, itemized.discountText),
         )
@@ -339,6 +359,10 @@ fun AddExpenseScreen(
 
     // The receipt row's pages: the item scan's once it has run, else the quick read's (or a saved edit's).
     val rowReceipts = if (!editing && attachedReceipts.isNotEmpty()) attachedReceipts else receipts
+    val receiptKey = rowReceipts.firstOrNull()?.model
+    LaunchedEffect(receiptKey, receiptRead) {
+        if (attachedReceipts.isEmpty() && receiptRead !is ReceiptReadUi.Read) lastRead = null
+    }
     val receiptText =
         receiptRowText(
             remote = rowReceipts.firstOrNull()?.remoteUrl != null,
@@ -353,7 +377,11 @@ fun AddExpenseScreen(
     // "Add anyway" hides the card for that match only; a different match (a new receipt) shows again.
     var dismissedDuplicate by remember { mutableStateOf<String?>(null) }
     val duplicate =
-        receiptFingerprint(lastRead, scanned, today)
+        receiptFingerprint(
+            if (attachedReceipts.isNotEmpty()) lastRead else (receiptRead as? ReceiptReadUi.Read)?.summary,
+            scanned.takeIf { attachedReceipts.isNotEmpty() },
+            today,
+        )
             ?.takeIf { !editing && rowReceipts.isNotEmpty() }
             ?.let { findLikelyDuplicate(it, duplicateCandidates, today, currencyCode) }
             ?.takeIf { it.expenseId != dismissedDuplicate }

@@ -54,6 +54,8 @@ fun DeepLinkConfirmSheet(
     onDismiss: () -> Unit = {},
     onYes: (paidSubunits: Long) -> Unit = {},
     onCopy: () -> Unit = {},
+    saving: Boolean = false,
+    saveProblem: String? = null,
 ) {
     val c = EvenlyTheme.colors
     // "Not yet" closes through the animation too, rather than calling onDismiss straight through.
@@ -107,7 +109,12 @@ fun DeepLinkConfirmSheet(
             }
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Live, validated on tap: a bad amount says why rather than greying the button out.
-                EvButton("Yes, I paid", { if (problem == null) onYes(entered) else showProblem = true })
+                saveProblem?.let { Text(it, color = c.danger) }
+                EvButton(
+                    if (saving) "Recording…" else "Yes, I paid",
+                    { if (problem == null) onYes(entered) else showProblem = true },
+                    enabled = !saving,
+                )
                 Row(
                     Modifier
                         .fillMaxWidth()

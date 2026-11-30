@@ -119,6 +119,9 @@ class SettlementRepositoryImpl(
                         else -> true
                     }
                 }
+        if (selectedExpenseIds != null && outstanding.mapTo(HashSet()) { it.expenseId } != selectedExpenseIds) {
+            return validationErr("expenses", AppError.Validation.Reason.OutOfRange)
+        }
         val totalOutstanding = outstanding.sumOf { it.remainingSubunits }
         if (input.paymentAmountSubunits > totalOutstanding) {
             // PAYMENT_OVERALLOCATED (04 §2.2): can't pay more than is owed in this currency.

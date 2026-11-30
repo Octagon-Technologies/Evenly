@@ -51,9 +51,9 @@ fun GroupHomeScreen(
     onOpenBill: (String) -> Unit = {},
     onSearch: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    onSettlePeer: (String) -> Unit = {},
+    onSettlePeer: (String, String) -> Unit = { _, _ -> },
     /** "<name> paid you" on an owes-you balance row: the settle screen opened on the received side. */
-    onRecordReceived: (String) -> Unit = {},
+    onRecordReceived: (String, String) -> Unit = { _, _ -> },
     /** "See all N" on the identity card, and the settings row, both open the full-screen list. */
     onClaimNames: () -> Unit = {},
 ) {

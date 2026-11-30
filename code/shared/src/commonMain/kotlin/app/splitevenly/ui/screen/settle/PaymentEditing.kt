@@ -52,7 +52,17 @@ fun PaymentEditOverlays(
             payment = p,
             currencyCode = currencyOf(p),
             onClose = { state.viewingProof = null },
-            onRemove = if (p.proofMine) ({ onRemoveProof(p) }) else null,
+            onRemove =
+                if (p.proofMine) {
+                    (
+                        {
+                            state.viewingProof = null
+                            onRemoveProof(p)
+                        }
+                    )
+                } else {
+                    null
+                },
         )
     }
     state.editing?.let { p ->

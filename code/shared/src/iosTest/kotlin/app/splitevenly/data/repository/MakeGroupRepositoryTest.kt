@@ -38,6 +38,7 @@ class MakeGroupRepositoryTest {
                         db.peopleDao(),
                         db.personLinkDao(),
                         SettlementRepositoryImpl(db.settlementDao(), db.shareDao(), clockAt("2026-11-26")),
+                        db,
                     ),
                 dismissalDao = db.groupSuggestionDismissalDao(),
                 regroupDao = db.regroupDao(),

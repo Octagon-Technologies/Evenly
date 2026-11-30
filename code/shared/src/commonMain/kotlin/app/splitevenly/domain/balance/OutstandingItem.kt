@@ -3,6 +3,9 @@ package app.splitevenly.domain.balance
 import app.splitevenly.core.id.ExpenseId
 import app.splitevenly.core.id.UserId
 
+fun outstandingDebts(items: List<OutstandingItem>): List<Debt> =
+    buildDirectedBalances(items.map { Share(it.expenseId.value, it.currency, it.creditorUserId, it.debtorUserId, it.remainingSubunits) })
+
 /**
  * One line behind a balance: [debtorUserId] still owes [creditorUserId] [remainingSubunits] on the
  * expense [expenseId] ([title]). The Balances tab groups these per counterparty to show *what* a debt

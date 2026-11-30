@@ -2,8 +2,10 @@ package app.splitevenly.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.id.ExpenseId
@@ -45,6 +47,7 @@ fun SettlePersonRoute(
     onBack: () -> Unit,
     onSettled: () -> Unit,
     received: Boolean = false,
+    settlementCurrency: String? = null,
 ) {
     val expenses = koinInject<ExpenseRepository>()
     val groups = koinInject<GroupRepository>()
@@ -67,21 +70,27 @@ fun SettlePersonRoute(
 
     val peer = members.firstOrNull { it.userId == peerId }
     val peerName = peer?.displayName ?: "Someone"
-    val currency = group?.baseCurrency ?: "USD"
+    val currency = settlementCurrency ?: group?.baseCurrency ?: "USD"
+    var saving by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
     // What the current user still owes this peer, per expense (oldest first): the checkable settle list.
     val shares =
         items
-            .filter { it.debtorUserId == userId && it.creditorUserId == peerId }
+            .filter { it.debtorUserId == userId && it.creditorUserId == peerId && it.currency == currency }
             .map { SettleShareUi(it.expenseId.value, it.title, dayLabel(it.expenseDate, today), it.remainingSubunits) }
     // And the other direction, for "<peer> paid you". Never netted against [shares].
     val theirShares =
         items
-            .filter { it.debtorUserId == peerId && it.creditorUserId == userId }
+            .filter { it.debtorUserId == peerId && it.creditorUserId == userId && it.currency == currency }
             .map { SettleShareUi(it.expenseId.value, it.title, dayLabel(it.expenseDate, today), it.remainingSubunits) }
     // The payee's real handles drive the "Pay with" choices; their preferred one is highlighted.
     val handles =
-        PaymentApp.entries.mapNotNull { app ->
-            peer?.paymentHandles?.get(app)?.let { PeerPaymentHandle(app, app.appLabel, it) }
+        if (currency != "USD") {
+            emptyList()
+        } else {
+            PaymentApp.entries.mapNotNull { app ->
+                peer?.paymentHandles?.get(app)?.let { PeerPaymentHandle(app, app.appLabel, it) }
+            }
         }
 
     /**
@@ -96,28 +105,43 @@ fun SettlePersonRoute(
         fromPeer: Boolean = false,
     ) {
         val me = userId ?: return
-        if (amount <= 0 || expenseIds.isEmpty()) return
+        if (saving || amount <= 0 || expenseIds.isEmpty()) return
+        saving = true
+        problem = null
         scope.launch {
-            val recorded =
-                settlements.applySettlement(
-                    NewSettlement(
-                        groupId = gid,
-                        fromUserId = if (fromPeer) peerId else me,
-                        toUserId = if (fromPeer) me else peerId,
-                        paymentCurrency = currency,
-                        paymentAmountSubunits = amount,
-                        createdBy = me,
-                        // Scope to exactly what the user ticked, so paying the Uber clears the Uber (not the
-                        // oldest outstanding expense to this peer).
-                        expenseIds = expenseIds.map { ExpenseId(it) },
-                        paymentApp = app?.name,
-                        deepLinkAttempted = app != null,
-                        deepLinkSucceeded = if (app != null) linkConfirmed else null,
-                    ),
-                )
-            // The screenshot uploads only once the payment it belongs to exists.
-            if (recorded is AppResult.Ok) stagedProof.consume()?.let { proofs.attach(recorded.value.chainId, it) }
-            onSettled()
+            try {
+                val currentShares = if (fromPeer) theirShares else shares
+                if (expenseIds.any { id -> currentShares.none { it.expenseId == id } }) {
+                    problem = "The selected balances changed. Review the original bills before recording this payment."
+                    return@launch
+                }
+                val recorded =
+                    settlements.applySettlement(
+                        NewSettlement(
+                            groupId = gid,
+                            fromUserId = if (fromPeer) peerId else me,
+                            toUserId = if (fromPeer) me else peerId,
+                            paymentCurrency = currency,
+                            paymentAmountSubunits = amount,
+                            createdBy = me,
+                            // Scope to exactly what the user ticked, so paying the Uber clears the Uber (not the
+                            // oldest outstanding expense to this peer).
+                            expenseIds = expenseIds.map { ExpenseId(it) },
+                            paymentApp = app?.name,
+                            deepLinkAttempted = app != null,
+                            deepLinkSucceeded = if (app != null) linkConfirmed else null,
+                        ),
+                    )
+                // The screenshot uploads only once the payment it belongs to exists.
+                if (recorded is AppResult.Ok) {
+                    stagedProof.consume()?.let { proofs.attach(recorded.value.chainId, it) }
+                    onSettled()
+                } else {
+                    problem = "The payment was not recorded. Check what is still owed on the selected bills."
+                }
+            } finally {
+                saving = false
+            }
         }
     }
 
@@ -132,7 +156,13 @@ fun SettlePersonRoute(
     val pairPayments =
         allPayments
             .filter { (it.fromUserId == userId && it.toUserId == peerId) || (it.fromUserId == peerId && it.toUserId == userId) }
-            .map { s -> proofs.decorate(paymentUi(s, userId, s.paymentAmountSubunits, coveredTitles[s.id]?.size ?: 1) { nameOf(it) }) }
+            .map { s ->
+                proofs.decorate(
+                    paymentUi(s, userId, s.paymentAmountSubunits, coveredTitles[s.id]?.size ?: 1) {
+                        nameOf(it)
+                    }.copy(currency = s.paymentCurrency),
+                )
+            }
 
     SettlePersonScreen(
         peerName = peerName,
@@ -151,7 +181,12 @@ fun SettlePersonRoute(
         onMarkPaid = { amount, expenseIds -> record(amount, app = null, linkConfirmed = false, expenseIds) },
         onRecordReceived = { amount, expenseIds -> record(amount, app = null, linkConfirmed = false, expenseIds, fromPeer = true) },
         payments = pairPayments,
-        previewPayment = { id, amount -> paymentPreview(settlements, id, amount, currency, scopeExpenseId = null) },
+        saving = saving,
+        saveProblem = problem,
+        previewPayment = { id, amount ->
+            val paymentCurrency = allPayments.firstOrNull { it.id.value == id }?.paymentCurrency ?: currency
+            paymentPreview(settlements, id, amount, paymentCurrency, scopeExpenseId = null)
+        },
         onSavePayment = { id, amount -> savePaymentEdit(settlements, id, amount, userId, scopeExpenseId = null) },
         onRemovePayment = { id -> scope.launch { settlements.voidSettlement(SettlementId(id), userId) } },
         proofModel = stagedProof.model,

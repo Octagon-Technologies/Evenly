@@ -28,6 +28,7 @@ import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.balance.Debt
 import app.splitevenly.domain.balance.OutstandingItem
 import app.splitevenly.domain.balance.Overpayment
+import app.splitevenly.domain.balance.outstandingDebts
 import app.splitevenly.domain.expense.ConflictSide
 import app.splitevenly.domain.group.InviteLink
 import app.splitevenly.domain.group.Member
@@ -387,7 +388,10 @@ fun GroupExpensesRoute(
         showInviteCard = showInviteCard,
         showShareTip = showShareTip,
         onDismissShareTip = { showShareTip = false },
-        topBanner = { app.splitevenly.ui.navigation.SplitBackBanner(groupId, onDone = onBack) },
+        topBanner = {
+            app.splitevenly.ui.navigation
+                .SplitBackBanner(groupId, onDone = onBack)
+        },
     )
 
     pendingAnswer?.let { answer ->
@@ -435,22 +439,21 @@ private fun plausiblyMe(
     return myParts.any { a.contains(it) } || (a.length > 2 && b.contains(a))
 }
 
-/** Balances tab content, wired: the current user's pairwise debts (converted to the group base, F2),
+/** Balances tab content, wired: the current user's pairwise debts in each payable currency,
  *  split into owe / owed sections with a per-expense breakdown behind each row (F2). */
 @OptIn(ExperimentalTime::class)
 @Composable
 fun GroupBalancesRoute(
     groupId: String,
     onBack: () -> Unit,
-    onSettleNav: (String) -> Unit,
-    onRecordReceivedNav: (String) -> Unit = onSettleNav,
+    onSettleNav: (String, String) -> Unit,
+    onRecordReceivedNav: (String, String) -> Unit = onSettleNav,
 ) {
     val expenses = koinInject<ExpenseRepository>()
     val groups = koinInject<GroupRepository>()
     val settlements = koinInject<SettlementRepository>()
     val auth = koinInject<AuthSession>()
     val gid = remember(groupId) { GroupId(groupId) }
-    val debts by remember(gid) { expenses.observeBalances(gid) }.collectAsStateWithLifecycle(emptyList())
     val items by remember(gid) { expenses.observeOutstandingItems(gid) }.collectAsStateWithLifecycle(emptyList())
     val members by remember(gid) { groups.observeMembers(gid) }.collectAsStateWithLifecycle(emptyList())
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
@@ -462,7 +465,7 @@ fun GroupBalancesRoute(
     val today = remember { Clock.System.localToday() }
     val group by remember(gid) { groups.observeGroup(gid) }.collectAsStateWithLifecycle(null)
     val proofs = rememberPaymentProofs(gid, userId)
-    val rows = buildBalances(debts, items, members, userId, today)
+    val rows = buildBalances(outstandingDebts(items), items, members, userId, today)
     val overpaymentsUi = buildOverpayments(overpaymentsRaw, settlementList, members, userId, coveredTitles)
     val scope = rememberCoroutineScope()
 
@@ -487,8 +490,8 @@ fun GroupBalancesRoute(
         debts = rows,
         overpayments = overpaymentsUi,
         onBack = onBack,
-        onSettle = { onSettleNav(it.peerUserId) },
-        onRecordReceived = { onRecordReceivedNav(it.peerUserId) },
+        onSettle = { onSettleNav(it.peerUserId, it.currency) },
+        onRecordReceived = { onRecordReceivedNav(it.peerUserId, it.currency) },
         onVoidPayment = { id -> scope.launch { settlements.voidSettlement(SettlementId(id), userId) } },
         payments = payments,
         currencyCode = group?.baseCurrency ?: "USD",

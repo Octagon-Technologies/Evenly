@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.splitevenly.data.remote.supabase.ListReadiness
 import app.splitevenly.domain.people.PeopleSummary
 import app.splitevenly.domain.people.Person
 import app.splitevenly.domain.people.PersonGroup
@@ -60,6 +61,8 @@ fun PeopleListScreen(
     sameNameCards: List<SameNameCard> = emptyList(),
     onLinkCard: (SameNameCard) -> Unit = {},
     onDismissCard: (SameNameCard) -> Unit = {},
+    loadFailure: ListReadiness.Failed? = null,
+    onRetry: () -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
@@ -70,6 +73,16 @@ fun PeopleListScreen(
             EvAvatar(userName, me = true, size = AvatarSize.Md, onClick = onOpenSettings)
         }
         when {
+            summary == null && loadFailure != null -> {
+                EvEmptyState(
+                    title = "Couldn't load People",
+                    text = if (loadFailure.offline) "Check your connection and try again." else "Try again to load your balances.",
+                    icon = EvIcons.Users,
+                    ctaText = "Try again",
+                    onCta = onRetry,
+                )
+            }
+
             summary == null -> {
                 Unit
             }

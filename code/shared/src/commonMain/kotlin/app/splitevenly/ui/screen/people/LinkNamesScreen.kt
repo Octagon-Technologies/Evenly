@@ -95,7 +95,9 @@ fun LinkNamesScreen(
                 }
                 items(inGroup, key = { "c-" + it.userId }) { cand ->
                     val on = cand.userId in picked
-                    EvCard(padded = true, onClick = { picked = if (on) picked - cand.userId else picked + cand.userId }) {
+                    EvCard(padded = true, onClick = {
+                        picked = if (on) picked - cand.userId else (picked - inGroup.map { it.userId }.toSet()) + cand.userId
+                    }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             EvAvatar(cand.name, size = AvatarSize.Md)
                             Spacer(Modifier.width(12.dp))
@@ -122,7 +124,8 @@ fun LinkNamesScreen(
                 variant = ButtonVariant.Primary,
                 onClick = {
                     tried = true
-                    if (picked.isNotEmpty()) onSave(picked.toList())
+                    val current = candidates.filter { it.userId in picked }.distinctBy { it.groupId }.map { it.userId }
+                    if (current.isNotEmpty()) onSave(current)
                 },
             ) {
                 Text(

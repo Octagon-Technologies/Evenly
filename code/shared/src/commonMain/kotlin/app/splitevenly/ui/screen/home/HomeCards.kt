@@ -37,6 +37,7 @@ import app.splitevenly.ui.components.EvSwipeAction
 import app.splitevenly.ui.components.EvSwipeActions
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.money
+import app.splitevenly.ui.components.moneySubunits
 import app.splitevenly.ui.screen.expense.WindowOrigin
 import app.splitevenly.ui.screen.settings.DeleteGroupSheet
 import app.splitevenly.ui.screen.settings.GroupDeleteImpactUi
@@ -220,27 +221,36 @@ internal fun CardTitle(
  * in the same colour, the way the group's expense rows show a stake. A group can show both, stacked.
  */
 @Composable
-internal fun BalanceStack(
-    owe: Double?,
-    owed: Double?,
-) {
+internal fun BalanceStack(card: GroupCardUi) {
     val c = EvenlyTheme.colors
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        owe?.let { BalanceAmount("you owe", it, c.ink) }
-        owed?.let { BalanceAmount("you're owed", it, c.settled) }
+        if (card.balances.isNotEmpty()) {
+            card.balances.forEach { balance ->
+                BalanceAmount(
+                    if (balance.owedToViewer) "you're owed" else "you owe",
+                    moneySubunits(balance.subunits, balance.currency),
+                    if (balance.owedToViewer) c.settled else c.ink,
+                )
+            }
+        } else {
+            // Sample cards provide a pre-formatted USD fixture amount.
+            val owes = card.status == GroupBalanceStatus.Owe
+            card.amount?.let { BalanceAmount(if (owes) "you owe" else "you're owed", money(it), if (owes) c.ink else c.settled) }
+            card.alsoOwedAmount?.let { BalanceAmount("you're owed", money(it), c.settled) }
+        }
     }
 }
 
 @Composable
 private fun BalanceAmount(
     label: String,
-    amount: Double,
+    amount: String,
     color: Color,
 ) {
     Column(horizontalAlignment = Alignment.End) {
         Text(label, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         Text(
-            money(amount),
+            amount,
             color = color,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,

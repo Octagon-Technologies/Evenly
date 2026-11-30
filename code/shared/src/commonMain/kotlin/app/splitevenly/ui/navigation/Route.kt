@@ -159,6 +159,7 @@ sealed interface Route {
         val peerUserId: String,
         /** Open on "<peer> paid you" (the peer owes the viewer) rather than "Pay <peer>". */
         val received: Boolean = false,
+        val currency: String? = null,
     ) : Route
 
     // ── Settings / reconcile ───────────────────────────────────────────

@@ -306,7 +306,7 @@ internal fun EditorReceiptSection(
     onRemoveAttachedReceipt: (Int) -> UndoRemoval,
     onOpen: (Int) -> Unit,
 ) {
-    if (editing && rowReceipts.size > 1) {
+    if (editing && rowReceipts.isNotEmpty()) {
         PickedReceiptStrip(
             receipts = receipts,
             label = "Receipt",

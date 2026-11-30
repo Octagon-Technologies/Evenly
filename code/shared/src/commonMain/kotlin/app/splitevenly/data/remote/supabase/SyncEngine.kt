@@ -66,6 +66,11 @@ import kotlin.time.ExperimentalTime
  * scopes every read to the caller, so [pull] never needs to over-filter.
  */
 
+@Serializable
+private data class DismissalParams(
+    @SerialName("p_row") val row: GroupSuggestionDismissalEntity,
+)
+
 /**
  * Parameters for the `merge_expense` RPC (Track F zone-aware merge). The snake_case serializer maps
  * `pExpense` → `p_expense` etc.; the nested entities serialize to snake_case columns (the same wire
@@ -256,7 +261,9 @@ class SyncEngine(
             // Home "make a group" card answers: owner-scoped exactly like person_links.
             SyncTable("group_suggestion_dismissals", { db.groupSuggestionDismissalDao().allForSync() }, {
                 it.id
-            }, { upsertAll("group_suggestion_dismissals", it) }),
+            }, { rows ->
+                rows.forEach { client.postgrest.rpc("save_group_suggestion_dismissal", DismissalParams(it)) }
+            }),
         )
 
     init {
@@ -534,9 +541,14 @@ class SyncEngine(
                     land("person_links", personLinks, db.personLinkDao().allForSync(), { it.id }, { it.updatedAt }) {
                         db.personLinkDao().upsertAll(it)
                     }
-                    land("group_suggestion_dismissals", dismissals, db.groupSuggestionDismissalDao().allForSync(), {
+                    val dismissalDao = db.groupSuggestionDismissalDao()
+                    for (remote in dismissals) {
+                        val local = dismissalDao.find(remote.ownerUserId, remote.peopleKey)
+                        if (local != null && local.id != remote.id) dismissalDao.adoptCanonicalId(local.id, remote.id)
+                    }
+                    land("group_suggestion_dismissals", dismissals, dismissalDao.allForSync(), {
                         it.id
-                    }, { it.updatedAt }) { db.groupSuggestionDismissalDao().upsertAll(it) }
+                    }, { it.updatedAt }) { dismissalDao.upsertAll(it) }
                     // Allocations are append-only ground truth (no updated_at); blind upsert is correct.
                     if (allocations.isNotEmpty()) {
                         db.settlementDao().upsertAllocations(allocations)

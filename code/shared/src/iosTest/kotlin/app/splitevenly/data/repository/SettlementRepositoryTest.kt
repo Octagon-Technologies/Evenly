@@ -14,6 +14,8 @@ import app.splitevenly.data.db.inMemoryTestDatabase
 import app.splitevenly.domain.expense.Expense
 import app.splitevenly.domain.expense.NewExpense
 import app.splitevenly.domain.expense.NewShare
+import app.splitevenly.domain.people.Person
+import app.splitevenly.domain.people.PersonGroup
 import app.splitevenly.domain.settlement.NewSettlement
 import app.splitevenly.domain.settlement.SettlementRecord
 import kotlinx.coroutines.flow.first
@@ -51,11 +53,12 @@ class SettlementRepositoryTest {
         amount: Long,
         payer: String,
         debtor: String,
+        group: String = "g1",
     ): Expense {
         val result =
             expenses.addExpense(
                 NewExpense(
-                    groupId = GroupId("g1"),
+                    groupId = GroupId(group),
                     title = "E$date",
                     amountSubunits = amount,
                     currency = "USD",
@@ -90,6 +93,51 @@ class SettlementRepositoryTest {
 
     // "Settled" is likewise derived: an expense is settled iff every share's derived remaining is 0.
     private suspend fun status(id: ExpenseId): String = if (remaining(id) == 0L) ExpenseStatus.SETTLED else ExpenseStatus.ACTIVE
+
+    @Test
+    fun peoplePayment_rollsBackFirstGroupWhenSecondGroupCannotBePaid() =
+        runTest {
+            val first = owedExpense("2026-06-01", 600, payer = "u1", debtor = "u2")
+            val second = owedExpense("2026-06-02", 300, payer = "u1", debtor = "u2", group = "g2")
+            val person =
+                Person(
+                    key = "u2",
+                    name = "Friend",
+                    hasAccount = true,
+                    memberIds = setOf("u2"),
+                    groupIds = setOf("g1", "g2"),
+                    otherNames = emptyList(),
+                    groups =
+                        listOf("g1", "g2").map {
+                            PersonGroup(it, "u2", it, "💸", false, "USD", 600, null, "2026-06-01")
+                        },
+                    expenses = emptyList(),
+                    offsets = emptyList(),
+                    sameNameMatches = emptyList(),
+                )
+            val people = PeopleRepositoryImpl(db.peopleDao(), db.personLinkDao(), settlements, db)
+            val failed = people.recordPayment(UserId("u1"), person, "USD", linkedMapOf("g1" to 500L, "g2" to 500L))
+            assertTrue(failed is AppResult.Err)
+            assertEquals(600L, remaining(first.id))
+            assertEquals(300L, remaining(second.id))
+            assertTrue(db.settlementDao().allForSync().isEmpty())
+
+            assertTrue(people.recordPayment(UserId("u1"), person, "USD", mapOf("g1" to 500L, "g2" to 200L)) is AppResult.Ok)
+            assertEquals(2, db.settlementDao().allForSync().size)
+            assertEquals(100L, remaining(first.id))
+            assertEquals(100L, remaining(second.id))
+        }
+
+    @Test
+    fun applySettlement_refusesWhenOneSelectedBillIsNoLongerOpen() = runTest {
+        val first = owedExpense("2026-06-01", 1000, payer = "u1", debtor = "u2")
+        val second = owedExpense("2026-06-03", 1000, payer = "u1", debtor = "u2")
+        assertTrue(settlements.applySettlement(newSettlement(1000).copy(expenseId = second.id)) is AppResult.Ok)
+        val pending = newSettlement(500).copy(expenseIds = listOf(first.id, second.id))
+        assertTrue(settlements.applySettlement(pending) is AppResult.Err)
+        assertEquals(1000L, remaining(first.id))
+        assertEquals(0L, remaining(second.id))
+    }
 
     @Test
     fun applySettlement_paysOldestFirst_settlesAndPartials() =

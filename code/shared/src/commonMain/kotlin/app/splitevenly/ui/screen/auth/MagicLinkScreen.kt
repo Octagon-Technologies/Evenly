@@ -120,16 +120,8 @@ fun MagicLinkScreen(
                             code,
                             {
                                 // Digits only, so a pasted "Code: 123 456" still lands as the code.
-                                val next = it.filter { ch -> ch.isDigit() }.take(OTP_LENGTH)
-                                val completed = next.length == OTP_LENGTH && code.length != OTP_LENGTH
-                                code = next
+                                code = normalizeEmailOtp(it)
                                 shortCodeHint = false
-                                if (completed && !verifying) {
-                                    // Drop the keyboard before the network call so the spinner shows at once
-                                    // instead of the keyboard lingering until the screen is replaced.
-                                    focusManager.clearFocus()
-                                    onVerify(next)
-                                }
                             },
                             // The OS reads this hint to offer the code from the notification or Mail.
                             modifier = Modifier.focusRequester(codeFocus).semantics { contentType = ContentType.SmsOtpCode },
@@ -138,14 +130,14 @@ fun MagicLinkScreen(
                             identifier = true,
                         )
                     }
-                    (if (shortCodeHint) "Enter all $OTP_LENGTH digits of the code." else error)?.let {
+                    (if (shortCodeHint) "Enter the whole code from your email." else error)?.let {
                         Text(it, color = c.danger, fontSize = 13.sp, textAlign = TextAlign.Center)
                     }
                     if (verifying) {
                         EvSpinner()
                     } else {
                         EvButton("Verify & sign in", {
-                            if (code.length == OTP_LENGTH) {
+                            if (isEmailOtpComplete(code)) {
                                 focusManager.clearFocus()
                                 onVerify(code)
                             } else {
@@ -236,9 +228,7 @@ private fun MagicLinkSentPreview() {
     EvenlyTheme { MagicLinkScreen(state = MagicLinkState.Sent) }
 }
 
-/**
- * Must match Email OTP Length in the hosted Supabase dashboard (Authentication > Providers > Email) and
- * `otp_length` in `supabase/config.toml`. One fixed length is what lets the field submit itself on the
- * last digit; a 6-to-8 range would send a valid 8-digit code at 6.
- */
-private const val OTP_LENGTH = 6
+// A local or hosted project can send different code lengths. Verify only when the user submits.
+internal fun normalizeEmailOtp(text: String): String = text.filter { it in '0'..'9' }.take(8)
+
+internal fun isEmailOtpComplete(code: String): Boolean = code.length in 6..8

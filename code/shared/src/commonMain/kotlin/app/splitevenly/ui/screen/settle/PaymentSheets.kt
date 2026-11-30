@@ -74,6 +74,7 @@ data class PaymentUi(
     val proofMine: Boolean = false,
     // The local copy while the screenshot is still uploading.
     val proofUploadingModel: String? = null,
+    val proofFailed: Boolean = false,
     /** The payment's own currency, for a list that spans groups; blank means the list's currency. */
     val currency: String = "",
 ) {
@@ -407,6 +408,7 @@ private fun PaymentProofRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 when {
+                    payment.proofFailed -> "Screenshot did not upload"
                     payment.proofUploadingModel != null -> "Screenshot uploading"
                     payment.proofUrl != null -> "Screenshot"
                     else -> "Add a screenshot"
@@ -417,6 +419,7 @@ private fun PaymentProofRow(
             )
             Text(
                 when {
+                    payment.proofFailed -> if (payment.proofUrl == null) "Tap to retry." else "The previous screenshot is still available."
                     payment.proofUploadingModel != null -> "It finishes in the background."
                     payment.proofUrl != null -> "Tap to see it full size."
                     else -> "Optional. Shows the payment went through."

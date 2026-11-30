@@ -44,7 +44,6 @@ import app.splitevenly.ui.components.money
 import app.splitevenly.ui.screen.expense.DELETE_QUICK_SPLIT_BODY
 import app.splitevenly.ui.screen.expense.DeleteBillSheet
 import app.splitevenly.ui.theme.EvenlyTheme
-import kotlin.math.abs
 
 /** How long a fully settled quick split stays on Home before it moves to History. */
 internal const val QUICK_SPLIT_HISTORY_DELAY_MS: Long = 24L * 60 * 60 * 1000
@@ -81,14 +80,7 @@ internal fun quickSplitCard(
     lastPaymentAt: Long?,
     otherNames: List<String> = emptyList(),
 ): GroupCardUi {
-    val netSubunits =
-        debts.sumOf { d ->
-            when (viewer) {
-                d.creditorUserId -> d.amountSubunits
-                d.debtorUserId -> -d.amountSubunits
-                else -> 0L
-            }
-        }
+    val balances = homeBalances(debts, viewer)
     val payer = bill?.expense?.payerUserId
     val others = bill?.shares.orEmpty().filter { it.userId != payer }
     val owing = (memberNames.size - 1).coerceAtLeast(others.size)
@@ -115,15 +107,17 @@ internal fun quickSplitCard(
             when {
                 bill == null -> GroupBalanceStatus.Empty
                 allSettled -> GroupBalanceStatus.Settled
-                netSubunits > 0L -> GroupBalanceStatus.Owed
-                netSubunits < 0L -> GroupBalanceStatus.Owe
-                else -> GroupBalanceStatus.Settled
+                balances.any { !it.owedToViewer } -> GroupBalanceStatus.Owe
+                balances.isNotEmpty() -> GroupBalanceStatus.Owed
+                else -> GroupBalanceStatus.Empty
             },
-        amount = if (netSubunits == 0L) null else abs(netSubunits) / 100.0,
+        amount = null,
+        balances = balances,
         last =
             when {
                 bill == null -> "Not finished yet"
                 allSettled -> "All settled"
+                !handedOut && quick.itemized -> "Waiting for item picks"
                 owing == 0 -> "Just you so far"
                 else -> "$paid of $owing paid"
             },
@@ -233,7 +227,7 @@ internal fun QuickSplitRow(
                 CardTitle(g.name)
                 Text("${peopleCount(g.members)} · ${g.last}", style = t.description, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            BalanceStack(owe = if (owes) g.amount ?: 0.0 else null, owed = if (owes) null else g.amount ?: 0.0)
+            BalanceStack(g)
             return@Row
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

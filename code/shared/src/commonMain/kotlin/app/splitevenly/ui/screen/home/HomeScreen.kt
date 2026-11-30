@@ -81,6 +81,13 @@ data class GroupCardUi(
      * group where both directions are open shows both lines.
      */
     val alsoOwedAmount: Double? = null,
+    val balances: List<HomeBalance> = emptyList(),
+)
+
+data class HomeBalance(
+    val owedToViewer: Boolean,
+    val currency: String,
+    val subunits: Long,
 )
 
 enum class GroupBalanceStatus { Owe, Owed, Settled, Empty }
@@ -487,10 +494,7 @@ fun GroupRow(
             }
 
             hasBalance -> {
-                BalanceStack(
-                    owe = if (owes) g.amount ?: 0.0 else null,
-                    owed = if (owes) g.alsoOwedAmount else g.amount ?: 0.0,
-                )
+                BalanceStack(g)
             }
 
             else -> {

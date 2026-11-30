@@ -112,7 +112,7 @@ fun BillEditRoute(
     val group by remember(gid) { groups.observeGroup(gid) }.collectAsStateWithLifecycle(null)
     val members by remember(gid) { groups.observeMembers(gid) }.collectAsStateWithLifecycle(emptyList())
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
-    val currency = group?.baseCurrency ?: "USD"
+    val baseCurrency = group?.baseCurrency ?: "USD"
     // Resilient upload pipeline (D-22). Bound only when Supabase is configured; null on the offline build.
     val koin = getKoin()
     val uploadManager = remember { koin.getOrNull<ReceiptUploadManager>() }
@@ -275,7 +275,7 @@ fun BillEditRoute(
                         NewBill(
                             groupId = gid,
                             title = submit.title,
-                            currency = currency,
+                            currency = scanned?.receiptCurrency ?: baseCurrency,
                             expenseDate = submit.expenseDate ?: Clock.System.localToday(),
                             payerUserId = payer ?: me,
                             createdBy = me,
@@ -323,7 +323,7 @@ fun BillEditRoute(
         editing = expenseId != null,
         initial = existing?.toEditState(),
         scanned = scanned,
-        currencyCode = currency,
+        currencyCode = existing?.expense?.currency ?: scanned?.receiptCurrency ?: baseCurrency,
         scanState = scanState,
         attachedReceipts = displayAttached.map { it.toUi() },
         // Hidden at once and deleted only after the strip's Undo window. A page already queued for upload

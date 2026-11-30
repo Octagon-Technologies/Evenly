@@ -50,7 +50,10 @@ class NotificationPermissionGate internal constructor(
         }
     }
 
-    private fun open(kind: NotificationPromptKind, onAllowed: () -> Unit) {
+    private fun open(
+        kind: NotificationPromptKind,
+        onAllowed: () -> Unit,
+    ) {
         pending = onAllowed
         settingsFailed = false
         showing = kind
@@ -60,10 +63,15 @@ class NotificationPermissionGate internal constructor(
         val onAllowed = pending
         scope.launch {
             val granted = permission.request()
-            dismiss()
-            // A refusal closes the sheet and the toggle stays off. The way back is offered the next time
-            // they reach for a toggle themselves, not on the spot.
-            if (granted) onAllowed?.invoke()
+            if (pending !== onAllowed) return@launch
+            if (granted) {
+                dismiss()
+                onAllowed?.invoke()
+            } else if (permission.status() == NotificationPermissionStatus.Denied && pending === onAllowed) {
+                showing = NotificationPromptKind.Blocked
+            } else if (pending === onAllowed) {
+                dismiss()
+            }
         }
     }
 
@@ -81,7 +89,7 @@ class NotificationPermissionGate internal constructor(
     internal fun recheckAfterSettings() {
         val onAllowed = pending
         scope.launch {
-            if (permission.status() == NotificationPermissionStatus.Granted) {
+            if (permission.status() == NotificationPermissionStatus.Granted && pending === onAllowed) {
                 dismiss()
                 onAllowed?.invoke()
             }
@@ -103,7 +111,7 @@ fun rememberNotificationPermissionGate(): NotificationPermissionGate {
 fun NotificationPermissionGateHost(gate: NotificationPermissionGate) {
     val foreground = koinInject<AppForeground>()
     LaunchedEffect(gate.showing) {
-        if (gate.showing == NotificationPromptKind.Blocked) {
+        while (gate.showing == NotificationPromptKind.Blocked) {
             // The flow is already true when the sheet opens, so wait for a leave and then the return.
             foreground.state.first { !it }
             foreground.state.first { it }
