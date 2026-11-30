@@ -539,8 +539,8 @@ email sends inline from `waitlist/index.ts`, gated on `.select()` actually retur
 welcome email has no table write to hang off — an account is a Supabase Auth event, not a row this
 project's own migrations create — so it lives behind `send-welcome-email`, called by the SQL trigger
 `welcome_email_on_signup` on `auth.users` (`schema.sql`). The trigger reads its bearer from Vault
-(`welcome_email_service_key`), which must equal the function's `WELCOME_EMAIL_SECRET`; neither value is in
-a tracked file. **Do not go back to a Studio Database Webhook:** the one this replaced embedded the legacy
+(`welcome_email_service_key`) and its per-project destination from `welcome_email_function_url`. The key
+must equal the function's `WELCOME_EMAIL_SECRET`; neither value is tracked. **Do not go back to a Studio Database Webhook:** the one this replaced embedded the legacy
 service-role JWT in its header and was refused with 403 on every call once the runtime
 `SUPABASE_SERVICE_ROLE_KEY` stopped being that string. The function has no idempotency, so the trigger
 fires only on insert or when an email first appears on an account, never on every update (sign-in

@@ -4933,17 +4933,19 @@ revoke all on function public.web_group_snapshot(text, text) from public, anon, 
 -- `sign_up_to_waitlist_webhook`, whose header embedded the legacy service-role JWT and was refused (403)
 -- on every call once the function's runtime SUPABASE_SERVICE_ROLE_KEY stopped being that string.
 --
--- The bearer is read from Vault (secret `welcome_email_service_key`), never written into this file, and
--- must equal the function's WELCOME_EMAIL_SECRET env var. No secret = silent no-op, so a fresh project or
--- local stack is safe. To set both to one fresh value:
+-- The bearer and this project's function URL are read from Vault (`welcome_email_service_key` and
+-- `welcome_email_function_url`), never written into this file. The bearer must equal the function's
+-- WELCOME_EMAIL_SECRET env var. Missing either value is a silent no-op on a fresh or local stack.
+-- Configure both secrets for each project before enabling its welcome email:
 --   supabase secrets set WELCOME_EMAIL_SECRET=<value>
 --   select vault.create_secret('<value>', 'welcome_email_service_key');
+--   select vault.create_secret('<this-project function URL>', 'welcome_email_function_url');
 --
 -- Fires on INSERT with an email, or on the one UPDATE where an email first appears (an anonymous account
 -- gaining one). The old webhook fired on every UPDATE, and auth.users is updated on every sign-in
 -- (`last_sign_in_at`), while the function has no idempotency of its own: each call sends a mail. Only
--- the email and user metadata leave the database; the webhook used to post the whole row, password hash
--- included.
+-- Only the email and display name leave the database; the webhook used to post the whole row,
+-- password hash included.
 --
 -- Errors are swallowed: this runs inside GoTrue's sign-up transaction, and a failed mail must never turn
 -- into a failed sign-up.
@@ -4951,16 +4953,18 @@ create or replace function public.welcome_email_on_signup()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare
   v_key text;
+  v_url text;
 begin
   select decrypted_secret into v_key from vault.decrypted_secrets where name = 'welcome_email_service_key';
-  if v_key is null then
+  select decrypted_secret into v_url from vault.decrypted_secrets where name = 'welcome_email_function_url';
+  if v_key is null or v_url is null then
     return new;
   end if;
   perform net.http_post(
-    url                  := 'https://wfpfgbipjmkysalfmyub.supabase.co/functions/v1/send-welcome-email',
-    body                 := jsonb_build_object('record', jsonb_build_object(
-                              'email', new.email,
-                              'raw_user_meta_data', coalesce(new.raw_user_meta_data, '{}'::jsonb))),
+    url                  := v_url,
+    body                 := jsonb_build_object('email', new.email, 'name',
+                              coalesce(nullif(new.raw_user_meta_data->>'full_name', ''),
+                                       nullif(new.raw_user_meta_data->>'name', ''))),
     headers              := jsonb_build_object('Authorization', 'Bearer ' || v_key,
                                                'Content-Type', 'application/json'),
     timeout_milliseconds := 5000
