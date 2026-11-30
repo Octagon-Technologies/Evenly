@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
@@ -77,6 +79,13 @@ fun MainShell(
     val showNav = tab != RootTab.Settings
 
     BackHandler(enabled = tab == RootTab.Settings) { tab = backTo }
+    val requested by RootTabRequest.pending.collectAsState()
+    LaunchedEffect(requested) {
+        requested?.let {
+            tab = it
+            RootTabRequest.pending.value = null
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(c.page)) {
         StatusBarScrim(c.page)

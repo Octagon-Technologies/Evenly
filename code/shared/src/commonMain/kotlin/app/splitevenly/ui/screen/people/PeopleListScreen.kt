@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,6 +45,8 @@ import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.EvAvatar
 import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.EvEmptyState
+import app.splitevenly.ui.components.EvIconButton
+import app.splitevenly.ui.components.EvTopBar
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.moneySubunits
@@ -73,14 +76,45 @@ fun PeopleListScreen(
     onSelectScope: (PeopleScope) -> Unit = {},
     paymentCount: Int = 0,
     onOpenPayments: () -> Unit = {},
+    // A group's Balances tab (D3): the same screen fixed to one group, with Back, the group as a chip and
+    // "See all groups" instead of the filter. [topContent] carries the group's double-payment alerts.
+    inGroup: InGroupBalances? = null,
+    topContent: @Composable () -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
     var settledOpen by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(c.page)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("People", modifier = Modifier.weight(1f), style = t.pageTitle.copy(fontWeight = FontWeight.ExtraBold))
-            EvAvatar(userName, me = true, size = AvatarSize.Md, onClick = onOpenSettings)
+        if (inGroup != null) {
+            EvTopBar(title = "Balances", navIcon = { EvIconButton(EvIcons.Back, onClick = inGroup.onBack) }, showDivider = false)
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    "${inGroup.groupEmoji}  ${inGroup.groupName}",
+                    style = t.chip.copy(color = c.blueText),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier =
+                        Modifier
+                            .weight(1f, fill = false)
+                            .background(c.blueTint, RoundedCornerShape(99.dp))
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    "See all groups",
+                    style = t.buttonSmall.copy(color = c.blueText),
+                    modifier = Modifier.clickable(onClick = inGroup.onSeeAllGroups).padding(vertical = 6.dp),
+                )
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("People", modifier = Modifier.weight(1f), style = t.pageTitle.copy(fontWeight = FontWeight.ExtraBold))
+                EvAvatar(userName, me = true, size = AvatarSize.Md, onClick = onOpenSettings)
+            }
         }
         when {
             summary == null && loadFailure != null -> {
@@ -98,10 +132,10 @@ fun PeopleListScreen(
             }
 
             else -> {
-                val scopeName = scopeOptions.firstOrNull { it.scope == summary.scope }?.let(::scopeLabel)
+                val scopeName = inGroup?.groupName ?: scopeOptions.firstOrNull { it.scope == summary.scope }?.let(::scopeLabel)
                 val inScope = if (summary.scope == PeopleScope.All || scopeName == null) "" else " in $scopeName"
                 val empty = summary.owing.isEmpty() && summary.youOwe.isEmpty() && summary.settled.isEmpty()
-                if (scopeOptions.size > 1 || summary.scope != PeopleScope.All) {
+                if (inGroup == null && (scopeOptions.size > 1 || summary.scope != PeopleScope.All)) {
                     PeopleScopeBar(
                         scopeOptions,
                         summary.scope,
@@ -110,6 +144,7 @@ fun PeopleListScreen(
                     )
                 }
                 if (empty) {
+                    Box(Modifier.padding(horizontal = 16.dp)) { topContent() }
                     EvEmptyState(
                         title = if (summary.scope == PeopleScope.All) "Nobody owes anyone" else "All settled here",
                         text =
@@ -127,6 +162,7 @@ fun PeopleListScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    item(key = "top") { topContent() }
                     item(key = "totals") { TotalCards(summary, inScope) }
                     // Linking names is about the whole person, so its prompts only show on All groups.
                     val cards = if (summary.scope == PeopleScope.All) sameNameCards else emptyList()
@@ -166,6 +202,14 @@ fun PeopleListScreen(
         }
     }
 }
+
+/** What the People list needs to stand in for a group's Balances tab. */
+data class InGroupBalances(
+    val groupName: String,
+    val groupEmoji: String,
+    val onBack: () -> Unit,
+    val onSeeAllGroups: () -> Unit,
+)
 
 /** "Owed to you" and "You owe" side by side, each per currency, each naming the scope when filtered (D5). */
 @Composable

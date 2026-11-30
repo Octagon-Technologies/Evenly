@@ -99,6 +99,9 @@ fun EvenlyNavHost(
             PersonRoute(
                 personKey = r.personKey,
                 initialScope = r.scope,
+                onSettleInGroup = { gid, peer, currency, received ->
+                    navController.navigate(Route.SettlePerson(gid, peer, received = received, currency = currency))
+                },
                 onBack = { navController.popBackStack() },
                 onLinkOtherNames = { navController.navigate(Route.LinkNames(r.personKey)) },
                 onOpenExpense = { e ->
@@ -193,16 +196,15 @@ fun EvenlyNavHost(
                     onOpenBill = { navController.navigate(Route.FinishBill(r.groupId, it)) },
                     onSearch = { navController.navigate(Route.Search(r.groupId)) },
                     onOpenSettings = { navController.navigate(Route.GroupSettings(r.groupId)) },
-                    onSettlePeer = { peer, currency -> navController.navigate(Route.SettlePerson(r.groupId, peer, currency = currency)) },
-                    onRecordReceived = {
-                        peer,
-                        currency,
-                        ->
-                        navController.navigate(Route.SettlePerson(r.groupId, peer, received = true, currency = currency))
-                    },
                     onClaimNames = {
                         navController.navigate(Route.Reconcile(r.groupId, source = PlaceholderClaimSources.GROUP_HOME))
                     },
+                    onSeeAllGroups = {
+                        RootTabRequest.pending.value = RootTab.People
+                        navController.popBackStack(Route.Home, inclusive = false)
+                    },
+                    onOpenPerson = { key, scope -> navController.navigate(Route.Person(key, scope)) },
+                    onOpenPayments = { scope -> navController.navigate(Route.Payments(scope)) },
                 )
             }
         }

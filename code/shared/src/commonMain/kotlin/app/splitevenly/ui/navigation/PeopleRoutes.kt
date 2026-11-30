@@ -29,6 +29,7 @@ import app.splitevenly.domain.people.peopleScopeOf
 import app.splitevenly.domain.people.sameNameCards
 import app.splitevenly.domain.repository.PeopleRepository
 import app.splitevenly.domain.repository.ProfileRepository
+import app.splitevenly.ui.screen.people.InGroupBalances
 import app.splitevenly.ui.screen.people.KnownPersonUi
 import app.splitevenly.ui.screen.people.LinkNamesScreen
 import app.splitevenly.ui.screen.people.PaymentsScreen
@@ -190,6 +191,9 @@ fun PersonRoute(
     onLinkOtherNames: () -> Unit,
     onOpenExpense: (PersonExpense) -> Unit,
     initialScope: String = "all",
+    // Filtered to one group, a payment goes through that group's settle screen, which knows the person's
+    // payment app; across groups the split sheet below spreads it oldest first.
+    onSettleInGroup: (groupId: String, peerUserId: String, currency: String, received: Boolean) -> Unit = { _, _, _, _ -> },
 ) {
     val people = koinInject<PeopleRepository>()
     val auth = koinInject<AuthSession>()
@@ -224,8 +228,22 @@ fun PersonRoute(
         PersonScreen(
             person = person,
             onBack = onBack,
-            onRecordPayment = { paying = false },
-            onPay = { paying = true },
+            onRecordPayment = {
+                val g = person?.groups?.firstOrNull()
+                if (peopleScope is PeopleScope.Group && g != null) {
+                    onSettleInGroup(g.groupId, g.memberUserId, g.currency, true)
+                } else {
+                    paying = false
+                }
+            },
+            onPay = {
+                val g = person?.youOweGroups?.firstOrNull()
+                if (peopleScope is PeopleScope.Group && g != null) {
+                    onSettleInGroup(g.groupId, g.memberUserId, g.currency, false)
+                } else {
+                    paying = true
+                }
+            },
             scopeOptions = options,
             scope = peopleScope,
             onSelectScope = { scopeKey = it.key() },
@@ -317,6 +335,37 @@ fun LinkNamesRoute(
                 onBack()
             }
         },
+    )
+}
+
+/**
+ * A group's Balances tab: People fixed to [groupId] (D3), so the numbers are the same ones People shows for
+ * this group. [topContent] is the group's double-payment alert.
+ */
+@Composable
+fun GroupPeopleRoute(
+    groupId: String,
+    groupName: String,
+    groupEmoji: String,
+    onBack: () -> Unit,
+    onSeeAllGroups: () -> Unit,
+    onOpenPerson: (personKey: String, scope: String) -> Unit,
+    onOpenPayments: (scope: String) -> Unit,
+    topContent: @Composable () -> Unit = {},
+) {
+    val peopleScope = remember(groupId) { PeopleScope.Group(groupId) }
+    val summary = rememberPeople(peopleScope)
+    val names = remember(summary) { namesOf(summary) }
+    val payments = rememberViewerPayments(listOf(groupId), nameOf = { names[it.value] ?: "Someone" })
+    PeopleListScreen(
+        summary = summary,
+        userName = "",
+        onOpenPerson = { onOpenPerson(it, peopleScope.key()) },
+        onOpenSettings = {},
+        paymentCount = payments.list.size,
+        onOpenPayments = { onOpenPayments(peopleScope.key()) },
+        inGroup = InGroupBalances(groupName, groupEmoji, onBack, onSeeAllGroups),
+        topContent = topContent,
     )
 }
 
