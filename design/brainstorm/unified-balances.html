@@ -57,6 +57,18 @@ code{font-size:12.5px}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:none;font-size:12px;font-weight:600;padding:6px 11px;border-radius:99px;background:var(--paper);border:1px solid var(--line);color:var(--ink2);cursor:pointer;white-space:nowrap}
 .chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.scopesel{position:relative;margin:4px 14px 10px;flex:none;z-index:4}
+.scopesel .bar2{display:flex;align-items:center;gap:8px;height:42px;border-radius:99px;background:var(--paper);border:1px solid var(--line);padding:0 5px 0 16px;cursor:pointer;user-select:none}
+.scopesel .bar2 .cur{flex:1;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scopesel .dd{width:32px;height:32px;border-radius:50%;background:var(--blueTint);color:var(--blueText);display:grid;place-items:center;font-size:13px;transition:transform .2s}
+.scopesel.open .dd{transform:rotate(180deg)}
+.scopesel.open .bar2{border-color:var(--blue)}
+.scopesel .menu{display:none;position:absolute;left:0;right:0;top:48px;background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:6px;box-shadow:0 12px 30px rgba(20,26,46,.18);flex-direction:column;gap:2px;max-height:330px;overflow:auto}
+.scopesel.open .menu{display:flex}
+.scopesel .opt{padding:10px 12px;border-radius:12px;font-size:13.5px;font-weight:500;cursor:pointer;display:flex;align-items:center;gap:8px}
+.scopesel .opt .e{width:22px;text-align:center}
+.scopesel .opt.cur{background:color-mix(in srgb,var(--blue) 70%,transparent);color:#fff;font-weight:600}
+.scopesel .opt.pick,.scopesel .opt:active{background:var(--blue);color:#fff;font-weight:600}
 .scopebar{display:flex;align-items:center;gap:8px;padding:2px 14px 10px;flex:none}
 .scopebar .lock{font-size:12px;font-weight:600;padding:6px 11px;border-radius:99px;background:var(--blueTint);color:var(--blueText);white-space:nowrap}
 .scopebar a{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--blueText);cursor:pointer;white-space:nowrap}
@@ -141,10 +153,10 @@ code{font-size:12.5px}
   <h1>One balances screen, and "Are these you?"</h1>
   <p class="lede">People gets a group filter and a <b>You owe</b> section. A group's Balances tab is the same screen,
     already filtered to that group. A friend who claims their name once is asked about every other group where you
-    linked them. The phones are live: tap the filter chips, "See all groups", and the card's buttons.</p>
+    linked them. The phones are live: tap the filter bar, "See all groups", and the card's buttons.</p>
   <div class="calls">
-    <div><b>1. Filter is a row of chips</b>One tap to switch, no sheet. It scrolls sideways once there are many groups.
-      <div class="q">Alternative: one chip that opens a list. Fewer chips, one extra tap.</div></div>
+    <div><b>1. Filter is one full-width bar</b>Tap it to drop down every group, pick one, and it closes. The current
+      choice is blue at 70%; the one you tap turns full blue (owner call, 2026-11-30).</div>
     <div><b>2. The group tab keeps the name "Balances"</b>(O1) The screen inside it shows the group as a fixed chip and "See all groups".</div>
     <div><b>3. "Dismiss for now" reads "Later"</b>Three buttons in a row have to be short. "Later" says the row comes back.
       <div class="q">Keep "Dismiss for now" if you prefer the literal label.</div></div>
@@ -159,12 +171,12 @@ code{font-size:12.5px}
     <div class="ph-col">
       <div class="phone" id="pPeople"></div>
       <p class="cap"><b>Live.</b> On All groups, Purity is in both sections: she owes you in New York, New Jersey and DC,
-        and you owe her in DC. Kevin owes in two currencies, so each shows on its own line.</p>
+        and you owe her in DC. Kevin owes in two currencies, so each shows on its own line. Tap the bar to switch groups.</p>
     </div>
     <div class="ph-col">
       <div class="phone">
         <div class="top"><span class="back">‹</span><div class="av p" style="width:26px;height:26px;font-size:11px">P</div><h5>Purity</h5></div>
-        <div class="chips"><span class="chip on">All groups</span><span class="chip">DC trip</span><span class="chip">New Jersey</span><span class="chip">New York - Bien</span></div>
+        <div class="scopesel"><div class="bar2"><span class="cur">All groups</span><span class="dd">▾</span></div></div>
         <div class="list">
           <div class="hero"><div style="flex:1"><div class="k">Owes you</div><div class="big in">$426.69</div></div><span class="sbtn">Record payment</span></div>
           <div class="hero"><div style="flex:1"><div class="k">You owe</div><div class="big out">$30.00</div></div><span class="sbtn ghost">Pay Purity</span></div>
@@ -178,12 +190,12 @@ code{font-size:12.5px}
         <div class="nav"><div>Groups</div><div class="on">People</div></div>
       </div>
       <p class="cap"><b>Her page.</b> Two cards, never netted: "Record payment" for what she owes you and "Pay Purity"
-        for what you owe her. The same filter chips are here, limited to groups she's in.</p>
+        for what you owe her. The same filter bar is here; its list only has groups she's in.</p>
     </div>
     <div class="ph-col">
       <div class="phone">
         <div class="top"><span class="back">‹</span><h5>Payments</h5></div>
-        <div class="chips"><span class="chip on">All groups</span><span class="chip">Apartment 4B</span><span class="chip">DC trip</span><span class="chip">New York - Bien</span></div>
+        <div class="scopesel"><div class="bar2"><span class="cur">All groups</span><span class="dd">▾</span></div></div>
         <div class="list">
           <div class="lbl">November</div>
           <div class="payrows">
@@ -304,7 +316,7 @@ code{font-size:12.5px}
     <div class="ph-col">
       <div class="phone">
         <div class="top"><span class="back">‹</span><div class="av p" style="width:26px;height:26px;font-size:11px">P</div><h5>Purity</h5></div>
-        <div class="chips"><span class="chip on">All groups</span><span class="chip">New Jersey</span><span class="chip">New York - Bien</span></div>
+        <div class="scopesel"><div class="bar2"><span class="cur">All groups</span><span class="dd">▾</span></div></div>
         <div class="list">
           <div class="hero"><div style="flex:1"><div class="k">Owes you</div><div class="big in">$227.84</div></div><span class="sbtn">Record payment</span></div>
           <div class="isnt"><span>ⓘ</span><span>Purity said <b>"Purity" in DC trip</b> isn't her. That name now shows as its own person.</span></div>
@@ -329,8 +341,8 @@ const amountLines = (m, cls) => Object.entries(m).map(([c, v]) => `<div class="$
 
 // Viewer: Andrew. Each balance is one direction in one group, in one currency.
 const groups = [
-  { id: 'apt', name: 'Apartment 4B' }, { id: 'dc', name: 'DC trip' }, { id: 'lis', name: 'Lisbon' },
-  { id: 'nj', name: 'New Jersey' }, { id: 'ny', name: 'New York - Bien' }, { id: 'one', name: 'One-time', oneTime: true },
+  { id: 'apt', name: 'Apartment 4B', emo: '🏠' }, { id: 'dc', name: 'DC trip', emo: '🏛️' }, { id: 'lis', name: 'Lisbon', emo: '🏖️' },
+  { id: 'nj', name: 'New Jersey', emo: '🗽' }, { id: 'ny', name: 'New York - Bien', emo: '🍕' }, { id: 'one', name: 'One-time', emo: '🧾', oneTime: true },
 ];
 const people = {
   p: { name: 'Purity', av: 'p' }, d: { name: 'Dan', av: 'd' }, k: { name: 'Kip', av: 'k' },
@@ -386,9 +398,16 @@ function renderPeople(flash) {
   const el = document.getElementById('pPeople');
   const opts = [{ id: 'all', name: 'All groups' }, ...groups];
   el.innerHTML = `<div class="bar"><h4>People</h4><div class="me">A</div></div>
-    <div class="chips">${opts.map((o) => `<span class="chip ${o.id === peopleScope ? 'on' : ''}" data-s="${o.id}">${o.name}</span>`).join('')}</div>
+    <div class="scopesel" id="sel"><div class="bar2"><span class="cur">${opts.find((o) => o.id === peopleScope).name}</span><span class="dd">▾</span></div>
+      <div class="menu">${opts.map((o) => `<div class="opt ${o.id === peopleScope ? 'cur' : ''}" data-s="${o.id}"><span class="e">${o.emo || ''}</span>${o.name}</div>`).join('')}</div></div>
     ${body(peopleScope)}<div class="nav"><div>Groups</div><div class="on">People</div></div>`;
-  el.querySelectorAll('.chip').forEach((c) => c.onclick = () => { peopleScope = c.dataset.s; renderPeople(); });
+  const sel = el.querySelector('#sel');
+  sel.querySelector('.bar2').onclick = () => sel.classList.toggle('open');
+  sel.querySelectorAll('.opt').forEach((c) => c.onclick = () => {
+    sel.querySelectorAll('.opt').forEach((x) => x.classList.remove('cur'));
+    c.classList.add('pick');
+    setTimeout(() => { peopleScope = c.dataset.s; renderPeople(); }, 220);
+  });
   if (flash) { el.animate([{ boxShadow: '0 0 0 6px var(--blue)' }, { boxShadow: '0 0 0 0 transparent' }], { duration: 900 }); }
 }
 

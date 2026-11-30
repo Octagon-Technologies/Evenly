@@ -1,9 +1,9 @@
 # Unified balances (People with a group filter) + cross-group name claims
 
-**Status:** brief agreed, not started. Owner answered the open questions on 2026-11-28 (§10); only O1 is still open.
+**Status:** brief agreed, not started. Owner answered the open questions on 2026-11-28 (§10); none are still open.
 **Owner agent/session:** design session 2026-11-25 (remote); implementation to run in a local session.
-**Mockup:** not yet made. Required before any Compose (AGENTS.md §7): the filtered People screen, the in-group
-entry point, and the "Are these you?" Home card.
+**Mockup:** `design/brainstorm/unified-balances.html`, signed off by the owner 2026-11-30 (with the filter changed
+to a dropdown bar, D13).
 **Extends / supersedes parts of:** [people-tab.md](people-tab.md) (see §9 for exactly which lines change).
 
 > **Written against `main` at `bfabfd3` on a remote checkout.** The owner may have local, unpushed work on the
@@ -65,6 +65,8 @@ Cross-group claims ("offers")
 | D9 | **Yes**: joins the claimer to that group (if not already a member) and merges the typed name's history onto their account, with the same first-claim-wins rule as today. **Dismiss for now**: hides the row until the next time they open the app; nothing is written to the server. **Not me**: removes the offer permanently. |
 | D10 | **Same group, auto.** Once the claimer is a member of a group, a later link that points at a name they already confirmed there resolves automatically (no prompt). A **different** typed name in that same group still prompts them, and Yes merges it into their existing membership. |
 | D11 | Any member's link prompts the claimer: they decide which names are them. Disagreement between members (one links, another says "not the same") does not block the offer. |
+| D13 | **Filter control (mock sign-off, 2026-11-30):** one full-width rounded bar showing the current choice, with a dropdown button. Tapping it expands a list of All groups plus every group (and One-time) to pick from. The current option has the brand blue at 70% alpha behind it; the option being tapped turns full blue, then the list closes. Not a chip row. |
+| D14 | **Offer card details (mock sign-off):** "Dismiss for now" is labelled **Later**. **Not me** shows a 5-second Undo toast instead of a confirm, and is only sent once the Undo window closes. Person pages show two cards, "Owes you" with Record payment and "You owe" with "Pay <name>", never netted. |
 | D12 | **The linker sees the outcome, quietly.** Yes: the roster just shows the real account (already true after a claim). Not me: the linker's People tab shows a small "Purity said this isn't her" note and stops merging the two. |
 
 ---
@@ -230,7 +232,7 @@ it in the People tests. Ship this first; it does not depend on anything else her
 - [x] **0. Reconcile with local.** Done 2026-11-28: `bfabfd3` is in `feat/feedback-nov-2026`; Room at 36; §5.1 bug still present at `People.kt:201`. **Local is ahead of this doc in one place:** W1 (`223d086`, `balances-no-netting.md`) already rebuilt the group Balances tab as *You owe* / *Owes you* with no netting, expandable per-expense rows, a double-payment alert and a Payments list. Slice 5 must carry all of those into the scoped People screen, not just the balance rows.
 - [x] **1. Alias claimed placeholders in People** (§5.1). Domain + test only.
 - [x] **2. "You owe" in the domain**: PeopleBalances returns both directions, no netting, plus group-scoped variant. Tests.
-- [ ] **3. Mockups** (`design/brainstorm/`): People with filter + both sections + scope labels; in-group entry; offer card on Groups home. Owner signs off.
+- [x] **3. Mockups** (`design/brainstorm/`): People with filter + both sections + scope labels; in-group entry; offer card on Groups home. Owner signs off.
 - [ ] **4. People screen**: filter, *You owe* section, scope labels, Record payment both directions.
 - [ ] **5. Group tab → scoped People**: replace `GroupBalancesTab` content, scope chip, "See all groups". Carry the double-payment alert to the top. Replace the inline Payments list with the "Payments ›" row and a new Payments screen (O7): your payments only, filter-aware, reusing `PaymentEditOverlays`.
 - [ ] **6. Server**: `identity_offers` table + RLS + creation on link/claim + `identity_offer_summaries` / `accept_identity_offer` / `decline_identity_offer`. Apply straight to the project.
@@ -264,7 +266,7 @@ it in the People tests. Ship this first; it does not depend on anything else her
 
 | # | Question | Default |
 |---|---|---|
-| O1 | Label of the in-group tab: keep "Balances" or rename "People"? | Keep "Balances" (it is what the group calls it); the screen header shows the scope chip. Decide in mock. |
+| O1 | Label of the in-group tab: keep "Balances" or rename "People"? | **Decided in mock:** keep "Balances"; the screen shows the group as a fixed chip plus "See all groups". |
 | O2 | Should a new offer send a push notification, or only show on next open / 60s pull? | Card only. |
 | O3 | "Dismiss for now": exactly when does it come back? | Next cold start or return from background. |
 | O4 | Linker left the group before Yes: void the offer, or keep it if another current member also linked it? | **Decided:** keep if any current member of G has an equivalent live link; void otherwise. |
