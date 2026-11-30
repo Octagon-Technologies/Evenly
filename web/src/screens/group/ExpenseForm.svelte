@@ -43,28 +43,30 @@
   }
 
   // Seeded once, from the expense the form opened on; a background reload must not reset what is typed.
-  const editing = untrack(() => expense ?? null);
+  const initial = untrack(() => expense ?? null);
+  let editing = $state(initial);
   const members = untrack(() => store.view?.members ?? []);
   const currency = untrack(() => editing?.currency ?? store.view?.header.baseCurrency ?? 'USD');
   const me = untrack(() => store.me);
+  let requestId: string | undefined;
 
-  let title = $state(editing?.title ?? '');
-  let amountText = $state(editing ? amount(editing.amountSubunits, currency) : '');
-  let payer = $state(editing?.payerUserId ?? me);
-  let mode = $state<Mode>((editing?.splitMode as Mode) ?? 'EVEN');
+  let title = $state(initial?.title ?? '');
+  let amountText = $state(initial ? amount(initial.amountSubunits, currency) : '');
+  let payer = $state(initial?.payerUserId ?? me);
+  let mode = $state<Mode>((initial?.splitMode as Mode) ?? 'EVEN');
   // You first, then the group in join order. Anyone already on the expense but no longer in the group
   // stays listed and ticked: dropping them from the form would silently take them off the bill.
   const ids = untrack(() => {
-    const all = [...members.map((m) => m.userId), ...(editing?.shares.map((s) => s.userId) ?? [])];
+    const all = [...members.map((m) => m.userId), ...(initial?.shares.map((s) => s.userId) ?? [])];
     return [...new Set([me, ...all])].filter((id) => all.includes(id));
   });
   let people = $state<Person[]>(
     ids.map((userId) => {
-      const share = editing?.shares.find((s) => s.userId === userId);
+      const share = initial?.shares.find((s) => s.userId === userId);
       return {
         key: userId,
         userId,
-        on: editing ? !!share : true,
+        on: initial ? !!share : true,
         exact: share ? amount(share.owedSubunits, currency) : '',
       };
     }),
@@ -74,6 +76,24 @@
   let typingName = $state(false);
   let pickingPayer = $state(false);
   let problem = $state<string | null>(null);
+  const refreshed = $derived(editing && store.view?.expenses.find((row) => row.id === editing?.id));
+  const canReload = $derived(!!problem && !!editing && !!refreshed && refreshed.splitVersion !== editing.splitVersion);
+
+  function useLatest() {
+    if (!refreshed) return;
+    const current = refreshed;
+    editing = current;
+    title = current.title;
+    amountText = amount(current.amountSubunits, currency);
+    payer = current.payerUserId ?? me;
+    mode = current.splitMode as Mode;
+    people = [...new Set([...members.map((member) => member.userId), ...current.shares.map((share) => share.userId)])]
+      .map((userId) => {
+        const share = current.shares.find((row) => row.userId === userId);
+        return { key: userId, userId, on: !!share, exact: share ? amount(share.owedSubunits, currency) : '' };
+      });
+    problem = null;
+  }
   /** From an itemized scan: split in proportion to what each person had, like an app-made bill. */
   let extras = $state<{ tax: number; tip: number; gratuity: number; discount: number; other: number } | null>(null);
   let scanNote = $state<string | null>(null);
@@ -187,13 +207,16 @@
   }
 
   async function save() {
+    if (store.busy) return;
     const total = mode === 'ITEMIZED' ? itemsTotal : parseAmount(amountText, currency);
     problem = missing(total);
     if (problem) return;
 
     if (!editing) {
       const withExtras = mode === 'ITEMIZED' && extras;
+      requestId ??= crypto.randomUUID();
       const res = await store.create({
+        requestId,
         title: title.trim(),
         amountSubunits: total ?? 0,
         currency,
@@ -375,10 +398,13 @@
     {/if}
 
     {#if problem}<div class="note note--amber" role="alert">{problem}</div>{/if}
+    {#if canReload}
+      <button type="button" class="link" onclick={useLatest}>Discard my draft and load the latest expense</button>
+    {/if}
   </div>
 
   {#snippet dock()}
-    <button type="button" class="btn" aria-busy={store.busy} onclick={save}>{editing ? 'Save changes' : 'Add expense'}</button>
+    <button type="button" class="btn" aria-busy={store.busy} disabled={store.busy} onclick={save}>{editing ? 'Save changes' : 'Add expense'}</button>
   {/snippet}
 </Screen>
 

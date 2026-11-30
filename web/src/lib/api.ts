@@ -456,6 +456,7 @@ export interface ProofFile {
 }
 
 export interface NewExpense {
+  requestId?: string;
   title: string;
   amountSubunits: number;
   currency: string;
@@ -527,7 +528,8 @@ export const groupApi = {
     currency: string,
     amountSubunits: number,
     expenseId: string | null,
-  ) => post<GroupWriteResult>('group-pay', { token, sessionToken, ...party, currency, amountSubunits, expenseId }),
+    requestId: string,
+  ) => post<GroupWriteResult>('group-pay', { token, sessionToken, ...party, currency, amountSubunits, expenseId, requestId }),
   create: (token: string, sessionToken: string, expense: NewExpense) =>
     post<GroupWriteResult>('group-expense-create', { token, sessionToken, ...expense }),
   edit: (token: string, sessionToken: string, edit: ExpenseEdit) =>

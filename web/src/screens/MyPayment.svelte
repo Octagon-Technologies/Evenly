@@ -17,7 +17,9 @@
   const latest = $derived(store.myPayments?.payments[0] ?? null);
   const remaining = $derived(store.myPayments?.remainingSubunits ?? store.myTotalSubunits);
 
-  let open = $state(false);
+  let action = $state<{ kind: 'record' } | { kind: 'edit'; payment: NonNullable<typeof latest> } | null>(null);
+  const open = $derived(action !== null);
+  const displayed = $derived(action?.kind === 'edit' ? action.payment : action?.kind === 'record' ? null : latest);
   let text = $state('');
   let problem = $state<string | null>(null);
   // Removing puts the money back as owed, so it takes a second tap.
@@ -34,11 +36,11 @@
   function startRecording() {
     text = amount(remaining, store.currency);
     problem = null;
-    open = true;
+    action = { kind: 'record' };
   }
 
   function cancel() {
-    open = false;
+    action = null;
     confirmRemove = false;
     problem = null;
   }
@@ -47,51 +49,52 @@
     if (!latest) return;
     text = amount(latest.hereSubunits, store.currency);
     problem = null;
-    open = true;
+    action = { kind: 'edit', payment: latest };
   }
 
   async function save() {
+    if (!action || store.busy) return;
     const subunits = parseAmount(text, store.currency);
     if (subunits === null || subunits <= 0) {
       problem = 'Enter what you paid.';
       return;
     }
-    problem = latest ? await store.changePayment(latest.id, subunits) : await store.pay(subunits, null);
-    if (problem === null) open = false;
+    problem = action.kind === 'edit' ? await store.changePayment(action.payment.id, subunits) : await store.pay(subunits, null);
+    if (problem === null) cancel();
   }
 
   async function remove() {
-    if (!latest) return;
+    if (action?.kind !== 'edit' || store.busy) return;
     if (!confirmRemove) {
       confirmRemove = true;
       return;
     }
     confirmRemove = false;
-    problem = await store.changePayment(latest.id, 0);
-    if (problem === null) open = false;
+    problem = await store.changePayment(action.payment.id, 0);
+    if (problem === null) cancel();
   }
 </script>
 
-{#if latest}
+{#if displayed}
   <div class="card mp">
     <div class="mp-k">{open ? 'Change what you paid' : 'You paid'}</div>
     <div class="mp-sub">
-      You recorded {money(latest.hereSubunits, store.currency)}{latest.app ? ` with ${paymentAppName(latest.app)}` : ''}
-      at {time(latest.settledAt)}.
+      You recorded {money(displayed.hereSubunits, store.currency)}{displayed.app ? ` with ${paymentAppName(displayed.app)}` : ''}
+      at {time(displayed.settledAt)}.
     </div>
     {#if open}
       <input class="inp mono" type="text" inputmode="decimal" aria-label="What you paid" bind:value={text} />
       {#if problem}<div class="note note--amber" role="alert">{problem}</div>{/if}
       <button type="button" class="btn" disabled={store.busy} onclick={save}>Save</button>
       <button type="button" class="link mp-remove" disabled={store.busy} onclick={remove}>
-        {confirmRemove ? `Remove this ${money(latest.hereSubunits, store.currency)} payment` : "I didn't pay this"}
+        {confirmRemove ? `Remove this ${money(displayed.hereSubunits, store.currency)} payment` : "I didn't pay this"}
       </button>
       <button type="button" class="link" onclick={cancel}>Cancel</button>
     {:else}
       <button type="button" class="link" onclick={startChanging}>Change what you paid</button>
     {/if}
   </div>
-{:else if remaining > 0}
+{:else if action?.kind === 'record' || remaining > 0}
   {#if open}
     <div class="card mp">
       <div class="mp-k">You paid {payerName}</div>
