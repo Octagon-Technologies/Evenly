@@ -168,14 +168,18 @@ async function resolveSession(
     .maybeSingle();
   if (!data || data.revoked_at) return null;
 
-  const { data: member } = await sb
+  // `members` has no deleted_at: removal is status LEFT. A failed read must not look like "no session",
+  // or one backend error signs every guest out of the group.
+  const { data: member, error: memberError } = await sb
     .from("members")
-    .select("status, deleted_at, placeholder_claim_completed_at")
+    .select("status, placeholder_claim_completed_at")
     .eq("group_id", groupId).eq("user_id", data.user_id)
     .maybeSingle();
+  if (memberError) throw new Error(`membership lookup failed: ${memberError.message}`);
 
-  if (!member || member.deleted_at != null ||
-    (member.status !== "ACTIVE" && !member.placeholder_claim_completed_at)) return null;
+  // A removed guest loses the session. A name claimed by an account keeps the limited
+  // claimed-elsewhere state that every writer already refuses.
+  if (!member || (member.status !== "ACTIVE" && !member.placeholder_claim_completed_at)) return null;
 
   await sb.from("web_sessions").update({ last_seen_at: Date.now() }).eq("id", data.id);
   return { id: data.id, user_id: data.user_id, claimedElsewhere: !!member?.placeholder_claim_completed_at };
