@@ -236,8 +236,8 @@ it in the People tests. Ship this first; it does not depend on anything else her
 - [x] **2. "You owe" in the domain**: PeopleBalances returns both directions, no netting, plus group-scoped variant. Tests.
 - [x] **3. Mockups** (`design/brainstorm/`): People with filter + both sections + scope labels; in-group entry; offer card on Groups home. Owner signs off.
 - [x] **4. People screen**: filter, *You owe* section, scope labels, Record payment both directions.
-- [ ] **5. Group tab → scoped People**: replace `GroupBalancesTab` content, scope chip, "See all groups". Carry the double-payment alert to the top. Replace the inline Payments list with the "Payments ›" row and a new Payments screen (O7): your payments only, filter-aware, reusing `PaymentEditOverlays`.
-- [ ] **6. Server**: `identity_offers` table + RLS + creation on link/claim + `identity_offer_summaries` / `accept_identity_offer` / `decline_identity_offer`. Apply straight to the project.
+- [x] **5. Group tab → scoped People**: replace `GroupBalancesTab` content, scope chip, "See all groups". Carry the double-payment alert to the top. Replace the inline Payments list with the "Payments ›" row and a new Payments screen (O7): your payments only, filter-aware, reusing `PaymentEditOverlays`.
+- [x] **6. Server**: `identity_offers` table + RLS + creation on link/claim + `identity_offer_summaries` / `accept_identity_offer` / `decline_identity_offer`. Apply straight to the project.
 - [ ] **7. Client data**: Room entity, DAO, sync, sign-out wipe; linker-side NOT_ME → NOT_SAME link.
 - [ ] **8. Offer card UI** on Groups home + accept flow (RPC → pull → merge → push) + Dismiss for now (session-local) + "isn't her" note on linker's People.
 - [ ] **9.** Update `people-tab.md` per §9, `docs/features/README.md` status, and any `AGENTS.md` convention touched.
