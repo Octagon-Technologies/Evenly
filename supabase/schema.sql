@@ -76,11 +76,12 @@ alter table public.members add column if not exists joined_by_link_at bigint;
 -- Join acknowledgment is monotonic. A client that has not pulled this stamp may push a full row
 -- after editing other membership data; that stale null must not erase a guest's actual join.
 create or replace function public.preserve_member_join_ack() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = '' as $$
 begin
   new.joined_by_link_at := coalesce(old.joined_by_link_at, new.joined_by_link_at);
   return new;
 end $$;
+revoke all on function public.preserve_member_join_ack() from public, anon, authenticated;
 create or replace trigger preserve_member_join_ack before update on public.members
   for each row execute function public.preserve_member_join_ack();
 create index if not exists members_group_idx on public.members (group_id);
@@ -5133,7 +5134,7 @@ begin
   if tg_op = 'UPDATE' then v_old := to_jsonb(old); end if;
   if v_has_group then
     -- Serialize structural changes against ledger writes, even on a group's first move.
-    perform 1 from public.groups where id in (v_new->>'group_id', v_old->>'group_id') order by id for share;
+    perform 1 from public.groups where id in (v_new->>'group_id', v_old->>'group_id') order by id for key share;
     if tg_op = 'INSERT' and exists (
       select 1 from public.groups where id = v_new->>'group_id' and split_back_at is not null
     ) then
@@ -5168,7 +5169,7 @@ begin
     select g.merged_into_group_id into v_target
       from public.groups g where g.id = v_new->>'group_id' and g.merged_into_group_id is not null;
     if v_target is not null then
-      perform 1 from public.groups where id = v_target for share;
+      perform 1 from public.groups where id = v_target for key share;
       foreach v_col in array tg_argv loop
         v_new := jsonb_set(v_new, array[v_col], coalesce(to_jsonb((
           select gm.new_user_id from public.group_merges gm
