@@ -62,7 +62,7 @@ internal fun MemberWithUserRow.toDomain(): Member =
         joinedAt = joinedAt,
         paymentHandles = paymentHandles(venmoHandle, cashappHandle, paypalHandle, zelleHandle),
         preferredPaymentApp = parsePaymentApp(preferredPaymentApp),
-        joinedByLink = isPlaceholder && createdBy == userId,
+        joinedByLink = isPlaceholder && (createdBy == userId || joinedByLinkAt != null),
     )
 
 /** Parses a stored [PaymentApp] name; unknown/null → null (tolerant of older/newer rows). */

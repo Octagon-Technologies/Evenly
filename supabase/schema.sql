@@ -60,6 +60,7 @@ create table if not exists public.members (
   status text not null default 'ACTIVE',
   is_admin boolean not null default false,
   joined_at bigint not null,
+  joined_by_link_at bigint,
   left_at bigint,
   archived_at bigint,
   placeholder_claim_completed_at bigint,
@@ -71,6 +72,17 @@ create table if not exists public.members (
   row_version bigint not null default 1,
   unique (group_id, user_id)
 );
+alter table public.members add column if not exists joined_by_link_at bigint;
+-- Join acknowledgment is monotonic. A client that has not pulled this stamp may push a full row
+-- after editing other membership data; that stale null must not erase a guest's actual join.
+create or replace function public.preserve_member_join_ack() returns trigger
+language plpgsql as $$
+begin
+  new.joined_by_link_at := coalesce(old.joined_by_link_at, new.joined_by_link_at);
+  return new;
+end $$;
+create or replace trigger preserve_member_join_ack before update on public.members
+  for each row execute function public.preserve_member_join_ack();
 create index if not exists members_group_idx on public.members (group_id);
 create index if not exists members_user_idx on public.members (user_id);
 
@@ -2132,6 +2144,13 @@ begin
 
   insert into public.web_sessions (id, group_id, user_id, token_hash, created_at, last_seen_at)
   values (p_session_id, p_group_id, p_placeholder_user_id, p_session_token_hash, p_now, p_now);
+
+  -- A host-entered name has now been opened by that person. Keep created_by unchanged: it records
+  -- who added the name, while this separate stamp acknowledges that someone followed the link.
+  update public.members
+     set joined_by_link_at = coalesce(joined_by_link_at, p_now),
+         updated_at = greatest(updated_at, p_now), row_version = row_version + 1
+   where group_id = p_group_id and user_id = p_placeholder_user_id and status = 'ACTIVE';
 
   return jsonb_build_object('won', true, 'winner_is_me', true, 'winner_session_id', p_session_id);
 end;

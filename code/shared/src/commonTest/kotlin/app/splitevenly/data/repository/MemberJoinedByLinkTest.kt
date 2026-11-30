@@ -5,12 +5,14 @@ import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** A web guest is a placeholder whose `created_by` is its own id; anyone else's placeholder was typed in. */
+/** A web guest either created their own name or later claimed a host-entered name from a link. */
 class MemberJoinedByLinkTest {
     private fun row(
         placeholder: Boolean,
         createdBy: String?,
-    ) = MemberWithUserRow("p1", "Purity", placeholder, isAdmin = false, joinedAt = 0L, createdBy = createdBy)
+        joinedByLinkAt: Long? = null,
+    ) = MemberWithUserRow("p1", "Purity", placeholder, isAdmin = false, joinedAt = 0L,
+        joinedByLinkAt = joinedByLinkAt, createdBy = createdBy)
 
     @Test
     fun selfCreatedPlaceholderJoinedByLink() {
@@ -21,6 +23,11 @@ class MemberJoinedByLinkTest {
     fun nameTypedBySomeoneElseDidNot() {
         assertFalse(row(placeholder = true, createdBy = "me").toDomain().joinedByLink)
         assertFalse(row(placeholder = true, createdBy = null).toDomain().joinedByLink)
+    }
+
+    @Test
+    fun hostEnteredNameCountsAfterGuestClaimsIt() {
+        assertTrue(row(placeholder = true, createdBy = "me", joinedByLinkAt = 123L).toDomain().joinedByLink)
     }
 
     @Test

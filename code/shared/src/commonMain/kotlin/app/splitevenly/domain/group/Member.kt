@@ -13,9 +13,8 @@ import app.splitevenly.domain.settlement.PaymentApp
  * [preferredPaymentApp] is the member's own favourite among those — the settle screen highlights it as
  * the default way to pay them (null when unset).
  *
- * [joinedByLink] marks a placeholder the person created for themselves by opening the group or bill
- * link on the web (`create_web_placeholder` sets `created_by` to the placeholder's own id). It tells a
- * friend who joined without the app apart from a name someone typed in.
+ * [joinedByLink] marks a placeholder the person created or later claimed by opening a group or bill
+ * link on the web. A later claim is recorded separately from the name's creator.
  */
 data class Member(
     val userId: UserId,

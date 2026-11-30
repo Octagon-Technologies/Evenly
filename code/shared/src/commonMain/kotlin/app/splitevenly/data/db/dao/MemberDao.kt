@@ -50,7 +50,7 @@ interface MemberDao {
     @Query(
         """
         SELECT m.user_id, u.display_name, COALESCE(u.is_placeholder, 0) AS is_placeholder,
-               m.is_admin, m.joined_at,
+               m.is_admin, m.joined_at, m.joined_by_link_at,
                u.venmo_handle, u.cashapp_handle, u.paypal_handle, u.zelle_handle,
                u.preferred_payment_app, u.created_by
         FROM members m
