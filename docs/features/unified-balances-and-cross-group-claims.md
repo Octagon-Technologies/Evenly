@@ -67,6 +67,7 @@ Cross-group claims ("offers")
 | D11 | Any member's link prompts the claimer: they decide which names are them. Disagreement between members (one links, another says "not the same") does not block the offer. |
 | D13 | **Filter control (mock sign-off, 2026-11-30):** one full-width rounded bar showing the current choice, with a dropdown button. Tapping it expands a list of All groups plus every group (and One-time) to pick from. The current option has the brand blue at 70% alpha behind it; the option being tapped turns full blue, then the list closes. Not a chip row. |
 | D14 | **Offer card details (mock sign-off):** "Dismiss for now" is labelled **Later**. **Not me** shows a 5-second Undo toast instead of a confirm, and is only sent once the Undo window closes. Person pages show two cards, "Owes you" with Record payment and "You owe" with "Pay <name>", never netted. |
+| D15 | **Not me note copy (owner, 2026-11-30):** on the linker's person page, a neutral row (not amber), with the typed-in name's dashed avatar and **View**, which opens that name as its own person: `<Real> said "<typed>" in <group> is someone else. That name now shows as its own person in <group>.` Gender-neutral because the app doesn't know anyone's pronouns ("isn't her" in D12 is shorthand). |
 | D12 | **The linker sees the outcome, quietly.** Yes: the roster just shows the real account (already true after a claim). Not me: the linker's People tab shows a small "Purity said this isn't her" note and stops merging the two. |
 
 ---

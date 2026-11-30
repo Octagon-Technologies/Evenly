@@ -141,7 +141,9 @@ code{font-size:12.5px}
 .toast{position:absolute;left:14px;right:14px;bottom:20px;background:var(--toast);color:var(--paper);border-radius:12px;padding:11px 13px;font-size:12.5px;display:flex;align-items:center;gap:10px;z-index:5}
 .toast a{margin-left:auto;font-weight:700;color:#8FA9FF;cursor:pointer}
 :root[data-theme="dark"] .toast a{color:var(--blue)}
-.isnt{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--ink2);background:var(--oweTint);border-radius:12px;padding:9px 11px;flex:none}
+.isnt{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--ink2);background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:10px 12px;flex:none}
+.isnt .ph{width:30px;height:30px;border-radius:50%;border:2px dashed #C2557A;color:#C2557A;font-size:12px;font-weight:600;display:grid;place-items:center;flex:none}
+.isnt .go{font-size:12px;font-weight:700;color:var(--blueText);white-space:nowrap}
 .reset{font-size:12px;color:var(--blueText);font-weight:600;cursor:pointer}
 </style>
 </head>
@@ -181,11 +183,11 @@ code{font-size:12.5px}
           <div class="hero"><div style="flex:1"><div class="k">Owes you</div><div class="big in">$426.69</div></div><span class="sbtn">Record payment</span></div>
           <div class="hero"><div style="flex:1"><div class="k">You owe</div><div class="big out">$30.00</div></div><span class="sbtn ghost">Pay Purity</span></div>
           <div class="lbl">November</div>
-          <div class="ex"><div class="d"><b>16</b>Nov</div><div class="meta"><div class="t">Dinner at Nyama<span class="tag">New York</span></div><div class="s">You paid · her share</div></div><div class="amt in">$42.10</div></div>
-          <div class="ex"><div class="d"><b>12</b>Nov</div><div class="meta"><div class="t">Groceries<span class="tag">New York</span></div><div class="s">You paid · her share</div></div><div class="amt in">$31.25</div></div>
+          <div class="ex"><div class="d"><b>16</b>Nov</div><div class="meta"><div class="t">Dinner at Nyama<span class="tag">New York</span></div><div class="s">You paid · their share</div></div><div class="amt in">$42.10</div></div>
+          <div class="ex"><div class="d"><b>12</b>Nov</div><div class="meta"><div class="t">Groceries<span class="tag">New York</span></div><div class="s">You paid · their share</div></div><div class="amt in">$31.25</div></div>
           <div class="ex"><div class="d"><b>3</b>Nov</div><div class="meta"><div class="t">Museum tickets<span class="tag">DC trip</span></div><div class="s">She paid · your share</div></div><div class="amt out">$30.00</div></div>
           <div class="lbl">October</div>
-          <div class="ex"><div class="d"><b>28</b>Oct</div><div class="meta"><div class="t">Hotel, 2 nights<span class="tag">DC trip</span></div><div class="s">You paid · her share</div></div><div class="amt in">$198.85</div></div>
+          <div class="ex"><div class="d"><b>28</b>Oct</div><div class="meta"><div class="t">Hotel, 2 nights<span class="tag">DC trip</span></div><div class="s">You paid · their share</div></div><div class="amt in">$198.85</div></div>
         </div>
         <div class="nav"><div>Groups</div><div class="on">People</div></div>
       </div>
@@ -233,10 +235,10 @@ code{font-size:12.5px}
         <div class="list">
           <div class="hero"><div style="flex:1"><div class="k">Owes you in New York - Bien</div><div class="big in">$107.84</div></div><span class="sbtn">Record payment</span></div>
           <div class="lbl">November</div>
-          <div class="ex"><div class="d"><b>16</b>Nov</div><div class="meta"><div class="t">Dinner at Nyama</div><div class="s">You paid · her share</div></div><div class="amt in">$42.10</div></div>
-          <div class="ex"><div class="d"><b>12</b>Nov</div><div class="meta"><div class="t">Groceries</div><div class="s">You paid · her share</div></div><div class="amt in">$31.25</div></div>
+          <div class="ex"><div class="d"><b>16</b>Nov</div><div class="meta"><div class="t">Dinner at Nyama</div><div class="s">You paid · their share</div></div><div class="amt in">$42.10</div></div>
+          <div class="ex"><div class="d"><b>12</b>Nov</div><div class="meta"><div class="t">Groceries</div><div class="s">You paid · their share</div></div><div class="amt in">$31.25</div></div>
           <div class="lbl">October</div>
-          <div class="ex"><div class="d"><b>21</b>Oct</div><div class="meta"><div class="t">Brunch</div><div class="s">You paid · her share</div></div><div class="amt in">$34.49</div></div>
+          <div class="ex"><div class="d"><b>21</b>Oct</div><div class="meta"><div class="t">Brunch</div><div class="s">You paid · their share</div></div><div class="amt in">$34.49</div></div>
         </div>
         <div class="nav"><div>Expenses</div><div class="on">Balances</div><div>Overview</div></div>
       </div>
@@ -319,15 +321,15 @@ code{font-size:12.5px}
         <div class="scopesel"><div class="bar2"><span class="cur">All groups</span><span class="dd">▾</span></div></div>
         <div class="list">
           <div class="hero"><div style="flex:1"><div class="k">Owes you</div><div class="big in">$227.84</div></div><span class="sbtn">Record payment</span></div>
-          <div class="isnt"><span>ⓘ</span><span>Purity said <b>"Purity" in DC trip</b> isn't her. That name now shows as its own person.</span></div>
+          <div class="isnt"><span class="ph">P</span><span style="flex:1">Purity said <b>"Purity" in DC trip</b> is someone else. That name now shows as its own person in DC trip.</span><span class="go">View</span></div>
           <div class="lbl">November</div>
-          <div class="ex"><div class="d"><b>16</b>Nov</div><div class="meta"><div class="t">Dinner at Nyama<span class="tag">New York</span></div><div class="s">You paid · her share</div></div><div class="amt in">$42.10</div></div>
-          <div class="ex"><div class="d"><b>12</b>Nov</div><div class="meta"><div class="t">Groceries<span class="tag">New York</span></div><div class="s">You paid · her share</div></div><div class="amt in">$31.25</div></div>
+          <div class="ex"><div class="d"><b>16</b>Nov</div><div class="meta"><div class="t">Dinner at Nyama<span class="tag">New York</span></div><div class="s">You paid · their share</div></div><div class="amt in">$42.10</div></div>
+          <div class="ex"><div class="d"><b>12</b>Nov</div><div class="meta"><div class="t">Groceries<span class="tag">New York</span></div><div class="s">You paid · their share</div></div><div class="amt in">$31.25</div></div>
         </div>
         <div class="nav"><div>Groups</div><div class="on">People</div></div>
       </div>
-      <p class="cap"><b>Andrew's side after "Not me".</b> A quiet note on her page; DC "Purity" is no longer merged into
-        her and appears as its own row on People. Andrew sees nothing at all after a Yes: the roster just shows her account.</p>
+      <p class="cap"><b>Andrew's side after "Not me".</b> A neutral row on her page (not amber: amber means money you owe),
+        with the typed-in name's dashed avatar and View, which opens that name as its own person on People. Andrew sees nothing at all after a Yes: the roster just shows her account.</p>
     </div>
   </div>
 </section>
