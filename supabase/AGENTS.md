@@ -187,6 +187,9 @@ Same shape as the bill-scoped guest RPCs below: all **service-role only**, all t
   first, ceiling = what `from` owes `to` in that currency. An advisory lock per pair keeps two taps from
   both passing the ceiling. `p_actor` (default `from`) is `created_by`: a guest recording "Bob paid me" passes
   themselves as actor and `to`, so `notify_settlement_inserted` tells Bob. A guest is always one side.
+  Current web callers use `record_web_group_payment_once` with a stable request UUID. Its result and the ledger
+  write commit together. A lost response replays the original result, and screenshot retries target its ID.
+  Apply the schema before the web-claim function and web bundle that call it.
 - **`create_web_expense`** writes EVEN/EXACT shares (EVEN through `_web_even_split`, which matches Kotlin's
   `allocate`: leftover pennies to the lowest ids in `collate "C"` order). ITEMIZED writes lines and
   `bill_participants` and **no shares**: the app re-derives an itemized bill's shares on every pull. A scanned

@@ -1551,14 +1551,24 @@ begin
   end if;
 
   if (v_exp->>'deleted_at') is not null then
-    if v_now >= v_cur.updated_at then
+    if v_now >= v_cur.updated_at or (
+      v_cur.deleted_at is null and exists (
+        select 1 from public.group_merge_bills b where b.expense_id = v_id
+          and v_group_id in (b.old_group_id, b.new_group_id)
+          and v_cur.updated_at = coalesce(b.undone_at, b.merged_at)
+          and v_now < v_cur.updated_at
+      )
+    ) then
+      -- Older W11 moves used the move time as the expense update time. Do not consume a queued delete
+      -- solely because it predates that structural stamp.
       update public.expenses
          set deleted_at = (v_exp->>'deleted_at')::bigint, status = 'DELETED',
-             updated_at = v_now, row_version = v_cur.row_version + 1
+             updated_at = greatest(v_now, v_cur.updated_at), row_version = v_cur.row_version + 1
        where id = v_id;
     end if;
     return jsonb_build_object(
-      'status', 'deleted',
+      'status', case when (select deleted_at from public.expenses where id = v_id) is null
+                     then 'superseded' else 'deleted' end,
       'split_version', v_cur.split_version,
       'expense', (select to_jsonb(e) from public.expenses e where e.id = v_id),
       'shares',  (select coalesce(jsonb_agg(to_jsonb(s)), '[]'::jsonb) from public.shares s where s.expense_id = v_id and s.deleted_at is null));
@@ -2334,8 +2344,8 @@ $$;
 revoke all on function public.create_web_bill_link(text, text, bigint, bigint) from public, anon;
 grant execute on function public.create_web_bill_link(text, text, bigint, bigint) to authenticated;
 
--- The app mints the token itself so the share screen can show the link before any round trip
--- (WebBillLinkRepository.instantUrl). Same guard and same "an existing live link wins" rule as
+-- Compatibility for app versions that proposed their own token. Same guard and
+-- "an existing live link wins" rule as
 -- create_web_bill_link; the caller adopts whatever token comes back. A separate name, not a defaulted
 -- fifth argument, because an overload with a default makes every existing 4-argument call ambiguous.
 create or replace function public.create_web_bill_link_with_token(
@@ -3503,6 +3513,11 @@ begin
     select id from public.groups
     where deleted_at is not null
       and deleted_at < now_ms - grace_period_ms
+      and merged_into_group_id is null
+      and not exists (
+        select 1 from public.group_merge_bills b
+        where b.old_group_id = groups.id and b.undone_at is null
+      )
   loop
     -- Per-group nested block, matching purge_deleted_accounts(): one unpurgeable group must not
     -- abort the whole nightly batch and leave every later group un-purged forever.
@@ -4201,6 +4216,12 @@ begin
   -- One payment between this pair at a time, so two taps cannot both pass the ceiling check.
   perform pg_advisory_xact_lock(hashtextextended('web-pay:' || p_group_id || ':' || p_from || ':' || p_to, 0));
 
+  -- Serialize an allocation with an edit that changes who is entitled to receive it.
+  perform 1 from public.expenses e
+    where e.group_id = p_group_id and e.deleted_at is null and e.payer_user_id = p_to
+      and e.currency = p_currency and (p_expense_id is null or e.id = p_expense_id)
+    order by e.id for update;
+
   create temp table if not exists _web_pay_out (share_id text, expense_id text, remaining bigint, ord bigint) on commit drop;
   truncate _web_pay_out;
   insert into _web_pay_out
@@ -4236,6 +4257,64 @@ begin
 end;
 $$;
 revoke all on function public.record_web_group_payment(text, text, text, text, bigint, text, bigint, text, text) from public, anon, authenticated;
+
+-- Record the result in the same transaction as the ledger write. Keep it after a payment is
+-- edited or voided so retrying a lost response cannot recreate the original payment.
+create table if not exists public.web_group_payment_requests (
+  group_id text not null,
+  actor_id text not null,
+  request_id uuid not null,
+  payload jsonb not null,
+  result jsonb not null,
+  primary key (group_id, actor_id, request_id)
+);
+alter table public.web_group_payment_requests enable row level security;
+revoke all on public.web_group_payment_requests from public, anon, authenticated;
+
+create or replace function public.record_web_group_payment_once(
+  p_group_id text, p_from text, p_to text, p_currency text, p_amount bigint,
+  p_payment_app text, p_now bigint, p_expense_id text, p_actor text, p_request_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_payload jsonb := jsonb_build_array(p_from, p_to, p_currency, p_amount, p_payment_app, p_expense_id);
+  v_result jsonb;
+  v_previous_payload jsonb;
+begin
+  if p_request_id is null or p_actor is null or (p_actor <> p_from and p_actor <> p_to)
+     or not public._web_active_member(p_group_id, p_actor) then
+    return jsonb_build_object('ok', false, 'reason', 'NOT_OWED', 'ceiling', 0);
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(
+    'web-payment-request:' || p_group_id || ':' || p_actor || ':' || p_request_id::text, 0));
+  select payload, result into v_previous_payload, v_result
+    from public.web_group_payment_requests
+    where group_id = p_group_id and actor_id = p_actor and request_id = p_request_id;
+  if found then
+    if v_previous_payload is distinct from v_payload then
+      return jsonb_build_object('ok', false, 'reason', 'INVALID',
+        'detail', 'This payment attempt already recorded a different amount or recipient');
+    end if;
+    return v_result;
+  end if;
+
+  v_result := public.record_web_group_payment(
+    p_group_id, p_from, p_to, p_currency, p_amount, p_payment_app, p_now, p_expense_id, p_actor);
+  if (v_result->>'ok')::boolean then
+    insert into public.web_group_payment_requests (group_id, actor_id, request_id, payload, result)
+    values (p_group_id, p_actor, p_request_id, v_payload, v_result);
+  end if;
+  return v_result;
+end;
+$$;
+revoke all on function public.record_web_group_payment_once(text, text, text, text, bigint, text, bigint, text, text, uuid)
+  from public, anon, authenticated;
+grant execute on function public.record_web_group_payment_once(text, text, text, text, bigint, text, bigint, text, text, uuid)
+  to service_role;
 
 -- A guest adding someone else's name while creating an expense ("Bob was there too"). The §2.4 rule from
 -- `create_web_placeholder`, under the same lock key, minus the session: Bob gets no browser identity, he
@@ -4539,6 +4618,17 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'NOT_A_MEMBER');
   end if;
 
+  -- Existing allocations are for the original recipient. Changing the payer cannot move that credit.
+  if p_payer is not null and p_payer is distinct from v_e.payer_user_id and exists (
+    select 1 from public.shares s
+      join public.settlement_allocations a on a.share_id = s.id
+      join public.settlements st on st.id = a.settlement_id
+    where s.expense_id = p_expense_id and st.deleted_at is null
+  ) then
+    return jsonb_build_object('ok', false, 'reason', 'INVALID',
+      'detail', 'Remove or resolve recorded payments before changing who paid');
+  end if;
+
   v_before := public._web_expense_state(p_expense_id);
 
   if v_title is not null and v_title <> v_e.title then
@@ -4595,6 +4685,75 @@ end;
 $$;
 revoke all on function public.apply_web_expense_edit(text, text, text, bigint, text, bigint, text, text, jsonb, bigint) from public, anon, authenticated;
 
+-- One guest operation owns both the roster changes and the expense. A returned refusal rolls
+-- back provisional members too. Older edge functions can still use the unchanged RPC signatures.
+create or replace function public.write_web_expense_with_people(p_write jsonb, p_create boolean)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_group text := p_write->>'p_group_id';
+  v_actor text := p_write->>'p_actor';
+  v_expense text := p_write->>'p_expense_id';
+  v_now bigint := (p_write->>'p_now')::bigint;
+  v_people jsonb := case when jsonb_typeof(p_write->'p_people') = 'array' then '[]'::jsonb end;
+  v_person jsonb;
+  v_name jsonb;
+  v_result jsonb;
+  v_count integer;
+begin
+  if not public._web_active_member(v_group, v_actor) then
+    return jsonb_build_object('ok', false, 'reason', 'NOT_A_MEMBER');
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('web-expense-write:' || v_group, 0));
+  if p_create and exists (select 1 from public.expenses where id = v_expense) then
+    if exists (select 1 from public.expenses where id = v_expense and group_id = v_group and created_by = v_actor) then
+      return jsonb_build_object('ok', true, 'expense_id', v_expense);
+    end if;
+    return jsonb_build_object('ok', false, 'reason', 'INVALID', 'detail', 'That expense request is already in use');
+  end if;
+  select count(*) into v_count from public.users where placeholder_group_id = v_group and is_placeholder;
+  begin
+    for v_person in select value from jsonb_array_elements(case
+        when v_people is null then '[]'::jsonb else p_write->'p_people' end)
+    loop
+      if v_person ? 'new_name' then
+        if v_count >= 40 then
+          raise exception 'web expense: too many names in this group';
+        end if;
+        v_name := public.add_web_group_name(v_group, v_person->>'new_name', gen_random_uuid()::text,
+          gen_random_uuid()::text, v_actor, v_now);
+        if not (v_name->>'created')::boolean then
+          v_result := jsonb_build_object('ok', false, 'reason', 'NAME_TAKEN', 'detail', v_name->>'name');
+          raise exception using errcode = 'P0102';
+        end if;
+        v_count := v_count + 1;
+        v_person := (v_person - 'new_name') || jsonb_build_object('user_id', v_name->>'user_id');
+      end if;
+      v_people := v_people || jsonb_build_array(v_person);
+    end loop;
+    if p_create then
+      v_result := public.create_web_expense(v_group, v_actor, v_expense, p_write->>'p_title',
+        (p_write->>'p_amount')::bigint, p_write->>'p_currency', p_write->>'p_date', p_write->>'p_payer',
+        p_write->>'p_split_mode', v_people, p_write->'p_items', p_write->>'p_category_id', v_now,
+        nullif(p_write->'p_extras', 'null'));
+    else
+      v_result := public.apply_web_expense_edit(v_expense, v_group, v_actor,
+        (p_write->>'p_base_split_version')::bigint, p_write->>'p_title', (p_write->>'p_amount')::bigint,
+        p_write->>'p_payer', p_write->>'p_split_mode', v_people, v_now);
+    end if;
+    if (v_result->>'ok')::boolean is not true then raise exception using errcode = 'P0102'; end if;
+  exception when sqlstate 'P0102' then
+    return v_result;
+  end;
+  return v_result;
+end;
+$$;
+revoke all on function public.write_web_expense_with_people(jsonb, boolean) from public, anon, authenticated;
+grant execute on function public.write_web_expense_with_people(jsonb, boolean) to service_role;
+
 -- Undo a guest's expense edit, by anyone in the group. First undo wins (conditional on undone_at is
 -- null). Refused with CHANGED_SINCE when the money moved again after this edit: restoring an older split
 -- over a newer one is exactly the silent revert the causal version exists to prevent.
@@ -4624,6 +4783,15 @@ begin
 
   v_money_changed := (v_edit.before - 'title') is distinct from (v_edit.after - 'title');
   if v_money_changed and v_e.split_version <> v_edit.split_version_after then
+    return jsonb_build_object('ok', false, 'reason', 'CHANGED_SINCE');
+  end if;
+
+  if v_money_changed and (v_edit.before->>'payer') is distinct from v_e.payer_user_id and exists (
+    select 1 from public.shares s
+      join public.settlement_allocations a on a.share_id = s.id
+      join public.settlements st on st.id = a.settlement_id
+    where s.expense_id = v_e.id and st.deleted_at is null
+  ) then
     return jsonb_build_object('ok', false, 'reason', 'CHANGED_SINCE');
   end if;
 
@@ -4864,6 +5032,27 @@ create policy group_suggestion_dismissals_owner_rw on public.group_suggestion_di
 revoke delete, truncate on public.group_suggestion_dismissals from anon, authenticated;
 -- ⚠️ Deliberately NOT in the `supabase_realtime` publication and no doorbell trigger (no group_id).
 
+-- Natural-key upsert keeps the first canonical ID even when two offline devices chose different IDs.
+create or replace function public.save_group_suggestion_dismissal(p_row jsonb)
+returns void
+language plpgsql
+set search_path = public
+as $$
+begin
+  insert into public.group_suggestion_dismissals as current
+    select * from jsonb_populate_record(null::public.group_suggestion_dismissals, p_row)
+  on conflict (owner_user_id, people_key) do update
+    set kind = case when current.kind = 'NEVER' or excluded.kind = 'NEVER' then 'NEVER' else 'NOT_NOW' end,
+        seen_expense_ids = (select coalesce(string_agg(distinct id, ',' order by id), '')
+          from unnest(string_to_array(current.seen_expense_ids || ',' || excluded.seen_expense_ids, ',')) id
+          where id <> ''),
+        updated_at = greatest(current.updated_at, excluded.updated_at),
+        row_version = greatest(current.row_version, excluded.row_version);
+end;
+$$;
+revoke all on function public.save_group_suggestion_dismissal(jsonb) from public, anon;
+grant execute on function public.save_group_suggestion_dismissal(jsonb) to authenticated;
+
 -- The tables a move rewrites, and the person columns on each. One list, read by the move, the undo and
 -- the guard, so a table added to one cannot be forgotten by the others.
 create or replace function public._regroup_tables()
@@ -4917,13 +5106,26 @@ begin
   if current_setting('evenly.regroup', true) = '1' then
     return new;
   end if;
-  -- Nothing has ever been moved: the common case costs one index probe.
-  if not exists (select 1 from public.group_merges limit 1) then
-    return new;
-  end if;
   v_new := to_jsonb(new);
+  if tg_op = 'UPDATE' then v_old := to_jsonb(old); end if;
+  if v_has_group then
+    -- Serialize structural changes against ledger writes, even on a group's first move.
+    perform 1 from public.groups where id in (v_new->>'group_id', v_old->>'group_id') order by id for share;
+    if tg_op = 'INSERT' and exists (
+      select 1 from public.groups where id = v_new->>'group_id' and split_back_at is not null
+    ) then
+      -- Existing rows can still be retried by id. A new group-level row has no safe destination.
+      execute format('select exists (select 1 from public.%I where id = $1)', tg_table_name)
+        into v_changed using v_new->>'id';
+      if not v_changed then
+        raise exception 'This group was split back. Refresh before saving new work.' using errcode = '23514';
+      end if;
+      v_changed := false;
+    end if;
+  end if;
+  -- Some moves have no placeholder identities, so look for moved bills.
+  if not exists (select 1 from public.group_merge_bills limit 1) then return new; end if;
   if tg_op = 'UPDATE' then
-    v_old := to_jsonb(old);
     if v_has_group and v_new->>'group_id' is distinct from v_old->>'group_id' then
       v_new := jsonb_set(v_new, '{group_id}', v_old->'group_id');
       v_changed := true;
@@ -4943,6 +5145,7 @@ begin
     select g.merged_into_group_id into v_target
       from public.groups g where g.id = v_new->>'group_id' and g.merged_into_group_id is not null;
     if v_target is not null then
+      perform 1 from public.groups where id = v_target for share;
       foreach v_col in array tg_argv loop
         v_new := jsonb_set(v_new, array[v_col], coalesce(to_jsonb((
           select gm.new_user_id from public.group_merges gm
@@ -4987,6 +5190,9 @@ begin
   end if;
   if tg_op = 'UPDATE' then
     new.merged_into_group_id := old.merged_into_group_id;
+    if old.merged_into_group_id is not null then
+      new.deleted_at := old.deleted_at;
+    end if;
     new.split_back_at := old.split_back_at;
   else
     new.merged_into_group_id := null;
@@ -5112,6 +5318,18 @@ begin
     return jsonb_build_object('ok', false, 'code', 'FOLD_COLLISION');
   end if;
 
+  -- Native itemized allocations can reference a locally derived share ID missing from server shares.
+  -- A move with any such payment must keep the original group until share identity can be preserved.
+  if exists (
+    select 1 from public.expenses e
+    join public.settlement_allocations a on a.group_id = e.group_id
+    left join public.shares sh on sh.id = a.share_id
+    where e.group_id = any(v_sources) and e.split_mode = 'ITEMIZED'
+      and (sh.expense_id = e.id or a.share_id like e.id || '\_\_%' escape '\')
+  ) then
+    return jsonb_build_object('ok', false, 'code', 'PAID_ITEMIZED');
+  end if;
+
   perform set_config('evenly.regroup', '1', true);
 
   insert into public.groups (id, name, emoji, base_currency, admin_user_id, invite_token, created_at,
@@ -5149,7 +5367,8 @@ begin
      set placeholder_group_id = p_group_id, updated_at = greatest(updated_at, v_now), row_version = row_version + 1
    where id = any(v_old);
 
-  -- Every bill-side row: new group, folded ids, and a newer updated_at so keepNewer takes the move.
+  -- Every bill-side row moves. Expenses keep the content timestamp; an equal stamp is sufficient
+  -- for a clean client to adopt the new row version. Other rows keep their existing timestamp rule.
   for v_tbl in select * from public._regroup_tables() loop
     v_sets := public._regroup_set_clause(v_tbl.tbl, v_tbl.user_cols, p_group_id, v_now);
     v_where := case when v_tbl.tbl = 'shares'
@@ -5210,7 +5429,7 @@ begin
   foreach c in array p_user_cols loop
     v_sets := v_sets || format('%1$I = coalesce((select m.n from unnest($1, $2) m(o, n) where m.o = t.%1$I), t.%1$I)', c);
   end loop;
-  if exists (select 1 from information_schema.columns
+  if p_tbl <> 'expenses' and exists (select 1 from information_schema.columns
              where table_schema = 'public' and table_name = p_tbl and column_name = 'updated_at') then
     v_sets := v_sets || format('updated_at = greatest(t.updated_at, %s)', p_now);
   end if;
@@ -5272,6 +5491,37 @@ begin
                   join public.shares s on s.id = a.share_id
                  where a.group_id = p_group_id
                  group by a.settlement_id having count(distinct s.expense_id) > 1) then
+    return jsonb_build_object('ok', false, 'code', 'IN_USE');
+  end if;
+
+  -- A later real-account claim has its only active membership here. Also refuse unknown allocation
+  -- targets: undo cannot safely decide which source bill, payment history or screenshot owns them.
+  if exists (
+    select 1 from public.members m
+    join public.users u on u.id = m.placeholder_claimed_by and not u.is_placeholder
+    join public.group_merges gm on gm.new_group_id = m.group_id and gm.new_user_id = m.user_id
+    where m.group_id = p_group_id and gm.undone_at is null
+      and m.placeholder_claim_completed_at is not null
+      and m.placeholder_claim_completed_at >= gm.merged_at
+  ) or exists (
+    select 1 from public.group_merge_bills b
+    join public.expenses e on e.id = b.expense_id and e.deleted_at is null
+    cross join lateral (
+      select e.payer_user_id as user_id
+      union select sh.user_id from public.shares sh where sh.expense_id = e.id and sh.deleted_at is null
+      union select bp.user_id from public.bill_participants bp where bp.expense_id = e.id and bp.deleted_at is null
+    ) person
+    left join public.group_merges gm on gm.new_group_id = b.new_group_id and gm.old_group_id = b.old_group_id
+      and gm.new_user_id = person.user_id and gm.undone_at is null
+    where b.new_group_id = p_group_id and b.undone_at is null and person.user_id is not null
+      and not exists (
+        select 1 from public.members m where m.group_id = b.old_group_id
+          and m.user_id = coalesce(gm.old_user_id, person.user_id)
+      )
+  ) or exists (
+    select 1 from public.settlement_allocations a left join public.shares s on s.id = a.share_id
+    where a.group_id = p_group_id and s.id is null
+  ) then
     return jsonb_build_object('ok', false, 'code', 'IN_USE');
   end if;
 
