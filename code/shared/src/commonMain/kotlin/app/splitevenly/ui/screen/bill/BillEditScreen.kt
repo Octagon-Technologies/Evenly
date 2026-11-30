@@ -1,9 +1,5 @@
 package app.splitevenly.ui.screen.bill
 
-import kotlin.time.Clock
-import app.splitevenly.ui.screen.expense.TitleWithDateRow
-import app.splitevenly.ui.screen.expense.ExpenseDateSheet
-import app.splitevenly.core.time.localToday
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -59,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.splitevenly.core.time.localToday
 import app.splitevenly.domain.expense.perUnitSubunits
 import app.splitevenly.platform.PickSource
 import app.splitevenly.ui.components.ButtonVariant
@@ -67,21 +64,23 @@ import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.EvField
 import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvKeyboardDoneBar
-import app.splitevenly.ui.components.bringIntoViewOnFocus
 import app.splitevenly.ui.components.EvModalScaffold
 import app.splitevenly.ui.components.EvSheetScaffold
 import app.splitevenly.ui.components.EvTextField
 import app.splitevenly.ui.components.EvTopBar
 import app.splitevenly.ui.components.StatusBarScrim
+import app.splitevenly.ui.components.bringIntoViewOnFocus
 import app.splitevenly.ui.components.currencySymbol
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.imeAndDoneBarPadding
 import app.splitevenly.ui.components.moneySubunits
 import app.splitevenly.ui.components.topHairline
+import app.splitevenly.ui.screen.expense.ExpenseDateSheet
 import app.splitevenly.ui.screen.expense.PickedReceiptStrip
 import app.splitevenly.ui.screen.expense.PickedReceiptUi
 import app.splitevenly.ui.screen.expense.StagedReceiptViewer
+import app.splitevenly.ui.screen.expense.TitleWithDateRow
 import app.splitevenly.ui.screen.expense.UndoRemoval
 import app.splitevenly.ui.screen.expense.format2dp
 import app.splitevenly.ui.theme.EvenlyTheme
@@ -90,6 +89,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.roundToLong
+import kotlin.time.Clock
 
 /** Which price the user is entering — the per-unit ("each") or the whole-line ("total"). */
 enum class PriceDriver { EACH, TOTAL }
@@ -178,6 +178,7 @@ data class EditBillSubmit(
     val expenseDate: String? = null,
     /** Where a new bill goes once saved: the review screen's two buttons pick it, the editor leaves it to the chooser. */
     val next: BillNext = BillNext.Choose,
+    val currency: String? = null,
 )
 
 /** After a new bill saves: ask how people will pick, assign on this phone, or share the link. */
@@ -386,10 +387,10 @@ fun BillEditScreen(
     suspend fun persist(
         snap: EditBillSubmit,
         ids: List<Int>,
-    ) {
+    ): Boolean =
         saveLock.withLock {
-            if (snap == lastSubmitted || snap.title.isEmpty() || snap.items.isEmpty()) return
-            val saved = onSave(snap) ?: return
+            if (snap == lastSubmitted || snap.title.isEmpty() || snap.items.isEmpty()) return@withLock true
+            val saved = onSave(snap) ?: return@withLock false
             val byIndex = ids.zip(saved).toMap()
             // Hand the new ids to the rows they belong to, but only if the row is still the same line.
             items =
@@ -402,8 +403,8 @@ fun BillEditScreen(
             lastSubmitted = snap.copy(items = snap.items.mapIndexed { k, r -> r.copy(id = saved.getOrNull(k) ?: r.id) })
             savedPinned = scrollState.value > 0
             savedSignal++
+            true
         }
-    }
 
     LaunchedEffect(submit, title, participants.isNotEmpty()) {
         if (lastSubmitted == null && initial != null) {
@@ -444,8 +445,12 @@ fun BillEditScreen(
         val snap = submit
         val idx = rows.map { it.first }
         scope.launch {
-            persist(snap, idx)
-            onBack()
+            if (persist(snap, idx) || force) {
+                onBack()
+            } else {
+                leaving = false
+                leaveNoticeText = "Couldn't save this bill. Check the amounts and try again, or leave without these changes."
+            }
         }
     }
     BackHandler(enabled = true) { leave(force = false) }
@@ -498,7 +503,13 @@ fun BillEditScreen(
                 }
 
                 TitleWithDateRow(expenseDate, today, onDateClick = { showDateSheet = true }, titleLabel = "Name") {
-                    EvTextField(title, { title = it }, placeholder = "Dinner at Tavolo", isError = leaveNoticeText != null && title.isBlank())
+                    EvTextField(
+                        title,
+                        { title = it },
+                        placeholder = "Dinner at Tavolo",
+                        isError =
+                            leaveNoticeText != null && title.isBlank(),
+                    )
                 }
 
                 // The bill's receipt pages sit under its name: what was scanned, then what it became.
@@ -980,7 +991,11 @@ private fun LabeledPriceField(
 ) {
     val c = EvenlyTheme.colors
     val shape = RoundedCornerShape(10.dp)
-    Column(modifier.bringIntoViewOnFocus(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(
+        modifier.bringIntoViewOnFocus(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
         // Active (source-of-truth) is signalled by the blue ring + subtle fill + a bolder white label —
         // NOT by colouring the value blue. Blue digits on the dark field read poorly; white stays legible
         // and the border carries the "this is the one I'm editing" cue.

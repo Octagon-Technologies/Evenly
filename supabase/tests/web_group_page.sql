@@ -19,6 +19,8 @@ declare
   v_ids text[];
   v_share_alice text;
   v_edit text;
+  request_id uuid := gen_random_uuid();
+  payment_id text;
   now_ms bigint := 1800000000000;
 begin
   insert into public.groups (id, name, invite_token, created_at, created_by, updated_at)
@@ -43,6 +45,17 @@ begin
   if not exists (select 1 from public.expense_history where expense_id = e1 and type = 'CREATED' and actor_user_id = alice) then
     raise exception 'create: no CREATED history';
   end if;
+
+  -- A batch with one new name and one collision leaves no partial roster writes.
+  res := public.write_web_expense_with_people(jsonb_build_object(
+    'p_group_id', g, 'p_actor', alice, 'p_expense_id', e2, 'p_now', now_ms,
+    'p_title', 'No ghost members', 'p_amount', 600, 'p_currency', 'USD',
+    'p_date', '2026-11-02', 'p_payer', joe, 'p_split_mode', 'EVEN',
+    'p_people', jsonb_build_array(jsonb_build_object('new_name', 'Temporary guest'),
+      jsonb_build_object('new_name', 'Bob'))), true);
+  if res->>'reason' is distinct from 'NAME_TAKEN' or
+     exists (select 1 from public.users where placeholder_group_id = g and display_name = 'Temporary guest')
+  then raise exception 'a rejected expense changed its roster: %', res; end if;
 
   -- 2. EXACT must add up, and everyone must be in the group.
   begin
@@ -91,13 +104,24 @@ begin
   if (res->>'ok')::boolean then raise exception 'paid myself'; end if;
   -- "Alice paid me $1.00 of Taxi", recorded by Joe (the person paid): partial, scoped, and attributed to
   -- Joe, so the push goes to Alice rather than back to the person who typed it.
-  res := public.record_web_group_payment(g, alice, joe, 'USD', 100, null, now_ms, e2, joe);
+  res := public.record_web_group_payment_once(g, alice, joe, 'USD', 100, null, now_ms, e2, joe, request_id);
   if not (res->>'ok')::boolean then raise exception 'received: %', res; end if;
-  if (select created_by from public.settlements where id = res->>'settlement_id') <> joe then
+  payment_id := res->>'settlement_id';
+  res := public.record_web_group_payment_once(g, alice, joe, 'USD', 100, null, now_ms + 1, e2, joe, request_id);
+  if res->>'settlement_id' is distinct from payment_id then raise exception 'retry created a second payment: %', res; end if;
+  res := public.record_web_group_payment_once(g, alice, joe, 'USD', 50, null, now_ms + 2, e2, joe, request_id);
+  if res->>'reason' is distinct from 'INVALID' then raise exception 'reused request with a new amount: %', res; end if;
+  if (select created_by from public.settlements where id = payment_id) <> joe then
     raise exception 'received: created_by is not the recorder';
   end if;
   select public._share_remaining(id) into v from public.shares where expense_id = e2 and user_id = alice;
   if v <> 134 then raise exception 'received: e2 remaining % not 134', v; end if;
+
+  res := public.apply_web_expense_edit(e1, g, bob, 1, null, null, bob, null, null, now_ms + 1);
+  if res->>'reason' is distinct from 'INVALID' or
+    (select payer_user_id from public.expenses where id = e1) is distinct from joe then
+    raise exception 'an edit transferred a recorded payment to another payer: %', res;
+  end if;
 
   -- 5. Edit: a stale base is refused and changes nothing.
   res := public.apply_web_expense_edit(e1, g, bob, 99, null, 1200, null, null, null, now_ms + 1);

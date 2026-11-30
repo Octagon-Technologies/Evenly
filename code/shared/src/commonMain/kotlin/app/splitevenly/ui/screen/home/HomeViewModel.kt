@@ -8,6 +8,7 @@ import app.splitevenly.core.time.nowEpochMillis
 import app.splitevenly.data.remote.supabase.HydrationTracker
 import app.splitevenly.data.remote.supabase.ListReadiness
 import app.splitevenly.domain.auth.AuthSession
+import app.splitevenly.domain.balance.Debt
 import app.splitevenly.domain.group.Group
 import app.splitevenly.domain.group.NewGroup
 import app.splitevenly.domain.repository.ExpenseRepository
@@ -125,12 +126,10 @@ class HomeViewModel(
         ) { members, debts, groupExpenses ->
             // Both directions, never one net (D-02): "you owe $50" beside "you're owed $100" is what the
             // Balances tab shows, and a net "$50 owed" here would be the same mismatch again.
-            val oweSubunits = if (archived) 0L else debts.filter { it.debtorUserId == uid }.sumOf { it.amountSubunits }
-            val owedSubunits = if (archived) 0L else debts.filter { it.creditorUserId == uid }.sumOf { it.amountSubunits }
+            val balances = if (archived) emptyList() else homeBalances(debts, uid)
             group.toCard(
                 memberCount = members.size.coerceAtLeast(1),
-                oweSubunits = oweSubunits,
-                owedSubunits = owedSubunits,
+                balances = balances,
                 hasExpenses = groupExpenses.isNotEmpty(),
             )
         }
@@ -162,10 +161,19 @@ class HomeViewModel(
     }
 }
 
+internal fun homeBalances(
+    debts: List<Debt>,
+    viewer: UserId,
+): List<HomeBalance> =
+    debts
+        .filter { it.creditorUserId == viewer || it.debtorUserId == viewer }
+        .groupBy { (it.creditorUserId == viewer) to it.currency }
+        .map { (key, rows) -> HomeBalance(key.first, key.second, rows.sumOf { it.amountSubunits }) }
+        .sortedWith(compareBy(HomeBalance::owedToViewer, HomeBalance::currency))
+
 private fun Group.toCard(
     memberCount: Int,
-    oweSubunits: Long,
-    owedSubunits: Long,
+    balances: List<HomeBalance>,
     hasExpenses: Boolean,
 ): GroupCardUi =
     GroupCardUi(
@@ -178,24 +186,18 @@ private fun Group.toCard(
         status =
             when {
                 !hasExpenses -> GroupBalanceStatus.Empty
-                oweSubunits > 0L -> GroupBalanceStatus.Owe
-                owedSubunits > 0L -> GroupBalanceStatus.Owed
+                balances.any { !it.owedToViewer } -> GroupBalanceStatus.Owe
+                balances.isNotEmpty() -> GroupBalanceStatus.Owed
                 else -> GroupBalanceStatus.Settled
             },
-        amount =
-            when {
-                oweSubunits > 0L -> oweSubunits / 100.0
-                owedSubunits > 0L -> owedSubunits / 100.0
-                else -> null
-            },
-        // Only when both directions are open: the card then shows a line for each.
-        alsoOwedAmount = if (oweSubunits > 0L && owedSubunits > 0L) owedSubunits / 100.0 else null,
+        amount = null,
+        balances = balances,
         last =
             when {
                 !hasExpenses -> "No expenses yet"
-                oweSubunits > 0L && owedSubunits > 0L -> "You owe and you're owed"
-                oweSubunits > 0L -> "You owe"
-                owedSubunits > 0L -> "You're owed"
+                balances.any { !it.owedToViewer } && balances.any { it.owedToViewer } -> "You owe and you're owed"
+                balances.any { !it.owedToViewer } -> "You owe"
+                balances.any { it.owedToViewer } -> "You're owed"
                 else -> "All settled up"
             },
     )

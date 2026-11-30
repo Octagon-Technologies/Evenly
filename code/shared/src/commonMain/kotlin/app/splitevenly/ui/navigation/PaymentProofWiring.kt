@@ -14,6 +14,7 @@ import app.splitevenly.data.upload.ReceiptUploadManager
 import app.splitevenly.data.upload.StagedReceipt
 import app.splitevenly.domain.activity.PaymentProof
 import app.splitevenly.domain.activity.ReceiptUpload
+import app.splitevenly.domain.activity.ReceiptUploadStatus
 import app.splitevenly.domain.repository.ActivityRepository
 import app.splitevenly.platform.FilePicker
 import app.splitevenly.platform.PickKind
@@ -47,8 +48,8 @@ class PaymentProofs internal constructor(
             proofId = proof?.id,
             proofUrl = proof?.url,
             proofMine = proof != null && proof.uploadedBy == viewer,
-            // A failed upload keeps showing as in flight: the queue retries it on the next reconnect.
-            proofUploadingModel = up?.let { "file://${it.localPath}" },
+            proofUploadingModel = up?.takeUnless { it.status == ReceiptUploadStatus.FAILED }?.let { "file://${it.localPath}" },
+            proofFailed = up?.status == ReceiptUploadStatus.FAILED,
         )
     }
 
@@ -70,7 +71,8 @@ class PaymentProofs internal constructor(
 
     /** Pick, then attach straight away: for a payment that is already recorded. */
     suspend fun pickAndAttach(chainId: String) {
-        pick()?.let { attach(chainId, it) }
+        val failed = pending[chainId]?.takeIf { it.status == ReceiptUploadStatus.FAILED }
+        if (failed != null) uploads?.retry(failed.id) else pick()?.let { attach(chainId, it) }
     }
 
     suspend fun remove(proofId: String) {

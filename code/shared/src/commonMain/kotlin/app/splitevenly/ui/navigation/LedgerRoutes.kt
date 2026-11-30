@@ -133,6 +133,7 @@ fun AddExpenseRoute(
     var scanFiles by remember { mutableStateOf<List<PickedFile>>(emptyList()) }
     var billReceipts by remember { mutableStateOf<List<StagedReceipt>>(emptyList()) }
     var scanJob by remember { mutableStateOf<Job?>(null) }
+    var stagingJob by remember { mutableStateOf<Job?>(null) }
     // Scan-funnel analytics bookkeeping: the source of the in-flight scan (for scan_started/scan_cancelled)
     // and its start time (for duration_ms). Neither is user-facing state, just event properties.
     var scanSource by remember { mutableStateOf<PickSource?>(null) }
@@ -180,9 +181,17 @@ fun AddExpenseRoute(
         // scanJob gets cancelled, and this must not go with it.
         val superseded = billReceipts
         if (staged != null) billReceipts = staged
-        scope.launch {
-            if (staged == null) billReceipts = uploadManager?.stage(files).orEmpty()
-            uploadManager?.discardStaged(superseded)
+        if (staged == null) {
+            val previousStage = stagingJob
+            stagingJob =
+                scope.launch {
+                    previousStage?.join()
+                    val previous = billReceipts
+                    billReceipts = uploadManager?.stage(files).orEmpty()
+                    uploadManager?.discardStaged(previous)
+                }
+        } else {
+            scope.launch { uploadManager?.discardStaged(superseded.filter { old -> staged.none { it.id == old.id } }) }
         }
         scanJob =
             scope.launch {
@@ -267,10 +276,14 @@ fun AddExpenseRoute(
                     AnalyticsEvents.SCAN_SOURCE_CHOSEN,
                     mapOf("source" to source.name.lowercase(), "group_id" to gid.value),
                 )
-                scope.launch {
-                    val picked = filePicker.pick(source, PickKind.ImageOrPdf)
-                    runScan((picked as? AppResult.Ok)?.value.orEmpty(), source)
-                }
+                if (saving) return@wrap
+                val previousStage = stagingJob
+                stagingJob =
+                    scope.launch {
+                        previousStage?.join()
+                        val picked = filePicker.pick(source, PickKind.ImageOrPdf)
+                        runScan((picked as? AppResult.Ok)?.value.orEmpty(), source)
+                    }
             },
         onCancelScan = {
             if (scanState is ScanUiState.Working) {
@@ -286,7 +299,7 @@ fun AddExpenseRoute(
             scanJob?.cancel()
             scanState = ScanUiState.Idle
         },
-        onRetryScan = { scanSource?.let { runScan(scanFiles, it) } },
+        onRetryScan = { scanSource?.let { runScan(scanFiles, it, staged = billReceipts.takeIf { pages -> pages.isNotEmpty() }) } },
         onDismissScan = { scanState = ScanUiState.Idle },
         onSplitApproachChosen = { approach ->
             analytics?.capture(
@@ -305,9 +318,10 @@ fun AddExpenseRoute(
                     // Compress + persist off the main thread, then the thumbnail appears. No wait for save.
                     if (picked is AppResult.Ok && picked.value.isNotEmpty()) {
                         val superseded = pickedReceipts
-                        quickRead.start(picked.value, source)
+                        quickRead.clear()
                         pickedReceipts = uploadManager?.stage(picked.value).orEmpty()
                         uploadManager?.discardStaged(superseded)
+                        quickRead.start(picked.value, source)
                     }
                 }
             },
@@ -328,9 +342,10 @@ fun AddExpenseRoute(
         },
         onSave = { submit ->
             val me = userId
-            if (me != null && submit.shares.isNotEmpty()) {
+            if (!saving && me != null && submit.shares.isNotEmpty()) {
                 saving = true
                 scope.launch {
+                    stagingJob?.join()
                     val shares =
                         submit.shares.map { s ->
                             NewShare(
@@ -377,9 +392,11 @@ fun AddExpenseRoute(
         },
         onSaveItemized = { submit ->
             val me = userId ?: return@AddExpenseScreen
+            if (saving) return@AddExpenseScreen
             saving = true
             notice = null
             scope.launch {
+                stagingJob?.join()
                 val extras =
                     BillExtrasInput(
                         taxSubunits = submit.taxSubunits,
@@ -394,7 +411,7 @@ fun AddExpenseRoute(
                         NewBill(
                             groupId = gid,
                             title = submit.title,
-                            currency = currency,
+                            currency = submit.currency ?: currency,
                             expenseDate = submit.expenseDate ?: Clock.System.localToday(),
                             // The shared header's "Paid by" carries over; fall back to me if it's blank.
                             payerUserId = submit.payerUserId?.takeIf { it.isNotBlank() }?.let { UserId(it) } ?: me,
@@ -449,7 +466,6 @@ fun EditExpenseRoute(
     val eid = remember(expenseId) { ExpenseId(expenseId) }
     val gid = remember(groupId) { GroupId(groupId) }
     val detail by remember(eid) { expenses.observeExpense(eid) }.collectAsStateWithLifecycle(null)
-    val group by remember(gid) { groups.observeGroup(gid) }.collectAsStateWithLifecycle(null)
     val categories by remember(gid) { categoriesRepo.observeCategories(gid) }.collectAsStateWithLifecycle(CategoryDefaults.all)
     val members by remember(gid) { groups.observeMembers(gid) }.collectAsStateWithLifecycle(emptyList())
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
@@ -465,7 +481,7 @@ fun EditExpenseRoute(
         return
     }
     val e = ews.expense
-    val currency = group?.baseCurrency ?: e.currency
+    val currency = e.currency
     // Real members drive the participant chips; fall back to the share roster while members still load.
     val participants =
         members

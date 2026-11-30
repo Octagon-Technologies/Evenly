@@ -228,8 +228,8 @@ it in the People tests. Ship this first; it does not depend on anything else her
 ## 7. Slices (each a commit, green on both platforms)
 
 - [x] **0. Reconcile with local.** Done 2026-11-28: `bfabfd3` is in `feat/feedback-nov-2026`; Room at 36; §5.1 bug still present at `People.kt:201`. **Local is ahead of this doc in one place:** W1 (`223d086`, `balances-no-netting.md`) already rebuilt the group Balances tab as *You owe* / *Owes you* with no netting, expandable per-expense rows, a double-payment alert and a Payments list. Slice 5 must carry all of those into the scoped People screen, not just the balance rows.
-- [ ] **1. Alias claimed placeholders in People** (§5.1). Domain + test only.
-- [ ] **2. "You owe" in the domain**: PeopleBalances returns both directions, no netting, plus group-scoped variant. Tests.
+- [x] **1. Alias claimed placeholders in People** (§5.1). Domain + test only.
+- [x] **2. "You owe" in the domain**: PeopleBalances returns both directions, no netting, plus group-scoped variant. Tests.
 - [ ] **3. Mockups** (`design/brainstorm/`): People with filter + both sections + scope labels; in-group entry; offer card on Groups home. Owner signs off.
 - [ ] **4. People screen**: filter, *You owe* section, scope labels, Record payment both directions.
 - [ ] **5. Group tab → scoped People**: replace `GroupBalancesTab` content, scope chip, "See all groups". Carry the double-payment alert to the top. Replace the inline Payments list with the "Payments ›" row and a new Payments screen (O7): your payments only, filter-aware, reusing `PaymentEditOverlays`.

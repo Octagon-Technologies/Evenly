@@ -60,7 +60,7 @@ class QuickSplitCardTest {
         assertEquals("1 of 2 paid", c.last)
         assertEquals("Dinner at Nobu", c.name)
         assertEquals(GroupBalanceStatus.Owed, c.status)
-        assertEquals(4.0, c.amount)
+        assertEquals(listOf(HomeBalance(true, "USD", 400)), c.balances)
         assertFalse(c.quick!!.allSettled)
     }
 
@@ -68,7 +68,14 @@ class QuickSplitCardTest {
     fun anItemizedBillNobodyClaimedIsNotSettled() {
         val c = card(bill(3000, Triple(me, 0, 0)))
         assertFalse(c.quick!!.allSettled)
+        assertEquals(GroupBalanceStatus.Empty, c.status)
         assertEquals("0 of 2 paid", c.last)
+    }
+
+    @Test
+    fun mixedCurrenciesAndDirectionsStaySeparateOnHome() {
+        val balances = homeBalances(listOf(Debt(me, ann, "USD", 1000), Debt(me, joe, "EUR", 1000), Debt(ann, me, "EUR", 500)), me)
+        assertEquals(listOf(HomeBalance(false, "EUR", 1000), HomeBalance(false, "USD", 1000), HomeBalance(true, "EUR", 500)), balances)
     }
 
     @Test

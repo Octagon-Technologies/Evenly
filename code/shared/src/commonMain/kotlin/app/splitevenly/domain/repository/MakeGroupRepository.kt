@@ -23,6 +23,9 @@ sealed interface RegroupResult {
     /** The group has been used as a group, so Back to one-time bills is no longer possible. */
     data object InUse : RegroupResult
 
+    /** The move committed, but the updated ledger could not be pulled yet. */
+    data object AwaitingSync : RegroupResult
+
     /** Needs the network, and there was none. Nothing changed. */
     data object Offline : RegroupResult
 

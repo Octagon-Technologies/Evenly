@@ -122,35 +122,59 @@ export class GroupStore {
   }
 
   async load(): Promise<void> {
+    if (this.phase === 'gone') return;
     if (!this.view) this.phase = 'loading';
     try {
-      this.view = await groupApi.view(this.token, this.sessionToken);
+      const view = await groupApi.view(this.token, this.sessionToken);
+      if ((this.phase as GroupPhase) === 'gone') return;
+      this.view = view;
       this.phase = 'ready';
     } catch (e) {
-      if (e instanceof ApiError && (e.isTerminal || e.code === 'SESSION_REQUIRED')) this.phase = 'gone';
+      if (e instanceof ApiError && (e.isTerminal || e.code === 'SESSION_REQUIRED')) this.#markGone();
       else if (!this.view) this.phase = 'failed';
     }
   }
 
-  /** "I paid Joe", across bills or for one ([expenseId]). Returns null when it landed, or what to tell the guest. */
-  async pay(debt: Debt, amountSubunits: number, expenseId: string | null = null, proof: ProofFile | null = null): Promise<string | null> {
-    return this.#write(async () => {
-      // A debt owed TO the guest is "they paid me": the guest records money they received.
+  #paymentRequests = new Map<string, string>();
+
+  paymentRequestId(debt: Debt, amountSubunits: number, expenseId: string | null): string {
+    const key = this.#paymentRequestKey(debt, amountSubunits, expenseId);
+    const pending = this.#paymentRequests.get(key) ?? this.#readPaymentRequest(key);
+    if (pending) return pending;
+    const id = crypto.randomUUID();
+    this.#paymentRequests.set(key, id);
+    try { sessionStorage.setItem(key, id); } catch { /* The current page can still retry without storage. */ }
+    return id;
+  }
+
+  #paymentRequestKey(debt: Debt, amountSubunits: number, expenseId: string | null): string {
+    return 'evenly:group-payment:' + JSON.stringify(
+      [this.token, debt.debtorUserId, debt.creditorUserId, debt.currency, amountSubunits, expenseId],
+    );
+  }
+
+  #readPaymentRequest(key: string): string | null {
+    try { return sessionStorage.getItem(key); } catch { return null; }
+  }
+
+  /** Record the ledger entry. The screenshot belongs to a separate write against its saved ID. */
+  async pay(
+    debt: Debt, amountSubunits: number, expenseId: string | null, requestId: string,
+  ): Promise<{ problem: string | null; settlementId: string | null }> {
+    let settlementId: string | null = null;
+    const problem = await this.#write(async () => {
       const received = debt.creditorUserId === this.me;
       const party = received ? { fromUserId: debt.debtorUserId } : { toUserId: debt.creditorUserId };
-      const res = await groupApi.pay(this.token, this.sessionToken, party, debt.currency, amountSubunits, expenseId);
+      const res = await groupApi.pay(this.token, this.sessionToken, party, debt.currency, amountSubunits, expenseId, requestId);
+      const key = this.#paymentRequestKey(debt, amountSubunits, expenseId);
+      this.#paymentRequests.delete(key);
+      try { sessionStorage.removeItem(key); } catch { /* The in-memory request was already cleared. */ }
       if (!res.ok) return refusal(res);
-      capture(received ? 'group_web_payment_received' : 'group_web_paid', { proof: !!proof });
-      if (proof && res.settlementId) {
-        // The payment already counts; a screenshot that fails to upload must not read as a failed payment.
-        try {
-          await groupApi.paymentProof(this.token, this.sessionToken, res.settlementId, proof);
-        } catch {
-          return 'Payment recorded, but the screenshot did not upload. Open the bill to add it again.';
-        }
-      }
+      settlementId = res.settlementId ?? null;
+      capture(received ? 'group_web_payment_received' : 'group_web_paid', {});
       return null;
     });
+    return { problem, settlementId };
   }
 
   /** Attach (replace) or, with [file] null, remove a payment's screenshot. */
@@ -233,7 +257,13 @@ export class GroupStore {
     }
   }
 
+  #markGone(): void {
+    this.view = null;
+    this.phase = 'gone';
+  }
+
   async #write(run: () => Promise<string | null>): Promise<string | null> {
+    if (this.busy) return 'Wait for the current action to finish.';
     this.busy = true;
     try {
       const problem = await run();
@@ -245,9 +275,9 @@ export class GroupStore {
         await this.load();
         return 'This name is linked to an Evenly account now. Make changes in the app.';
       }
-      if (e instanceof ApiError && e.isTerminal) {
-        this.phase = 'gone';
-        return null;
+      if (e instanceof ApiError && (e.isTerminal || e.code === 'SESSION_REQUIRED')) {
+        this.#markGone();
+        return 'This group session has ended. Open the invite link to rejoin.';
       }
       return e instanceof ApiError && e.code === 'NETWORK'
         ? "That didn't go through. Check your connection and try again."

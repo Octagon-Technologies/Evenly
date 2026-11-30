@@ -42,6 +42,8 @@
   let picked = $state<Debt | null>(first);
   let text = $state(first ? amount(first.amountSubunits, first.currency) : '');
   let problem = $state<string | null>(null);
+  let saving = $state(false);
+  let settlementId = $state<string | null>(null);
   let proof = $state<ProofFile | null>(null);
   // "They paid me": the guest is the one owed, so the other person is the debtor.
   const received = $derived(!!picked && picked.creditorUserId === store.me);
@@ -54,6 +56,7 @@
   }
 
   async function save() {
+    if (saving || store.busy || settlementId) return;
     if (!picked) {
       problem = 'Pick who you paid.';
       return;
@@ -69,15 +72,50 @@
         : `That's more than you owe ${other} (${money(picked.amountSubunits, picked.currency)}).`;
       return;
     }
-    const who = other;
-    const res = await store.pay(picked, subunits, forExpense?.id ?? null, proof);
-    if (res) problem = res;
-    else ondone(`Recorded. ${who} will see it.`);
+    const expenseId = forExpense?.id ?? null;
+    const debt = picked;
+    const requestId = store.paymentRequestId(debt, subunits, expenseId);
+    saving = true;
+    problem = null;
+    try {
+      const res = await store.pay(debt, subunits, expenseId, requestId);
+      if (!res.settlementId) {
+        problem = res.problem ?? 'Could not confirm the payment. Try again.';
+        return;
+      }
+      settlementId = res.settlementId;
+      await attachProof(res.settlementId);
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function attachProof(id: string) {
+    if (proof && await store.setProof(id, proof)) {
+      problem = 'Payment recorded. The screenshot did not upload.';
+      return;
+    }
+    ondone(`Recorded. ${other} will see it.`);
+  }
+
+  async function retryProof() {
+    if (!settlementId || saving || store.busy) return;
+    saving = true;
+    try {
+      await attachProof(settlementId);
+    } finally {
+      saving = false;
+    }
   }
 </script>
 
 <!-- SettleSingleSheet (ui/screen/settle/SettleSingleSheet.kt): Lg avatar, "Pay X", Amount, the action. -->
-<Sheet title={received ? 'Record a payment' : 'Settle up'} {onclose}>
+<Sheet title={received ? 'Record a payment' : 'Settle up'} onclose={() => { if (!saving) onclose(); }}>
+  {#if settlementId}
+    {#if problem}<div class="note note--amber" role="alert">{problem}</div>{/if}
+    <button type="button" class="btn" disabled={saving || store.busy} onclick={retryProof}>Retry screenshot</button>
+    <button type="button" class="link" disabled={saving} onclick={() => ondone(`Recorded. ${other} will see it.`)}>Done</button>
+  {:else}
   {#if picked}
     <div class="who">
       <Avatar name={other} size="lg" />
@@ -95,7 +133,7 @@
     <span class="flbl">Who did you pay?</span>
     <div class="chips" style="margin:0 0 16px">
       {#each debts as d (d.creditorUserId + d.currency)}
-        <button type="button" class="chip chip--pick" class:chip--picked={picked === d} onclick={() => pick(d)}>
+        <button type="button" class="chip chip--pick" class:chip--picked={picked === d} disabled={saving} onclick={() => pick(d)}>
           <Avatar name={store.name(d.creditorUserId)} />{store.name(d.creditorUserId)}
         </button>
       {/each}
@@ -112,6 +150,7 @@
         inputmode="decimal"
         placeholder="0.00"
         aria-label={received ? `What ${other} paid you` : 'What you paid'}
+        disabled={saving}
         bind:value={text}
       />
     </div>
@@ -123,7 +162,7 @@
     <ProofPicker otherName={other} value={proof} onchange={(f) => (proof = f)} />
   {/if}
   {#if problem}<div class="note note--amber" role="alert">{problem}</div>{/if}
-  <button type="button" class="btn" aria-busy={store.busy} onclick={save}>
+  <button type="button" class="btn" aria-busy={saving} disabled={saving || store.busy} onclick={save}>
     {picked ? (received ? `${other} paid me` : `I paid ${other}`) : 'Record payment'}
   </button>
   <p class="helper center" style="margin-top:10px">
@@ -133,6 +172,7 @@
       {picked ? `${other} gets` : 'They get'} a notification and can say if it didn't arrive.
     {/if}
   </p>
+  {/if}
 </Sheet>
 
 <style>

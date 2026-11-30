@@ -8,7 +8,10 @@ verified 2026-08-01). The client half of these rules is in
 
 Migrations are **additive and idempotent** — `alter table … add column if not exists … default …`. Apply via
 the dashboard SQL editor or the Supabase MCP `apply_migration`. First-time project setup is in `SETUP.md`
-(same directory).
+(same directory). A multi-function rollout keeps its forward and rollback SQL in `rollouts/`, both
+extracted from `schema.sql` so the hosted bodies stay byte-equal to it. Before applying, compare hosted
+function bodies with a local `main` build (strip comments: hosted bodies carry none) so a `create or
+replace` cannot silently overwrite drift.
 
 **A new column on a synced entity MUST land here first.** The client's full-row upsert sends every field, so
 a column the server lacks breaks **all** sync for that table, not just that column. Server migration
@@ -151,8 +154,12 @@ bill, must be added there**, or a move leaves its rows behind in a retired group
 full-row upsert would otherwise push a moved row straight back from a stale device. Same reason it is a
 trigger and not a policy as `settlement_party_guard`. The RPCs pass it, and `settlement_party_guard`, with
 the transaction-local `evenly.regroup` flag and clear it before returning. Never set that flag anywhere else.
+It also takes `FOR KEY SHARE` on the row's group, which conflicts with the `FOR UPDATE` the move and undo
+take: that lock is what stops an undo from stranding a bill written at the same moment. Keep it a key-share
+lock so ordinary writes never queue behind a group rename.
 
-Proof: `supabase/tests/make_group.sql` (rolls back; "MAKE GROUP: ALL PASSED" is green).
+Proof: `supabase/tests/make_group.sql` (rolls back; "MAKE GROUP: ALL PASSED" is green). Concurrency needs
+two live sessions, so `supabase/tests/races/races.sh` runs against a throwaway database instead.
 
 ## The guest's Zone-2 write path — the one thing `merge_expense` cannot do
 
@@ -187,6 +194,9 @@ Same shape as the bill-scoped guest RPCs below: all **service-role only**, all t
   first, ceiling = what `from` owes `to` in that currency. An advisory lock per pair keeps two taps from
   both passing the ceiling. `p_actor` (default `from`) is `created_by`: a guest recording "Bob paid me" passes
   themselves as actor and `to`, so `notify_settlement_inserted` tells Bob. A guest is always one side.
+  Current web callers use `record_web_group_payment_once` with a stable request UUID. Its result and the ledger
+  write commit together. A lost response replays the original result, and screenshot retries target its ID.
+  Applied to the hosted project 2026-11-30; the web-claim function and web bundle that call it still deploy after it.
 - **`create_web_expense`** writes EVEN/EXACT shares (EVEN through `_web_even_split`, which matches Kotlin's
   `allocate`: leftover pennies to the lowest ids in `collate "C"` order). ITEMIZED writes lines and
   `bill_participants` and **no shares**: the app re-derives an itemized bill's shares on every pull. A scanned
@@ -536,8 +546,8 @@ email sends inline from `waitlist/index.ts`, gated on `.select()` actually retur
 welcome email has no table write to hang off — an account is a Supabase Auth event, not a row this
 project's own migrations create — so it lives behind `send-welcome-email`, called by the SQL trigger
 `welcome_email_on_signup` on `auth.users` (`schema.sql`). The trigger reads its bearer from Vault
-(`welcome_email_service_key`), which must equal the function's `WELCOME_EMAIL_SECRET`; neither value is in
-a tracked file. **Do not go back to a Studio Database Webhook:** the one this replaced embedded the legacy
+(`welcome_email_service_key`) and its per-project destination from `welcome_email_function_url`. The key
+must equal the function's `WELCOME_EMAIL_SECRET`; neither value is tracked. **Do not go back to a Studio Database Webhook:** the one this replaced embedded the legacy
 service-role JWT in its header and was refused with 403 on every call once the runtime
 `SUPABASE_SERVICE_ROLE_KEY` stopped being that string. The function has no idempotency, so the trigger
 fires only on insert or when an email first appears on an account, never on every update (sign-in

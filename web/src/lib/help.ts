@@ -37,25 +37,20 @@ export type HelpArticle = {
 export const HELP_UPDATED = 'November 2026';
 
 export const ARTICLES: HelpArticle[] = [
-  // Read from: screen/group/GroupHomeScreen.kt, components/EvButton.kt (EvFab), screen/expense/SplitApproachChooser.kt,
-  // AddExpenseScreen.kt, AddExpenseHeader.kt, DivideSplitBody.kt, SplitLogic.kt (segment labels Even/Share/%/Exact).
-  // TODO(feedback-nov): the unified Add expense screen replaces the "How are you splitting this?" chooser.
-  // Rewrite steps 2-3 when it lands; today the uneven modes sit behind the card titled "Split evenly".
   {
     slug: 'split-an-expense-unevenly',
     question: 'How do I split an expense unevenly in Evenly?',
     short: 'Split an expense unevenly',
     answer:
-      'Tap Add expense in the group, choose Split evenly, then under How to split tap %, Share or Exact and set each person\'s part before you save.',
+      'Tap Add expense in the group, choose Percentage, and enter each person\'s percentage before you save.',
     sections: [
       {
         steps: [
           'Open the group. You land on the **Expenses** tab.',
           'Tap **Add expense**.',
-          'On **How are you splitting this?**, tap **Split evenly**. Despite the name, this opens the **Split one amount** editor, which also does uneven splits.',
           'Type what it was for under **What was it for?** and enter the total amount.',
           'Check **Paid by**, and tick everyone sharing the cost under **Who\'s splitting this?**.',
-          'Under **How to split**, tap **%** (percentage), **Share** (shares) or **Exact** (exact amounts), and fill in each person as described below.',
+          'Choose **Percentage** and enter each person\'s share.',
           'Tap **Save expense**.',
         ],
       },
@@ -68,16 +63,8 @@ export const ARTICLES: HelpArticle[] = [
         ],
       },
       {
-        heading: 'Split by shares (Share)',
-        body: [
-          'Use the plus and minus next to each name to set how many shares they take. Someone with 2 shares pays twice as much as someone with 1, which suits a couple paying for two or someone who stayed an extra night.',
-        ],
-      },
-      {
-        heading: 'Split by exact amounts (Exact)',
-        body: [
-          'Type the amount each person owes. The line under the list shows what is still unassigned, for example **$12.00 left to assign**, until it reads **All assigned**.',
-        ],
+        heading: 'Editing an older expense?',
+        body: ['An expense saved with Share or Exact still opens in its original split mode.'],
       },
       {
         heading: 'Splitting a restaurant bill?',
@@ -88,23 +75,19 @@ export const ARTICLES: HelpArticle[] = [
     ],
   },
 
-  // Read from: screen/expense/SplitApproachChooser.kt, bill/ItemizedExpenseBody.kt (scan hero), bill/ReceiptReviewScreen.kt,
-  // bill/BillAssignScreen.kt, bill/BillAssignCard.kt, bill/BillReviewScreen.kt, expense/RestaurantSplitPrompt.kt,
-  // home/HomeScreen.kt + quick/QuickSplitNamesScreen.kt (one-time bill).
-  // TODO(feedback-nov): the unified Add expense screen folds "Split by items" into the same editor; update steps 1-2.
   {
     slug: 'split-a-restaurant-bill-by-item',
     question: 'How do I split a restaurant bill by item?',
     short: 'Split a restaurant bill by item',
     answer:
-      'Add the expense with Split by items, scan the receipt, then tap who had each item, either on your phone or by sharing a link so everyone picks their own.',
+      'Add the expense with By items, scan the receipt, then tap who had each item, either on your phone or by sharing a link so everyone picks their own.',
     sections: [
       {
         steps: [
           'Open the group and tap **Add expense**.',
-          'Tap **Split by items** ("Good for restaurant bills").',
-          'Tap **Scan the receipt** and choose **Camera**, **Photos** or **File or PDF**. Several pages count as one bill.',
-          'On **Review the receipt**, check the items and prices. Tap an item to fix it, tap **Add missing item** for anything the scan missed, and check **Tax and tip**.',
+          'Choose **By items** in the expense editor.',
+          'Tap the receipt card and choose **Camera**, **Photos** or **File or PDF**. Several pages count as one bill.',
+          'Check the items, prices, tax and tip in the editor. Fix any mistakes before continuing.',
           'Tap **Assign items** to assign everything on your phone, or **Share link** to let everyone pick what they had from their own phone.',
           'On **Assign the items**, tap the people who had each item. For a shared dish, tap everyone who shared it and the price is split between them.',
           'Tap **Review assignments**, check who owes what, then tap **Finish splitting**.',

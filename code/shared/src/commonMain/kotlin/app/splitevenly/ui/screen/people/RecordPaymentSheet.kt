@@ -61,6 +61,8 @@ fun RecordPaymentSheet(
     person: Person,
     onDismiss: () -> Unit,
     onSave: (currency: String, split: Map<String, Long>) -> Unit,
+    saving: Boolean = false,
+    saveProblem: String? = null,
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
@@ -207,8 +209,10 @@ fun RecordPaymentSheet(
                     style = t.caption.copy(color = tint, fontWeight = FontWeight.SemiBold),
                 )
             }
+            saveProblem?.let { Text(it, color = c.danger) }
             EvButton(
                 variant = ButtonVariant.Primary,
+                enabled = !saving,
                 onClick = {
                     if (check.addsUp) {
                         onSave(currency, split.filterValues { it > 0 })
@@ -219,7 +223,7 @@ fun RecordPaymentSheet(
                         }
                     }
                 },
-            ) { Text("Save payment") }
+            ) { Text(if (saving) "Saving…" else "Save payment") }
             Spacer(Modifier.width(0.dp))
         }
     }

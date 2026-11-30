@@ -90,6 +90,10 @@ fun PeopleTabRoute(
     val scope = rememberCoroutineScope()
     val profile by profiles.observeProfile().collectAsStateWithLifecycle(null)
     val summary = rememberPeople()
+    val hydration = koinInject<HydrationTracker>()
+    val uid by auth.currentUserId.collectAsStateWithLifecycle()
+    val readiness by remember(uid) { uid?.let { hydration.observeUserReadiness(it.value) } ?: flowOf(ListReadiness.Waiting) }
+        .collectAsStateWithLifecycle(ListReadiness.Waiting)
     val labelsFlow =
         remember {
             auth.currentUserId.flatMapLatest { uid -> uid?.let { people.observeGroupLabels(it) } ?: flowOf(emptyMap()) }
@@ -107,6 +111,8 @@ fun PeopleTabRoute(
         onOpenPerson = onOpenPerson,
         onOpenSettings = onOpenSettings,
         sameNameCards = cards,
+        loadFailure = readiness as? ListReadiness.Failed,
+        onRetry = { uid?.let { scope.launch { hydration.retry(it.value) } } },
         onLinkCard = { card ->
             val me = auth.currentUserId.value ?: return@PeopleListScreen
             answered += card.key
@@ -136,6 +142,8 @@ fun PersonRoute(
     // A link can change which name is the key, so fall back to whichever person now holds the old one.
     val person = summary?.let { s -> (s.owing + s.settled).firstOrNull { it.key == personKey || personKey in it.memberIds } }
     var paying by remember { mutableStateOf(false) }
+    var paymentSaving by remember { mutableStateOf(false) }
+    var paymentProblem by remember { mutableStateOf<String?>(null) }
     val payments = rememberPersonPayments(person)
     Box(Modifier.fillMaxSize()) {
         PersonScreen(
@@ -166,11 +174,30 @@ fun PersonRoute(
         if (paying && person != null) {
             RecordPaymentSheet(
                 person = person,
-                onDismiss = { paying = false },
+                saving = paymentSaving,
+                saveProblem = paymentProblem,
+                onDismiss = {
+                    if (!paymentSaving) {
+                        paying = false
+                        paymentProblem = null
+                    }
+                },
                 onSave = { currency, split ->
                     val me = auth.currentUserId.value ?: return@RecordPaymentSheet
-                    scope.launch {
-                        if (people.recordPayment(me, person, currency, split) is AppResult.Ok) paying = false
+                    if (!paymentSaving) {
+                        paymentSaving = true
+                        paymentProblem = null
+                        scope.launch {
+                            try {
+                                if (people.recordPayment(me, person, currency, split) is AppResult.Ok) {
+                                    paying = false
+                                } else {
+                                    paymentProblem = "The payment was not recorded. Check the current group balances and try again."
+                                }
+                            } finally {
+                                paymentSaving = false
+                            }
+                        }
                     }
                 },
             )

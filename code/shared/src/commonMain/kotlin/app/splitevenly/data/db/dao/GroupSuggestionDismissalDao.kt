@@ -12,6 +12,12 @@ interface GroupSuggestionDismissalDao {
     @Upsert
     suspend fun upsertAll(rows: List<GroupSuggestionDismissalEntity>)
 
+    @Query("UPDATE group_suggestion_dismissals SET id = :canonicalId WHERE id = :oldId")
+    suspend fun adoptCanonicalId(
+        oldId: String,
+        canonicalId: String,
+    )
+
     /** Every local row, tombstones included: the push side of sync. */
     @Query("SELECT * FROM group_suggestion_dismissals")
     suspend fun allForSync(): List<GroupSuggestionDismissalEntity>

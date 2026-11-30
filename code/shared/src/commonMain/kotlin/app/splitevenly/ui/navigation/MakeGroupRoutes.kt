@@ -170,6 +170,19 @@ fun MakeGroupRoute(
                         error = "This needs a connection. Try again when you're online."
                     }
 
+                    RegroupResult.AwaitingSync -> {
+                        error = "Your bills moved. Try again to load the updated group."
+                    }
+
+                    is RegroupResult.Refused -> {
+                        error =
+                            if (result.code == "PAID_ITEMIZED") {
+                                "A bill with item payments must stay where it is."
+                            } else {
+                                "Couldn't make the group. Try again."
+                            }
+                    }
+
                     else -> {
                         error = "Couldn't make the group. Try again."
                     }
@@ -230,6 +243,7 @@ fun SplitBackBanner(
                         is RegroupResult.Done -> onDone()
                         RegroupResult.InUse -> error = "This group has been used, so its bills stay here."
                         RegroupResult.Offline -> error = "This needs a connection. Try again when you're online."
+                        RegroupResult.AwaitingSync -> error = "Your bills moved back. Try again to load them."
                         else -> error = "Couldn't move the bills back. Try again."
                     }
                 }

@@ -1,9 +1,13 @@
 package app.splitevenly.data.repository
 
+import androidx.room.immediateTransaction
+import androidx.room.useWriterConnection
+import app.splitevenly.core.error.AppError
 import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.UserId
 import app.splitevenly.core.time.nowEpochMillis
+import app.splitevenly.data.db.EvenlyDatabase
 import app.splitevenly.data.db.dao.PeopleDao
 import app.splitevenly.data.db.dao.PersonLinkDao
 import app.splitevenly.data.db.entity.GroupEntity
@@ -31,6 +35,7 @@ class PeopleRepositoryImpl(
     private val peopleDao: PeopleDao,
     private val linkDao: PersonLinkDao,
     private val settlements: SettlementRepository,
+    private val db: EvenlyDatabase,
     private val clock: Clock = Clock.System,
 ) : PeopleRepository {
     override fun observePeople(me: UserId): Flow<PeopleSummary> =
@@ -150,25 +155,30 @@ class PeopleRepositoryImpl(
         person: Person,
         currency: String,
         split: Map<String, Long>,
-    ): AppResult<Unit> {
-        for ((groupId, amount) in split) {
-            if (amount <= 0) continue
-            val group = person.groups.firstOrNull { it.groupId == groupId && it.currency == currency } ?: continue
-            val result =
-                settlements.applySettlement(
-                    NewSettlement(
-                        groupId = GroupId(groupId),
-                        fromUserId = UserId(group.memberUserId),
-                        toUserId = me,
-                        paymentCurrency = currency,
-                        paymentAmountSubunits = amount,
-                        createdBy = me,
-                    ),
-                )
-            if (result is AppResult.Err) return result
+    ): AppResult<Unit> =
+        db.useWriterConnection { writer ->
+            writer.immediateTransaction<AppResult<Unit>> {
+                for ((groupId, amount) in split) {
+                    if (amount <= 0) continue
+                    val group =
+                        person.groups.firstOrNull { it.groupId == groupId && it.currency == currency }
+                            ?: rollback(AppResult.Err(AppError.Validation(mapOf("group" to AppError.Validation.Reason.OutOfRange))))
+                    val result =
+                        settlements.applySettlement(
+                            NewSettlement(
+                                groupId = GroupId(groupId),
+                                fromUserId = UserId(group.memberUserId),
+                                toUserId = me,
+                                paymentCurrency = currency,
+                                paymentAmountSubunits = amount,
+                                createdBy = me,
+                            ),
+                        )
+                    if (result is AppResult.Err) rollback(result)
+                }
+                AppResult.Ok(Unit)
+            }
         }
-        return AppResult.Ok(Unit)
-    }
 }
 
 private fun PersonLinkEntity.toNameLink(): NameLink =

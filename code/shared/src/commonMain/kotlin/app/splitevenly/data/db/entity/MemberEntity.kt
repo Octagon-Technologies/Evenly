@@ -39,6 +39,9 @@ data class MemberEntity(
     @ColumnInfo(name = "joined_at")
     val joinedAt: Long,
 
+    @ColumnInfo(name = "joined_by_link_at")
+    val joinedByLinkAt: Long? = null,
+
     @ColumnInfo(name = "left_at")
     val leftAt: Long? = null,
 

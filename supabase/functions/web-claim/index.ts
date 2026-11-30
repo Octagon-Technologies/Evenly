@@ -168,11 +168,18 @@ async function resolveSession(
     .maybeSingle();
   if (!data || data.revoked_at) return null;
 
-  const { data: member } = await sb
+  // `members` has no deleted_at: removal is status LEFT. A failed read must not look like "no session",
+  // or one backend error signs every guest out of the group.
+  const { data: member, error: memberError } = await sb
     .from("members")
-    .select("placeholder_claim_completed_at")
+    .select("status, placeholder_claim_completed_at")
     .eq("group_id", groupId).eq("user_id", data.user_id)
     .maybeSingle();
+  if (memberError) throw new Error(`membership lookup failed: ${memberError.message}`);
+
+  // A removed guest loses the session. A name claimed by an account keeps the limited
+  // claimed-elsewhere state that every writer already refuses.
+  if (!member || (member.status !== "ACTIVE" && !member.placeholder_claim_completed_at)) return null;
 
   await sb.from("web_sessions").update({ last_seen_at: Date.now() }).eq("id", data.id);
   return { id: data.id, user_id: data.user_id, claimedElsewhere: !!member?.placeholder_claim_completed_at };
@@ -1290,23 +1297,28 @@ async function actionGroupPay(
   sb: SupabaseClient,
   body: {
     token?: string; sessionToken?: string; toUserId?: string; fromUserId?: string; currency?: string;
-    amountSubunits?: number; app?: string | null; expenseId?: string | null;
+    amountSubunits?: number; app?: string | null; expenseId?: string | null; requestId?: string;
   },
 ): Promise<Response> {
   return withGroupWriter(sb, body, async ({ ctx, session }) => {
     if (!body.toUserId === !body.fromUserId || !body.currency || !Number.isInteger(body.amountSubunits)) {
       return err("BAD_REQUEST", 400, "one of toUserId or fromUserId, plus currency and amountSubunits, required");
     }
+    if (body.requestId != null && (typeof body.requestId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId))) {
+      return err("BAD_REQUEST", 400, "invalid payment request ID");
+    }
     const from = body.fromUserId ?? session.user_id;
     const to = body.toUserId ?? session.user_id;
-    const { data, error } = await sb.rpc("record_web_group_payment", {
+    const { data, error } = await sb.rpc(body.requestId ? "record_web_group_payment_once" : "record_web_group_payment", {
       p_group_id: ctx.group.id, p_from: from, p_to: to, p_currency: body.currency,
       p_amount: body.amountSubunits, p_payment_app: body.app ?? null, p_now: Date.now(),
       p_expense_id: body.expenseId ?? null, p_actor: session.user_id,
+      ...(body.requestId ? { p_request_id: body.requestId } : {}),
     });
     if (error) return err("BACKEND", 500, error.message);
     return json({
-      ok: data.ok, reason: data.reason ?? null, ceilingSubunits: data.ceiling ?? null,
+      ok: data.ok, reason: data.reason ?? null, detail: data.detail ?? null, ceilingSubunits: data.ceiling ?? null,
       settlementId: data.settlement_id ?? null,
     });
   });
@@ -1452,31 +1464,16 @@ const MAX_NEW_NAMES = 10;
 
 interface PersonIn { userId?: string; newName?: string; exactSubunits?: number }
 
-/** Turns the page's people list into member ids, creating typed-in names first (`add_web_group_name`).
- *  A typed name that already exists is refused rather than silently reused: the page offers the
- *  existing person, and a guest who typed "Bob" past that meant a different Bob (spec §2.4). */
-async function resolvePeople(
-  sb: SupabaseClient, groupId: string, actor: string, people: PersonIn[],
-): Promise<Array<{ user_id: string; exact?: number }> | Response> {
-  if (people.filter((p) => p.newName).length > MAX_NEW_NAMES) return err("BAD_REQUEST", 400, "too many new names");
-  const out: Array<{ user_id: string; exact?: number }> = [];
-  for (const p of people) {
-    let id = p.userId;
-    if (!id && p.newName) {
-      const name = normalizeName(p.newName);
-      if (!name) return err("BAD_REQUEST", 400, "empty name");
-      const { count } = await sb.from("users").select("id", { count: "exact", head: true })
-        .eq("placeholder_group_id", groupId).eq("is_placeholder", true);
-      if ((count ?? 0) >= MAX_PLACEHOLDERS_PER_GROUP) return err("EXPIRED", 410, "too many placeholders");
-      const { data, error } = await sb.rpc("add_web_group_name", {
-        p_group_id: groupId, p_name: name, p_user_id: newId(), p_member_id: newId(), p_actor: actor, p_now: Date.now(),
-      });
-      if (error) return err("BACKEND", 500, error.message);
-      if (!data.created) return json({ ok: false, reason: "NAME_TAKEN", detail: data.name });
-      id = data.user_id as string;
-    }
-    if (!id) return err("BAD_REQUEST", 400, "person needs userId or newName");
-    out.push(p.exactSubunits === undefined ? { user_id: id } : { user_id: id, exact: p.exactSubunits });
+/** Validate names at the edge; the SQL write creates them in the expense transaction. */
+function expensePeople(people: PersonIn[]): Array<Record<string, string | number>> | Response {
+  if (people.filter((p) => p?.newName).length > MAX_NEW_NAMES) return err("BAD_REQUEST", 400, "too many new names");
+  const out: Array<Record<string, string | number>> = [];
+  for (const person of people) {
+    if (!person) return err("BAD_REQUEST", 400, "person required");
+    const name = typeof person.newName === "string" ? normalizeName(person.newName) : "";
+    if (!person.userId && !name) return err("BAD_REQUEST", 400, "person needs userId or newName");
+    const identity: Record<string, string | number> = person.userId ? { user_id: person.userId } : { new_name: name };
+    out.push(person.exactSubunits === undefined ? identity : { ...identity, exact: person.exactSubunits });
   }
   return out;
 }
@@ -1495,7 +1492,7 @@ async function actionGroupExpenseCreate(
   sb: SupabaseClient,
   body: {
     token?: string; sessionToken?: string; title?: string; amountSubunits?: number; currency?: string; date?: string;
-    payerUserId?: string; splitMode?: string; people?: PersonIn[];
+    payerUserId?: string; splitMode?: string; people?: PersonIn[]; requestId?: string;
     items?: Array<{ label?: string; quantity?: number; lineTotalSubunits?: number }>; categoryId?: string | null;
     /** Itemized only, from a scanned receipt: subunits, each split proportionally like an app-made bill. */
     extras?: { tax?: number; tip?: number; gratuity?: number; discount?: number; other?: number } | null;
@@ -1505,10 +1502,14 @@ async function actionGroupExpenseCreate(
     if (!body.splitMode || !SPLIT_MODES.has(body.splitMode) || !Array.isArray(body.people)) {
       return err("BAD_REQUEST", 400, "splitMode and people required");
     }
-    const people = await resolvePeople(sb, ctx.group.id, session.user_id, body.people);
+    const people = expensePeople(body.people);
     if (people instanceof Response) return people;
-    const expenseId = newId();
-    const { data, error } = await sb.rpc("create_web_expense", {
+    if (body.requestId != null && (typeof body.requestId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId))) {
+      return err("BAD_REQUEST", 400, "invalid expense request ID");
+    }
+    const expenseId = body.requestId ?? newId();
+    const { data, error } = await sb.rpc("write_web_expense_with_people", { p_create: true, p_write: {
       p_group_id: ctx.group.id,
       p_actor: session.user_id,
       p_expense_id: expenseId,
@@ -1523,8 +1524,9 @@ async function actionGroupExpenseCreate(
       p_category_id: body.categoryId ?? null,
       p_now: Date.now(),
       p_extras: body.splitMode === "ITEMIZED" && body.extras ? body.extras : null,
-    });
+    } });
     if (error) return rpcRefusal(error);
+    if (!data.ok) return json({ ok: false, reason: data.reason, detail: data.detail ?? null });
     let billToken: string | null = null;
     if (body.splitMode === "ITEMIZED") {
       billToken = (await billTokensFor(sb, ctx.group.id, [expenseId], session.user_id))[expenseId] ?? null;
@@ -1545,13 +1547,13 @@ async function actionGroupExpenseEdit(
 ): Promise<Response> {
   return withGroupWriter(sb, body, async ({ ctx, session }) => {
     if (!body.expenseId) return err("BAD_REQUEST", 400, "expenseId required");
-    let people: Array<{ user_id: string; exact?: number }> | null = null;
+    let people: Array<Record<string, string | number>> | null = null;
     if (Array.isArray(body.people)) {
-      const resolved = await resolvePeople(sb, ctx.group.id, session.user_id, body.people);
+      const resolved = expensePeople(body.people);
       if (resolved instanceof Response) return resolved;
       people = resolved;
     }
-    const { data, error } = await sb.rpc("apply_web_expense_edit", {
+    const { data, error } = await sb.rpc("write_web_expense_with_people", { p_create: false, p_write: {
       p_expense_id: body.expenseId,
       p_group_id: ctx.group.id,
       p_actor: session.user_id,
@@ -1562,9 +1564,9 @@ async function actionGroupExpenseEdit(
       p_split_mode: body.splitMode ?? null,
       p_people: people,
       p_now: Date.now(),
-    });
+    } });
     if (error) return rpcRefusal(error);
-    return json({ ok: data.ok, reason: data.reason ?? null, changed: data.changed ?? false, editId: data.edit_id ?? null });
+    return json({ ok: data.ok, reason: data.reason ?? null, detail: data.detail ?? null, changed: data.changed ?? false, editId: data.edit_id ?? null });
   });
 }
 

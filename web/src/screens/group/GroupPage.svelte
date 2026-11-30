@@ -45,7 +45,7 @@
     void store.load();
     // A light poll so a bill the app user just added shows up without a manual refresh.
     const timer = setInterval(() => {
-      if (!document.hidden && !store.busy) void store.load();
+      if (!document.hidden && !store.busy && store.phase !== 'gone') void store.load();
     }, 30_000);
     return () => clearInterval(timer);
   });
@@ -72,12 +72,12 @@
   const opened = $derived(view?.expenses.find((e) => e.id === openId) ?? null);
 
   /** The expenses behind one person's balance with the guest, for the card's breakdown. */
-  function linesFor(peer: string, owedToMe: boolean) {
+  function linesFor(peer: string, owedToMe: boolean, currency: string) {
     const out: Array<{ id: string; title: string; date: string; subunits: number; currency: string }> = [];
     for (const e of view?.expenses ?? []) {
       const payer = owedToMe ? store.me : peer;
       const debtor = owedToMe ? peer : store.me;
-      if (e.payerUserId !== payer) continue;
+      if (e.payerUserId !== payer || e.currency !== currency) continue;
       const left = e.shares.filter((s) => s.userId === debtor).reduce((t, s) => t + Math.max(s.remainingSubunits, 0), 0);
       if (left > 0) out.push({ id: e.id, title: e.title, date: e.date, subunits: left, currency: e.currency });
     }
@@ -122,7 +122,16 @@
   </button>
 {/snippet}
 
-{#if store.phase === 'loading' || !view}
+{#if store.phase === 'gone'}
+  <div class="page">
+    <div class="scroll center" style="padding-top:80px">
+      <div class="h2">This group session has ended</div>
+      <div class="sub">If the invite is still active, you can rejoin.</div>
+      <div class="spacer"></div>
+      <button type="button" class="btn" onclick={onNotMe}>Open invite again</button>
+    </div>
+  </div>
+{:else if store.phase === 'loading' || !view}
   <div class="page">
     <div class="scroll center" style="padding-top:80px">
       {#if store.phase === 'failed'}
@@ -252,7 +261,7 @@
                     {#each section.rows as d (d.creditorUserId + d.debtorUserId + d.currency)}
                       {@const peer = section.owedToMe ? d.debtorUserId : d.creditorUserId}
                       {@const key = (section.owedToMe ? 'in:' : 'out:') + peer + d.currency}
-                      {@const lines = linesFor(peer, section.owedToMe)}
+                      {@const lines = linesFor(peer, section.owedToMe, d.currency)}
                       <div class="evcard">
                         <button
                           type="button"

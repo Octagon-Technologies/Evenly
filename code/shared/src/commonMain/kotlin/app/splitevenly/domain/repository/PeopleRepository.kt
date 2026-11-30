@@ -44,8 +44,9 @@ interface PeopleRepository {
 
     /**
      * Records that [person] paid the viewer, as one ordinary payment per group in [split] (group id to
-     * amount, in [currency]). Each allocates oldest-first inside its group. Stops at the first failure and
-     * returns it; payments already written stay, exactly as if recorded one group at a time.
+     * amount, in [currency]). Each allocates oldest-first inside its group. All legs commit in one local
+     * transaction: the first refused leg rolls back every leg and is returned, so a retry never repeats part
+     * of the transfer.
      */
     suspend fun recordPayment(
         me: UserId,

@@ -445,6 +445,14 @@ fun EditBillPaymentSheet(
                 }
             }, variant = ButtonVariant.Primary)
             if (confirmCancel) {
+                if (payment.billCount > 1) {
+                    Text(
+                        "This removes the full ${moneySubunits(payment.totalSubunits, currencyCode)} payment " +
+                            "and puts the money back as owed on all ${payment.billCount} bills.",
+                        color = c.danger,
+                        fontSize = 13.sp,
+                    )
+                }
                 EvButton("Tap again to cancel this payment", {
                     onCancelPayment()
                     closing = true

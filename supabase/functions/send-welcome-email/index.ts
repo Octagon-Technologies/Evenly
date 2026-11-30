@@ -3,7 +3,7 @@
 // inline from `waitlist/index.ts`, since a waitlist join has no `auth.users` row to hang a trigger off).
 //
 // Wired by the SQL trigger `welcome_email_on_signup` on `auth.users` (`supabase/schema.sql`), which posts
-// `{ record: { email, raw_user_meta_data } }` through `net.http_post`. It replaced a Studio Database
+// `{ email, name }` through `net.http_post`. It replaced a Studio Database
 // Webhook whose header embedded the legacy service-role JWT: once the project's runtime
 // SUPABASE_SERVICE_ROLE_KEY stopped being that string, every call was refused with 403.
 //

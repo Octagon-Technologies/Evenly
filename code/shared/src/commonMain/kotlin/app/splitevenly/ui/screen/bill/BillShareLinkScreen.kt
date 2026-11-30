@@ -135,8 +135,7 @@ fun BillShareLinkScreen(
                 )
             }
 
-            // The link is usable before the QR: Copy and Share never wait on the server.
-            val linkUsable = state.url != null && !state.revoked && (state.live || !state.qrReady)
+            val linkUsable = state.url != null && !state.revoked && state.live
             val qrShown = state.url != null && state.live && state.qrReady
             when {
                 qrShown || state.busy -> {
@@ -144,12 +143,18 @@ fun BillShareLinkScreen(
                     // QR fades in over the placeholder instead of swapping in abruptly.
                     QrSlot(if (qrShown) state.url else null)
                     when {
-                        qrShown -> LinkRow(state.url!!, onCopyLink)
+                        qrShown -> {
+                            LinkRow(state.url!!, onCopyLink)
+                        }
+
                         state.url != null && !state.qrReady -> {
                             QrLoadingCaption(linkReady = true)
                             LinkRow(state.url, onCopyLink)
                         }
-                        else -> QrLoadingCaption(linkReady = false)
+
+                        else -> {
+                            QrLoadingCaption(linkReady = false)
+                        }
                     }
                 }
 

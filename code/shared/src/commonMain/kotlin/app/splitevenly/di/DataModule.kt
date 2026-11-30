@@ -145,7 +145,7 @@ val dataModule: Module =
         // server-side authorisation, so the gateway is required and its absence is reported, never faked.
         single<WebBillLinkRepository> { WebBillLinkRepositoryImpl(getOrNull<WebBillLinkGateway>(), get()) }
         single<PeopleRepository> {
-            PeopleRepositoryImpl(get<EvenlyDatabase>().peopleDao(), get<EvenlyDatabase>().personLinkDao(), get())
+            PeopleRepositoryImpl(get<EvenlyDatabase>().peopleDao(), get<EvenlyDatabase>().personLinkDao(), get(), get())
         }
         // Make a group from one-time bills, and back. The moves are server RPCs, so the gateway and the sync
         // engine are optional: the offline build has no server and reports the move as unavailable.

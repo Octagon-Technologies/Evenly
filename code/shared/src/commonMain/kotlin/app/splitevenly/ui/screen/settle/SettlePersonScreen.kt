@@ -69,6 +69,14 @@ data class PeerPaymentHandle(
     val handle: String,
 )
 
+internal data class ExternalPaymentAttempt(
+    val handle: PeerPaymentHandle,
+    val currency: String,
+    val amount: Long,
+    val ceiling: Long,
+    val expenseIds: List<String>,
+)
+
 /** Human label for a payment app (the "Pay with" chip caption). */
 val PaymentApp.appLabel: String
     get() =
@@ -112,6 +120,8 @@ fun SettlePersonScreen(
     onRemovePayment: (paymentId: String) -> Unit = {},
     // Payment proof (docs/features/payment-proof.md): the screenshot staged for the payment being recorded,
     // and the per-payment actions on the list.
+    saving: Boolean = false,
+    saveProblem: String? = null,
     proofModel: String? = null,
     onPickProof: () -> Unit = {},
     onRemoveStagedProof: () -> Unit = {},
@@ -133,10 +143,7 @@ fun SettlePersonScreen(
         }
     var selectedApp by remember(ordered) { mutableStateOf(ordered.firstOrNull()?.app) }
     var showAllMethods by remember { mutableStateOf(false) }
-    var confirmFor by remember { mutableStateOf<PeerPaymentHandle?>(null) }
-    // "Yes, mark paid" records first and then asks the sheet to slide out; the sheet is only dropped
-    // once that animation ends, so confirming doesn't read as a hard cut.
-    var confirmClosing by remember { mutableStateOf(false) }
+    var confirmFor by remember { mutableStateOf<ExternalPaymentAttempt?>(null) }
     val paymentSheets = rememberPaymentEditState()
 
     val checkedSum = active.filter { it.expenseId in checked }.sumOf { it.amountSubunits }
@@ -174,6 +181,7 @@ fun SettlePersonScreen(
                     onAddProof = onAddProof,
                     title = "Payments with $peerName",
                 )
+                if (confirmFor == null) saveProblem?.let { Text(it, color = c.danger) }
                 if (active.isEmpty()) {
                     Text("Nothing to settle with $peerName.", color = c.ink2, fontSize = 14.sp)
                 } else {
@@ -251,7 +259,7 @@ fun SettlePersonScreen(
                             EvButton(
                                 "Record ${moneySubunits(payAmount.coerceAtLeast(0), currencyCode)} from $peerName",
                                 { onRecordReceived(payAmount, selectedIds) },
-                                enabled = payValid,
+                                enabled = payValid && !saving,
                             )
                             SettleCaption("This clears $clears $peerName owes you.")
                         } else {
@@ -259,18 +267,18 @@ fun SettlePersonScreen(
                                 EvButton(
                                     "Pay ${moneySubunits(payAmount.coerceAtLeast(0), currencyCode)} with ${h.label}",
                                     {
+                                        confirmFor = ExternalPaymentAttempt(h, currencyCode, payAmount, checkedSum, selectedIds)
                                         onOpenApp(payAmount, h.app, h.handle, selectedIds)
-                                        confirmFor = h
                                     },
                                     leadingIcon = EvIcons.Wallet,
-                                    enabled = payValid,
+                                    enabled = payValid && !saving,
                                 )
                             }
                             EvButton(
                                 "Mark as paid",
                                 { onMarkPaid(payAmount, selectedIds) },
                                 variant = if (chosen == null) ButtonVariant.Primary else ButtonVariant.Tonal,
-                                enabled = payValid,
+                                enabled = payValid && !saving,
                             )
                             SettleCaption("${if (chosen != null) "Either one clears" else "This clears"} $clears with $peerName.")
                         }
@@ -296,24 +304,19 @@ fun SettlePersonScreen(
             onRemoveProof = onRemoveProof,
         )
 
-        confirmFor?.let { h ->
+        confirmFor?.let { attempt ->
             DeepLinkConfirmSheet(
-                amountSubunits = payAmount,
-                maxSubunits = checkedSum,
-                currency = currencyCode,
+                amountSubunits = attempt.amount,
+                maxSubunits = attempt.ceiling,
+                currency = attempt.currency,
                 payeeName = peerName,
-                handle = h.handle,
-                app = h.label,
-                dismissRequested = confirmClosing,
-                onDismiss = {
-                    confirmFor = null
-                    confirmClosing = false
-                },
-                onYes = { paid ->
-                    onConfirmPaid(paid, h.app, selectedIds)
-                    confirmClosing = true
-                },
-                onCopy = { clipboard.setText(AnnotatedString(h.handle)) },
+                handle = attempt.handle.handle,
+                app = attempt.handle.label,
+                saving = saving,
+                saveProblem = saveProblem,
+                onDismiss = { if (!saving) confirmFor = null },
+                onYes = { paid -> onConfirmPaid(paid, attempt.handle.app, attempt.expenseIds) },
+                onCopy = { clipboard.setText(AnnotatedString(attempt.handle.handle)) },
             )
         }
     }
@@ -457,7 +460,18 @@ private fun SettlePersonBothSidesPreview() {
             shares = listOf(SettleShareUi("e1", "Groceries", "Nov 20", 5000)),
             theirShares = listOf(SettleShareUi("e2", "Concert tickets", "Nov 22", 10000)),
             startReceived = true,
-            payments = listOf(PaymentUi("s1", payerName = "Bob", byMe = false, toMe = true, payeeName = "You", amountSubunits = 2000, dateLabel = "Nov 23")),
+            payments =
+                listOf(
+                    PaymentUi(
+                        "s1",
+                        payerName = "Bob",
+                        byMe = false,
+                        toMe = true,
+                        payeeName = "You",
+                        amountSubunits = 2000,
+                        dateLabel = "Nov 23",
+                    ),
+                ),
         )
     }
 }

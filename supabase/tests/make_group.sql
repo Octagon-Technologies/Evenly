@@ -75,6 +75,15 @@ begin
          jsonb_build_array(jsonb_build_object('from_user_id', sam, 'to_user_id', bob1)), 10);
   if r->>'code' is distinct from 'BAD_PLAN' then raise exception 'FAIL 2: an unlinked fold was accepted: %', r; end if;
 
+  -- A paid itemized bill must remain in its original ledger.
+  begin
+    update public.expenses set split_mode = 'ITEMIZED' where id = e1;
+    r := public.make_group_from_quick_splits(g, 'Bob & Tom', '🏔️', 'USD', array[q1, q2], plan, 10);
+    if r->>'code' is distinct from 'PAID_ITEMIZED' then raise exception 'paid itemized bill moved: %', r; end if;
+    raise exception using errcode = 'P0101';
+  exception when sqlstate 'P0101' then null;
+  end;
+
   -- 3 · The move.
   r := public.make_group_from_quick_splits(g, 'Bob & Tom', '🏔️', 'USD', array[q1, q2], plan, 10);
   if (r->>'ok')::boolean is not true then raise exception 'FAIL 3: move refused: %', r; end if;
@@ -112,6 +121,38 @@ begin
   if not exists (select 1 from public.group_activity where group_id = g)
      or not exists (select 1 from public.group_activity where group_id = q1) then
     raise exception 'FAIL 3k: the doorbell did not ring for the new and the old group';
+  end if;
+
+  -- An earlier offline delete still applies after a structural move.
+  begin
+    r := public.merge_expense(jsonb_build_object('id', e1, 'group_id', q1, 'deleted_at', 9, 'updated_at', 9),
+      '[]', 1, andrew);
+    if r->>'status' is distinct from 'deleted' or r->'expense'->>'deleted_at' is null then
+      raise exception 'move consumed an offline delete: %', r;
+    end if;
+    raise exception using errcode = 'P0101';
+  exception when sqlstate 'P0101' then null;
+  end;
+
+  set local role authenticated;
+  perform public.save_group_suggestion_dismissal(jsonb_build_object('id', 'dismiss-' || g,
+    'owner_user_id', andrew, 'people_key', 'n:sam', 'kind', 'NEVER',
+    'seen_expense_ids', e1, 'created_at', 11, 'updated_at', 11, 'row_version', 1));
+  perform public.save_group_suggestion_dismissal(jsonb_build_object('id', 'other-' || g,
+    'owner_user_id', andrew, 'people_key', 'n:sam', 'kind', 'NOT_NOW',
+    'seen_expense_ids', e2, 'created_at', 12, 'updated_at', 12, 'row_version', 1));
+  reset role;
+  if not exists (select 1 from public.group_suggestion_dismissals
+    where id = 'dismiss-' || g and owner_user_id = andrew and kind = 'NEVER'
+      and e1 = any(string_to_array(seen_expense_ids, ',')) and e2 = any(string_to_array(seen_expense_ids, ','))) then
+    raise exception 'offline dismissals did not converge';
+  end if;
+
+  set local role authenticated;
+  update public.groups set deleted_at = 14, updated_at = 14 where id = q1;
+  reset role;
+  if (select deleted_at from public.groups where id = q1) is not null then
+    raise exception 'an offline group delete tombstoned a retired source';
   end if;
 
   -- 4 · A retry of the same move is a no-op that answers ok; the same bills cannot move twice.
@@ -171,6 +212,18 @@ begin
     if sqlerrm <> 'rollback-7b' then raise; end if;
   end;
 
+  -- A real-account claim in the combined group cannot be undone into an inaccessible source bill.
+  begin
+    perform set_config('request.jwt.claims', json_build_object('sub', tom, 'role', 'authenticated')::text, true);
+    r := public.claim_placeholder(g, sam, tom, 13);
+    if (r->>'won')::boolean is not true then raise exception 'fixture could not claim a name: %', r; end if;
+    perform set_config('request.jwt.claims', json_build_object('sub', andrew, 'role', 'authenticated')::text, true);
+    r := public.split_group_back(g, 14);
+    if r->>'code' is distinct from 'IN_USE' then raise exception 'undo detached a claimed member: %', r; end if;
+    raise exception using errcode = 'P0101';
+  exception when sqlstate 'P0101' then null;
+  end;
+
   -- 8 · Back to one-time bills puts every row and name back.
   r := public.split_group_back(g, 14);
   if (r->>'ok')::boolean is not true then raise exception 'FAIL 8: split back refused: %', r; end if;
@@ -198,6 +251,17 @@ begin
   update public.shares set user_id = bob1, updated_at = 15 where id = sh_bob2;
   reset role;
   if (select user_id from public.shares where id = sh_bob2) <> bob2 then raise exception 'FAIL 8i: a stale push re-folded a name after the undo'; end if;
+
+  -- A stale device cannot create a new bill in the hidden group after undo.
+  begin
+    perform public.merge_expense(jsonb_build_object('id', 'stale-' || g, 'group_id', g,
+      'title', 'Train', 'amount_subunits', 2500, 'currency', 'USD', 'expense_date', '2026-11-25',
+      'split_mode', 'EXACT', 'payer_user_id', andrew, 'created_by', andrew, 'created_at', 16, 'updated_at', 16),
+      '[]', 0, andrew);
+    raise exception 'a new expense landed in a split-back group';
+  exception when check_violation then
+    if sqlerrm not like 'This group was split back.%' then raise; end if;
+  end;
 
   -- 9 · Nobody signed out can run either, and anon has no EXECUTE at all.
   if has_function_privilege('anon', 'public.make_group_from_quick_splits(text, text, text, text, text[], jsonb, bigint)', 'execute')
