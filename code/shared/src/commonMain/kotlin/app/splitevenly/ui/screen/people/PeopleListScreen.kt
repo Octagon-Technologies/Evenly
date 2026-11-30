@@ -6,9 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,14 +29,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.splitevenly.data.remote.supabase.ListReadiness
+import app.splitevenly.domain.people.PeopleScope
 import app.splitevenly.domain.people.PeopleSummary
 import app.splitevenly.domain.people.Person
 import app.splitevenly.domain.people.PersonGroup
 import app.splitevenly.domain.people.SameNameCard
+import app.splitevenly.domain.people.ScopeOption
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.EvAvatar
 import app.splitevenly.ui.components.EvCard
@@ -49,8 +54,9 @@ fun totalsText(totals: Map<String, Long>): String =
     totals.entries.sortedByDescending { it.value }.joinToString(" + ") { (cur, v) -> moneySubunits(v, cur) }
 
 /**
- * The People tab: everyone who owes you, across every group. [summary] null means the first pull has not
- * landed yet, so the page stays blank rather than claiming nobody owes you.
+ * The People tab: who owes you and who you owe, for the group the filter is set to
+ * (`design/brainstorm/unified-balances.html`). [summary] null means the first pull has not landed yet, so the
+ * page stays blank rather than claiming nobody owes anyone.
  */
 @Composable
 fun PeopleListScreen(
@@ -63,6 +69,10 @@ fun PeopleListScreen(
     onDismissCard: (SameNameCard) -> Unit = {},
     loadFailure: ListReadiness.Failed? = null,
     onRetry: () -> Unit = {},
+    scopeOptions: List<ScopeOption> = listOf(ScopeOption(PeopleScope.All)),
+    onSelectScope: (PeopleScope) -> Unit = {},
+    paymentCount: Int = 0,
+    onOpenPayments: () -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
@@ -87,22 +97,40 @@ fun PeopleListScreen(
                 Unit
             }
 
-            summary.owing.isEmpty() && summary.settled.isEmpty() -> {
-                EvEmptyState(
-                    title = "Nobody owes you",
-                    text = "When someone owes you in any group, they show up here with the total.",
-                    icon = EvIcons.Users,
-                )
-            }
-
             else -> {
+                val scopeName = scopeOptions.firstOrNull { it.scope == summary.scope }?.let(::scopeLabel)
+                val inScope = if (summary.scope == PeopleScope.All || scopeName == null) "" else " in $scopeName"
+                val empty = summary.owing.isEmpty() && summary.youOwe.isEmpty() && summary.settled.isEmpty()
+                if (scopeOptions.size > 1 || summary.scope != PeopleScope.All) {
+                    PeopleScopeBar(
+                        scopeOptions,
+                        summary.scope,
+                        onSelectScope,
+                        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                    )
+                }
+                if (empty) {
+                    EvEmptyState(
+                        title = if (summary.scope == PeopleScope.All) "Nobody owes anyone" else "All settled here",
+                        text =
+                            if (summary.scope == PeopleScope.All) {
+                                "When someone owes you or you owe them in any group, they show up here."
+                            } else {
+                                "No one owes anyone$inScope right now."
+                            },
+                        icon = EvIcons.Users,
+                    )
+                    return@Column
+                }
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    item(key = "hero") { TotalCard(summary) }
-                    items(sameNameCards, key = { "same-" + it.key }) { card ->
+                    item(key = "totals") { TotalCards(summary, inScope) }
+                    // Linking names is about the whole person, so its prompts only show on All groups.
+                    val cards = if (summary.scope == PeopleScope.All) sameNameCards else emptyList()
+                    items(cards, key = { "same-" + it.key }) { card ->
                         SameNameCardView(
                             card = card,
                             onDismiss = { onDismissCard(card) },
@@ -110,21 +138,18 @@ fun PeopleListScreen(
                             modifier = Modifier.animateItem(),
                         )
                     }
-                    if (summary.owing.isEmpty()) {
-                        item(key = "none") {
-                            Text("Nobody owes you right now.", style = t.bodyMuted, modifier = Modifier.padding(4.dp))
-                        }
-                    }
                     if (summary.owing.isNotEmpty()) {
-                        item(key = "owe-label") {
-                            Text(
-                                "OWE YOU",
-                                style = t.sectionLabel.copy(color = c.ink3),
-                                modifier = Modifier.padding(top = 6.dp, start = 4.dp),
-                            )
-                        }
+                        item(key = "owe-label") { SectionLabel("Owe you") }
                     }
-                    items(summary.owing, key = { it.key }) { person -> PersonRow(person) { onOpenPerson(person.key) } }
+                    items(summary.owing, key = { "in-" + it.key }) { person ->
+                        PersonRow(person, youOwe = false, summary.scope) { onOpenPerson(person.key) }
+                    }
+                    if (summary.youOwe.isNotEmpty()) {
+                        item(key = "you-owe-label") { SectionLabel("You owe") }
+                    }
+                    items(summary.youOwe, key = { "out-" + it.key }) { person ->
+                        PersonRow(person, youOwe = true, summary.scope) { onOpenPerson(person.key) }
+                    }
                     if (summary.settled.isNotEmpty()) {
                         item(key = "settled-header") {
                             SectionToggle("All settled · ${summary.settled.size}", settledOpen) { settledOpen = !settledOpen }
@@ -133,33 +158,80 @@ fun PeopleListScreen(
                             items(summary.settled, key = { "s-" + it.key }) { person -> SettledRow(person) { onOpenPerson(person.key) } }
                         }
                     }
+                    if (paymentCount > 0) {
+                        item(key = "payments") { PaymentsRow(paymentCount, onOpenPayments) }
+                    }
                 }
             }
         }
     }
 }
 
+/** "Owed to you" and "You owe" side by side, each per currency, each naming the scope when filtered (D5). */
 @Composable
-private fun TotalCard(summary: PeopleSummary) {
+private fun TotalCards(
+    summary: PeopleSummary,
+    inScope: String,
+) {
+    val c = EvenlyTheme.colors
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        TotalCard("Owed to you", inScope, summary.totals, c.settled, Modifier.weight(1f))
+        TotalCard("You owe", inScope, summary.youOweTotals, c.owe, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun TotalCard(
+    label: String,
+    inScope: String,
+    totals: Map<String, Long>,
+    tint: Color,
+    modifier: Modifier,
+) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
-    EvCard(Modifier.fillMaxWidth(), padded = true) {
-        Text("OWED TO YOU", style = t.sectionLabel.copy(color = c.ink3))
+    EvCard(modifier.fillMaxHeight(), padded = true) {
+        Text(label, style = t.caption.copy(color = c.ink3, fontWeight = FontWeight.SemiBold), maxLines = 1)
+        // The scope gets its own line so a long group name shortens instead of cutting the label in half.
+        if (inScope.isNotEmpty()) {
+            Text(inScope.trim(), style = t.caption.copy(color = c.ink3), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         Spacer(Modifier.height(4.dp))
-        Text(
-            if (summary.totals.isEmpty()) moneySubunits(0, "USD") else totalsText(summary.totals),
-            style = t.pageTitle.copy(color = c.settled, fontWeight = FontWeight.ExtraBold),
-        )
-        val groups =
-            summary.owing
-                .flatMap { p -> p.groups.map { it.groupId } }
-                .toSet()
-                .size
-        val people = summary.owing.size
-        Text(
-            "$people ${if (people == 1) "person" else "people"} · $groups ${if (groups == 1) "group or split" else "groups and splits"}",
-            style = t.caption.copy(color = c.ink2),
-        )
+        if (totals.isEmpty()) {
+            Text(moneySubunits(0, "USD"), style = t.screenTitle.copy(color = c.ink3, fontWeight = FontWeight.ExtraBold))
+        }
+        // One line per currency, largest first: never added together.
+        totals.entries.sortedByDescending { it.value }.forEachIndexed { i, (cur, v) ->
+            Text(
+                moneySubunits(v, cur),
+                style = (if (i == 0) t.screenTitle else t.rowValue).copy(color = tint, fontWeight = FontWeight.ExtraBold),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    val c = EvenlyTheme.colors
+    val t = EvenlyTheme.text
+    Text(text.uppercase(), style = t.sectionLabel.copy(color = c.ink3), modifier = Modifier.padding(top = 6.dp, start = 4.dp))
+}
+
+/** The way into every payment you made or received in this scope. */
+@Composable
+private fun PaymentsRow(
+    count: Int,
+    onOpen: () -> Unit,
+) {
+    val c = EvenlyTheme.colors
+    val t = EvenlyTheme.text
+    EvCard(padded = true, onClick = onOpen, modifier = Modifier.padding(top = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Payments", style = t.rowTitle, modifier = Modifier.weight(1f))
+            Text("$count", style = t.caption.copy(color = c.ink3))
+            Spacer(Modifier.width(6.dp))
+            EvIcon(EvIcons.ChevR, size = 16.dp, tint = c.ink3)
+        }
     }
 }
 
@@ -167,12 +239,24 @@ private fun TotalCard(summary: PeopleSummary) {
 @Composable
 private fun PersonRow(
     person: Person,
+    youOwe: Boolean,
+    scope: PeopleScope,
     onOpen: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
-    var expanded by rememberSaveable(person.key) { mutableStateOf(false) }
-    val names = person.groups.map { it.groupName }.distinct()
+    val groups = if (youOwe) person.youOweGroups else person.groups
+    val totals = if (youOwe) person.youOweTotals else person.totals
+    val tint = if (youOwe) c.owe else c.settled
+    var expanded by rememberSaveable(person.key, youOwe) { mutableStateOf(false) }
+    // Filtered to one group, the group is already on screen: say how many expenses instead.
+    val names =
+        if (scope is PeopleScope.Group) {
+            val n = if (youOwe) person.youOweExpenses.size else person.expenses.size
+            listOf(if (n == 1) "1 expense" else "$n expenses")
+        } else {
+            groups.map { if (it.isQuick) "One-time" else it.groupName }.distinct()
+        }
     val extra = names.size - 2
     EvCard(padded = true, onClick = onOpen, modifier = Modifier.animateContentSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -187,7 +271,7 @@ private fun PersonRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (person.sameNameMatches.isNotEmpty()) {
+                    if (person.sameNameMatches.isNotEmpty() && scope == PeopleScope.All) {
                         Spacer(Modifier.width(6.dp))
                         Box(Modifier.size(7.dp).background(c.blueText, CircleShape))
                     }
@@ -211,14 +295,20 @@ private fun PersonRow(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Text(totalsText(person.totals), style = t.rowValue.copy(color = c.settled, fontWeight = FontWeight.Bold))
+            Column(horizontalAlignment = Alignment.End) {
+                // The direction in words on every row: with a person in both lists, color alone can't carry it.
+                Text(if (youOwe) "you owe" else "owes you", style = t.caption.copy(color = tint))
+                totals.entries.sortedByDescending { it.value }.forEach { (cur, v) ->
+                    Text(moneySubunits(v, cur), style = t.rowValue.copy(color = tint, fontWeight = FontWeight.Bold))
+                }
+            }
         }
         if (expanded && extra > 0) {
             Spacer(Modifier.height(10.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
             Spacer(Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                person.groups.forEach { GroupLine(it) }
+                groups.forEach { GroupLine(it) }
             }
         }
     }
@@ -255,7 +345,7 @@ private fun SettledRow(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(person.name, style = t.rowTitle.copy(color = c.ink2), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Paid you back", style = t.caption.copy(color = c.ink3))
+                Text("All settled", style = t.caption.copy(color = c.ink3))
             }
         }
     }

@@ -88,7 +88,8 @@ fun EvenlyNavHost(
                 onEditExpense = { gid, eid, itemized ->
                     navController.navigate(if (itemized) Route.SplitBill(gid, eid) else Route.EditExpense(gid, eid))
                 },
-                onOpenPerson = { navController.navigate(Route.Person(it)) },
+                onOpenPerson = { key, scope -> navController.navigate(Route.Person(key, scope)) },
+                onOpenPayments = { scope -> navController.navigate(Route.Payments(scope)) },
                 onShareQuickSplit = { gid, eid -> navController.navigate(Route.ShareBillLink(gid, eid)) },
                 onMakeGroup = { anchor, preselect -> navController.navigate(Route.MakeGroup(anchor, preselect)) },
             )
@@ -97,6 +98,7 @@ fun EvenlyNavHost(
             val r = entry.toRoute<Route.Person>()
             PersonRoute(
                 personKey = r.personKey,
+                initialScope = r.scope,
                 onBack = { navController.popBackStack() },
                 onLinkOtherNames = { navController.navigate(Route.LinkNames(r.personKey)) },
                 onOpenExpense = { e ->
@@ -110,6 +112,9 @@ fun EvenlyNavHost(
                     }
                 },
             )
+        }
+        composable<Route.Payments> { entry ->
+            PaymentsRoute(initialScope = entry.toRoute<Route.Payments>().scope, onBack = { navController.popBackStack() })
         }
         composable<Route.LinkNames> { entry ->
             val r = entry.toRoute<Route.LinkNames>()

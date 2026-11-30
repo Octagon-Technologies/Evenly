@@ -51,7 +51,8 @@ import kotlin.math.roundToInt
 private fun plain(subunits: Long): String = "${subunits / 100}.${(subunits % 100).toString().padStart(2, '0')}"
 
 /**
- * "Purity paid you": one amount spread over the groups they owe you in. Oldest first by default.
+ * "Purity paid you", or with [viewerPays] "You paid Purity": one amount spread over the groups the money is
+ * owed in. Oldest first by default.
  * "Change" makes every group editable, and editing one never moves the others. Save stays live; when the
  * split doesn't add up it shakes the bar and outlines any group set above its balance, and writes
  * nothing.
@@ -63,19 +64,24 @@ fun RecordPaymentSheet(
     onSave: (currency: String, split: Map<String, Long>) -> Unit,
     saving: Boolean = false,
     saveProblem: String? = null,
+    viewerPays: Boolean = false,
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
     val currencies =
-        remember(person) {
-            person.totals.entries
+        remember(person, viewerPays) {
+            (if (viewerPays) person.youOweTotals else person.totals)
+                .entries
                 .sortedByDescending { it.value }
                 .map { it.key }
         }
     var currency by remember { mutableStateOf(currencies.firstOrNull() ?: "USD") }
     val targets =
-        remember(person, currency) {
-            person.groups.filter { it.currency == currency }.map { SplitTarget(it.groupId, it.amountSubunits, it.oldestDate) }
+        remember(person, currency, viewerPays) {
+            (if (viewerPays) person.youOweGroups else person.groups)
+                .filter {
+                    it.currency == currency
+                }.map { SplitTarget(it.groupId, it.amountSubunits, it.oldestDate) }
         }
     val owed = targets.sumOf { it.balanceSubunits }
     var amountText by remember(currency) { mutableStateOf(plain(owed)) }
@@ -89,7 +95,11 @@ fun RecordPaymentSheet(
     val shake = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
 
-    EvSheetScaffold(onDismiss = onDismiss, title = "${person.name} paid you", dimBackground = true) {
+    EvSheetScaffold(
+        onDismiss = onDismiss,
+        title = if (viewerPays) "You paid ${person.name}" else "${person.name} paid you",
+        dimBackground = true,
+    ) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (currencies.size > 1) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -111,7 +121,12 @@ fun RecordPaymentSheet(
                 text = amountText,
                 onTextChange = { amountText = it },
                 currency = currency,
-                helper = "They owe you ${moneySubunits(owed, currency)} in all.",
+                helper =
+                    if (viewerPays) {
+                        "You owe ${person.name} ${moneySubunits(owed, currency)} in all."
+                    } else {
+                        "They owe you ${moneySubunits(owed, currency)} in all."
+                    },
             )
             // One group has nothing to split: the amount is the payment. The box only earns its place at two.
             if (targets.size > 1) {
@@ -141,7 +156,9 @@ fun RecordPaymentSheet(
                         )
                     }
                     targets.sortedBy { it.oldestDate }.forEach { target ->
-                        val group = person.groups.first { it.groupId == target.groupId && it.currency == currency }
+                        val group =
+                            (if (viewerPays) person.youOweGroups else person.groups)
+                                .first { it.groupId == target.groupId && it.currency == currency }
                         val value = split[target.groupId] ?: 0L
                         val bad = showProblems && target.groupId in check.overBalance
                         Row(verticalAlignment = Alignment.CenterVertically) {

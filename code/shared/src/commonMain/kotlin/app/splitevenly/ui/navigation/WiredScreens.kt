@@ -596,7 +596,8 @@ fun HomeGateRoute(
     onEditPaymentApps: () -> Unit,
     onSendFeedback: () -> Unit,
     onEditExpense: (groupId: String, expenseId: String, itemized: Boolean) -> Unit = { _, _, _ -> },
-    onOpenPerson: (String) -> Unit = {},
+    onOpenPerson: (personKey: String, scope: String) -> Unit = { _, _ -> },
+    onOpenPayments: (scope: String) -> Unit = {},
     onShareQuickSplit: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
     onMakeGroup: (anchorGroupId: String, preselect: String) -> Unit = { _, _ -> },
 ) {
@@ -634,6 +635,7 @@ fun HomeGateRoute(
                 onSendFeedback = onSendFeedback,
                 onEditExpense = onEditExpense,
                 onOpenPerson = onOpenPerson,
+                onOpenPayments = onOpenPayments,
                 onShareQuickSplit = onShareQuickSplit,
                 onMakeGroup = onMakeGroup,
             )

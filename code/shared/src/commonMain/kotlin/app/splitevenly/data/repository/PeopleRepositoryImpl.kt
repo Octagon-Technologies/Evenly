@@ -6,22 +6,27 @@ import app.splitevenly.core.error.AppError
 import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.UserId
+import app.splitevenly.core.time.localToday
 import app.splitevenly.core.time.nowEpochMillis
 import app.splitevenly.data.db.EvenlyDatabase
 import app.splitevenly.data.db.dao.PeopleDao
 import app.splitevenly.data.db.dao.PersonLinkDao
 import app.splitevenly.data.db.entity.GroupEntity
 import app.splitevenly.data.db.entity.PersonLinkEntity
+import app.splitevenly.data.db.projection.PeopleLineRow
 import app.splitevenly.domain.group.BillPeople
 import app.splitevenly.domain.group.BillPerson
 import app.splitevenly.domain.people.GroupLabel
 import app.splitevenly.domain.people.LinkKind
 import app.splitevenly.domain.people.NameLink
 import app.splitevenly.domain.people.PeopleLine
+import app.splitevenly.domain.people.PeopleScope
 import app.splitevenly.domain.people.PeopleSummary
 import app.splitevenly.domain.people.Person
 import app.splitevenly.domain.people.RosterEntry
+import app.splitevenly.domain.people.ScopeOption
 import app.splitevenly.domain.people.buildPeople
+import app.splitevenly.domain.people.scopeOptions
 import app.splitevenly.domain.repository.PeopleRepository
 import app.splitevenly.domain.repository.SettlementRepository
 import app.splitevenly.domain.settlement.NewSettlement
@@ -29,7 +34,11 @@ import app.splitevenly.newId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 class PeopleRepositoryImpl(
     private val peopleDao: PeopleDao,
@@ -38,7 +47,10 @@ class PeopleRepositoryImpl(
     private val db: EvenlyDatabase,
     private val clock: Clock = Clock.System,
 ) : PeopleRepository {
-    override fun observePeople(me: UserId): Flow<PeopleSummary> =
+    override fun observePeople(
+        me: UserId,
+        scope: PeopleScope,
+    ): Flow<PeopleSummary> =
         combine(
             peopleDao.observeLines(me.value),
             peopleDao.observeRoster(me.value),
@@ -47,26 +59,30 @@ class PeopleRepositoryImpl(
         ) { lines, roster, links, claimed ->
             buildPeople(
                 me = me.value,
-                lines =
-                    lines.map {
-                        PeopleLine(
-                            groupId = it.groupId,
-                            groupName = it.groupName,
-                            groupEmoji = it.groupEmoji,
-                            isQuick = it.groupKind == GroupEntity.KIND_QUICK,
-                            expenseId = it.expenseId,
-                            title = it.title,
-                            expenseDate = it.expenseDate,
-                            currency = it.currency,
-                            debtorUserId = it.debtorUserId,
-                            creditorUserId = it.creditorUserId,
-                            // A double-recorded payment reads negative; for "who owes you" that is paid back.
-                            remainingSubunits = it.remainingSubunits.coerceAtLeast(0L),
-                        )
-                    },
+                lines = lines.map { it.toPeopleLine() },
                 roster = roster.map { RosterEntry(it.groupId, it.groupName, it.groupEmoji, it.userId, it.displayName, it.isPlaceholder) },
                 links = links.map { it.toNameLink() },
                 claimedBy = claimed.associate { it.placeholderId to it.claimedBy },
+                scope = scope,
+            )
+        }
+
+    override fun observeScopeOptions(me: UserId): Flow<List<ScopeOption>> =
+        combine(peopleDao.observeLines(me.value), peopleDao.observeLastPayments(me.value)) { lines, payments ->
+            val zone = TimeZone.currentSystemDefault()
+            scopeOptions(
+                me = me.value,
+                lines = lines.map { it.toPeopleLine() },
+                today = LocalDate.parse(clock.localToday()),
+                lastPaymentDays =
+                    payments.associate {
+                        it.groupId to
+                            Instant
+                                .fromEpochMilliseconds(it.lastAt)
+                                .toLocalDateTime(zone)
+                                .date
+                                .toString()
+                    },
             )
         }
 
@@ -155,20 +171,22 @@ class PeopleRepositoryImpl(
         person: Person,
         currency: String,
         split: Map<String, Long>,
+        viewerPaid: Boolean,
     ): AppResult<Unit> =
         db.useWriterConnection { writer ->
             writer.immediateTransaction<AppResult<Unit>> {
                 for ((groupId, amount) in split) {
                     if (amount <= 0) continue
+                    val groups = if (viewerPaid) person.youOweGroups else person.groups
                     val group =
-                        person.groups.firstOrNull { it.groupId == groupId && it.currency == currency }
+                        groups.firstOrNull { it.groupId == groupId && it.currency == currency }
                             ?: rollback(AppResult.Err(AppError.Validation(mapOf("group" to AppError.Validation.Reason.OutOfRange))))
                     val result =
                         settlements.applySettlement(
                             NewSettlement(
                                 groupId = GroupId(groupId),
-                                fromUserId = UserId(group.memberUserId),
-                                toUserId = me,
+                                fromUserId = if (viewerPaid) me else UserId(group.memberUserId),
+                                toUserId = if (viewerPaid) UserId(group.memberUserId) else me,
                                 paymentCurrency = currency,
                                 paymentAmountSubunits = amount,
                                 createdBy = me,
@@ -180,6 +198,22 @@ class PeopleRepositoryImpl(
             }
         }
 }
+
+private fun PeopleLineRow.toPeopleLine(): PeopleLine =
+    PeopleLine(
+        groupId = groupId,
+        groupName = groupName,
+        groupEmoji = groupEmoji,
+        isQuick = groupKind == GroupEntity.KIND_QUICK,
+        expenseId = expenseId,
+        title = title,
+        expenseDate = expenseDate,
+        currency = currency,
+        debtorUserId = debtorUserId,
+        creditorUserId = creditorUserId,
+        // A double-recorded payment reads negative; for a balance that is paid back.
+        remainingSubunits = remainingSubunits.coerceAtLeast(0L),
+    )
 
 private fun PersonLinkEntity.toNameLink(): NameLink =
     NameLink(id, userId, personId, if (kind == PersonLinkEntity.KIND_NOT_SAME) LinkKind.NOT_SAME else LinkKind.SAME)

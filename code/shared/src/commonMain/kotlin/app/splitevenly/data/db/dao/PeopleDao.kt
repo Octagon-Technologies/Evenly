@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Query
 import app.splitevenly.data.db.projection.BillPersonRow
 import app.splitevenly.data.db.projection.ClaimedPlaceholderRow
+import app.splitevenly.data.db.projection.LastPaymentRow
 import app.splitevenly.data.db.projection.PeopleLineRow
 import app.splitevenly.data.db.projection.PeopleRosterRow
 import kotlinx.coroutines.flow.Flow
@@ -72,6 +73,18 @@ interface PeopleDao {
         """,
     )
     fun observeClaimedPlaceholders(me: String): Flow<List<ClaimedPlaceholderRow>>
+
+    /** The newest live payment [me] made or received in each of [me]'s groups: how long a settled group stays in the filter. */
+    @Query(
+        """
+        SELECT st.group_id AS group_id, MAX(st.settled_at) AS last_at
+        FROM settlements st
+        INNER JOIN members me ON me.group_id = st.group_id AND me.user_id = :me AND me.status = 'ACTIVE'
+        WHERE st.deleted_at IS NULL AND (st.from_user_id = :me OR st.to_user_id = :me)
+        GROUP BY st.group_id
+        """,
+    )
+    fun observeLastPayments(me: String): Flow<List<LastPaymentRow>>
 
     /** Everyone on each live bill in [me]'s live groups, one row per person per bill. */
     @Query(

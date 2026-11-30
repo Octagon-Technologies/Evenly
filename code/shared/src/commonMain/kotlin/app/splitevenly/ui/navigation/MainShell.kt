@@ -66,7 +66,8 @@ fun MainShell(
     onEditPaymentApps: () -> Unit = {},
     onSendFeedback: () -> Unit = {},
     onEditExpense: (groupId: String, expenseId: String, itemized: Boolean) -> Unit = { _, _, _ -> },
-    onOpenPerson: (String) -> Unit = {},
+    onOpenPerson: (personKey: String, scope: String) -> Unit = { _, _ -> },
+    onOpenPayments: (scope: String) -> Unit = {},
     onShareQuickSplit: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
     onMakeGroup: (anchorGroupId: String, preselect: String) -> Unit = { _, _ -> },
 ) {
@@ -108,6 +109,7 @@ fun MainShell(
                     RootTab.People -> {
                         PeopleTabRoute(
                             onOpenPerson = onOpenPerson,
+                            onOpenPayments = onOpenPayments,
                             onOpenSettings = {
                                 backTo = RootTab.People
                                 tab = RootTab.Settings

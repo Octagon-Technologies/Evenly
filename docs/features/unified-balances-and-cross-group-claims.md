@@ -68,6 +68,7 @@ Cross-group claims ("offers")
 | D13 | **Filter control (mock sign-off, 2026-11-30):** one full-width rounded bar showing the current choice, with a dropdown button. Tapping it expands a list of All groups plus every group (and One-time) to pick from. The current option has the brand blue at 70% alpha behind it; the option being tapped turns full blue, then the list closes. Not a chip row. |
 | D14 | **Offer card details (mock sign-off):** "Dismiss for now" is labelled **Later**. **Not me** shows a 5-second Undo toast instead of a confirm, and is only sent once the Undo window closes. Person pages show two cards, "Owes you" with Record payment and "You owe" with "Pay <name>", never netted. |
 | D15 | **Not me note copy (owner, 2026-11-30):** on the linker's person page, a neutral row (not amber), with the typed-in name's dashed avatar and **View**, which opens that name as its own person: `<Real> said "<typed>" in <group> is someone else. That name now shows as its own person in <group>.` Gender-neutral because the app doesn't know anyone's pronouns ("isn't her" in D12 is shorthand). |
+| D16 | **"You owe" color in the app (build note, 2026-11-30):** the mock drew "You owe" amber, but in the app the `owe` token is the brand blue and amber (`credit`) means "paid extra". People uses `owe` (blue) so it matches the group Balances tab. Every People row also carries a small "owes you" / "you owe" label, since one person can sit in both lists. |
 | D12 | **The linker sees the outcome, quietly.** Yes: the roster just shows the real account (already true after a claim). Not me: the linker's People tab shows a small "Purity said this isn't her" note and stops merging the two. |
 
 ---
@@ -234,7 +235,7 @@ it in the People tests. Ship this first; it does not depend on anything else her
 - [x] **1. Alias claimed placeholders in People** (§5.1). Domain + test only.
 - [x] **2. "You owe" in the domain**: PeopleBalances returns both directions, no netting, plus group-scoped variant. Tests.
 - [x] **3. Mockups** (`design/brainstorm/`): People with filter + both sections + scope labels; in-group entry; offer card on Groups home. Owner signs off.
-- [ ] **4. People screen**: filter, *You owe* section, scope labels, Record payment both directions.
+- [x] **4. People screen**: filter, *You owe* section, scope labels, Record payment both directions.
 - [ ] **5. Group tab → scoped People**: replace `GroupBalancesTab` content, scope chip, "See all groups". Carry the double-payment alert to the top. Replace the inline Payments list with the "Payments ›" row and a new Payments screen (O7): your payments only, filter-aware, reusing `PaymentEditOverlays`.
 - [ ] **6. Server**: `identity_offers` table + RLS + creation on link/claim + `identity_offer_summaries` / `accept_identity_offer` / `decline_identity_offer`. Apply straight to the project.
 - [ ] **7. Client data**: Room entity, DAO, sync, sign-out wipe; linker-side NOT_ME → NOT_SAME link.
