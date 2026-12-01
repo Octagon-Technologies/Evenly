@@ -1,5 +1,6 @@
 package app.splitevenly.data.remote.supabase
 
+import app.splitevenly.core.error.AppResult
 import app.splitevenly.data.db.EvenlyDatabase
 import app.splitevenly.data.db.entity.GroupEntity
 import app.splitevenly.data.db.entity.MemberEntity
@@ -33,6 +34,12 @@ interface RemoteGroupGateway {
      * non-quick link. Joining then goes through the ordinary invite path with the row's invite token.
      */
     suspend fun resolveQuickSplitByBillToken(token: String): GroupEntity? = null
+
+    /**
+     * [resolveByToken] for the join path. A failed call is an error rather than "not found", because the
+     * server records this account's join grant on the same call, so a join must never proceed without it.
+     */
+    suspend fun resolveForJoin(token: String): AppResult<GroupEntity?> = AppResult.Ok(resolveByToken(token))
 }
 
 class SupabaseRemoteGroupGateway(
@@ -64,6 +71,21 @@ class SupabaseRemoteGroupGateway(
             throw e
         } catch (e: Exception) {
             null
+        }
+
+    override suspend fun resolveForJoin(token: String): AppResult<GroupEntity?> =
+        try {
+            val group =
+                client.postgrest
+                    .rpc("resolve_group_by_invite_token", ResolveByTokenParams(token.trim()))
+                    .decodeList<GroupEntity>()
+                    .firstOrNull()
+            if (group != null) db.groupDao().upsert(group)
+            AppResult.Ok(group)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppResult.Err(SyncEngine.classifySyncError(e))
         }
 
     override suspend fun resolveQuickSplitByBillToken(token: String): GroupEntity? =
