@@ -5628,9 +5628,10 @@ create table if not exists private.member_join_grants (
 );
 revoke all on private.member_join_grants from public, anon, authenticated;
 
--- Phase switch (D4). Phase 3 replaces the body with `select true`.
+-- Phase switch (D4). Phase 3 (rollouts/20261202_enforce_join_grants.sql): a self-join with no grant lands
+-- as LEFT. Phase 1 shipped this as `select false`; that statement is the phase 3 rollback.
 create or replace function private.join_grants_enforced() returns boolean
-language sql stable set search_path = '' as $$ select false $$;
+language sql stable set search_path = '' as $$ select true $$;
 
 create or replace function private.record_join_grant(p_group_id text) returns void
 language plpgsql security definer set search_path = '' as $$
