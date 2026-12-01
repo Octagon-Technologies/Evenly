@@ -1,6 +1,6 @@
 # Membership, payment-handle and receipt-storage hardening
 
-**Status:** slices 0–3 committed on `fix/membership-storage-guard`; nothing applied to production (§9 needs the owner's go). The server SQL in §4.2 was prototyped on a throwaway local stack on
+**Status:** slices 0–3 committed on `fix/membership-storage-guard`; production phases 1–3 applied 2026-12-01; join grants enforced (§9, §11). The server SQL in §4.2 was prototyped on a throwaway local stack on
 2026-12-01 and every scenario in §6.2 passed there. Nothing from the prototype is in the repo.
 **Owner agent/session:** the implementing session (written for Opus 5.5 at medium effort).
 **Source:** `docs/release/claude-audit-2026-12-01.md`, findings 1, 2 and 3 (plus 22, one line).
@@ -740,8 +740,23 @@ REST returns `PGRST202`/`PGRST106`. Gradle: `compileAndroidMain`, `compileKotlin
 `linkReleaseFrameworkIosArm64` all green. Simulator against production: created `HARDENING CHECK 2026-12-01`,
 added Hank and Iris, removed Hank, renamed; all four writes are on the server.
 **Acceptance criteria checked:** M1–M15, U1–U2, G1, S1–S6, K1–K5 as specified.
+**Production rollout (§9):**
+- Phase 1 applied 2026-12-01 17:27 UTC (migration `20261202_membership_storage_guard`). The drift check beforehand
+  matched `origin/main` except the `identity_offers_on_claim` trigger on `members` (commit 16d5fbd, not yet on
+  main): it is SECURITY DEFINER and phase 1 does not touch it. After the apply: the three guard triggers exist,
+  DELETE is revoked on members/users/groups, `join_grants_enforced()` is false, `rpc/take_join_grant` returns
+  `PGRST202`, security advisors show no ERROR (same findings as before the apply), and Postgres and API logs show
+  no `42501` or `MEMBERSHIP_` errors. Simulator against production: created `P1 CHECK`, added Jade and K, removed
+  K, renamed to `P1 CHECK OK`; the server shows K `LEFT` and the token unrotated (K was a placeholder).
+- Phase 2: the owner's device is the only tester and runs the slice 2 build (owner confirmed 2026-12-01).
+- Phase 3 applied 2026-12-01 17:40 UTC (migration `20261202_enforce_join_grants`). `join_grants_enforced()` is
+  true. A probe in a rolled-back transaction, as a fresh `authenticated` account on `P1 CHECK OK`: a self-join
+  with no grant lands `LEFT`; after `resolve_group_by_invite_token` the same join lands `ACTIVE`, with the
+  `is_admin` it asked for stripped. Nothing from the probe persisted. Simulator: created `P3 CHECK`; the
+  creator's row is `ACTIVE` and admin on the server, no push errors. Postgres and API logs for the 30 minutes
+  after the apply show no `42501` or `MEMBERSHIP_` errors.
+
 **Known gaps / unverified:**
-- §9 (production phases 1–3) not started; needs the owner's explicit go for each.
 - The join-screen error line was not seen on a device (it needs a cached group whose link the server no longer
   knows); K3/K4 cover the logic and `JoinGroupSheet` has offline and dead-link previews.
 - S6 checks the old folder through listing and delete, not GET: the bucket is public, so a GET never consults
