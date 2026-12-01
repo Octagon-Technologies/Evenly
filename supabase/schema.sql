@@ -1288,13 +1288,6 @@ begin
 end;
 $$;
 
--- These four helpers are pure and fully schema-qualified inside, so pinning an EMPTY search_path costs
--- nothing and keeps them off the `function_search_path_mutable` advisor. Do the same for any new one.
-alter function public._clamp_client_ts(bigint)      set search_path = '';
-alter function public._clamp_expense_payload(jsonb) set search_path = '';
-alter function public._expense_defaults()           set search_path = '';
-alter function public._share_defaults()             set search_path = '';
-
 create or replace function public._replace_expense_shares(p_expense_id text, p_shares jsonb, p_now bigint)
 returns void language plpgsql as $$
 declare
@@ -1765,6 +1758,13 @@ end;
 $$;
 revoke all on function public.claim_placeholder(text, text, text, bigint) from public;
 grant execute on function public.claim_placeholder(text, text, text, bigint) to authenticated;
+
+-- These four helpers are pure and fully schema-qualified inside, so pinning an EMPTY search_path costs
+-- nothing and keeps them off the `function_search_path_mutable` advisor. Do the same for any new one.
+alter function public._clamp_client_ts(bigint)      set search_path = '';
+alter function public._clamp_expense_payload(jsonb) set search_path = '';
+alter function public._expense_defaults()           set search_path = '';
+alter function public._share_defaults()             set search_path = '';
 
 -- ── Web claim (WEB_CLAIM_SPEC.md) — §11 step 1: schema + RPCs ─────────────────────────────────────
 

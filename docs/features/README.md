@@ -35,3 +35,4 @@ Precedence is unchanged: the nearest `AGENTS.md` > root `AGENTS.md` > `design/` 
 | App Store screenshots (6-frame strip) | Plan locked, capture not started | [app-store-screenshots.md](app-store-screenshots.md) |
 | Make a group from one-time bills (W11) | Model revised with owner calls, one question open | [make-group-from-bills.md](make-group-from-bills.md) |
 | "Where are my books?" after sign-up (W9) | Future, not scheduled | [claim-your-books.md](claim-your-books.md) |
+| Membership, payment-handle + receipt-storage hardening (audit 1–3) | In progress | [membership-and-storage-hardening.md](membership-and-storage-hardening.md) |
