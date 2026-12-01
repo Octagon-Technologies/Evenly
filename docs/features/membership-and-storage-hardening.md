@@ -1,6 +1,6 @@
 # Membership, payment-handle and receipt-storage hardening
 
-**Status:** in progress on `fix/membership-storage-guard`. The server SQL in §4.2 was prototyped on a throwaway local stack on
+**Status:** slices 0–3 committed on `fix/membership-storage-guard`; nothing applied to production (§9 needs the owner's go). The server SQL in §4.2 was prototyped on a throwaway local stack on
 2026-12-01 and every scenario in §6.2 passed there. Nothing from the prototype is in the repo.
 **Owner agent/session:** the implementing session (written for Opus 5.5 at medium effort).
 **Source:** `docs/release/claude-audit-2026-12-01.md`, findings 1, 2 and 3 (plus 22, one line).
@@ -672,21 +672,21 @@ repository change).
 
 ## 8. Slices (one commit each, green on both platforms)
 
-- [ ] **0. Groundwork.** Branch and worktree, and copy the three untracked files in (§0 step 3). Edit 1 of
+- [x] **0. Groundwork.** Branch and worktree, and copy the three untracked files in (§0 step 3). Edit 1 of
   §4.2 (fresh-load fix). Add this brief and its
   `docs/features/README.md` row. Prove `schema.sql` loads with `ON_ERROR_STOP=1` on a fresh stack (§6.1).
   Commit: `fix(db): load schema.sql on an empty database`.
-- [ ] **1. Server guard and storage.** Edits 2–6 plus the appended section. The rollout and rollback files.
+- [x] **1. Server guard and storage.** Edits 2–6 plus the appended section. The rollout and rollback files.
   `supabase/tests/membership_guard.sql` and `storage_guard.sh` (§6.2). Every existing suite and race test
   green. Update `supabase/AGENTS.md` in the same commit (rule 7): the RLS section's `members` and `users`
   bullets, a new paragraph on the `private` schema and `current_user` guards (with the upsert and push-order
   gotchas), the Storage section, and the "Destructive SQL" note on revoked deletes. Commit:
   `fix(db): guard memberships, payment handles and receipt storage`.
-- [ ] **2. Client join path.** §4.3 gateway and repository changes, tests K1–K5, the join-screen error line,
+- [x] **2. Client join path.** §4.3 gateway and repository changes, tests K1–K5, the join-screen error line,
   `ux-firsttimer`, and the simulator check. In `data/AGENTS.md`, add one sentence under "Placeholders,
   members, and names": joining always asks the server unless already an active member, because the server
   records the join grant on that call. Commit: `fix(join): resolve on the server before writing a membership`.
-- [ ] **3. Enforcement switch.** `supabase/rollouts/20261202_enforce_join_grants.sql` and the matching change
+- [x] **3. Enforcement switch.** `supabase/rollouts/20261202_enforce_join_grants.sql` and the matching change
   to `join_grants_enforced` in `schema.sql` (`select true`). The suite already tests enforced behaviour.
   Commit: `fix(db): require a join grant for self-joins`. Do **not** apply it to production until the owner
   confirms testers run the slice 2 build (§9).
@@ -729,9 +729,30 @@ for phase 3.
 
 ## 11. Completion report
 
-*Fill in at the end.*
-
-**Verification:**
-**Acceptance criteria checked:**
+**Verification:** fresh local stack (§6.1, ports 5562x) with hosted default privileges; `schema.sql` loads
+with `ON_ERROR_STOP=1`. `membership_guard.sql`, `storage_guard.sh`, `make_group.sql`, `payment_edits.sql`,
+`payment_proofs.sql`, `web_group_page.sql`, `web_join_ack.sql` and `races/races.sh` pass on both the phase 1 and
+the enforced schema. Negative controls: with the three guard triggers dropped the membership suite reports 17
+failures, and with the old bucket-wide storage policies the storage script fails at S1. The phase 1 rollout was
+applied onto slice 0's schema, rolled back (suite fails again) and re-applied (suite passes). `private.*` over
+REST returns `PGRST202`/`PGRST106`. Gradle: `compileAndroidMain`, `compileKotlinIosSimulatorArm64`,
+`testAndroidHostTest`, `iosSimulatorArm64Test` (K1–K5 included), `assembleDebug`,
+`linkReleaseFrameworkIosArm64` all green. Simulator against production: created `HARDENING CHECK 2026-12-01`,
+added Hank and Iris, removed Hank, renamed; all four writes are on the server.
+**Acceptance criteria checked:** M1–M15, U1–U2, G1, S1–S6, K1–K5 as specified.
 **Known gaps / unverified:**
+- §9 (production phases 1–3) not started; needs the owner's explicit go for each.
+- The join-screen error line was not seen on a device (it needs a cached group whose link the server no longer
+  knows); K3/K4 cover the logic and `JoinGroupSheet` has offline and dead-link previews.
+- S6 checks the old folder through listing and delete, not GET: the bucket is public, so a GET never consults
+  the policies (Codex #1).
+- `welcome_email_isolation.sql` was not run green locally (needs `pg_net`); it is not in §6.2's list.
+- The audit's `receipt_scan_log` hole (finding 4) was a case in `audit_rls_holes.sql`, which this brief replaced;
+  it is not in the new suite.
 **Discovered but out of scope:**
+- `ux-firsttimer` on the join screen found that Join, now a network call, gave no feedback and a double tap could
+  write two membership rows. Fixed in slice 2 ("Joining…", repeat taps ignored).
+- Group settings: a long group name squeezes the "Emoji & name" label into a column of single letters.
+- The join preview's "isn't available on this device yet" copy also shows when the device is just offline.
+- `supabase/AGENTS.md` said `SyncEngine.push` sends users → groups → members; corrected in slice 1 to the real
+  order.
