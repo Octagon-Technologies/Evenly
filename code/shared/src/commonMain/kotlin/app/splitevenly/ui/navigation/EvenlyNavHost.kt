@@ -252,12 +252,12 @@ fun EvenlyNavHost(
             }
             AddExpenseRoute(
                 groupId = r.groupId,
-                // A quick split has no group screen to show the payment-handle sheet on.
-                askForPaymentHandle = !quickSplit,
                 onBack = { navController.popBackStack() },
                 // A quick split's bill goes straight to sharing: the link is the whole point of it (mockup 4).
                 onSaved = {
                     if (quickSplit) {
+                        // A quick split has no group screen to show the payment-handle sheet on.
+                        PaymentHandleAskRequest.pending.value = null
                         navController.navigate(Route.QuickSplit(r.groupId, justCreated = true), leaveEditor)
                     } else {
                         navController.popBackStack()
