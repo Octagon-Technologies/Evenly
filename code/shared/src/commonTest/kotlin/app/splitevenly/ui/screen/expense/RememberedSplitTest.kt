@@ -26,7 +26,7 @@ class RememberedSplitTest {
     fun percent_split_carries_mode_and_percentages() {
         val r = rememberedSplitOf(last("PERCENT", "bob" to 60.0, "joy" to 40.0))
         assertEquals(SplitMode.Percent, r.mode)
-        assertEquals(mapOf("bob" to "60.00", "joy" to "40.00"), r.percentText)
+        assertEquals(mapOf("bob" to "60", "joy" to "40"), r.percentText)
     }
 
     @Test
@@ -45,9 +45,9 @@ class RememberedSplitTest {
     fun same_people_keep_percentages_new_people_reseed_even() {
         val state = DivideSplitState(null, rememberedSplitOf(last("PERCENT", "bob" to 60.0, "joy" to 40.0)))
         state.seed(listOf("bob", "joy"), setOf("bob", "joy"))
-        assertEquals(mapOf("bob" to "60.00", "joy" to "40.00"), state.percentText)
+        assertEquals(mapOf("bob" to "60", "joy" to "40"), state.percentText)
         state.seed(listOf("bob", "joy", "ann"), setOf("bob", "joy", "ann"))
         assertEquals(setOf("bob", "joy", "ann"), state.percentText.keys)
-        assertEquals("33.34", state.percentText["bob"])
+        assertEquals("34", state.percentText["bob"])
     }
 }
