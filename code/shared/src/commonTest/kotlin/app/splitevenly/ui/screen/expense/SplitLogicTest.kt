@@ -65,21 +65,26 @@ class SplitLogicTest {
     }
 
     @Test
-    fun distributeRemainder_seeds_an_even_split_summing_to_100() {
-        // 100.00 / 3 = 33.34 + 33.33 + 33.33; the first id carries the leftover hundredth.
-        val seeded = distributeRemainder(listOf("a", "b", "c"), emptyMap())
-        assertEquals(mapOf("a" to 33.34, "b" to 33.33, "c" to 33.33), seeded)
+    fun evenWholePercents_sum_to_100_with_leftover_on_the_first_ids() {
+        val seeded = evenWholePercents(listOf("a", "b", "c"))
+        assertEquals(mapOf("a" to 34.0, "b" to 33.0, "c" to 33.0), seeded)
         assertEquals(10000L, percentTotalScaled(listOf("a", "b", "c"), seeded))
+        assertEquals(mapOf("a" to 15.0, "b" to 15.0, "c" to 14.0, "d" to 14.0, "e" to 14.0, "f" to 14.0, "g" to 14.0), evenWholePercents(listOf("a", "b", "c", "d", "e", "f", "g")))
     }
 
     @Test
-    fun distributeRemainder_fills_zeros_then_rebalances_overshoot() {
-        // shortfall lands on the participants still at 0%
-        val filled = distributeRemainder(listOf("a", "b", "c"), mapOf("a" to 50.0))
-        assertEquals(mapOf("a" to 50.0, "b" to 25.0, "c" to 25.0), filled)
-        // overshoot is spread across everyone
-        val trimmed = distributeRemainder(listOf("a", "b"), mapOf("a" to 60.0, "b" to 60.0))
-        assertEquals(mapOf("a" to 50.0, "b" to 50.0), trimmed)
+    fun sanitizeWholePercent_keeps_a_whole_number_up_to_100() {
+        assertEquals("33", sanitizeWholePercent("33.33"))
+        assertEquals("100", sanitizeWholePercent("150"))
+        assertEquals("7", sanitizeWholePercent("07"))
+        assertEquals("", sanitizeWholePercent(""))
+        assertEquals("0", sanitizeWholePercent("0"))
+    }
+
+    @Test
+    fun formatPercent_drops_decimals_only_when_whole() {
+        assertEquals("60", formatPercent(60.0))
+        assertEquals("33.33", formatPercent(33.33))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package app.splitevenly.data.repository
 
+import app.splitevenly.domain.people.duplicateNameOf
 import app.splitevenly.core.error.AppError
 import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.error.asErr
@@ -41,6 +42,7 @@ import app.splitevenly.platform.PlaceholderClaimSources
 import app.splitevenly.platform.ReceiptFileStore
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -84,6 +86,9 @@ class GroupRepositoryImpl(
     ): AppResult<Member> {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return validationErr("name", AppError.Validation.Reason.Required)
+        // The screens refuse a taken name with a message; this is the backstop for any caller that skips them.
+        val taken = memberDao.observeActiveMembersWithUser(groupId.value).first().mapNotNull { it.displayName }
+        if (duplicateNameOf(trimmed, taken) != null) return validationErr("name", AppError.Validation.Reason.Duplicate)
         val now = clock.nowEpochMillis()
         val userId = newId()
         // A placeholder is the users row PLUS the members row, so it is one write: every read that

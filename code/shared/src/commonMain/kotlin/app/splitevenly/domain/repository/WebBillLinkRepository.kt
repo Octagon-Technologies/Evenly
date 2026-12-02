@@ -20,6 +20,12 @@ interface WebBillLinkRepository {
     /** The current link plus per-person web-session activity. Poll this while the payer is watching. */
     suspend fun status(expenseId: ExpenseId, actor: UserId): AppResult<WebBillLinkState>
 
+    /**
+     * The link this device last saw for the bill, read locally with no round trip, so the share screen can
+     * show and share it at once. Null when this device has never held one. [status] still decides whether it is live.
+     */
+    suspend fun cachedUrl(expenseId: ExpenseId): String?
+
     /** Return the existing permanent token, or mint one if this bill has no active link. */
     suspend fun create(expenseId: ExpenseId, actor: UserId): AppResult<WebBillLinkState>
 

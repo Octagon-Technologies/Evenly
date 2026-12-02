@@ -10,7 +10,8 @@
   interface Props {
     title: string;
     subtitle?: string;
-    nav?: 'back' | 'close';
+    /** 'none' for a screen that is the whole page (a one-time bill opened from its link): nothing to go back to. */
+    nav?: 'back' | 'close' | 'none';
     onback: () => void;
     children: Snippet;
     /** A docked bar under the scroll area (a Save button), above the home indicator. */
@@ -25,7 +26,7 @@
   });
 
   function onkeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
+    if (event.key === 'Escape' && nav !== 'none') {
       event.stopPropagation();
       onback();
     }
@@ -35,10 +36,12 @@
 <svelte:window on:keydown={onkeydown} />
 
 <div class="screen" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" bind:this={panel}>
-  <header class="topbar">
-    <button type="button" class="tb-nav" aria-label={nav === 'back' ? 'Back' : 'Close'} onclick={onback}>
-      <Icon name={nav === 'back' ? 'back' : 'close'} size={24} />
-    </button>
+  <header class="topbar" class:topbar--bare={nav === 'none'}>
+    {#if nav !== 'none'}
+      <button type="button" class="tb-nav" aria-label={nav === 'back' ? 'Back' : 'Close'} onclick={onback}>
+        <Icon name={nav === 'back' ? 'back' : 'close'} size={24} />
+      </button>
+    {/if}
     <div class="tb-titles">
       <div class="tb-title">{title}</div>
       {#if subtitle}<div class="tb-sub">{subtitle}</div>{/if}
@@ -53,6 +56,10 @@
 </div>
 
 <style>
+  /* No nav button: the title takes the 16px page inset the button would have filled. */
+  .topbar--bare {
+    padding-left: 16px;
+  }
   .screen {
     position: fixed;
     inset: 0;

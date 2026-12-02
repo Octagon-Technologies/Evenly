@@ -8,6 +8,7 @@
    * Edits apply at once and anyone in the group may undo them, the same rule as a bill line
    * (web/AGENTS.md): there is no approval queue to wait on.
    */
+  import type { Snippet } from 'svelte';
   import Screen from '../../components/Screen.svelte';
   import Avatar from '../../components/Avatar.svelte';
   import Icon from '../../components/Icon.svelte';
@@ -26,9 +27,12 @@
     expense: GroupExpense;
     onclose: () => void;
     onsaved: (message: string) => void;
+    /** The bill is the whole page (a one-time bill's `/s/` link): no back button, and [footer] at the end. */
+    standalone?: boolean;
+    footer?: Snippet;
   }
 
-  const { store, expense, onclose, onsaved }: Props = $props();
+  const { store, expense, onclose, onsaved, standalone = false, footer }: Props = $props();
 
   let editing = $state(false);
   let paying = $state(false);
@@ -183,7 +187,7 @@
   {@const iPaid = expense.payerUserId === store.me}
   {@const payerName = iPaid ? (store.view?.me.name ?? 'You') : store.name(expense.payerUserId)}
   {@const cat = category(expense.categoryId)}
-  <Screen title={expense.title} onback={onclose}>
+  <Screen title={expense.title} onback={onclose} nav={standalone ? 'none' : 'back'}>
     <div class="evcard evcard--pad">
       <div class="hero-top">
         <div>
@@ -266,7 +270,7 @@
 
     {#if owe && !store.view?.readOnly}
       <button type="button" class="btn" style="margin-top:16px" onclick={() => (paying = true)}>
-        Pay {store.name(owe.creditorUserId)} back {money(owe.amountSubunits, owe.currency)}
+        Pay {store.name(owe.creditorUserId)} back
       </button>
     {/if}
 
@@ -371,6 +375,7 @@
         (e.currentTarget as HTMLInputElement).value = '';
       }}
     />
+    {#if footer}{@render footer()}{/if}
   </Screen>
   {#if viewing}
     {@const v = viewing}

@@ -22,7 +22,7 @@ import {
   type MyPayments,
   type PaymentWriteResult,
 } from './api.ts';
-import { money } from './format.ts';
+import { capitalizeName, money } from './format.ts';
 import { clearSessionToken, saveSessionToken, tokenForBill, tokenForGroup } from './session.ts';
 import { splitBill, toSplitInput, type BillResult, type ItemStatus } from './money/index.ts';
 import { buildChanges, buildLines, claimProgress, type ChangeView, type LineView } from './lines.ts';
@@ -208,8 +208,16 @@ export class ClaimStore {
 
   /** Enters the claim list and starts polling. */
   async enterClaiming(): Promise<void> {
+    // Read the bill before switching screens: switching first rendered the claim list for a frame on a
+    // shares-only bill (no bill yet, so not known to be shares-only) before the right page replaced it.
+    this.busy = true;
+    try {
+      await this.refresh();
+    } finally {
+      this.busy = false;
+    }
+    if (!this.bill || this.phase === 'expired' || this.phase === 'gone') return;
     this.phase = 'claiming';
-    await this.refresh();
     this.startPolling();
   }
 
@@ -286,7 +294,7 @@ export class ClaimStore {
       const res = await api.name(this.billToken, name, force);
       if ('blocked' in res) return { kind: 'blocked' as const, suggestions: res.suggestions };
       if ('suggestion' in res) return { kind: 'suggestion' as const, candidate: res.suggestion };
-      this.#adopt(res.sessionToken, res.userId, name, res.header);
+      this.#adopt(res.sessionToken, res.userId, capitalizeName(name.trim()), res.header);
       // candidates.length > 0 means she was shown the evidence list and typed a new name anyway
       // ("I'm none of these"); zero means there was never a placeholder to offer her.
       capture('web_identity_resolved', {

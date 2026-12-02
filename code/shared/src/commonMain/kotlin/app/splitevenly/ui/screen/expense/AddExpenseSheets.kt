@@ -1,5 +1,9 @@
 package app.splitevenly.ui.screen.expense
 
+import app.splitevenly.domain.people.duplicateNameMessage
+import app.splitevenly.domain.people.duplicateNameOf
+import app.splitevenly.ui.components.EvNameMatches
+import app.splitevenly.ui.components.NameMatchUi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,14 +55,49 @@ private val CurrencyChoices = listOf("USD", "EUR", "GBP", "MXN", "CAD", "AUD", "
 
 /** Creates a placeholder member from a typed name (also reachable from inside the payer sheet). */
 @Composable
-internal fun AddParticipantSheet(onAdd: (String) -> Unit, onDismiss: () -> Unit, title: String = "Add a participant") {
+internal fun AddParticipantSheet(
+    onAdd: (String) -> Unit,
+    onDismiss: () -> Unit,
+    title: String = "Add a participant",
+    existing: List<NameMatchUi> = emptyList(),
+    // Picking someone who is already in the group selects them rather than making a second person.
+    onPickExisting: (String) -> Unit = {},
+) {
     val c = EvenlyTheme.colors
     var newName by remember { mutableStateOf("") }
+    // Shown after a tap on Add, cleared as soon as the name changes: the button stays live and explains itself.
+    var error by remember { mutableStateOf<String?>(null) }
     EvModalScaffold(onDismiss = onDismiss) {
         Text(title, color = c.ink, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 12.dp))
-        EvField("Name") { EvTextField(newName, { newName = it }, placeholder = "e.g. Bob") }
+        EvField("Name") {
+            EvTextField(newName, {
+                newName = it
+                error = null
+            }, placeholder = "e.g. Bob")
+        }
+        EvNameMatches(
+            typed = newName,
+            people = existing,
+            caption = "Already in this group",
+            pickLabel = "Pick",
+            onPick = {
+                onPickExisting(it.userId)
+                onDismiss()
+            },
+        )
+        error?.let { Text(it, color = c.danger, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
         Box(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-            EvButton("Add", { if (newName.isNotBlank()) { onAdd(newName.trim()); onDismiss() } }, enabled = newName.isNotBlank())
+            EvButton("Add", {
+                val taken = duplicateNameOf(newName, existing.map { it.name })
+                when {
+                    newName.isBlank() -> error = "Type a name first."
+                    taken != null -> error = duplicateNameMessage(taken)
+                    else -> {
+                        onAdd(newName.trim())
+                        onDismiss()
+                    }
+                }
+            })
         }
         Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
             EvButton("Cancel", onDismiss, variant = ButtonVariant.Dismiss)

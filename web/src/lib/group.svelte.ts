@@ -301,7 +301,7 @@ function refusal(res: GroupWriteResult): string {
     case 'UNSUPPORTED':
       return 'This one is split by items. Change the items on the bill itself.';
     case 'NAME_TAKEN':
-      return `${res.detail ?? 'That name'} is already in the group. Pick them from the list instead.`;
+      return `${res.detail ?? 'That name'} is already in the group, and two people can't have the same name. Pick them from the list, or add a last name or initial.`;
     case 'INVALID':
       return capitalise(res.detail ?? 'Something is missing.');
     case 'GONE':

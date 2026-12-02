@@ -155,7 +155,7 @@
       />
     </div>
     <p class="helper">
-      {received ? `Up to the ${money(picked.amountSubunits, picked.currency)} left. Paid part of it? Enter just what you got.` : `Paying back up to your ${money(picked.amountSubunits, picked.currency)}. Send it however you two usually do.`}
+      {received ? `Up to the ${money(picked.amountSubunits, picked.currency)} left. Paid part of it? Enter just what you got.` : `Paying part of it? Enter just that, up to ${money(picked.amountSubunits, picked.currency)}. Send it however you two usually do.`}
     </p>
   {/if}
   {#if picked}

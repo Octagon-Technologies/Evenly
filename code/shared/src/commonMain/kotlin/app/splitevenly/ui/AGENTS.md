@@ -213,6 +213,11 @@ settings has no add row). The add page keeps the keyboard up after each add and 
 because `EvButton` clears focus on every tap. Don't prewarm the iOS share sheet on a likely tap: it blocks the
 main thread for about a second and freezes whatever the person taps next.
 
+**Every field that adds a person by name shows `EvNameMatches` under it** (`components/EvNameMatches.kt`):
+whoever is already in the group (or on the one-time list) whose name starts with what is typed, with a pick
+action, and on an exact match "Someone else named X", which asks for a last name or initial. A group never
+holds the same name twice in any case or spacing (`duplicateNameOf`); a new add-person field uses this too.
+
 **The participant picker scales with group size.** ≤6 members render as inline select-all/deselect toggle
 chips; larger groups collapse to a summary row that opens a searchable member-picker sheet. Same underlying
 selection state either way.

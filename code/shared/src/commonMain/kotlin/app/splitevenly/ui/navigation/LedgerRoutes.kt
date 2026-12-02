@@ -72,6 +72,7 @@ import app.splitevenly.ui.screen.expense.ReceiptUploadUi
 import app.splitevenly.ui.screen.expense.SplitApproach
 import app.splitevenly.ui.screen.expense.SplitMode
 import app.splitevenly.ui.screen.expense.format2dp
+import app.splitevenly.ui.screen.expense.formatPercent
 import app.splitevenly.ui.screen.expense.rememberedSplitOf
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
@@ -497,7 +498,7 @@ fun EditExpenseRoute(
                 selectedUserIds = ews.shares.map { it.userId.value }.toSet(),
                 mode = SplitMode.fromWire(e.splitMode),
                 shareUnits = ews.shares.mapNotNull { s -> s.shareUnits?.let { s.userId.value to it } }.toMap(),
-                percentText = ews.shares.mapNotNull { s -> s.sharePercentage?.let { s.userId.value to format2dp(it) } }.toMap(),
+                percentText = ews.shares.mapNotNull { s -> s.sharePercentage?.let { s.userId.value to formatPercent(it) } }.toMap(),
                 exactText = ews.shares.mapNotNull { s -> s.shareExactSubunits?.let { s.userId.value to format2dp(it / 100.0) } }.toMap(),
                 categoryId = e.categoryId,
                 expenseDate = e.expenseDate,
