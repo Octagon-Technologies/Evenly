@@ -1,0 +1,151 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Payment handle after you pay: 3 options</title>
+<style>
+:root{--blue:#3762E3;--blue-tint:#EFF4FF;--blue-tint2:#DBE6FF;--page:#fff;--surface:#F6F8FB;--border:#E6EAF0;--border-strong:#D6DCE6;--ink:#0B1220;--ink2:#5B6577;--ink3:#9AA3B2;--green:#16A34A;--green-tint:#E7F4EC;--credit:#C2410C}
+*{box-sizing:border-box}body{margin:0;background:#E9EDF3;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;color:var(--ink);padding:32px}
+h1{font-size:22px;margin:0 0 6px}.lede{color:var(--ink2);margin:0 0 28px;max-width:980px;font-size:14px;line-height:1.5}
+.row{display:flex;gap:36px;flex-wrap:wrap;align-items:flex-start}
+.col{width:340px}.col h2{font-size:15px;margin:0 0 4px}.col p.why{font-size:12.5px;color:var(--ink2);margin:0 0 14px;line-height:1.45;min-height:54px}
+.phone{width:340px;height:700px;background:var(--page);border-radius:44px;border:10px solid #111;position:relative;overflow:hidden;box-shadow:0 20px 40px rgba(11,18,32,.18)}
+.status{height:34px;display:flex;justify-content:space-between;align-items:center;padding:0 22px;font-size:12px;font-weight:600}
+.top{display:flex;align-items:center;gap:10px;padding:6px 16px 10px}
+.back{width:32px;height:32px;border-radius:50%;background:var(--surface);display:grid;place-items:center;color:var(--ink2);font-size:16px}
+.gname{font-weight:700;font-size:17px}.gsub{font-size:11.5px;color:var(--ink2)}
+.tabs{display:flex;gap:18px;padding:0 16px;border-bottom:1px solid var(--border);font-size:13px;color:var(--ink2)}
+.tabs span{padding:8px 0}.tabs .on{color:var(--ink);font-weight:600;border-bottom:2px solid var(--blue)}
+.list{padding:8px 16px}.exp{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)}
+.ic{width:36px;height:36px;border-radius:12px;background:var(--blue-tint);display:grid;place-items:center;font-size:16px}
+.exp .t{flex:1}.exp .n{font-size:14px;font-weight:600}.exp .s{font-size:11.5px;color:var(--ink2)}
+.amt{text-align:right;font-size:13px;font-weight:600}.amt small{display:block;font-weight:500;font-size:11px;color:var(--credit)}
+.new{background:linear-gradient(90deg,var(--blue-tint),transparent);border-radius:12px;margin:0 -8px;padding:10px 8px}
+.fab{position:absolute;right:18px;bottom:24px;background:var(--blue);color:#fff;border-radius:18px;padding:12px 16px;font-weight:600;font-size:13px;box-shadow:0 6px 16px rgba(55,98,227,.35)}
+.card{border:1px solid var(--border);border-radius:18px;background:var(--page);padding:14px;position:relative}
+.x{position:absolute;top:10px;right:10px;width:26px;height:26px;border-radius:50%;background:var(--surface);display:grid;place-items:center;color:var(--ink2);font-size:13px}
+.eyebrow{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--blue);text-transform:uppercase}
+.ttl{font-size:15px;font-weight:700;margin:3px 0 4px;padding-right:26px}.body{font-size:12.5px;color:var(--ink2);line-height:1.45}
+.body b{color:var(--ink);font-weight:600}
+.chips{display:flex;gap:6px;margin:12px 0 10px}.chip{font-size:11.5px;padding:6px 9px;white-space:nowrap;border-radius:999px;border:1px solid var(--border-strong);color:var(--ink2)}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.field{display:flex;align-items:center;border:1.5px solid var(--blue);border-radius:12px;padding:10px 12px;font-size:14px;gap:4px}
+.field .pre{color:var(--ink3)}.caret{width:1.5px;height:16px;background:var(--blue);animation:b 1s steps(1) infinite}@keyframes b{50%{opacity:0}}
+.btn{display:flex;align-items:center;justify-content:center;gap:6px;background:var(--blue);color:#fff;border-radius:14px;padding:12px;font-weight:600;font-size:14px;margin-top:10px}
+.btn.ghost{background:transparent;color:var(--ink2);font-weight:500;margin-top:4px;padding:8px}
+.btn.tonal{background:var(--blue-tint);color:var(--blue)}
+.mini{background:var(--surface);border-radius:14px;padding:10px;margin-top:12px}
+.mini .lbl{font-size:10.5px;color:var(--ink3);font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px}
+.mini .fake{background:var(--blue);color:#fff;border-radius:10px;padding:8px;font-size:12px;font-weight:600;text-align:center}
+.arrow{text-align:center;color:var(--ink3);font-size:12px;margin:4px 0}
+.venmo{background:#fff;border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:12px;display:flex;justify-content:space-between}
+.venmo b{color:#008CFF}
+.scrim{position:absolute;inset:0;background:rgba(11,18,32,.38)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--page);border-radius:26px 26px 0 0;padding:10px 18px 22px}
+.grab{width:38px;height:5px;border-radius:3px;background:var(--border-strong);margin:0 auto 14px}
+.check{width:44px;height:44px;border-radius:50%;background:var(--green-tint);color:var(--green);display:grid;place-items:center;font-size:22px;font-weight:700}
+.steps{display:flex;gap:8px;margin-top:12px}.step{flex:1;background:var(--surface);border-radius:12px;padding:10px 8px;text-align:center;font-size:11px;color:var(--ink2);line-height:1.35}
+.step .num{width:20px;height:20px;border-radius:50%;background:var(--blue);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;margin:0 auto 6px}
+.toast{position:absolute;left:12px;right:12px;bottom:18px;background:var(--ink);color:#fff;border-radius:18px;padding:12px 14px;box-shadow:0 12px 30px rgba(11,18,32,.35)}
+.toast .r1{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
+.toast .dot{width:20px;height:20px;border-radius:50%;background:var(--green);display:grid;place-items:center;font-size:11px}
+.toast .tx{font-size:12px;color:#C9D1DE;margin:6px 0 10px;line-height:1.45}.toast .tx b{color:#fff}
+.toast .acts{display:flex;gap:8px}.toast .a{flex:1;text-align:center;border-radius:11px;padding:9px;font-size:12.5px;font-weight:600}
+.toast .a.p{background:var(--blue)}.toast .a.s{background:rgba(255,255,255,.1);color:#C9D1DE}
+.toast .xx{margin-left:auto;color:#9AA3B2;font-size:13px}
+.notes{margin-top:14px;font-size:12px;color:var(--ink2);line-height:1.5}.notes li{margin-bottom:4px}
+.rules{margin-top:36px;max-width:1100px;background:#fff;border-radius:16px;padding:18px 22px;font-size:13px;line-height:1.55}
+.rules h3{margin:0 0 6px;font-size:14px}.rules ul{margin:0;padding-left:18px}
+</style></head><body>
+<h1>Payment handle: ask after you pay, not at onboarding</h1>
+<p class="lede">Onboarding drops the "Add a payment handle" step (4 steps become 3: name, analytics, notifications). The ask moves to the moment it pays off: you just saved an expense <b>you paid for</b>, so friends now owe you. Every option is dismissable and shares the same one-line promise: <b>friends tap Pay and Venmo opens with your username already filled in.</b></p>
+
+<div class="row">
+
+<!-- ───────── A: inline card on the group ───────── -->
+<div class="col">
+<h2>A · Inline card on the group</h2>
+<p class="why">Save lands you back on the group as today. A card sits above the new expense with the field right in it. Lowest interruption; you can ignore it and keep scrolling.</p>
+<div class="phone">
+ <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+ <div class="top"><div class="back">‹</div><div><div class="gname">Tahoe trip</div><div class="gsub">4 people · You're owed $96.00</div></div></div>
+ <div class="tabs"><span class="on">Expenses</span><span>Balances</span><span>Activity</span></div>
+ <div class="list">
+  <div class="card" style="margin:6px 0 10px">
+   <div class="x">✕</div>
+   <div class="eyebrow">Get paid back faster</div>
+   <div class="ttl">You're owed $96. Add your Venmo or Zelle.</div>
+   <div class="body">Friends just tap <b>Pay</b> and the app opens with your username already filled in.</div>
+   <div class="chips"><span class="chip on">Venmo</span><span class="chip">Zelle</span><span class="chip">Cash App</span><span class="chip">PayPal</span></div>
+   <div class="field"><span class="pre">@</span><span>andrew-c</span><span class="caret"></span></div>
+   <div class="btn">Save</div>
+  </div>
+  <div class="exp new"><div class="ic">🛒</div><div class="t"><div class="n">Groceries</div><div class="s">You paid · just now</div></div><div class="amt">$128.00<small>you're owed $96</small></div></div>
+  <div class="exp"><div class="ic">⛽</div><div class="t"><div class="n">Gas</div><div class="s">Maya paid · Fri</div></div><div class="amt">$64.00<small style="color:var(--blue)">you owe $16</small></div></div>
+ </div>
+ <div class="fab">+ Add expense</div>
+</div>
+<ul class="notes"><li>✕ hides it for good; the handle still lives in Profile.</li><li>Save collapses the card to a green "Venmo added" line for 3s, then it's gone.</li></ul>
+</div>
+
+<!-- ───────── B: saved sheet with the friend's view ───────── -->
+<div class="col">
+<h2>B · "Saved" sheet that shows the friend's view</h2>
+<p class="why">A short sheet rises after save. It <i>shows</i> rather than tells: a tiny preview of the button your friend taps and the Venmo screen it opens. Most persuasive; one extra tap to dismiss.</p>
+<div class="phone">
+ <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+ <div class="top"><div class="back">‹</div><div><div class="gname">Tahoe trip</div><div class="gsub">4 people</div></div></div>
+ <div class="tabs"><span class="on">Expenses</span><span>Balances</span><span>Activity</span></div>
+ <div class="list"><div class="exp"><div class="ic">🛒</div><div class="t"><div class="n">Groceries</div><div class="s">You paid · just now</div></div><div class="amt">$128.00</div></div></div>
+ <div class="scrim"></div>
+ <div class="sheet">
+  <div class="grab"></div>
+  <div class="x" style="top:22px;right:18px">✕</div>
+  <div style="display:flex;gap:12px;align-items:center"><div class="check">✓</div><div><div style="font-weight:700;font-size:16px">Groceries saved</div><div class="body">Maya, Jo and Sam owe you $32 each</div></div></div>
+  <div class="ttl" style="margin-top:16px">Let them pay you in one tap</div>
+  <div class="mini">
+   <div class="lbl">What Maya sees</div>
+   <div class="fake">Pay $32.00 with Venmo</div>
+   <div class="arrow">↓ opens Venmo</div>
+   <div class="venmo"><span>To <b>@andrew-c</b></span><span>$32.00</span></div>
+  </div>
+  <div class="chips" style="margin-top:14px"><span class="chip on">Venmo</span><span class="chip">Zelle</span><span class="chip">Cash App</span><span class="chip">PayPal</span></div>
+  <div class="field"><span class="pre">@</span><span style="color:var(--ink3)">your-username</span><span class="caret"></span></div>
+  <div class="btn">Add Venmo</div>
+  <div class="btn ghost">Not now</div>
+ </div>
+</div>
+<ul class="notes"><li>"Not now" shows it again on a later expense you pay (max 2 more times); ✕ is never.</li><li>Amount and names are real: the preview uses this expense's share.</li></ul>
+</div>
+
+<!-- ───────── C: expandable toast ───────── -->
+<div class="col">
+<h2>C · Expandable "saved" toast</h2>
+<p class="why">The lightest touch: a dark toast that confirms the save and makes the pitch in two lines. "Add handle" opens the existing Payment apps screen. Auto-hides after ~8s if untouched.</p>
+<div class="phone">
+ <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+ <div class="top"><div class="back">‹</div><div><div class="gname">Tahoe trip</div><div class="gsub">4 people · You're owed $96.00</div></div></div>
+ <div class="tabs"><span class="on">Expenses</span><span>Balances</span><span>Activity</span></div>
+ <div class="list">
+  <div class="exp new"><div class="ic">🛒</div><div class="t"><div class="n">Groceries</div><div class="s">You paid · just now</div></div><div class="amt">$128.00<small>you're owed $96</small></div></div>
+  <div class="exp"><div class="ic">⛽</div><div class="t"><div class="n">Gas</div><div class="s">Maya paid · Fri</div></div><div class="amt">$64.00<small style="color:var(--blue)">you owe $16</small></div></div>
+  <div class="exp"><div class="ic">🏠</div><div class="t"><div class="n">Cabin</div><div class="s">Jo paid · Thu</div></div><div class="amt">$600.00<small style="color:var(--blue)">you owe $150</small></div></div>
+ </div>
+ <div class="toast">
+  <div class="r1"><span class="dot">✓</span>Groceries saved<span class="xx">✕</span></div>
+  <div class="tx">Add your Venmo or Zelle. Friends tap <b>Pay</b> and it opens with <b>your username</b> already filled in.</div>
+  <div class="acts"><div class="a s">Not now</div><div class="a p">Add handle</div></div>
+ </div>
+</div>
+<ul class="notes"><li>Reuses the Payment apps screen, so no new form to build or validate.</li><li>Easy to miss if they look away; that is the trade for being unobtrusive.</li></ul>
+</div>
+
+</div>
+
+<div class="rules">
+<h3>Same rules for all three</h3>
+<ul>
+<li><b>Shows only when:</b> you're the payer, someone else owes a share, and you have no payment handle saved.</li>
+<li><b>Dismiss is real:</b> ✕ stops it for good (device-local flag). Profile → Payment apps stays the permanent home.</li>
+<li><b>Itemized bills:</b> the save goes to "How will people pick?" instead of the group, so the card waits until you next land on the group.</li>
+<li><b>My pick: B</b> for the first time (seeing the friend's button is what makes it click), then A-style inline reminders on later expenses if they tapped "Not now".</li>
+</ul>
+</div>
+</body></html>

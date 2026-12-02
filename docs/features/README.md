@@ -36,3 +36,4 @@ Precedence is unchanged: the nearest `AGENTS.md` > root `AGENTS.md` > `design/` 
 | Make a group from one-time bills (W11) | Model revised with owner calls, one question open | [make-group-from-bills.md](make-group-from-bills.md) |
 | "Where are my books?" after sign-up (W9) | Future, not scheduled | [claim-your-books.md](claim-your-books.md) |
 | Membership, payment-handle + receipt-storage hardening (audit 1–3) | Live on server; app change in PR | [membership-and-storage-hardening.md](membership-and-storage-hardening.md) |
+| Payment handle ask after you pay (replaces onboarding step) | Built | [payment-handle-ask.md](payment-handle-ask.md) |

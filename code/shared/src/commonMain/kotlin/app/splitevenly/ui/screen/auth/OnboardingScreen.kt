@@ -25,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import app.splitevenly.ui.components.imeAndDoneBarPadding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -34,20 +33,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.splitevenly.domain.settlement.PaymentApp
-import app.splitevenly.domain.settlement.paymentHandlesAreSaveable
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.EvField
 import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvListCard
-import app.splitevenly.ui.components.EvPaymentHandleFields
 import app.splitevenly.ui.components.EvSelectField
 import app.splitevenly.ui.components.EvTextField
 import app.splitevenly.ui.components.EvToggle
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
+import app.splitevenly.ui.components.imeAndDoneBarPadding
 import app.splitevenly.ui.theme.EvenlyTheme
 import kotlinx.coroutines.launch
 
@@ -67,7 +64,7 @@ fun OnboardingScreen(
     // Suspends over the system prompt. The answer isn't reported back: a refusal is a normal outcome,
     // not an error, and onboarding finishes either way.
     onEnableNotifications: suspend () -> Unit = {},
-    onFinish: (name: String, baseCurrency: String, handles: Map<PaymentApp, String>) -> Unit = { _, _, _ -> },
+    onFinish: (name: String, baseCurrency: String) -> Unit = { _, _ -> },
     // Analytics stays out of this DI-free screen; the Route wrapper captures these against the same
     // step ids this list defines, so a reorder or insertion here needs no separate analytics-side edit.
     onStepViewed: (step: String) -> Unit = {},
@@ -75,33 +72,21 @@ fun OnboardingScreen(
 ) {
     val c = EvenlyTheme.colors
     val scope = rememberCoroutineScope()
-    val steps = listOf("name", "handle", "analytics", "notify")
+    val steps = listOf("name", "analytics", "notify")
     var step by remember { mutableStateOf(0) }
     var name by remember { mutableStateOf(initialName) }
     var analytics by remember { mutableStateOf(true) }
     var asking by remember { mutableStateOf(false) }
-    var handles by remember { mutableStateOf(emptyMap<PaymentApp, String>()) }
-    // Flips on the first Continue tap. Until then an incomplete handle stays quiet instead of flashing
-    // red at every keystroke; see EvPaymentHandleFields.
-    var handlesChecked by remember { mutableStateOf(false) }
     val cur = steps[step]
 
     LaunchedEffect(cur) { onStepViewed(cur) }
 
     fun advance() {
         onStepCompleted(cur)
-        if (step < steps.lastIndex) step++ else onFinish(name, initialCurrency, handles)
+        if (step < steps.lastIndex) step++ else onFinish(name, initialCurrency)
     }
 
-    // Continue validates on tap and shows what is wrong rather than going dead (ui/AGENTS.md). Skip
-    // bypasses it deliberately: a half-typed handle someone walked away from is not an error.
-    fun next() {
-        if (cur == "handle" && !paymentHandlesAreSaveable(handles)) {
-            handlesChecked = true
-            return
-        }
-        advance()
-    }
+    fun next() = advance()
 
     fun back() {
         if (step > 0) step--
@@ -149,21 +134,18 @@ fun OnboardingScreen(
             icon =
                 when (cur) {
                     "name" -> EvIcons.User
-                    "handle" -> EvIcons.Wallet
                     "analytics" -> EvIcons.Chart
                     else -> EvIcons.Bell
                 },
             title =
                 when (cur) {
                     "name" -> "What should we call you?"
-                    "handle" -> "Add a payment handle"
                     "analytics" -> "Help improve Evenly"
                     else -> "Stay in the loop"
                 },
             text =
                 when (cur) {
                     "name" -> "This is how friends see you in groups."
-                    "handle" -> "So friends can pay you back in one tap."
                     "analytics" -> "Share anonymous usage data. No expense details, ever."
                     else -> "Get notified when someone adds an expense or pays you back."
                 },
@@ -171,14 +153,6 @@ fun OnboardingScreen(
             when (cur) {
                 "name" -> {
                     EvField("Display name") { EvTextField(name, { name = it }) }
-                }
-
-                "handle" -> {
-                    EvPaymentHandleFields(
-                        values = handles,
-                        onValuesChange = { handles = it },
-                        showErrors = handlesChecked,
-                    )
                 }
 
                 "analytics" -> {

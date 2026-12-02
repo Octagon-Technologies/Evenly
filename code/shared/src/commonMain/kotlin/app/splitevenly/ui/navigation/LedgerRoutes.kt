@@ -100,6 +100,7 @@ fun AddExpenseRoute(
     onSaved: () -> Unit,
     onCreatedBill: (String, BillNext) -> Unit,
     onOpenExpense: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
+    askForPaymentHandle: Boolean = true,
 ) {
     val expenses = koinInject<ExpenseRepository>()
     val bills = koinInject<BillRepository>()
@@ -380,6 +381,7 @@ fun AddExpenseRoute(
                             // throw away the receipt the user already photographed.
                             attached = true
                             uploadManager?.attach(result.value.id, gid, pickedReceipts + billReceipts)
+                            if (askForPaymentHandle) postPaymentHandleAsk(me.value, submit, members)
                             onSaved()
                         }
 
