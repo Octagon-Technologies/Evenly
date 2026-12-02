@@ -61,6 +61,13 @@
            when you did (spec §3.8). -->
       <div class="k">{store.iAmPayer ? 'Your share of what you paid' : `You owe ${payerName}`}</div>
       <div class="v mono">{money(store.myTotalSubunits, store.currency)}</div>
+      {#if !store.iAmPayer && store.myPayments && store.myPayments.remainingSubunits < store.myTotalSubunits}
+        <div class="w">
+          {store.myPayments.remainingSubunits > 0
+            ? `${money(store.myPayments.remainingSubunits, store.currency)} left after what you paid`
+            : 'All paid'}
+        </div>
+      {/if}
       <div class="w">{store.isQuickSplit ? store.header?.title : `${store.header?.groupName} · ${store.header?.title}`}</div>
     </div>
 

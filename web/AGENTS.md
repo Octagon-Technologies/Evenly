@@ -158,8 +158,12 @@ them), which is why `split-evenly.app` is the primary domain and `www` redirects
 
 A quick split's link is `/s/<bill token>`: identical on the web, but the one path the app claims as an app
 link (AASA, Android manifest), because joining from it is right for a quick split and wrong for a normal
-group's claim-only `/b/` link. A bill with no items (`fixedShares` non-empty) skips the claim list and shows
-the guest's decided share; `header.kind === 'quick'` names the payer instead of the group.
+group's claim-only `/b/` link. A bill with no items (`fixedShares` non-empty) skips the claim list and, once
+the guest has a session, is the app's bill screen (`screens/OneTimeBill.svelte` → the group page's
+`ExpenseSheet`): edit, pay any part, every payment, comments, polled every 5s. It runs the `group-*` actions on
+the **bill** token, which `web-claim` confines to that one bill (`resolveGroupScope` / `outsideBillScope`), so
+the web bundle and the function must deploy together. `header.kind === 'quick'` names the payer instead of
+the group. Person names from the API are capitalized once in `api.ts`'s `post()` (`capitalizeNamesIn`).
 
 ## The security boundary is the whole feature
 
