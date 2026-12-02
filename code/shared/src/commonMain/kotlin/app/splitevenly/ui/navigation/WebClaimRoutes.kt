@@ -353,6 +353,10 @@ fun ShareBillLinkRoute(
     var linkState by remember { mutableStateOf(WebBillLinkState.None) }
     var busy by remember { mutableStateOf(true) }
     var notice by remember { mutableStateOf<String?>(null) }
+    /** This device's cached link, shown and shareable before the server answers. */
+    var cachedUrl by remember(eid) { mutableStateOf<String?>(null) }
+    /** True once the server has confirmed the link; the QR waits for this, the link row does not. */
+    var confirmed by remember(eid) { mutableStateOf(false) }
 
     val me = userId
     LaunchedEffect(eid, me) {
@@ -363,7 +367,9 @@ fun ShareBillLinkRoute(
             }
         busy = true
         linkState = WebBillLinkState.None
+        confirmed = false
         notice = null
+        cachedUrl = links.cachedUrl(eid)
         // A bill created a moment ago (every quick split lands here straight from creation) is usually
         // still in the push queue, and the server answers "expense not found" until it arrives. Retry
         // through that window rather than reporting a connection problem the payer doesn't have.
@@ -385,6 +391,7 @@ fun ShareBillLinkRoute(
                         is AppResult.Err -> notice = "Couldn't create the QR. Check your connection and try again."
                     }
                 }
+                confirmed = linkState.url != null && linkState.revokedAt == null
             }
 
             is AppResult.Err -> {
@@ -397,9 +404,11 @@ fun ShareBillLinkRoute(
     val view = bill ?: return
     // Shared and encoded with its scheme: QR scanners search a bare `split-evenly.app/...` instead of
     // opening it, and messaging apps don't always turn it into a tappable link.
+    // Until the server answers, the cached link stands in (it is the same permanent token); once it has
+    // answered, its verdict wins, including a revoke made on another device.
+    val serverUrl = linkState.url?.takeIf { linkState.isLive(Clock.System.nowEpochMillis()) }
     val url =
-        linkState.url
-            ?.takeIf { linkState.isLive(Clock.System.nowEpochMillis()) }
+        (if (busy && !confirmed) serverUrl ?: cachedUrl else serverUrl)
             ?.let { if (quick) quickSplitUrl(it) else it }
             ?.let { if (it.startsWith("http://") || it.startsWith("https://")) it else "https://$it" }
     val shareMessage =
@@ -417,8 +426,8 @@ fun ShareBillLinkRoute(
         ShareBillLinkState(
             billTitle = view.expense.title,
             url = url,
-            qrReady = linkState.url != null,
-            exists = linkState.exists,
+            qrReady = confirmed,
+            exists = linkState.exists || (busy && cachedUrl != null),
             revoked = linkState.revokedAt != null,
             busy = busy,
             itemCount = view.items.size,
@@ -452,6 +461,7 @@ fun ShareBillLinkRoute(
         onCreate = { act("Couldn't make the link. Check your connection and try again.") { links.create(eid, it) } },
         onRevoke = { act("Couldn't turn the link off. Check your connection and try again.") { links.revoke(eid, it) } },
         onShare = { shareMessage?.let { share.shareText(it, view.expense.title) } },
+        onShareWhileCreating = { notice = "Your link is still being made. Share it in a moment." },
         onCopyLink = { url?.let { clipboard.setText(AnnotatedString(it)) } },
         onInviteToGroup = onInviteToGroup,
         onSeeProgress = onSeeProgress,
