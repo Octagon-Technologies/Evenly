@@ -5,12 +5,9 @@ package app.splitevenly.ui.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.domain.group.Member
+import app.splitevenly.core.error.AppResult
 import app.splitevenly.domain.repository.ProfileRepository
 import app.splitevenly.domain.settlement.PaymentApp
 import app.splitevenly.platform.SecureStorage
@@ -20,8 +17,9 @@ import app.splitevenly.ui.screen.expense.PaymentHandleAskSheet
 import app.splitevenly.ui.screen.expense.handleAskFor
 import app.splitevenly.ui.screen.expense.shouldShowHandleAsk
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 /**
@@ -30,6 +28,10 @@ import org.koin.compose.koinInject
  */
 internal object PaymentHandleAskRequest {
     val pending = MutableStateFlow<HandleAskUi?>(null)
+
+    // The open sheet lives here, not in `remember`, so an Android rotation doesn't drop a showing that
+    // was already counted.
+    val showing = MutableStateFlow<HandleAskUi?>(null)
 }
 
 /** Posts the ask for a just-saved expense; a no-op when the user didn't pay or nobody owes them. */
@@ -61,9 +63,8 @@ const val HANDLE_ASK_SHOWN_KEY = "payment_handle_ask_shown"
 fun PaymentHandleAskHost() {
     val profiles = koinInject<ProfileRepository>()
     val storage = koinInject<SecureStorage>()
-    val scope = rememberCoroutineScope()
     val pending by PaymentHandleAskRequest.pending.collectAsStateWithLifecycle()
-    var showing by remember { mutableStateOf<HandleAskUi?>(null) }
+    val showing by PaymentHandleAskRequest.showing.collectAsStateWithLifecycle()
 
     LaunchedEffect(pending) {
         val ask = pending ?: return@LaunchedEffect
@@ -72,7 +73,7 @@ fun PaymentHandleAskHost() {
         val shown = storage.getString(HANDLE_ASK_SHOWN_KEY)?.toIntOrNull() ?: 0
         if (shouldShowHandleAsk(profile.paymentHandles, shown)) {
             storage.putString(HANDLE_ASK_SHOWN_KEY, (shown + 1).toString())
-            showing = ask
+            PaymentHandleAskRequest.showing.value = ask
         }
     }
 
@@ -80,7 +81,8 @@ fun PaymentHandleAskHost() {
         PaymentHandleAskSheet(
             ask = ask,
             onSave = { app: PaymentApp, handle: String ->
-                scope.launch {
+                // Leaving the group mid-save must not land the handle without its default app.
+                withContext(NonCancellable) {
                     // updatePaymentHandles writes the whole set, so merge rather than overwrite.
                     val current =
                         profiles
@@ -88,12 +90,12 @@ fun PaymentHandleAskHost() {
                             .first()
                             ?.paymentHandles
                             .orEmpty()
-                    profiles.updatePaymentHandles(current + (app to handle))
-                    // The first handle is the default friends see on the settle screen.
-                    profiles.updatePreferredPaymentApp(app)
+                    profiles.updatePaymentHandles(current + (app to handle)) is AppResult.Ok &&
+                        // The first handle is the default friends see on the settle screen.
+                        profiles.updatePreferredPaymentApp(app) is AppResult.Ok
                 }
             },
-            onDismiss = { showing = null },
+            onDismiss = { PaymentHandleAskRequest.showing.value = null },
         )
     }
 }

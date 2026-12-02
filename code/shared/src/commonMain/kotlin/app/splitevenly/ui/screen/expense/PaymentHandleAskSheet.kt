@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +48,7 @@ import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.moneySubunits
 import app.splitevenly.ui.theme.EvenlyTheme
+import kotlinx.coroutines.launch
 
 /** Chip order. Matches EvPaymentHandleFields so the apps sit in the same place everywhere. */
 private val AskOrder = listOf(PaymentApp.VENMO, PaymentApp.CASH_APP, PaymentApp.ZELLE, PaymentApp.PAYPAL)
@@ -62,7 +64,8 @@ private val AskOrder = listOf(PaymentApp.VENMO, PaymentApp.CASH_APP, PaymentApp.
 @Composable
 fun PaymentHandleAskSheet(
     ask: HandleAskUi,
-    onSave: (app: PaymentApp, canonical: String) -> Unit,
+    // True once saved; false keeps the sheet open with a retry message.
+    onSave: suspend (app: PaymentApp, canonical: String) -> Boolean,
     onDismiss: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
@@ -71,6 +74,8 @@ fun PaymentHandleAskSheet(
     var values by remember { mutableStateOf(emptyMap<PaymentApp, String>()) }
     var checked by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
+    var saveFailed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val canonical = values[app].orEmpty()
     val money = { subunits: Long -> moneySubunits(subunits, ask.currency) }
     val first = ask.previewDebtor
@@ -151,11 +156,21 @@ fun PaymentHandleAskSheet(
                 checked = true
                 val verdict = checkPaymentHandle(app, canonical, HandleStage.SETTLED)
                 if (canonical.isNotBlank() && verdict !is HandleVerdict.Invalid) {
-                    onSave(app, canonical)
-                    closing = true
+                    scope.launch {
+                        saveFailed = !onSave(app, canonical)
+                        if (!saveFailed) closing = true
+                    }
                 }
             },
         )
+        if (saveFailed) {
+            Text(
+                "Couldn't save your ${paymentAppName(app)}. Try again.",
+                color = c.danger,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 8.dp, start = 2.dp),
+            )
+        }
         EvButton("Not now", onClick = { closing = true }, variant = ButtonVariant.Dismiss)
     }
 }
@@ -235,7 +250,7 @@ private fun PaymentHandleAskSheetPreview() {
                     "USD",
                     listOf(HandleAskDebtor("Maya", 3200), HandleAskDebtor("Jo", 3200), HandleAskDebtor("Sam", 3200)),
                 ),
-            onSave = { _, _ -> },
+            onSave = { _, _ -> true },
             onDismiss = {},
         )
     }
