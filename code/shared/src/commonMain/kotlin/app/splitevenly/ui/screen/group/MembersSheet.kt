@@ -60,6 +60,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.platform.isIOS
+import app.splitevenly.domain.people.capitalizeName
+import app.splitevenly.ui.components.EvNameMatches
+import app.splitevenly.ui.components.NameMatchUi
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
@@ -417,6 +420,15 @@ private fun AddByNamePage(
                 )
                 EvButton("Add", ::submit, small = true, fillMaxWidth = false)
             }
+            // Already in the group: nothing to add, so a tap only says so; "Someone else named X" asks for
+            // a last name or initial, because one group can't hold the same name twice.
+            EvNameMatches(
+                typed = name,
+                people = members.filterNot { it.isMe }.map { NameMatchUi(it.userId, it.name) },
+                caption = "Already in this group",
+                pickLabel = "In group",
+                onPick = { show("${capitalizeName(it.name)} is already in this group", ok = true) },
+            )
             KnownPeopleList(matchKnown(known, name)) { k -> add(k.name) { onAddKnown(k) } }
             Text(
                 "In this group",

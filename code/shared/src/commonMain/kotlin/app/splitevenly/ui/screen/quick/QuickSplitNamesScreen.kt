@@ -42,8 +42,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.splitevenly.domain.expense.expenseDateChipLabel
 import app.splitevenly.domain.group.NameSuggestion
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.people.normalizeName
 import app.splitevenly.ui.components.EvButton
+import app.splitevenly.ui.components.EvNameMatches
+import app.splitevenly.ui.components.NameMatchUi
 import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvTextField
 import app.splitevenly.ui.components.EvTopBar
@@ -111,8 +114,8 @@ fun QuickSplitNamesScreen(
     fun add(entry: QuickName): Boolean {
         val name = entry.name.trim()
         if (name.isEmpty()) return false
-        if (names.any { it.name.equals(name, ignoreCase = true) } || name.equals("you", ignoreCase = true)) {
-            hint = "$name is already on the list."
+        if (names.any { normalizeName(it.name) == normalizeName(name) } || normalizeName(name) == "you") {
+            hint = "${capitalizeName(name)} is already on the list. Two people can't have the same name, so add a last name or initial."
             return false
         }
         onAdd(entry.copy(name = name.take(MAX_NAME_LENGTH)))
@@ -194,6 +197,19 @@ fun QuickSplitNamesScreen(
                 },
                 // Return adds the name and keeps the keyboard up for the next one; on an empty field it closes it.
                 onDone = { if (draft.isBlank()) focusManager.clearFocus() else commit() },
+            )
+            // A name already on this list: the same person (nothing to add) or someone else with that name,
+            // who then needs a last name or initial, since the bill can't hold the same name twice.
+            EvNameMatches(
+                typed = draft,
+                people = names.mapIndexed { i, n -> NameMatchUi("list:$i", n.name) },
+                caption = "Already on this list",
+                pickLabel = "Same person",
+                onPick = {
+                    hint = "${capitalizeName(it.name)} is already on the list."
+                    lastAdded = draft
+                    draft = ""
+                },
             )
             (hint ?: error)?.let { Text(it, color = c.owe, fontSize = 13.sp) }
             if (suggestions.isNotEmpty()) {
