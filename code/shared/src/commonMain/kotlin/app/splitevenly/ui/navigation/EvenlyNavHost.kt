@@ -1,5 +1,7 @@
 package app.splitevenly.ui.navigation
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -184,28 +186,32 @@ fun EvenlyNavHost(
                     navController.navigate(Route.QuickSplit(r.groupId)) { popUpTo<Route.GroupHome> { inclusive = true } }
                 },
             ) {
-                GroupHomeScreen(
-                    groupId = r.groupId,
-                    initialTab = GroupTab.entries.firstOrNull { it.name == r.tab } ?: GroupTab.Expenses,
-                    onBack = { navController.popBackStack() },
-                    onAdd = { navController.navigate(Route.AddExpense(r.groupId)) },
-                    onOpenExpense = { navController.navigate(Route.ExpenseDetail(r.groupId, it)) },
-                    onEditExpense = { id, itemized ->
-                        navController.navigate(if (itemized) Route.SplitBill(r.groupId, id) else Route.EditExpense(r.groupId, id))
-                    },
-                    onOpenBill = { navController.navigate(Route.FinishBill(r.groupId, it)) },
-                    onSearch = { navController.navigate(Route.Search(r.groupId)) },
-                    onOpenSettings = { navController.navigate(Route.GroupSettings(r.groupId)) },
-                    onClaimNames = {
-                        navController.navigate(Route.Reconcile(r.groupId, source = PlaceholderClaimSources.GROUP_HOME))
-                    },
-                    onSeeAllGroups = {
-                        RootTabRequest.pending.value = RootTab.People
-                        navController.popBackStack(Route.Home, inclusive = false)
-                    },
-                    onOpenPerson = { key, scope -> navController.navigate(Route.Person(key, scope)) },
-                    onOpenPayments = { scope -> navController.navigate(Route.Payments(scope)) },
-                )
+                // The after-save "let them pay you" sheet lands here, over the group the save popped back to.
+                Box(Modifier.fillMaxSize()) {
+                    GroupHomeScreen(
+                        groupId = r.groupId,
+                        initialTab = GroupTab.entries.firstOrNull { it.name == r.tab } ?: GroupTab.Expenses,
+                        onBack = { navController.popBackStack() },
+                        onAdd = { navController.navigate(Route.AddExpense(r.groupId)) },
+                        onOpenExpense = { navController.navigate(Route.ExpenseDetail(r.groupId, it)) },
+                        onEditExpense = { id, itemized ->
+                            navController.navigate(if (itemized) Route.SplitBill(r.groupId, id) else Route.EditExpense(r.groupId, id))
+                        },
+                        onOpenBill = { navController.navigate(Route.FinishBill(r.groupId, it)) },
+                        onSearch = { navController.navigate(Route.Search(r.groupId)) },
+                        onOpenSettings = { navController.navigate(Route.GroupSettings(r.groupId)) },
+                        onClaimNames = {
+                            navController.navigate(Route.Reconcile(r.groupId, source = PlaceholderClaimSources.GROUP_HOME))
+                        },
+                        onSeeAllGroups = {
+                            RootTabRequest.pending.value = RootTab.People
+                            navController.popBackStack(Route.Home, inclusive = false)
+                        },
+                        onOpenPerson = { key, scope -> navController.navigate(Route.Person(key, scope)) },
+                        onOpenPayments = { scope -> navController.navigate(Route.Payments(scope)) },
+                    )
+                    PaymentHandleAskHost()
+                }
             }
         }
         composable<Route.Search> { entry ->
@@ -246,6 +252,8 @@ fun EvenlyNavHost(
             }
             AddExpenseRoute(
                 groupId = r.groupId,
+                // A quick split has no group screen to show the payment-handle sheet on.
+                askForPaymentHandle = !quickSplit,
                 onBack = { navController.popBackStack() },
                 // A quick split's bill goes straight to sharing: the link is the whole point of it (mockup 4).
                 onSaved = {

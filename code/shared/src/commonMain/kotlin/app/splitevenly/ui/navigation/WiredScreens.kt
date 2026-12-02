@@ -37,7 +37,6 @@ import app.splitevenly.domain.repository.FxRepository
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.domain.repository.ProfileRepository
 import app.splitevenly.domain.settlement.PaymentApp
-import app.splitevenly.domain.settlement.resolvePreferredPaymentApp
 import app.splitevenly.platform.AnalyticsEvents
 import app.splitevenly.platform.AppForeground
 import app.splitevenly.platform.AppleSignIn
@@ -306,18 +305,11 @@ fun OnboardingRoute(onFinished: () -> Unit) {
         onStepCompleted = { step ->
             analytics?.capture(AnalyticsEvents.ONBOARDING_STEP_COMPLETED, mapOf("step" to step))
         },
-        onFinish = { name, currency, handles ->
+        // Payment handles are no longer asked here: the ask moved to the first expense the user pays for
+        // (PaymentHandleAskRoutes.kt), where "friends can pay you" has a real amount behind it.
+        onFinish = { name, currency ->
             scope.launch {
                 profiles.updateProfile(name, currency)
-                // Onboarding only ever adds. A blank entry is a row that was opened and abandoned,
-                // never an instruction to clear one, so it is dropped rather than written through.
-                val filled = handles.filterValues { it.isNotBlank() }
-                if (filled.isNotEmpty()) {
-                    profiles.updatePaymentHandles(filled)
-                    // Onboarding shows no preferred-method picker, so the first handle added claims the
-                    // slot. Without this a two-handle sign-up reaches the settle screen with no default.
-                    profiles.updatePreferredPaymentApp(resolvePreferredPaymentApp(filled, current = null))
-                }
                 if (!storage.contains(ONBOARDING_COMPLETED_KEY)) {
                     analytics?.capture(AnalyticsEvents.ONBOARDING_COMPLETED)
                     storage.putString(ONBOARDING_COMPLETED_KEY, "1")

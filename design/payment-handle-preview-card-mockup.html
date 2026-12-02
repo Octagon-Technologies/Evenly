@@ -1,0 +1,163 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>B1: three takes on the "What Maya sees" card</title>
+<style>
+:root{--blue:#3762E3;--blue-tint:#EFF4FF;--blue-tint2:#DBE6FF;--page:#fff;--surface:#F6F8FB;--border:#E6EAF0;--border-strong:#D6DCE6;--ink:#0B1220;--ink2:#5B6577;--ink3:#9AA3B2;--green:#16A34A;--green-tint:#E7F4EC;--venmo:#008CFF}
+*{box-sizing:border-box}body{margin:0;background:#E9EDF3;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;color:var(--ink);padding:32px}
+h1{font-size:22px;margin:0 0 6px}.lede{color:var(--ink2);margin:0 0 28px;max-width:1100px;font-size:14px;line-height:1.5}
+.row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.col{width:320px}.col h2{font-size:15px;margin:0 0 4px}.col p.why{font-size:12.5px;color:var(--ink2);margin:0 0 14px;line-height:1.45;min-height:72px}
+.col.before{opacity:.75}.col.before h2{color:var(--ink2)}
+.phone{width:320px;height:680px;background:var(--page);border-radius:44px;border:10px solid #111;position:relative;overflow:hidden;box-shadow:0 20px 40px rgba(11,18,32,.18)}
+.status{height:34px;display:flex;justify-content:space-between;align-items:center;padding:0 22px;font-size:12px;font-weight:600}
+.top{display:flex;align-items:center;gap:10px;padding:6px 16px 10px}
+.back{width:32px;height:32px;border-radius:50%;background:var(--surface);display:grid;place-items:center;color:var(--ink2);font-size:16px}
+.gname{font-weight:700;font-size:17px}.gsub{font-size:11.5px;color:var(--ink2)}
+.scrim{position:absolute;inset:0;background:rgba(11,18,32,.38)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--page);border-radius:26px 26px 0 0;padding:10px 18px 22px}
+.grab{width:38px;height:5px;border-radius:3px;background:var(--border-strong);margin:0 auto 14px}
+.x{position:absolute;top:22px;right:16px;width:26px;height:26px;border-radius:50%;background:var(--surface);display:grid;place-items:center;color:var(--ink2);font-size:13px}
+.hd{display:flex;gap:12px;align-items:center;padding-right:30px}
+.check{width:40px;height:40px;border-radius:50%;background:var(--green-tint);color:var(--green);display:grid;place-items:center;font-size:20px;font-weight:700;flex:none}
+.h1{font-weight:700;font-size:16px}.sub{font-size:12.5px;color:var(--ink2);line-height:1.45}
+.ttl{font-size:15px;font-weight:700;margin:16px 0 4px}
+.chips{display:flex;gap:6px;margin:12px 0 10px}.chip{font-size:11.5px;padding:6px 9px;border-radius:999px;border:1px solid var(--border-strong);color:var(--ink2);white-space:nowrap}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.field{display:flex;align-items:center;border:1.5px solid var(--blue);border-radius:12px;padding:10px 12px;font-size:14px;gap:4px}
+.field .pre{color:var(--ink3)}.caret{width:1.5px;height:16px;background:var(--blue);animation:b 1s steps(1) infinite}@keyframes b{50%{opacity:0}}
+.btn{display:flex;align-items:center;justify-content:center;background:var(--blue);color:#fff;border-radius:14px;padding:12px;font-weight:600;font-size:14px;margin-top:12px}
+.btn.ghost{background:transparent;color:var(--ink2);font-weight:500;margin-top:2px;padding:8px}
+.you{color:var(--ink);font-weight:700}
+/* before */
+.mini{background:var(--surface);border-radius:14px;padding:10px;margin-top:12px}
+.lbl{font-size:10.5px;color:var(--ink3);font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px}
+.fake{background:var(--blue);color:#fff;border-radius:10px;padding:8px;font-size:12px;font-weight:600;text-align:center}
+.arrow{text-align:center;color:var(--ink3);font-size:11.5px;margin:4px 0}
+.venmo{background:#fff;border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:12px;display:flex;justify-content:space-between}
+/* P1: one sentence */
+.p1{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:12px;border-radius:14px;background:var(--surface)}
+.av{width:30px;height:30px;border-radius:50%;background:#F7D9C4;color:#8A4B1E;font-weight:700;font-size:13px;display:grid;place-items:center;flex:none}
+.p1 .tx{font-size:13px;color:var(--ink2);line-height:1.5}.p1 .tx b{color:var(--ink);font-weight:600}
+/* P2: the landing screen only */
+.p2{margin-top:12px;border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.p2 .cap{font-size:11.5px;color:var(--ink2);padding:8px 12px;background:var(--surface);border-bottom:1px solid var(--border)}
+.p2 .body{display:flex;align-items:center;gap:10px;padding:12px}
+.vlogo{width:32px;height:32px;border-radius:9px;background:var(--venmo);color:#fff;font-weight:800;font-style:italic;display:grid;place-items:center;font-size:16px;flex:none}
+.p2 .who{flex:1}.p2 .who .k{font-size:11px;color:var(--ink3)}.p2 .who .v{font-size:14px;font-weight:700}
+.p2 .amt{font-size:15px;font-weight:700}
+/* P3: two steps */
+.p3{margin-top:12px;display:flex;flex-direction:column;gap:0}
+.st{display:flex;gap:10px;align-items:center;padding:7px 0}
+.num{width:22px;height:22px;border-radius:50%;background:var(--blue-tint);color:var(--blue);font-weight:700;font-size:11.5px;display:grid;place-items:center;flex:none}
+.st .tx{font-size:13px;color:var(--ink2)}.st .tx b{color:var(--ink);font-weight:600}
+.pill{display:inline-block;border:1px solid var(--border-strong);border-radius:7px;padding:1px 6px;font-size:11.5px;color:var(--ink);font-weight:600}
+.line{width:2px;height:8px;background:var(--border);margin-left:10px}
+.notes{margin-top:14px;background:#fff;border-radius:14px;padding:12px 14px;font-size:12px;line-height:1.5;color:var(--ink2)}
+.notes b{color:var(--ink)}
+.zoom{margin-top:10px;font-size:11.5px;color:var(--ink2)}
+</style></head><body>
+<h1>B1: the "What Maya sees" part, three ways</h1>
+<p class="lede">The rest of the sheet stays exactly as approved. The problem with the current card: its solid blue fake button competes with the real <b>Add Venmo</b> button and reads as something to tap, and the gray box stacks three tiny lines that are hard to scan. Each option below drops the fake button, uses normal-size text, and keeps your typed username as the one thing that stands out.</p>
+
+<div class="row">
+
+<!-- BEFORE -->
+<div class="col before">
+<h2>Current (for comparison)</h2>
+<p class="why">Two blue buttons in the same sheet. The fake one is louder than its context, and the text below it is 11px gray.</p>
+<div class="phone">
+ <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+ <div class="top"><div class="back">‹</div><div><div class="gname">Tahoe trip</div><div class="gsub">4 people</div></div></div>
+ <div class="scrim"></div>
+ <div class="sheet">
+  <div class="grab"></div><div class="x">✕</div>
+  <div class="hd"><div class="check">✓</div><div><div class="h1">Groceries saved</div><div class="sub">Maya, Jo and Sam owe you $32 each</div></div></div>
+  <div class="ttl">Let them pay you in one tap</div>
+  <div class="chips"><span class="chip on">Venmo</span><span class="chip">Cash App</span><span class="chip">Zelle</span><span class="chip">PayPal</span></div>
+  <div class="field"><span class="pre">@</span><span>andrew-c</span><span class="caret"></span></div>
+  <div class="mini">
+   <div class="lbl">What Maya sees</div>
+   <div class="fake">Pay $32.00 with Venmo</div>
+   <div class="arrow">↓ opens Venmo</div>
+   <div class="venmo"><span>To @andrew-c</span><span>$32.00</span></div>
+  </div>
+  <div class="btn">Add Venmo</div>
+  <div class="btn ghost">Not now</div>
+ </div>
+</div>
+</div>
+
+<!-- P1 -->
+<div class="col">
+<h2>1 · One plain sentence</h2>
+<p class="why">Maya's avatar and one sentence at body size. No mock UI at all, so nothing looks tappable. Quietest option; relies on the words doing the work.</p>
+<div class="phone">
+ <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+ <div class="top"><div class="back">‹</div><div><div class="gname">Tahoe trip</div><div class="gsub">4 people</div></div></div>
+ <div class="scrim"></div>
+ <div class="sheet">
+  <div class="grab"></div><div class="x">✕</div>
+  <div class="hd"><div class="check">✓</div><div><div class="h1">Groceries saved</div><div class="sub">Maya, Jo and Sam owe you $32 each</div></div></div>
+  <div class="ttl">Let them pay you in one tap</div>
+  <div class="chips"><span class="chip on">Venmo</span><span class="chip">Cash App</span><span class="chip">Zelle</span><span class="chip">PayPal</span></div>
+  <div class="field"><span class="pre">@</span><span>andrew-c</span><span class="caret"></span></div>
+  <div class="p1"><div class="av">M</div><div class="tx">When Maya taps <b>Pay</b>, Venmo opens with <span class="you">@andrew-c</span> and <b>$32.00</b> already filled in.</div></div>
+  <div class="btn">Add Venmo</div>
+  <div class="btn ghost">Not now</div>
+ </div>
+</div>
+<div class="notes"><b>Zelle:</b> "When Maya taps Pay, your email is copied so she can paste it in her bank app."<br><b>Empty field:</b> reads "...with <b>your username</b>..." until you type.</div>
+</div>
+
+<!-- P2 -->
+<div class="col">
+<h2>2 · Just where Maya lands</h2>
+<p class="why">Skip the button, show only the destination: a clean row like a Venmo payment, with a one-line caption above it. Concrete without a second CTA, and the username is the biggest text in the card.</p>
+<div class="phone">
+ <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+ <div class="top"><div class="back">‹</div><div><div class="gname">Tahoe trip</div><div class="gsub">4 people</div></div></div>
+ <div class="scrim"></div>
+ <div class="sheet">
+  <div class="grab"></div><div class="x">✕</div>
+  <div class="hd"><div class="check">✓</div><div><div class="h1">Groceries saved</div><div class="sub">Maya, Jo and Sam owe you $32 each</div></div></div>
+  <div class="ttl">Let them pay you in one tap</div>
+  <div class="chips"><span class="chip on">Venmo</span><span class="chip">Cash App</span><span class="chip">Zelle</span><span class="chip">PayPal</span></div>
+  <div class="field"><span class="pre">@</span><span>andrew-c</span><span class="caret"></span></div>
+  <div class="p2">
+   <div class="cap">Maya taps Pay and lands here:</div>
+   <div class="body"><div class="vlogo">v</div><div class="who"><div class="k">Paying</div><div class="v">@andrew-c</div></div><div class="amt">$32.00</div></div>
+  </div>
+  <div class="btn">Add Venmo</div>
+  <div class="btn ghost">Not now</div>
+ </div>
+</div>
+<div class="notes"><b>Zelle:</b> caption becomes "Maya taps Pay and this is copied for her bank app:", logo swaps to a copy icon.<br><b>Empty field:</b> name slot shows a dashed "your username".</div>
+</div>
+
+<!-- P3 -->
+<div class="col">
+<h2>3 · Two short steps</h2>
+<p class="why">Two numbered lines: what Maya does, what happens. "Pay" is an outline chip, so it reads as a label, not a button. Clearest cause and effect, slightly taller than option 1.</p>
+<div class="phone">
+ <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+ <div class="top"><div class="back">‹</div><div><div class="gname">Tahoe trip</div><div class="gsub">4 people</div></div></div>
+ <div class="scrim"></div>
+ <div class="sheet">
+  <div class="grab"></div><div class="x">✕</div>
+  <div class="hd"><div class="check">✓</div><div><div class="h1">Groceries saved</div><div class="sub">Maya, Jo and Sam owe you $32 each</div></div></div>
+  <div class="ttl">Let them pay you in one tap</div>
+  <div class="chips"><span class="chip on">Venmo</span><span class="chip">Cash App</span><span class="chip">Zelle</span><span class="chip">PayPal</span></div>
+  <div class="field"><span class="pre">@</span><span>andrew-c</span><span class="caret"></span></div>
+  <div class="p3">
+   <div class="st"><div class="num">1</div><div class="tx">Maya taps <span class="pill">Pay $32</span> in Evenly</div></div>
+   <div class="line"></div>
+   <div class="st"><div class="num">2</div><div class="tx">Venmo opens to <span class="you">@andrew-c</span>, amount filled in</div></div>
+  </div>
+  <div class="btn">Add Venmo</div>
+  <div class="btn ghost">Not now</div>
+ </div>
+</div>
+<div class="notes"><b>Zelle:</b> step 2 becomes "Your email is copied for her bank app".<br><b>Empty field:</b> step 2 says "your username".</div>
+</div>
+
+</div>
+</body></html>

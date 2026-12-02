@@ -40,8 +40,8 @@ import app.splitevenly.ui.theme.EvenlyTheme
 private val HandleOrder = listOf(PaymentApp.VENMO, PaymentApp.CASH_APP, PaymentApp.ZELLE, PaymentApp.PAYPAL)
 
 /**
- * The four payment-handle inputs, shared by the onboarding step and Settings > Payment apps so the
- * two can never disagree about what a valid handle is.
+ * The four payment-handle inputs for Settings > Payment apps. The after-save ask reuses one row
+ * ([EvPaymentHandleInput]), so the two can never disagree about what a valid handle is.
  *
  * Closed rows are a tappable "+" list; opening one turns it into a field with the service's sigil
  * printed as a fixed prefix, a worked example under it, and the live verdict from
@@ -75,7 +75,7 @@ fun EvPaymentHandleFields(
             val canonical = values[app].orEmpty()
             val isOpen = app in opened || canonical.isNotBlank()
             if (isOpen) {
-                HandleInput(
+                EvPaymentHandleInput(
                     app = app,
                     canonical = canonical,
                     showErrors = showErrors,
@@ -106,13 +106,18 @@ private fun ClosedHandleRow(
     )
 }
 
+/**
+ * One handle field: fixed sigil prefix, worked example or error under it, and the misroute nudge.
+ * [showLabel] is off where the surrounding UI already names the app (the after-save ask's chips).
+ */
 @Composable
-private fun HandleInput(
+fun EvPaymentHandleInput(
     app: PaymentApp,
     canonical: String,
     showErrors: Boolean,
     onChange: (typed: String) -> Unit,
     onMoveTo: (target: PaymentApp, canonical: String) -> Unit,
+    showLabel: Boolean = true,
 ) {
     val c = EvenlyTheme.colors
     val body = paymentHandleBody(app, canonical)
@@ -121,12 +126,14 @@ private fun HandleInput(
     val prefix = paymentHandlePrefix(app)
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            paymentAppName(app),
-            color = c.ink2,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
+        if (showLabel) {
+            Text(
+                paymentAppName(app),
+                color = c.ink2,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
         EvTextField(
             value = body,
             onValueChange = onChange,
