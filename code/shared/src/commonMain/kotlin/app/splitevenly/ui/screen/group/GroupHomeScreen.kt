@@ -51,11 +51,12 @@ fun GroupHomeScreen(
     onOpenBill: (String) -> Unit = {},
     onSearch: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    onSettlePeer: (String, String) -> Unit = { _, _ -> },
-    /** "<name> paid you" on an owes-you balance row: the settle screen opened on the received side. */
-    onRecordReceived: (String, String) -> Unit = { _, _ -> },
     /** "See all N" on the identity card, and the settings row, both open the full-screen list. */
     onClaimNames: () -> Unit = {},
+    /** The Balances tab is People fixed to this group; these leave it for People-wide screens. */
+    onSeeAllGroups: () -> Unit = {},
+    onOpenPerson: (personKey: String, scope: String) -> Unit = { _, _ -> },
+    onOpenPayments: (scope: String) -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
     // Saved so leaving a tab for a pushed screen (an expense, settle, bill) and coming back returns to
@@ -110,7 +111,13 @@ fun GroupHomeScreen(
                         }
 
                         GroupTab.Balances -> {
-                            GroupBalancesRoute(groupId, onBack = onBack, onSettleNav = onSettlePeer, onRecordReceivedNav = onRecordReceived)
+                            GroupBalancesRoute(
+                                groupId,
+                                onBack = onBack,
+                                onSeeAllGroups = onSeeAllGroups,
+                                onOpenPerson = onOpenPerson,
+                                onOpenPayments = onOpenPayments,
+                            )
                         }
 
                         GroupTab.Conflicts -> {

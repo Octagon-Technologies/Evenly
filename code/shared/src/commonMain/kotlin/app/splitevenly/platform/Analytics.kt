@@ -12,11 +12,17 @@ package app.splitevenly.platform
  */
 interface EvAnalytics {
     /** Record a user action with optional key/value properties. */
-    fun capture(event: String, properties: Map<String, Any> = emptyMap())
+    fun capture(
+        event: String,
+        properties: Map<String, Any> = emptyMap(),
+    )
 
     /** Tie subsequent events to the signed-in user; idempotent — safe to call on every session restore. */
     fun identify(userId: String)
 
     /** Disassociate the current distinct ID from the device (call on sign-out / account deletion). */
     fun reset()
+
+    /** Start or stop sending anything, session recordings included. Only [AnalyticsConsent] calls this. */
+    fun setEnabled(enabled: Boolean)
 }

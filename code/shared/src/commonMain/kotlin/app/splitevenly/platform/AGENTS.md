@@ -25,7 +25,7 @@ which the Android build will not catch:
 cd code && ./gradlew :shared:compileAndroidMain :shared:compileKotlinIosSimulatorArm64
 ```
 
-Current boundaries: `ConnectivityObserver`, `CurrentActivity` (Android only), `FilePicker`, `ImageCache`,
+Current boundaries: `AnalyticsConsentStore`, `ConnectivityObserver`, `CurrentActivity` (Android only), `FilePicker`, `ImageCache`,
 `ImageProcessor`, `NotificationPermission`, `PdfRasterizer`, `Platform`, `PlatformShare`, `PushService`,
 `ReceiptFileStore`, `ReceiptUploadScheduler`, `SecureStorage`, `UrlOpener`, plus `data/db/DatabaseBuilder`,
 `di/PlatformModule`, and `ui/theme/SystemBars`.
@@ -42,6 +42,10 @@ on the dying popup tore the sheet down with it and nothing showed. Keep that wai
 
 `SecureStorage` is the device-local key/value store and is already registered as a Koin single — use it
 rather than introducing a second local KV mechanism.
+One exception: **`AnalyticsConsentStore` keeps the analytics choice in plain prefs** (SharedPreferences /
+`NSUserDefaults`), because sign-out clears `SecureStorage` and an opt-out must survive it. `setupAnalytics`
+starts PostHog opted out wherever `AnalyticsConsentPolicy` needs an opt-in (EU/EEA, Canada, unknown region);
+only `AnalyticsConsent.set` may flip it.
 
 ## ⚠️ Image traps that compile clean and corrupt data
 

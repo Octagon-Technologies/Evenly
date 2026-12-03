@@ -37,6 +37,7 @@ import app.splitevenly.domain.repository.FxRepository
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.domain.repository.ProfileRepository
 import app.splitevenly.domain.settlement.PaymentApp
+import app.splitevenly.platform.AnalyticsConsent
 import app.splitevenly.platform.AnalyticsEvents
 import app.splitevenly.platform.AppForeground
 import app.splitevenly.platform.AppleSignIn
@@ -588,7 +589,8 @@ fun HomeGateRoute(
     onEditPaymentApps: () -> Unit,
     onSendFeedback: () -> Unit,
     onEditExpense: (groupId: String, expenseId: String, itemized: Boolean) -> Unit = { _, _, _ -> },
-    onOpenPerson: (String) -> Unit = {},
+    onOpenPerson: (personKey: String, scope: String) -> Unit = { _, _ -> },
+    onOpenPayments: (scope: String) -> Unit = {},
     onShareQuickSplit: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
     onMakeGroup: (anchorGroupId: String, preselect: String) -> Unit = { _, _ -> },
 ) {
@@ -626,9 +628,11 @@ fun HomeGateRoute(
                 onSendFeedback = onSendFeedback,
                 onEditExpense = onEditExpense,
                 onOpenPerson = onOpenPerson,
+                onOpenPayments = onOpenPayments,
                 onShareQuickSplit = onShareQuickSplit,
                 onMakeGroup = onMakeGroup,
             )
+            AnalyticsConsentPrompt()
         }
     }
     // Only ever shown on the pending-deletion branch above (MainShell routes to ProfileRoute, which
@@ -661,6 +665,8 @@ fun ProfileRoute(
     val signOutFlow = rememberSignOutFlow(auth, onSignedOut)
     val notifGate = rememberNotificationPermissionGate()
     val foreground = koinInject<AppForeground>()
+    val analyticsConsent = koinInject<AnalyticsConsent>()
+    val analyticsState by analyticsConsent.state.collectAsStateWithLifecycle()
     // Re-read on every return to the app: the grant can change in system settings while we're away.
     LaunchedEffect(Unit) { foreground.state.collect { if (it) notifStatus = notificationPermission.status() } }
     // A pref only means something if the OS will actually show the notification. Rows created before the
@@ -720,6 +726,8 @@ fun ProfileRoute(
         },
         themeMode = profile?.themeMode ?: ThemeMode.System,
         onThemeModeChange = { mode -> scope.launch { profiles.updateThemeMode(mode) } },
+        analyticsEnabled = analyticsState.enabled,
+        onAnalyticsChange = analyticsConsent::set,
         onDeleteAccount = {
             scope.launch {
                 when (val result = auth.requestAccountDeletion()) {

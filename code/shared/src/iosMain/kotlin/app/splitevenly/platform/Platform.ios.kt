@@ -1,6 +1,7 @@
 package app.splitevenly.platform
 
 import platform.Foundation.NSLocale
+import platform.Foundation.countryCode
 import platform.Foundation.currencyCode
 import platform.Foundation.currentLocale
 import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
@@ -22,3 +23,5 @@ actual fun isDebugBuild(): Boolean = kotlin.native.Platform.isDebugBinary
 actual fun isReduceMotionEnabled(): Boolean = UIAccessibilityIsReduceMotionEnabled()
 
 actual fun deviceCurrencyCode(): String? = NSLocale.currentLocale.currencyCode
+
+actual fun deviceRegionCode(): String? = NSLocale.currentLocale.countryCode

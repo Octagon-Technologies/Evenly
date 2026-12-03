@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
@@ -66,7 +68,8 @@ fun MainShell(
     onEditPaymentApps: () -> Unit = {},
     onSendFeedback: () -> Unit = {},
     onEditExpense: (groupId: String, expenseId: String, itemized: Boolean) -> Unit = { _, _, _ -> },
-    onOpenPerson: (String) -> Unit = {},
+    onOpenPerson: (personKey: String, scope: String) -> Unit = { _, _ -> },
+    onOpenPayments: (scope: String) -> Unit = {},
     onShareQuickSplit: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
     onMakeGroup: (anchorGroupId: String, preselect: String) -> Unit = { _, _ -> },
 ) {
@@ -76,6 +79,13 @@ fun MainShell(
     val showNav = tab != RootTab.Settings
 
     BackHandler(enabled = tab == RootTab.Settings) { tab = backTo }
+    val requested by RootTabRequest.pending.collectAsState()
+    LaunchedEffect(requested) {
+        requested?.let {
+            tab = it
+            RootTabRequest.pending.value = null
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(c.page)) {
         StatusBarScrim(c.page)
@@ -108,6 +118,7 @@ fun MainShell(
                     RootTab.People -> {
                         PeopleTabRoute(
                             onOpenPerson = onOpenPerson,
+                            onOpenPayments = onOpenPayments,
                             onOpenSettings = {
                                 backTo = RootTab.People
                                 tab = RootTab.Settings
