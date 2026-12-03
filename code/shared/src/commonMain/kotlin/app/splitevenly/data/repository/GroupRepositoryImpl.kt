@@ -211,17 +211,34 @@ class GroupRepositoryImpl(
         userId: UserId,
         claimPlaceholderId: UserId?,
     ): AppResult<Group> {
-        // Resolve locally first; fall back to the server (F7) so a group this device never synced can
-        // still be joined. Only a token that matches nowhere is a genuine "not found".
+        // Joining always asks the server unless this account is already an ACTIVE member here, even when
+        // the group is cached: the server records this account's join grant on that call, and without the
+        // grant it stores the membership as LEFT. A failed call writes nothing and is reported as-is, so a
+        // rotated link or no network never turns into a membership the server will refuse.
+        val trimmed = token.trim()
+        val notFound =
+            AppError.Backend(
+                status = null,
+                code = "GROUP_NOT_FOUND",
+                detail = "No group matches this invite link.",
+            )
+        val cached = groupDao.findByInviteToken(trimmed)
+        val activeCached =
+            cached?.takeIf { memberDao.getMember(it.id, userId.value)?.status == MemberEntity.STATUS_ACTIVE }
         val group =
-            groupDao.findByInviteToken(token.trim())
-                ?: remoteGroups?.resolveByToken(token.trim())
-                ?: return AppError
-                    .Backend(
-                        status = null,
-                        code = "GROUP_NOT_FOUND",
-                        detail = "No group matches this invite link.",
-                    ).asErr()
+            when {
+                activeCached != null -> activeCached
+
+                // Offline-only build (no Supabase configured): the local cache is all there is.
+                remoteGroups == null -> cached ?: return notFound.asErr()
+
+                else -> {
+                    when (val resolved = remoteGroups.resolveForJoin(trimmed)) {
+                        is AppResult.Err -> return resolved
+                        is AppResult.Ok -> resolved.value ?: return notFound.asErr()
+                    }
+                }
+            }
 
         val existing = memberDao.getMember(group.id, userId.value)
         if (existing == null || existing.status != MemberEntity.STATUS_ACTIVE) {

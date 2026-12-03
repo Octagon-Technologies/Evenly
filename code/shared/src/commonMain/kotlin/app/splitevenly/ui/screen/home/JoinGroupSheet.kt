@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,6 +47,10 @@ fun JoinGroupSheet(
     memberNames: List<String> = emptyList(),
     found: Boolean = true,
     already: Boolean = false,
+    // Why the last Join tap failed (offline, dead link). Join stays tappable so the person can retry.
+    errorText: String? = null,
+    // True while the server is checking the link; the button says so instead of looking dead.
+    joining: Boolean = false,
     onDismiss: () -> Unit = {},
     // Not a join yet when the group has unclaimed names: the route asks "Are any of these you?" first.
     onJoin: () -> Unit = {},
@@ -88,6 +93,15 @@ fun JoinGroupSheet(
                         color = c.ink2,
                         fontSize = 12.sp,
                     )
+                    if (found && errorText != null) {
+                        Text(
+                            errorText,
+                            color = c.danger,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                 }
                 // Member count (placeholders + everyone who's joined via the link) so the user can
                 // confirm "is this actually my group?" before tapping Join.
@@ -120,7 +134,7 @@ fun JoinGroupSheet(
 
                     else -> {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            EvButton(text = "Join group", onClick = onJoin, leadingIcon = EvIcons.Users)
+                            EvButton(text = if (joining) "Joining…" else "Join group", onClick = onJoin, leadingIcon = EvIcons.Users)
                             // "Not now" mirrors Join's full width + centering, but sits on a muted fill
                             // (a hair off the white sheet) so it reads as a quiet escape, not a tap target
                             // you'd hit by reflex.
@@ -147,6 +161,20 @@ fun JoinGroupSheet(
 @Composable
 private fun JoinPreview() {
     EvenlyTheme { JoinGroupSheet() }
+}
+
+@Preview
+@Composable
+private fun JoinOfflinePreview() {
+    EvenlyTheme { JoinGroupSheet(errorText = "You're offline. Connect to the internet, then tap Join again.") }
+}
+
+@Preview
+@Composable
+private fun JoinDeadLinkPreview() {
+    EvenlyTheme {
+        JoinGroupSheet(errorText = "This invite link no longer works. Ask someone in the group for the current link.")
+    }
 }
 
 @Preview

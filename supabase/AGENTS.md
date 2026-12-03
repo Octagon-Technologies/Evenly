@@ -421,14 +421,22 @@ Four rules govern anything you add here:
 
 Five tables are deliberately *not* plain membership scoping, and each arm is load-bearing:
 
-- **`groups`** — insert also accepts `created_by = auth.uid()`. `SyncEngine.push` sends users → groups →
-  members, so a newly created group is inserted before its creator has a membership row.
+- **`groups`** — insert also accepts `created_by = auth.uid()`. `SyncEngine.push` sends own member rows →
+  other member rows → users → groups (`SyncEngine.kt`, roster comment), so the creator's membership usually
+  lands first; this arm covers a group row that arrives without one.
 - **`members`** — also accepts `user_id = auth.uid()`, which is what carries pull step 1 (it selects by
-  user_id before knowing any group, and lands LEFT rows), joining, and leaving.
+  user_id before knowing any group, and lands LEFT rows), joining, and leaving. The policy alone let anyone
+  who knew a group id join it as admin, and a removed member re-activate, so `members_guard` (below)
+  narrows the self-arm. A member may insert another person's row only for a placeholder.
+- **`users`** write: `users_guard` pins `is_placeholder` and `placeholder_group_id` on client updates.
+  Without it a member set both on a real co-member's row in the same write, which passed the
+  placeholder arm of `with check`, and rewrote that person's payment handles.
 - **`users`** — read is "me, or anyone I share a group with"; scoping it to `id = auth.uid()` would blank out
   every co-member and placeholder name in the app. The co-member arm does **not** filter the other side to
   ACTIVE: claimed placeholders and departed members are soft-left and their names still have to resolve on
   historical rows. Write is my own row, or a placeholder in one of my groups.
+- **`group_activity`** (the doorbell) — readable only with an ACTIVE membership; the guard can now leave
+  LEFT rows for outsiders, and those must not get pings.
 - **`device_tokens`** — per-user (`user_id = auth.uid()`), never group-scoped. It is a route to one person's
   lock screen.
 - **`person_links`** — per-owner (`owner_user_id = auth.uid()`), never group-scoped: one account's private
@@ -471,8 +479,35 @@ inserted. Check the security mode before assuming a new RPC bypasses anything.
 **Join-by-link cannot be a policy.** An RLS predicate cannot see the query's `WHERE`, so nothing can express
 "allow this row because they supplied its token" — any policy permitting that read permits reading every
 group. `resolve_group_by_invite_token` (definer) is the only path, and
-`SupabaseRemoteGroupGateway.resolveByToken` is its only caller. A plain select on `groups` there returns zero
+`SupabaseRemoteGroupGateway.resolveByToken` / `resolveForJoin` are its only callers. It is VOLATILE because it
+also records the caller's join grant (above). A plain select on `groups` there returns zero
 rows and breaks cross-device join silently.
+
+**The `private` schema holds guards and helpers the REST API must never reach.** Only `public` and
+`graphql_public` are exposed (calling a `private` function over REST returns `PGRST202`); `authenticated`
+has USAGE only because the guard triggers run as the caller. `members_guard`, `users_guard` and
+`groups_guard` are SECURITY INVOKER and act only when `current_user = 'authenticated'`, which is true for a
+PostgREST write and false inside a definer RPC (runs as its owner), an edge function (`service_role`) or
+cron (`postgres`). So no RPC needs a flag to bypass them, unlike `regroup_guard`. Rules, from
+`docs/features/membership-and-storage-hardening.md` §4.1:
+- **Your own row turns ACTIVE** only for a brand-new group id (no `groups` and no `members` rows), a group
+  you created, or with a **join grant**: `resolve_group_by_invite_token` records a single-use, 7-day grant
+  in `private.member_join_grants`. With no grant and `private.join_grants_enforced()` true, the row is
+  stored `LEFT` (with `updated_at + 1`), never raised: a raise would wedge that device's whole membership
+  batch. Self-promotion to admin and changes to `id`/`group_id`/`user_id` are coerced back the same way.
+- **Removing a real account rotates the group's invite token** (`private.rotate_invite_token`), so the
+  removed person's copy stops working. Removing a placeholder, leaving, or a claim does not.
+- `groups_guard` makes `invite_token`, `invite_token_rotated_at` and `created_by` server-owned; a stale
+  full-row push keeps the server's values and gets a newer `updated_at` so the device re-pulls them.
+- **Upsert gotcha:** `INSERT … ON CONFLICT DO UPDATE` fires `BEFORE INSERT` on the proposed row even when it
+  resolves to an update, and `EXCLUDED` carries what that trigger returns. The insert branch therefore
+  returns early when the row id exists (`private.member_row_exists`) and the update branch decides.
+- **Push-order gotcha:** `SyncEngine.push` sends own member rows, then other members, then `users`, then
+  `groups`. The creator's row arrives before its `groups` row, and a placeholder's membership before its
+  `users` row. That is why "brand-new group id" is allowed and "not a real account" (rather than "is a
+  placeholder") gates inserting someone else's row. Change the push order and re-run
+  `tests/membership_guard.sql`.
+Proof: `tests/membership_guard.sql` (rolls itself back, tests the enforced phase).
 
 **Any view over an RLS-protected table needs `with (security_invoker = true)`.** A plain `create view`
 defaults to `SECURITY DEFINER`, which runs as the view owner and bypasses the underlying table's RLS
@@ -492,9 +527,15 @@ the service-role client is never the default; if a task genuinely needs it, say 
 
 ## Storage
 
-Receipts live in a **public** bucket `receipts`. **This is the last known read hole in the project, and
-membership-scoped RLS did not close it:** `public = true` makes the bucket's four `storage.objects` policies
-decorative, so anyone holding an object URL reads that receipt photo without authenticating at all — names,
+Receipts live in a **public** bucket `receipts`, with each object under `<group_id>/…` (`<group>/<expense>/…`,
+`<group>/payments/<chain>/…`). The four `receipts_obj_*` policies scope listing, upload and delete to members of
+that first path segment's group, or of the group a one-time split moved into (`group_merges`, via
+`private.can_use_receipt_object`). Only the uploader (`owner_id`) may overwrite, which the iOS background
+upload's `x-upsert` retries rely on; any member may delete. They live at the end of `schema.sql` because they
+need `group_merges`. Proof: `tests/storage_guard.sh` (Storage reports an RLS refusal as HTTP 400).
+
+**Public reads are the last known read hole in the project:** `public = true` serves objects without
+consulting those policies, so anyone holding an object URL reads that receipt photo without authenticating at all — names,
 amounts, often a card's last four. Closing it means a private bucket plus signed URLs, and `publicUrl` has no
 expiry to renew, so it is a **client** change and was deliberately left out of the RLS work rather than
 half-done. The `receipts` *table* is membership-scoped; only the bytes are open.
@@ -610,7 +651,9 @@ schema holds no `drop table`/`truncate`; the only `DELETE`s are per-user and sco
 data: `purge_deleted_accounts()`'s `device_tokens`/`auth.users` cleanup (30 days after
 `request_account_deletion`, see `data/AGENTS.md` Rule 9 — `expenses`/`shares`/`settlements`/`receipts`
 are never touched, only anonymized in place), and `web-claim`'s prune of its own expired
-`web_claim_write_log` rows, scoped to one token. Keep it that way. The full production data-safety
+`web_claim_write_log` rows, scoped to one token. Keep it that way. `DELETE` on `members`, `users` and
+`groups` is revoked from `anon` and `authenticated`: no client or edge function deletes those rows, and a
+leave or removal is a status change. The full production data-safety
 ruleset (audit log, soft-delete cascade, PITR, irreversible
 -operation headers) lives in the client-side `data/AGENTS.md`; it is gated on the app going live, but Rule 2
 above applies now.
