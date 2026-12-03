@@ -54,6 +54,21 @@ export class JoinStore {
     return this.#sessionToken;
   }
 
+  /**
+   * Re-reads the "Are any of these you?" list without leaving it, so an expense or payment added since
+   * it opened shows on the right name. Called on focus, never on a timer: `invite-resolve` is rate
+   * limited per caller, and a poll would spend that on a page left open.
+   */
+  async refreshCandidates(): Promise<void> {
+    if (this.busy || (this.phase !== 'landing' && this.phase !== 'pick_name')) return;
+    try {
+      const res = await inviteApi.resolve(this.token, this.#sessionToken);
+      if (res.state === 'pick_name' && (this.phase === 'landing' || this.phase === 'pick_name')) this.candidates = res.candidates;
+    } catch {
+      // A background read; the list already on screen still works.
+    }
+  }
+
   async load(): Promise<void> {
     this.phase = 'loading';
     this.error = null;

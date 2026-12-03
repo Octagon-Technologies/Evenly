@@ -110,7 +110,7 @@ internal class DivideSplitState(
         selected: Set<String>,
     ) {
         if (mode == SplitMode.Percent && percentText.keys != selected) {
-            percentText = distributeRemainder(ids, emptyMap()).mapValues { format2dp(it.value) }
+            percentText = evenWholePercents(ids).mapValues { formatPercent(it.value) }
         }
         if (mode == SplitMode.Exact && exactText.keys != selected) {
             val even = splitOwed(SplitMode.Even, amountSubunits, ids)
@@ -219,9 +219,10 @@ internal fun DivideSplitBody(
                     SplitMode.Percent -> {
                         InlineNumberField(
                             value = state.percentText[p.userId].orEmpty(),
-                            onValueChange = { state.percentText = state.percentText + (p.userId to sanitizeDecimal(it)) },
+                            onValueChange = { state.percentText = state.percentText + (p.userId to sanitizeWholePercent(it)) },
                             width = 88.dp,
                             suffix = "%",
+                            keyboardType = KeyboardType.Number,
                         )
                     }
 
@@ -271,28 +272,12 @@ internal fun DivideSplitBody(
                 Text(
                     when {
                         ok -> "Adds up to 100%"
-                        over -> "${format2dp(-remainingScaled / 100.0)}% over"
-                        else -> "${format2dp(remainingScaled / 100.0)}% left to assign"
+                        over -> "${formatPercent(-remainingScaled / 100.0)}% over"
+                        else -> "${formatPercent(remainingScaled / 100.0)}% left to assign"
                     },
                     color = statusTint,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                )
-            }
-            if (!ok) {
-                Text(
-                    "Distribute remainder",
-                    color = c.blueText,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier =
-                        Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickableClearingFocus {
-                                state.percentText =
-                                    distributeRemainder(ids, ids.associateWith { parsePercent(state.percentText[it]) })
-                                        .mapValues { format2dp(it.value) }
-                            }.padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
         }
@@ -396,6 +381,7 @@ private fun InlineNumberField(
     width: Dp,
     prefix: String? = null,
     suffix: String? = null,
+    keyboardType: KeyboardType = KeyboardType.Decimal,
 ) {
     val c = EvenlyTheme.colors
     val interaction = remember { MutableInteractionSource() }
@@ -409,7 +395,7 @@ private fun InlineNumberField(
         cursorBrush = SolidColor(c.blue),
         interactionSource = interaction,
         modifier = Modifier.bringIntoViewOnFocus(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         decorationBox = { inner ->
             Row(
                 Modifier

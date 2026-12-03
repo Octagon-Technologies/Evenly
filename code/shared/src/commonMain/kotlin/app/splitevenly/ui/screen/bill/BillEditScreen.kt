@@ -1,5 +1,9 @@
 package app.splitevenly.ui.screen.bill
 
+import app.splitevenly.domain.people.duplicateNameMessage
+import app.splitevenly.domain.people.duplicateNameOf
+import app.splitevenly.ui.components.EvNameMatches
+import app.splitevenly.ui.components.NameMatchUi
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -790,6 +794,7 @@ fun BillEditScreen(
 
         if (showAddDialog) {
             var newName by remember { mutableStateOf("") }
+            var nameError by remember { mutableStateOf<String?>(null) }
             val closeAdd = {
                 showAddDialog = false
                 addingPayer = false
@@ -807,15 +812,38 @@ fun BillEditScreen(
                     fontSize = 13.sp,
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
-                EvField("Name") { EvTextField(newName, { newName = it }, placeholder = "e.g. Bob") }
+                EvField("Name") {
+                    EvTextField(newName, {
+                        newName = it
+                        nameError = null
+                    }, placeholder = "e.g. Bob")
+                }
+                EvNameMatches(
+                    typed = newName,
+                    people = participants.map { NameMatchUi(it.userId, it.name) },
+                    caption = "Already in this group",
+                    pickLabel = "Pick",
+                    onPick = {
+                        // Already in the group: put them on the bill instead of making a second person.
+                        if (addingPayer) payerId = it.userId
+                        selectTo(effectiveSelected + it.userId)
+                        closeAdd()
+                    },
+                )
+                nameError?.let { Text(it, color = c.danger, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
                 Box(Modifier.fillMaxWidth().padding(top = 16.dp)) {
                     EvButton("Add", {
-                        if (newName.isNotBlank()) {
-                            if (addingPayer) pendingPayerName = newName.trim()
-                            onAddPerson(newName.trim())
-                            closeAdd()
+                        val taken = duplicateNameOf(newName, participants.map { it.name })
+                        when {
+                            newName.isBlank() -> nameError = "Type a name first."
+                            taken != null -> nameError = duplicateNameMessage(taken)
+                            else -> {
+                                if (addingPayer) pendingPayerName = newName.trim()
+                                onAddPerson(newName.trim())
+                                closeAdd()
+                            }
                         }
-                    }, enabled = newName.isNotBlank())
+                    })
                 }
                 Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                     EvButton("Cancel", closeAdd, variant = ButtonVariant.Dismiss)

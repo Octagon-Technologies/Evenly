@@ -159,6 +159,28 @@ fun normalizeName(name: String): String =
         .split(Regex("\\s+"))
         .joinToString(" ")
 
+/**
+ * The existing name that [candidate] would duplicate, or null. "Cynthia", "cynthia" and "cyNthia " are one
+ * name: two people in one group can't share a name, or every list and balance would show two of them.
+ */
+fun duplicateNameOf(candidate: String, existing: Iterable<String>): String? {
+    val key = normalizeName(candidate)
+    if (key.isEmpty()) return null
+    return existing.firstOrNull { normalizeName(it) == key }
+}
+
+/** The message shown when a typed name is already taken in the group. */
+fun duplicateNameMessage(existing: String): String =
+    "${capitalizeName(existing.trim())} is already in this group. Two people can't have the same name, so add a last name or initial."
+
+/**
+ * A person's name as shown: each word starts with a capital ("purity wanjiru" becomes "Purity Wanjiru"). Only
+ * the first letter changes, so "McDonald" and "DeShawn" keep their inner capitals. Display only: the name is
+ * stored as typed.
+ */
+fun capitalizeName(name: String): String =
+    name.split(' ').joinToString(" ") { w -> w.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() } }
+
 private class UnionFind {
     private val parent = mutableMapOf<String, String>()
 

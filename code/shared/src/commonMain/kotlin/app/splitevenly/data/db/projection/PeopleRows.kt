@@ -30,6 +30,12 @@ data class PeopleRosterRow(
     @ColumnInfo(name = "is_placeholder") val isPlaceholder: Boolean,
 )
 
+/** When the viewer last paid or was paid in one group, epoch millis. */
+data class LastPaymentRow(
+    @ColumnInfo(name = "group_id") val groupId: String,
+    @ColumnInfo(name = "last_at") val lastAt: Long,
+)
+
 /** A typed-in name in one of the viewer's groups that a real account has since claimed. */
 data class ClaimedPlaceholderRow(
     @ColumnInfo(name = "placeholder_id") val placeholderId: String,

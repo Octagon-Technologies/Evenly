@@ -45,6 +45,7 @@ import app.splitevenly.domain.expense.trustedReceiptDate
 import app.splitevenly.domain.receipt.ReceiptSummary
 import app.splitevenly.domain.receipt.looksItemized
 import app.splitevenly.platform.PickSource
+import app.splitevenly.ui.components.NameMatchUi
 import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvKeyboardDoneBar
 import app.splitevenly.ui.components.EvTextField
@@ -543,6 +544,12 @@ fun AddExpenseScreen(
     if (showAddDialog) {
         AddParticipantSheet(
             title = if (addingPayer) "Who paid?" else "Add a participant",
+            existing = participants.map { NameMatchUi(it.userId, it.name) },
+            onPickExisting = { id ->
+                if (addingPayer) payerId = id
+                selected = selected + id
+                known = known + id
+            },
             onAdd = { name ->
                 if (addingPayer) pendingPayerName = name
                 onAddPlaceholder(name)

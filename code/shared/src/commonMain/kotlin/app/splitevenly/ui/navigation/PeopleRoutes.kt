@@ -5,37 +5,38 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.error.AppResult
-import app.splitevenly.core.id.GroupId
-import app.splitevenly.core.id.SettlementId
 import app.splitevenly.data.remote.supabase.HydrationTracker
 import app.splitevenly.data.remote.supabase.ListReadiness
 import app.splitevenly.domain.auth.AuthSession
+import app.splitevenly.domain.people.GroupLabel
+import app.splitevenly.domain.people.PeopleScope
 import app.splitevenly.domain.people.PeopleSummary
-import app.splitevenly.domain.people.Person
 import app.splitevenly.domain.people.PersonExpense
+import app.splitevenly.domain.people.ScopeOption
 import app.splitevenly.domain.people.dismissPairs
+import app.splitevenly.domain.people.key
 import app.splitevenly.domain.people.linkPool
+import app.splitevenly.domain.people.peopleScopeOf
 import app.splitevenly.domain.people.sameNameCards
 import app.splitevenly.domain.repository.PeopleRepository
 import app.splitevenly.domain.repository.ProfileRepository
-import app.splitevenly.domain.repository.SettlementRepository
+import app.splitevenly.ui.screen.people.InGroupBalances
 import app.splitevenly.ui.screen.people.KnownPersonUi
 import app.splitevenly.ui.screen.people.LinkNamesScreen
+import app.splitevenly.ui.screen.people.PaymentsScreen
 import app.splitevenly.ui.screen.people.PeopleListScreen
 import app.splitevenly.ui.screen.people.PersonScreen
 import app.splitevenly.ui.screen.people.RecordPaymentSheet
 import app.splitevenly.ui.screen.people.knownPeopleFor
-import app.splitevenly.ui.screen.settle.PaymentPreviewUi
-import app.splitevenly.ui.screen.settle.PaymentUi
 import app.splitevenly.ui.theme.EvenlyTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -45,22 +46,25 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
-/** The signed-in viewer's People summary, or null while there is no user or the first pull hasn't landed. */
+/**
+ * The signed-in viewer's People summary for [scope], or null while there is no user or the first pull hasn't
+ * landed.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
-private fun rememberPeople(): PeopleSummary? {
+private fun rememberPeople(scope: PeopleScope = PeopleScope.All): PeopleSummary? {
     val people = koinInject<PeopleRepository>()
     val auth = koinInject<AuthSession>()
     val hydration = koinInject<HydrationTracker>()
     val flow: Flow<PeopleSummary?> =
-        remember {
+        remember(scope) {
             auth.currentUserId.flatMapLatest { uid ->
                 if (uid == null) {
                     flowOf(null)
                 } else {
-                    combine(people.observePeople(uid), hydration.observeUserReadiness(uid.value)) { summary, readiness ->
+                    combine(people.observePeople(uid, scope), hydration.observeUserReadiness(uid.value)) { summary, readiness ->
                         // Room answers empty before the first pull; only a landed pull may claim "nobody owes you".
-                        val empty = summary.owing.isEmpty() && summary.settled.isEmpty()
+                        val empty = summary.everyone.isEmpty()
                         if (empty && readiness != ListReadiness.Ready) null else summary
                     }
                 }
@@ -69,6 +73,48 @@ private fun rememberPeople(): PeopleSummary? {
     val summary by flow.collectAsStateWithLifecycle(null)
     return summary
 }
+
+/** The group filter's options for the signed-in viewer. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@Composable
+private fun rememberScopeOptions(): List<ScopeOption> {
+    val people = koinInject<PeopleRepository>()
+    val auth = koinInject<AuthSession>()
+    val flow = remember { auth.currentUserId.flatMapLatest { uid -> uid?.let { people.observeScopeOptions(it) } ?: flowOf(emptyList()) } }
+    val options by flow.collectAsStateWithLifecycle(emptyList())
+    return options.ifEmpty { listOf(ScopeOption(PeopleScope.All)) }
+}
+
+/** Every live group the viewer is in, by id, with its name and whether it is a one-time split. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@Composable
+private fun rememberGroupLabels(): Map<String, GroupLabel> {
+    val people = koinInject<PeopleRepository>()
+    val auth = koinInject<AuthSession>()
+    val flow = remember { auth.currentUserId.flatMapLatest { uid -> uid?.let { people.observeGroupLabels(it) } ?: flowOf(emptyMap()) } }
+    val labels by flow.collectAsStateWithLifecycle(emptyMap())
+    return labels
+}
+
+/** Whether a payment in [groupId] belongs to [scope]. */
+private fun inScope(
+    scope: PeopleScope,
+    groupId: String,
+    labels: Map<String, GroupLabel>,
+): Boolean =
+    when (scope) {
+        PeopleScope.All -> true
+        PeopleScope.OneTime -> labels[groupId]?.isQuick == true
+        is PeopleScope.Group -> groupId == scope.groupId
+    }
+
+/** Every name the viewer knows each user id by, from People. */
+private fun namesOf(summary: PeopleSummary?): Map<String, String> =
+    summary
+        ?.everyone
+        .orEmpty()
+        .flatMap { p -> p.memberIds.map { it to p.name } }
+        .toMap()
 
 /** "People you know" for an add-by-name sheet in [groupId]: everyone from the viewer's other groups. */
 @Composable
@@ -81,24 +127,30 @@ fun rememberKnownPeople(groupId: String): List<KnownPersonUi> {
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
 fun PeopleTabRoute(
-    onOpenPerson: (String) -> Unit,
+    onOpenPerson: (personKey: String, scope: String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenPayments: (scope: String) -> Unit = {},
 ) {
     val profiles = koinInject<ProfileRepository>()
     val people = koinInject<PeopleRepository>()
     val auth = koinInject<AuthSession>()
     val scope = rememberCoroutineScope()
     val profile by profiles.observeProfile().collectAsStateWithLifecycle(null)
-    val summary = rememberPeople()
+    var scopeKey by rememberSaveable { mutableStateOf("all") }
+    val options = rememberScopeOptions()
+    // A group that stops qualifying (paid off and quiet for a month) drops back to All rather than stranding the filter.
+    val peopleScope = peopleScopeOf(scopeKey).takeIf { s -> options.any { it.scope == s } } ?: PeopleScope.All
+    val summary = rememberPeople(peopleScope)
     val hydration = koinInject<HydrationTracker>()
     val uid by auth.currentUserId.collectAsStateWithLifecycle()
     val readiness by remember(uid) { uid?.let { hydration.observeUserReadiness(it.value) } ?: flowOf(ListReadiness.Waiting) }
         .collectAsStateWithLifecycle(ListReadiness.Waiting)
-    val labelsFlow =
-        remember {
-            auth.currentUserId.flatMapLatest { uid -> uid?.let { people.observeGroupLabels(it) } ?: flowOf(emptyMap()) }
-        }
-    val labels by labelsFlow.collectAsStateWithLifecycle(emptyMap())
+    val labels = rememberGroupLabels()
+    val names = remember(summary) { namesOf(summary) }
+    val payments =
+        rememberViewerPayments(labels.keys.toList(), nameOf = { names[it.value] ?: "Someone" }, include = {
+            inScope(peopleScope, it.groupId.value, labels)
+        })
     // Cards answered on this screen leave at once, before the link rows round-trip through Room.
     val answered = remember { mutableStateListOf<String>() }
     val cards =
@@ -108,9 +160,13 @@ fun PeopleTabRoute(
     PeopleListScreen(
         summary = summary,
         userName = profile?.displayName?.takeIf { it.isNotBlank() && it != "You" } ?: "there",
-        onOpenPerson = onOpenPerson,
+        onOpenPerson = { onOpenPerson(it, peopleScope.key()) },
         onOpenSettings = onOpenSettings,
         sameNameCards = cards,
+        scopeOptions = options,
+        onSelectScope = { scopeKey = it.key() },
+        paymentCount = payments.list.size,
+        onOpenPayments = { onOpenPayments(peopleScope.key()) },
         loadFailure = readiness as? ListReadiness.Failed,
         onRetry = { uid?.let { scope.launch { hydration.retry(it.value) } } },
         onLinkCard = { card ->
@@ -134,22 +190,63 @@ fun PersonRoute(
     onBack: () -> Unit,
     onLinkOtherNames: () -> Unit,
     onOpenExpense: (PersonExpense) -> Unit,
+    initialScope: String = "all",
+    // Filtered to one group, a payment goes through that group's settle screen, which knows the person's
+    // payment app; across groups the split sheet below spreads it oldest first.
+    onSettleInGroup: (groupId: String, peerUserId: String, currency: String, received: Boolean) -> Unit = { _, _, _, _ -> },
 ) {
     val people = koinInject<PeopleRepository>()
     val auth = koinInject<AuthSession>()
     val scope = rememberCoroutineScope()
-    val summary = rememberPeople()
+    var scopeKey by rememberSaveable { mutableStateOf(initialScope) }
+    val peopleScope = peopleScopeOf(scopeKey)
+    val summary = rememberPeople(peopleScope)
     // A link can change which name is the key, so fall back to whichever person now holds the old one.
-    val person = summary?.let { s -> (s.owing + s.settled).firstOrNull { it.key == personKey || personKey in it.memberIds } }
-    var paying by remember { mutableStateOf(false) }
+    val person = summary?.everyone?.firstOrNull { it.key == personKey || personKey in it.memberIds }
+    val labels = rememberGroupLabels()
+    // The filter on this page only offers groups this person shares with the viewer.
+    val options =
+        rememberScopeOptions().filter { o ->
+            when (val s = o.scope) {
+                PeopleScope.All -> true
+                PeopleScope.OneTime -> person?.groupIds.orEmpty().any { labels[it]?.isQuick == true }
+                is PeopleScope.Group -> s.groupId in person?.groupIds.orEmpty()
+            }
+        }
+    // null: no sheet. false: they paid you. true: you paid them.
+    var paying by remember { mutableStateOf<Boolean?>(null) }
     var paymentSaving by remember { mutableStateOf(false) }
     var paymentProblem by remember { mutableStateOf<String?>(null) }
-    val payments = rememberPersonPayments(person)
+    val ids = person?.memberIds.orEmpty()
+    val payments =
+        rememberViewerPayments(
+            person?.groupIds.orEmpty().toList(),
+            nameOf = { person?.name ?: "Someone" },
+            include = { (it.fromUserId.value in ids || it.toUserId.value in ids) && inScope(peopleScope, it.groupId.value, labels) },
+        )
     Box(Modifier.fillMaxSize()) {
         PersonScreen(
             person = person,
             onBack = onBack,
-            onRecordPayment = { paying = true },
+            onRecordPayment = {
+                val g = person?.groups?.firstOrNull()
+                if (peopleScope is PeopleScope.Group && g != null) {
+                    onSettleInGroup(g.groupId, g.memberUserId, g.currency, true)
+                } else {
+                    paying = false
+                }
+            },
+            onPay = {
+                val g = person?.youOweGroups?.firstOrNull()
+                if (peopleScope is PeopleScope.Group && g != null) {
+                    onSettleInGroup(g.groupId, g.memberUserId, g.currency, false)
+                } else {
+                    paying = true
+                }
+            },
+            scopeOptions = options,
+            scope = peopleScope,
+            onSelectScope = { scopeKey = it.key() },
             onLinkMatch = { m ->
                 val me = auth.currentUserId.value ?: return@PersonScreen
                 person?.let { p -> scope.launch { people.link(me, listOf(m.userId), p.key) } }
@@ -171,14 +268,16 @@ fun PersonRoute(
             onAddProof = payments.addProof,
             onRemoveProof = payments.removeProof,
         )
-        if (paying && person != null) {
+        val viewerPays = paying
+        if (viewerPays != null && person != null) {
             RecordPaymentSheet(
                 person = person,
                 saving = paymentSaving,
                 saveProblem = paymentProblem,
+                viewerPays = viewerPays,
                 onDismiss = {
                     if (!paymentSaving) {
-                        paying = false
+                        paying = null
                         paymentProblem = null
                     }
                 },
@@ -189,8 +288,8 @@ fun PersonRoute(
                         paymentProblem = null
                         scope.launch {
                             try {
-                                if (people.recordPayment(me, person, currency, split) is AppResult.Ok) {
-                                    paying = false
+                                if (people.recordPayment(me, person, currency, split, viewerPaid = viewerPays) is AppResult.Ok) {
+                                    paying = null
                                 } else {
                                     paymentProblem = "The payment was not recorded. Check the current group balances and try again."
                                 }
@@ -215,7 +314,7 @@ fun LinkNamesRoute(
     val auth = koinInject<AuthSession>()
     val scope = rememberCoroutineScope()
     val summary = rememberPeople()
-    val person = summary?.let { s -> (s.owing + s.settled).firstOrNull { it.key == personKey || personKey in it.memberIds } }
+    val person = summary?.everyone?.firstOrNull { it.key == personKey || personKey in it.memberIds }
     if (summary == null || person == null) {
         // Page-colored, never transparent: an empty Box shows the window through as black on iOS.
         Box(Modifier.fillMaxSize().background(EvenlyTheme.colors.page))
@@ -239,73 +338,72 @@ fun LinkNamesRoute(
     )
 }
 
-/** The person page's payments list and the actions behind it, every one routed to the payment's own group. */
-private class PersonPayments(
-    val list: List<PaymentUi>,
-    val preview: suspend (PaymentUi, Long) -> PaymentPreviewUi,
-    val save: suspend (PaymentUi, Long) -> String?,
-    val remove: (PaymentUi) -> Unit,
-    val addProof: (PaymentUi) -> Unit,
-    val removeProof: (PaymentUi) -> Unit,
-)
-
 /**
- * Every live payment between the viewer and [person] (any of their linked names) across the groups they
- * share, newest first. Gap #4 of the Nov 2026 round: a payment recorded on this page must be editable on
- * it, so each row gets the same action sheet and edit sheet as the settle screen.
+ * A group's Balances tab: People fixed to [groupId] (D3), so the numbers are the same ones People shows for
+ * this group. [topContent] is the group's double-payment alert.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
 @Composable
-private fun rememberPersonPayments(person: Person?): PersonPayments {
-    val settlements = koinInject<SettlementRepository>()
-    val auth = koinInject<AuthSession>()
-    val me by auth.currentUserId.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    val groupIds = person?.groupIds.orEmpty().sorted()
-    val records by remember(groupIds) {
-        if (groupIds.isEmpty()) {
-            flowOf(emptyList())
-        } else {
-            combine(groupIds.map { settlements.observeSettlements(GroupId(it)) }) { lists -> lists.flatMap { it.toList() } }
-        }
-    }.collectAsStateWithLifecycle(emptyList())
-    val covered: Map<SettlementId, List<String>> by remember(groupIds) {
-        if (groupIds.isEmpty()) {
-            flowOf(emptyMap())
-        } else {
-            combine(groupIds.map { settlements.observeCoveredExpenseTitles(GroupId(it)) }) { maps ->
-                maps.fold(emptyMap<SettlementId, List<String>>()) { acc, m -> acc + m }
-            }
-        }
-    }.collectAsStateWithLifecycle(emptyMap())
-    // A screenshot hangs off its group's proofs, so keep one per group the person shares with the viewer.
-    val proofsByGroup = groupIds.associateWith { gid -> key(gid) { rememberPaymentProofs(GroupId(gid), me) } }
-    val ids = person?.memberIds.orEmpty()
-    val viewer = me
-    val mine =
-        records
-            .filter { (it.fromUserId == viewer && it.toUserId.value in ids) || (it.fromUserId.value in ids && it.toUserId == viewer) }
-            .sortedByDescending { it.settledAt }
-    val groupOf = mine.associate { it.id.value to it.groupId.value }
-    val currencyOf = mine.associate { it.id.value to it.paymentCurrency }
-    val list =
-        mine.map { s ->
-            val ui =
-                paymentUi(s, viewer, s.paymentAmountSubunits, covered[s.id]?.size ?: 1) { id ->
-                    if (id == viewer) "You" else person?.name ?: "Someone"
-                }.copy(currency = s.paymentCurrency)
-            proofsByGroup[s.groupId.value]?.decorate(ui) ?: ui
-        }
-    return PersonPayments(
-        list = list,
-        preview = { p, amount -> paymentPreview(settlements, p.id, amount, currencyOf[p.id] ?: p.currency, scopeExpenseId = null) },
-        save = { p, amount -> savePaymentEdit(settlements, p.id, amount, viewer, scopeExpenseId = null) },
-        remove = { p -> scope.launch { settlements.voidSettlement(SettlementId(p.id), viewer) } },
-        addProof = { p -> proofsByGroup[groupOf[p.id]]?.let { proofs -> scope.launch { proofs.pickAndAttach(p.chainId) } } },
-        removeProof = { p ->
-            val proofs = proofsByGroup[groupOf[p.id]]
-            val proofId = p.proofId
-            if (proofs != null && proofId != null) scope.launch { proofs.remove(proofId) }
-        },
+fun GroupPeopleRoute(
+    groupId: String,
+    groupName: String,
+    groupEmoji: String,
+    onBack: () -> Unit,
+    onSeeAllGroups: () -> Unit,
+    onOpenPerson: (personKey: String, scope: String) -> Unit,
+    onOpenPayments: (scope: String) -> Unit,
+    topContent: @Composable () -> Unit = {},
+) {
+    val peopleScope = remember(groupId) { PeopleScope.Group(groupId) }
+    val summary = rememberPeople(peopleScope)
+    val names = remember(summary) { namesOf(summary) }
+    val payments = rememberViewerPayments(listOf(groupId), nameOf = { names[it.value] ?: "Someone" })
+    PeopleListScreen(
+        summary = summary,
+        userName = "",
+        onOpenPerson = { onOpenPerson(it, peopleScope.key()) },
+        onOpenSettings = {},
+        paymentCount = payments.list.size,
+        onOpenPayments = { onOpenPayments(peopleScope.key()) },
+        inGroup = InGroupBalances(groupName, groupEmoji, onBack, onSeeAllGroups),
+        topContent = topContent,
+    )
+}
+
+/** Every payment the viewer made or received, filtered like People (O7). */
+@Composable
+fun PaymentsRoute(
+    initialScope: String,
+    onBack: () -> Unit,
+) {
+    var scopeKey by rememberSaveable { mutableStateOf(initialScope) }
+    val options = rememberScopeOptions()
+    val peopleScope = peopleScopeOf(scopeKey)
+    val labels = rememberGroupLabels()
+    val summary = rememberPeople()
+    val names = remember(summary) { namesOf(summary) }
+    val payments =
+        rememberViewerPayments(
+            labels.keys.toList(),
+            nameOf = { names[it.value] ?: "Someone" },
+            include = { inScope(peopleScope, it.groupId.value, labels) },
+            // On All groups each row says where it was; filtered, the bar already does.
+            groupLabel =
+                if (peopleScope == PeopleScope.All) {
+                    { gid -> labels[gid]?.let { if (it.isQuick) "One-time" else it.name } }
+                } else {
+                    null
+                },
+        )
+    PaymentsScreen(
+        payments = payments.list,
+        scopeOptions = options,
+        scope = peopleScope,
+        onSelectScope = { scopeKey = it.key() },
+        onBack = onBack,
+        previewPayment = payments.preview,
+        onSavePayment = payments.save,
+        onRemovePayment = payments.remove,
+        onAddProof = payments.addProof,
+        onRemoveProof = payments.removeProof,
     )
 }

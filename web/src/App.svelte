@@ -10,6 +10,7 @@
   import WelcomeBack from './screens/WelcomeBack.svelte';
   import ClaimList from './screens/ClaimList.svelte';
   import Summary from './screens/Summary.svelte';
+  import OneTimeBill from './screens/OneTimeBill.svelte';
   import Expired from './screens/Expired.svelte';
   import Gone from './screens/Gone.svelte';
   import Home from './marketing/Home.svelte';
@@ -71,6 +72,9 @@
       <NameEntry {store} />
     {:else if store.phase === 'welcome_back'}
       <WelcomeBack {store} />
+    {:else if (store.phase === 'claiming' || store.phase === 'summary') && store.sharesOnly && store.sessionToken}
+      <!-- Keyed on the session so "Not you?" builds a fresh page for whoever picks a name next. -->
+      {#key store.sessionToken}<OneTimeBill claim={store} />{/key}
     {:else if store.phase === 'claiming' && store.sharesOnly}
       <Summary {store} />
     {:else if store.phase === 'claiming'}

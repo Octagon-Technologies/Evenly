@@ -5,13 +5,22 @@ import app.splitevenly.core.id.UserId
 import app.splitevenly.domain.group.BillPeople
 import app.splitevenly.domain.people.GroupLabel
 import app.splitevenly.domain.people.NameLink
+import app.splitevenly.domain.people.PeopleScope
 import app.splitevenly.domain.people.PeopleSummary
 import app.splitevenly.domain.people.Person
+import app.splitevenly.domain.people.ScopeOption
 import kotlinx.coroutines.flow.Flow
 
 /** The People tab: who owes the viewer across every group, and the viewer's private name links. */
 interface PeopleRepository {
-    fun observePeople(me: UserId): Flow<PeopleSummary>
+    /** Who owes whom, narrowed to [scope]. */
+    fun observePeople(
+        me: UserId,
+        scope: PeopleScope = PeopleScope.All,
+    ): Flow<PeopleSummary>
+
+    /** The group filter's options: All, then groups with money outstanding or a recent payment, then One-time. */
+    fun observeScopeOptions(me: UserId): Flow<List<ScopeOption>>
 
     /** Every live bill in [me]'s groups with its people, for the name suggestions and making a group. */
     fun observeBillPeople(me: UserId): Flow<List<BillPeople>>
@@ -43,8 +52,8 @@ interface PeopleRepository {
     )
 
     /**
-     * Records that [person] paid the viewer, as one ordinary payment per group in [split] (group id to
-     * amount, in [currency]). Each allocates oldest-first inside its group. All legs commit in one local
+     * Records that [person] paid the viewer, or with [viewerPaid] that the viewer paid [person], as one
+     * ordinary payment per group in [split] (group id to amount, in [currency]). Each allocates oldest-first inside its group. All legs commit in one local
      * transaction: the first refused leg rolls back every leg and is returned, so a retry never repeats part
      * of the transfer.
      */
@@ -53,5 +62,6 @@ interface PeopleRepository {
         person: Person,
         currency: String,
         split: Map<String, Long>,
+        viewerPaid: Boolean = false,
     ): AppResult<Unit>
 }

@@ -26,6 +26,15 @@
 
   onMount(() => {
     store.load();
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') void store.refreshCandidates();
+    };
+    document.addEventListener('visibilitychange', onFocus);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', onFocus);
+      window.removeEventListener('focus', onFocus);
+    };
   });
 
   // Once the page knows who this browser is, the invite page IS the group (docs/features/web-group-page.md).

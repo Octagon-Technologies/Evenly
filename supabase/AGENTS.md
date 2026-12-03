@@ -443,6 +443,21 @@ Five tables are deliberately *not* plain membership scoping, and each arm is loa
   "Pookie is Purity" for its own People tab (`docs/features/people-tab.md`). No other member may read it,
   it has no `group_id`, so it gets no doorbell trigger and rides the 60s pull tick. Delete is revoked;
   unlinking soft-deletes.
+- **`identity_offers`** (`docs/features/unified-balances-and-cross-group-claims.md`) — "Are these you?" offers:
+  a typed name offered to the real account someone linked it to. Readable by its two parties only
+  (`target_user_id` or `linker_user_id`), **no client writes at all** (insert/update/delete/truncate revoked).
+  Rows are created by triggers, never by a client: `identity_offers_on_link` (any `person_links` write) and
+  `identity_offers_on_claim` (a `members.placeholder_claimed_by` stamp) both call `_refresh_identity_offers`.
+  A linker must be an ACTIVE member of the name's group (D6), checked again at accept time, where any other
+  current member with an equivalent live link can vouch instead (O4, `_identity_offer_voucher`). The card's
+  numbers come from `identity_offer_cards()` at read time and carry only the offered name's own totals;
+  `accept_identity_offer` joins the caller and writes the same first-claim-wins stamp as `claim_placeholder`;
+  `decline_identity_offer` sets the permanent `NOT_ME`. No doorbell: the target is not a group member yet, so
+  the 60s pull carries it. **Deliberately not in `_regroup_tables()`** even though it has a `group_id`: an
+  offer whose one-time bill later moves just turns `VOID` at accept, while registering it would let a fold of
+  two names collide on its `(placeholder_user_id, target_user_id)` unique index and abort the whole move.
+  Proof: run as a rolled-back block on 2026-11-30 (offer on claim, D6, cards, accept, idempotent re-accept,
+  stranger refused, NOT_ME survives a re-link, RLS read/write).
 
 **Membership gates which group you may write to; a payment's money is its two parties' alone.** Any ACTIVE
 member can edit or soft-delete any expense or comment in their groups. Settlements are the exception

@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unified Balances</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Slice 3 of docs/features/unified-balances-and-cross-group-claims.md: People with a group filter and both
+   sections, the group Balances tab as scoped People, the Payments screen, and the "Are these you?" card. */
+:root{
+  --page:#F4F6FB; --paper:#FFFFFF; --ink:#141A2E; --ink2:#5A6378; --ink3:#8A92A6; --line:#E3E7F0;
+  --blue:#3762E3; --blueText:#2B52C9; --blueTint:#EAF0FF;
+  --owe:#C77A12; --oweTint:#FFF4E2; --owed:#1E8A55; --owedTint:#E6F6EE; --red:#D23B3B;
+  --phoneBg:#F6F8FC; --frame:#1B2133; --toast:#141A2E;
+  --display:"Space Grotesk",ui-sans-serif,system-ui,sans-serif;
+  --body:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --page:#0E1220; --paper:#161B2C; --ink:#EEF1F8; --ink2:#A7AFC2; --ink3:#78809A; --line:#2A3148;
+  --blueText:#8FA9FF; --blueTint:#1D2747; --owe:#F0A54A; --oweTint:#33280F; --owed:#4CCB8A; --owedTint:#11301F;
+  --red:#F06B6B; --phoneBg:#0B0F1A; --frame:#3A4360; --toast:#EEF1F8; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --page:#0E1220; --paper:#161B2C; --ink:#EEF1F8; --ink2:#A7AFC2; --ink3:#78809A; --line:#2A3148;
+  --blueText:#8FA9FF; --blueTint:#1D2747; --owe:#F0A54A; --oweTint:#33280F; --owed:#4CCB8A; --owedTint:#11301F;
+  --red:#F06B6B; --phoneBg:#0B0F1A; --frame:#3A4360; --toast:#EEF1F8; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.55;padding:40px 16px 80px}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:56px}
+h1,h2{font-family:var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+h1{font-size:clamp(28px,5vw,40px);line-height:1.1}
+h2{font-size:24px}
+p{margin:0;max-width:72ch}
+.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--blueText);font-weight:600}
+.lede{color:var(--ink2);font-size:17px}
+header,.sec{display:flex;flex-direction:column;gap:14px}
+.calls{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;max-width:980px}
+.calls div{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px}
+.calls b{display:block;margin-bottom:3px}
+.calls .q{color:var(--blueText);font-weight:600;font-size:13px;margin-top:6px}
+.phones{display:flex;flex-wrap:wrap;gap:28px}
+.ph-col{display:flex;flex-direction:column;gap:10px;width:310px;max-width:100%}
+.cap{font-size:13px;color:var(--ink2)}
+.cap b{color:var(--ink)}
+code{font-size:12.5px}
+
+/* phone */
+.phone{width:310px;max-width:100%;height:640px;border-radius:38px;border:8px solid var(--frame);background:var(--phoneBg);position:relative;overflow:hidden;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;padding:16px 16px 6px;gap:8px}
+.bar h4{flex:1;margin:0;font-family:var(--display);font-size:22px;font-weight:700}
+.top{display:flex;align-items:center;gap:8px;padding:16px 14px 6px}
+.top .back{font-size:22px;color:var(--blueText);line-height:1;cursor:pointer}
+.top h5{margin:0;font-family:var(--display);font-size:17px;flex:1}
+.me{width:28px;height:28px;border-radius:50%;background:var(--blue);color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 14px 10px;flex:none;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;font-size:12px;font-weight:600;padding:6px 11px;border-radius:99px;background:var(--paper);border:1px solid var(--line);color:var(--ink2);cursor:pointer;white-space:nowrap}
+.chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.scopesel{position:relative;margin:4px 14px 10px;flex:none;z-index:4}
+.scopesel .bar2{display:flex;align-items:center;gap:8px;height:42px;border-radius:99px;background:var(--paper);border:1px solid var(--line);padding:0 5px 0 16px;cursor:pointer;user-select:none}
+.scopesel .bar2 .cur{flex:1;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scopesel .dd{width:32px;height:32px;border-radius:50%;background:var(--blueTint);color:var(--blueText);display:grid;place-items:center;font-size:13px;transition:transform .2s}
+.scopesel.open .dd{transform:rotate(180deg)}
+.scopesel.open .bar2{border-color:var(--blue)}
+.scopesel .menu{display:none;position:absolute;left:0;right:0;top:48px;background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:6px;box-shadow:0 12px 30px rgba(20,26,46,.18);flex-direction:column;gap:2px;max-height:330px;overflow:auto}
+.scopesel.open .menu{display:flex}
+.scopesel .opt{padding:10px 12px;border-radius:12px;font-size:13.5px;font-weight:500;cursor:pointer;display:flex;align-items:center;gap:8px}
+.scopesel .opt .e{width:22px;text-align:center}
+.scopesel .opt.cur{background:color-mix(in srgb,var(--blue) 70%,transparent);color:#fff;font-weight:600}
+.scopesel .opt.pick,.scopesel .opt:active{background:var(--blue);color:#fff;font-weight:600}
+.scopebar{display:flex;align-items:center;gap:8px;padding:2px 14px 10px;flex:none}
+.scopebar .lock{font-size:12px;font-weight:600;padding:6px 11px;border-radius:99px;background:var(--blueTint);color:var(--blueText);white-space:nowrap}
+.scopebar a{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--blueText);cursor:pointer;white-space:nowrap}
+.list{flex:1;overflow:auto;padding:0 14px 20px;display:flex;flex-direction:column;gap:8px}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);margin:8px 2px 0;flex:none}
+.row{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center;flex:none}
+.av{width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center;flex:none}
+.av.p{background:#C2557A}.av.k{background:#2E8C88}.av.d{background:#B8772A}.av.m{background:#8B5CF6}.av.v{background:#4B7BD8}
+.meta{flex:1;min-width:0}
+.meta .t{font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta .s{font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.amt{font-size:13px;font-weight:700;white-space:nowrap;text-align:right;line-height:1.35}
+.in{color:var(--owed)}.out{color:var(--owe)}.mut{color:var(--ink3)}
+.totals{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:none}
+.tot{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:10px 12px;min-width:0}
+.tot .k{font-size:10.5px;color:var(--ink3);font-weight:600;line-height:1.3}
+.tot .v{font-family:var(--display);font-size:19px;font-weight:700;line-height:1.25;margin-top:3px}
+.tot .v2{font-family:var(--display);font-size:14px;font-weight:700}
+.linkrow{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:11px 12px;display:flex;align-items:center;gap:10px;flex:none;font-weight:600;font-size:13.5px;cursor:pointer;margin-top:6px}
+.linkrow .n{color:var(--ink3);font-weight:500;font-size:12.5px;margin-left:auto}
+.linkrow .cv{color:var(--ink3)}
+.coll{display:flex;align-items:center;gap:6px;margin:8px 2px 0;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);flex:none}
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;color:var(--ink2);font-size:13px;padding:30px}
+.empty b{font-family:var(--display);font-size:17px;color:var(--ink)}
+.nav{display:flex;border-top:1px solid var(--line);background:var(--paper);padding:9px 0 14px;flex:none}
+.nav div{flex:1;text-align:center;font-size:10.5px;color:var(--ink3);font-weight:600}
+.nav div.on{color:var(--blueText)}
+.hero{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:10px;flex:none}
+.hero .k{font-size:10.5px;color:var(--ink3);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+.hero .big{font-family:var(--display);font-size:22px;font-weight:700;line-height:1.15}
+.sbtn{font-size:12px;font-weight:700;padding:8px 13px;border-radius:99px;background:var(--blue);color:#fff;white-space:nowrap;cursor:pointer}
+.sbtn.ghost{background:var(--blueTint);color:var(--blueText)}
+.ex{display:flex;gap:10px;align-items:center;padding:9px 2px;border-bottom:1px solid var(--line);flex:none}
+.ex .d{width:30px;text-align:center;font-size:10.5px;color:var(--ink3);line-height:1.15;flex:none}
+.ex .d b{display:block;font-size:14px;color:var(--ink)}
+.tag{font-size:10px;font-weight:600;padding:1px 6px;border-radius:99px;margin-left:4px;background:var(--blueTint);color:var(--blueText)}
+.tag.o{background:var(--oweTint);color:var(--owe)}
+.payrows{background:var(--paper);border:1px solid var(--line);border-radius:14px;flex:none}
+.pr{display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--line)}
+.pr:first-child{border-top:0}
+.pr .chg{font-size:12.5px;font-weight:600;color:var(--blueText)}
+.note{font-size:11.5px;color:var(--ink2);background:var(--paper);border:1px dashed var(--line);border-radius:12px;padding:9px 11px;flex:none}
+
+/* offer card */
+.hb{display:flex;align-items:center;padding:16px 16px 4px}
+.hb h4{margin:0;font-family:var(--display);font-size:22px;font-weight:700;flex:1}
+.tabs{display:flex;gap:6px;padding:6px 14px 10px;flex:none}
+.tabs span{font-size:12px;font-weight:600;padding:6px 12px;border-radius:99px;color:var(--ink2)}
+.tabs span.on{background:var(--blue);color:#fff}
+.offer{background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;flex:none}
+.offer .oh b{display:block;font-family:var(--display);font-size:15.5px}
+.offer .oh span{font-size:12px;color:var(--ink2)}
+.orow{background:var(--phoneBg);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;transition:opacity .3s}
+.orow .g{display:flex;align-items:center;gap:9px}
+.orow .emo{width:32px;height:32px;border-radius:10px;background:var(--blueTint);display:grid;place-items:center;font-size:16px;flex:none}
+.orow .gt{font-weight:600;font-size:13.5px}
+.orow .gs{font-size:11.5px;color:var(--ink2)}
+.orow .money{font-size:11.5px;color:var(--ink3)}
+.orow .money b{font-weight:600}
+.acts{display:flex;align-items:center;gap:6px}
+.acts .yes{font-size:12px;font-weight:700;padding:7px 14px;border-radius:99px;background:var(--blue);color:#fff;cursor:pointer}
+.acts .txt{font-size:12px;font-weight:600;padding:7px 8px;color:var(--ink2);cursor:pointer}
+.acts .txt.no{margin-left:auto;color:var(--ink3)}
+.status{font-size:12px;font-weight:600;color:var(--blueText);display:flex;align-items:center;gap:7px}
+.status.warn{color:var(--owe)}
+.spin{width:13px;height:13px;border-radius:50%;border:2px solid var(--blueTint);border-top-color:var(--blueText);animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.gcard{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:11px 12px;display:flex;align-items:center;gap:10px;flex:none}
+.gcard .emo{width:34px;height:34px;border-radius:10px;background:var(--blueTint);display:grid;place-items:center;font-size:17px;flex:none}
+.toast{position:absolute;left:14px;right:14px;bottom:20px;background:var(--toast);color:var(--paper);border-radius:12px;padding:11px 13px;font-size:12.5px;display:flex;align-items:center;gap:10px;z-index:5}
+.toast a{margin-left:auto;font-weight:700;color:#8FA9FF;cursor:pointer}
+:root[data-theme="dark"] .toast a{color:var(--blue)}
+.isnt{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--ink2);background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:10px 12px;flex:none}
+.isnt .ph{width:30px;height:30px;border-radius:50%;border:2px dashed #C2557A;color:#C2557A;font-size:12px;font-weight:600;display:grid;place-items:center;flex:none}
+.isnt .go{font-size:12px;font-weight:700;color:var(--blueText);white-space:nowrap}
+.reset{font-size:12px;color:var(--blueText);font-weight:600;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <span class="eyebrow">Unified balances · slice 3 mockup</span>
+  <h1>One balances screen, and "Are these you?"</h1>
+  <p class="lede">People gets a group filter and a <b>You owe</b> section. A group's Balances tab is the same screen,
+    already filtered to that group. A friend who claims their name once is asked about every other group where you
+    linked them. The phones are live: tap the filter bar, "See all groups", and the card's buttons.</p>
+  <div class="calls">
+    <div><b>1. Filter is one full-width bar</b>Tap it to drop down every group, pick one, and it closes. The current
+      choice is blue at 70%; the one you tap turns full blue (owner call, 2026-11-30).</div>
+    <div><b>2. The group tab keeps the name "Balances"</b>(O1) The screen inside it shows the group as a fixed chip and "See all groups".</div>
+    <div><b>3. "Dismiss for now" reads "Later"</b>Three buttons in a row have to be short. "Later" says the row comes back.
+      <div class="q">Keep "Dismiss for now" if you prefer the literal label.</div></div>
+    <div><b>4. "Not me" gives an Undo, not a confirm</b>It's permanent, so the row goes with a 5 second Undo before anything is sent.</div>
+  </div>
+</header>
+
+<section class="sec">
+  <span class="eyebrow">1 · People tab</span>
+  <h2>People, with a filter and both directions</h2>
+  <div class="phones">
+    <div class="ph-col">
+      <div class="phone" id="pPeople"></div>
+      <p class="cap"><b>Live.</b> On All groups, Purity is in both sections: she owes you in New York, New Jersey and DC,
+        and you owe her in DC. Kevin owes in two currencies, so each shows on its own line. Tap the bar to switch groups.</p>
+    </div>
+    <div class="ph-col">
+      <div class="phone">
+        <div class="top"><span class="back">‹</span><div class="av p" style="width:26px;height:26px;font-size:11px">P</div><h5>Purity</h5></div>
+        <div class="scopesel"><div class="bar2"><span class="cur">All groups</span><span class="dd">▾</span></div></div>
+        <div class="list">
+          <div class="hero"><div style="flex:1"><div class="k">Owes you</div><div class="big in">$426.69</div></div><span class="sbtn">Record payment</span></div>
+          <div class="hero"><div style="flex:1"><div class="k">You owe</div><div class="big out">$30.00</div></div><span class="sbtn ghost">Pay Purity</span></div>
+          <div class="lbl">November</div>
+          <div class="ex"><div class="d"><b>16</b>Nov</div><div class="meta"><div class="t">Dinner at Nyama<span class="tag">New York</span></div><div class="s">You paid · their share</div></div><div class="amt in">$42.10</div></div>
+          <div class="ex"><div class="d"><b>12</b>Nov</div><div class="meta"><div class="t">Groceries<span class="tag">New York</span></div><div class="s">You paid · their share</div></div><div class="amt in">$31.25</div></div>
+          <div class="ex"><div class="d"><b>3</b>Nov</div><div class="meta"><div class="t">Museum tickets<span class="tag">DC trip</span></div><div class="s">She paid · your share</div></div><div class="amt out">$30.00</div></div>
+          <div class="lbl">October</div>
+          <div class="ex"><div class="d"><b>28</b>Oct</div><div class="meta"><div class="t">Hotel, 2 nights<span class="tag">DC trip</span></div><div class="s">You paid · their share</div></div><div class="amt in">$198.85</div></div>
+        </div>
+        <div class="nav"><div>Groups</div><div class="on">People</div></div>
+      </div>
+      <p class="cap"><b>Her page.</b> Two cards, never netted: "Record payment" for what she owes you and "Pay Purity"
+        for what you owe her. The same filter bar is here; its list only has groups she's in.</p>
+    </div>
+    <div class="ph-col">
+      <div class="phone">
+        <div class="top"><span class="back">‹</span><h5>Payments</h5></div>
+        <div class="scopesel"><div class="bar2"><span class="cur">All groups</span><span class="dd">▾</span></div></div>
+        <div class="list">
+          <div class="lbl">November</div>
+          <div class="payrows">
+            <div class="pr"><div class="meta"><div class="t">You paid Kip</div><div class="s">Nov 20 · New York - Bien · M-Pesa</div></div><div class="amt">$30.00</div><span class="chg">Change</span></div>
+            <div class="pr"><div class="meta"><div class="t">Purity paid you</div><div class="s">Nov 18 · New York - Bien · Cash</div></div><div class="amt">$50.00</div><span class="chg">Change</span></div>
+            <div class="pr"><div class="meta"><div class="t">Dan paid you</div><div class="s">Nov 9 · New York - Bien · Venmo</div></div><div class="amt">$15.00</div><span class="chg">Change</span></div>
+          </div>
+          <div class="lbl">October</div>
+          <div class="payrows">
+            <div class="pr"><div class="meta"><div class="t">You paid Purity</div><div class="s">Oct 30 · DC trip · Zelle</div></div><div class="amt">$20.00</div><span class="chg">Change</span></div>
+            <div class="pr"><div class="meta"><div class="t">Kevin paid you</div><div class="s">Oct 12 · Apartment 4B · M-Pesa</div></div><div class="amt">KES 1,000</div><span class="chg">Change</span></div>
+          </div>
+        </div>
+        <div class="nav"><div>Groups</div><div class="on">People</div></div>
+      </div>
+      <p class="cap"><b>Payments</b> (from the "Payments ›" row). Only payments you made or received, on every filter,
+        so every row has "Change". On All groups each row names its group.</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <span class="eyebrow">2 · Inside a group</span>
+  <h2>The group's Balances tab is People, filtered</h2>
+  <div class="phones">
+    <div class="ph-col">
+      <div class="phone" id="pGroup"></div>
+      <p class="cap"><b>New York - Bien, Balances tab.</b> Same rows, same numbers as People filtered to this group.
+        The group shows as a fixed chip. "See all groups" switches to the People tab on All (watch the first phone).</p>
+    </div>
+    <div class="ph-col">
+      <div class="phone">
+        <div class="top"><span class="back">‹</span><div class="av p" style="width:26px;height:26px;font-size:11px">P</div><h5>Purity</h5></div>
+        <div class="scopebar"><span class="lock">New York - Bien</span><a>See all groups</a></div>
+        <div class="list">
+          <div class="hero"><div style="flex:1"><div class="k">Owes you in New York - Bien</div><div class="big in">$107.84</div></div><span class="sbtn">Record payment</span></div>
+          <div class="lbl">November</div>
+          <div class="ex"><div class="d"><b>16</b>Nov</div><div class="meta"><div class="t">Dinner at Nyama</div><div class="s">You paid · their share</div></div><div class="amt in">$42.10</div></div>
+          <div class="ex"><div class="d"><b>12</b>Nov</div><div class="meta"><div class="t">Groceries</div><div class="s">You paid · their share</div></div><div class="amt in">$31.25</div></div>
+          <div class="lbl">October</div>
+          <div class="ex"><div class="d"><b>21</b>Oct</div><div class="meta"><div class="t">Brunch</div><div class="s">You paid · their share</div></div><div class="amt in">$34.49</div></div>
+        </div>
+        <div class="nav"><div>Expenses</div><div class="on">Balances</div><div>Overview</div></div>
+      </div>
+      <p class="cap"><b>Tapping Purity from the group tab.</b> Her page stays on this group, with the scope in the
+        label. Her other groups are one tap away through "See all groups".</p>
+    </div>
+    <div class="ph-col">
+      <div class="phone">
+        <div class="top"><span class="back">‹</span><h5>Balances</h5></div>
+        <div class="scopebar"><span class="lock">New York - Bien</span><a>See all groups</a></div>
+        <div class="list">
+          <div class="row" style="border-color:color-mix(in srgb,var(--owe) 40%,transparent);flex-direction:column;align-items:stretch;gap:6px">
+            <div style="font-weight:600;font-size:13.5px">Possible double payment</div>
+            <div style="font-size:12px;color:var(--ink2)">Dan has paid you $15.00 more than he owed. That usually means the same payment was recorded twice.</div>
+            <span class="sbtn ghost" style="align-self:flex-start">Review payments</span>
+          </div>
+          <div class="totals">
+            <div class="tot"><div class="k">Owed to you in New York - Bien</div><div class="v in">$107.84</div></div>
+            <div class="tot"><div class="k">You owe in New York - Bien</div><div class="v out">$24.00</div></div>
+          </div>
+          <div class="lbl">Owe you</div>
+          <div class="row"><div class="av p">P</div><div class="meta"><div class="t">Purity</div><div class="s">3 expenses</div></div><div class="amt in">$107.84</div></div>
+          <div class="lbl">You owe</div>
+          <div class="row"><div class="av k">K</div><div class="meta"><div class="t">Kip</div><div class="s">2 expenses</div></div><div class="amt out">$24.00</div></div>
+          <div class="linkrow">Payments<span class="n">3</span><span class="cv">›</span></div>
+        </div>
+        <div class="nav"><div>Expenses</div><div class="on">Balances</div><div>Overview</div></div>
+      </div>
+      <p class="cap"><b>Double payment.</b> The existing alert stays at the top of the group view, above the totals.</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <span class="eyebrow">3 · Cross-group claims</span>
+  <h2>"Are these you?" on Purity's Groups home</h2>
+  <p>Purity just claimed "Purity" in New York - Bien from Andrew's invite. Andrew had linked her typed-in name in two
+    other groups, so those show at the top of her Home. Each row says who linked it and what comes with it, from her side.</p>
+  <div class="phones">
+    <div class="ph-col">
+      <div class="phone" id="pOffer"></div>
+      <p class="cap"><b>Live.</b> Yes joins the group and moves that name's expenses to her. Later hides the row until
+        she next opens the app. Not me removes it for good, after a short Undo. <span class="reset" id="resetOffer">Reset</span></p>
+    </div>
+    <div class="ph-col">
+      <div class="phone">
+        <div class="hb"><h4>Evenly</h4><div class="me">P</div></div>
+        <div class="tabs"><span class="on">All</span><span>Groups</span><span>One-time</span></div>
+        <div class="list">
+          <div class="offer">
+            <div class="oh"><b>Are these you?</b><span>People linked these names to your account.</span></div>
+            <div class="orow">
+              <div class="g"><span class="emo">🏛️</span><div class="meta"><div class="gt">DC trip</div><div class="gs">Sumeya already claimed "Purity" here.</div></div></div>
+              <div class="acts"><span class="yes">OK</span></div>
+            </div>
+            <div class="orow">
+              <div class="g"><span class="emo">🗽</span><div class="meta"><div class="gt">New Jersey</div><div class="gs">Andrew added you as Purity</div></div></div>
+              <div class="status warn">Joining when you're back online</div>
+            </div>
+            <div class="orow">
+              <div class="g"><span class="emo">🍕</span><div class="meta"><div class="gt">New York - Bien</div><div class="gs">Kip added you as Pookie</div></div></div>
+              <div class="money">You're already in this group. Yes adds Pookie's <b>2 expenses</b> to you: you'd owe <b class="out">$18.40</b></div>
+              <div class="acts"><span class="yes">Yes</span><span class="txt">Later</span><span class="txt no">Not me</span></div>
+            </div>
+            <div class="orow">
+              <div class="g"><span class="emo">🏖️</span><div class="meta"><div class="gt">Lisbon</div><div class="gs">This invite is no longer available.</div></div></div>
+              <div class="acts"><span class="yes">OK</span></div>
+            </div>
+          </div>
+          <div class="gcard"><span class="emo">🍕</span><div class="meta"><div class="t">New York - Bien</div><div class="s">You owe Andrew $107.84</div></div></div>
+        </div>
+        <div class="nav"><div class="on">Groups</div><div>People</div></div>
+      </div>
+      <p class="cap"><b>Other states.</b> Someone else claimed it first. Tapped Yes while offline. A second name in a
+        group she's already in ("Pookie", D10). The person who linked it left the group and nobody else there linked it (O4).</p>
+    </div>
+    <div class="ph-col">
+      <div class="phone">
+        <div class="top"><span class="back">‹</span><div class="av p" style="width:26px;height:26px;font-size:11px">P</div><h5>Purity</h5></div>
+        <div class="scopesel"><div class="bar2"><span class="cur">All groups</span><span class="dd">▾</span></div></div>
+        <div class="list">
+          <div class="hero"><div style="flex:1"><div class="k">Owes you</div><div class="big in">$227.84</div></div><span class="sbtn">Record payment</span></div>
+          <div class="isnt"><span class="ph">P</span><span style="flex:1">Purity said <b>"Purity" in DC trip</b> is someone else. That name now shows as its own person in DC trip.</span><span class="go">View</span></div>
+          <div class="lbl">November</div>
+          <div class="ex"><div class="d"><b>16</b>Nov</div><div class="meta"><div class="t">Dinner at Nyama<span class="tag">New York</span></div><div class="s">You paid · their share</div></div><div class="amt in">$42.10</div></div>
+          <div class="ex"><div class="d"><b>12</b>Nov</div><div class="meta"><div class="t">Groceries<span class="tag">New York</span></div><div class="s">You paid · their share</div></div><div class="amt in">$31.25</div></div>
+        </div>
+        <div class="nav"><div>Groups</div><div class="on">People</div></div>
+      </div>
+      <p class="cap"><b>Andrew's side after "Not me".</b> A neutral row on her page (not amber: amber means money you owe),
+        with the typed-in name's dashed avatar and View, which opens that name as its own person on People. Andrew sees nothing at all after a Yes: the roster just shows her account.</p>
+    </div>
+  </div>
+</section>
+
+</div>
+
+<script>
+const fmt = (c, v) => c === 'USD' ? '$' + v.toFixed(2) : c + ' ' + Math.round(v).toLocaleString('en-US');
+const sumBy = (rows) => rows.reduce((m, r) => (m[r.c] = (m[r.c] || 0) + r.v, m), {});
+const amountLines = (m, cls) => Object.entries(m).map(([c, v]) => `<div class="${cls}">${fmt(c, v)}</div>`).join('');
+
+// Viewer: Andrew. Each balance is one direction in one group, in one currency.
+const groups = [
+  { id: 'apt', name: 'Apartment 4B', emo: '🏠' }, { id: 'dc', name: 'DC trip', emo: '🏛️' }, { id: 'lis', name: 'Lisbon', emo: '🏖️' },
+  { id: 'nj', name: 'New Jersey', emo: '🗽' }, { id: 'ny', name: 'New York - Bien', emo: '🍕' }, { id: 'one', name: 'One-time', emo: '🧾', oneTime: true },
+];
+const people = {
+  p: { name: 'Purity', av: 'p' }, d: { name: 'Dan', av: 'd' }, k: { name: 'Kip', av: 'k' },
+  v: { name: 'Kevin Otieno', av: 'v' }, m: { name: 'Maya', av: 'm' },
+};
+const bal = [
+  { who: 'p', g: 'ny', dir: 'in', c: 'USD', v: 107.84, n: 3 },
+  { who: 'p', g: 'dc', dir: 'in', c: 'USD', v: 198.85, n: 1 },
+  { who: 'p', g: 'nj', dir: 'in', c: 'USD', v: 120.00, n: 2 },
+  { who: 'p', g: 'dc', dir: 'out', c: 'USD', v: 30.00, n: 1 },
+  { who: 'k', g: 'ny', dir: 'out', c: 'USD', v: 24.00, n: 2 },
+  { who: 'k', g: 'lis', dir: 'out', c: 'USD', v: 30.00, n: 1 },
+  { who: 'v', g: 'apt', dir: 'in', c: 'KES', v: 2500, n: 2 },
+  { who: 'v', g: 'one', dir: 'in', c: 'USD', v: 12.00, n: 1 },
+];
+const settledIn = { m: ['ny', 'lis'], d: ['ny'] };
+const payments = { all: 5, ny: 3, dc: 1, apt: 1, lis: 0, nj: 0, one: 0 };
+const gname = (id) => groups.find((g) => g.id === id).name;
+
+function section(rows, dir, scope) {
+  const byWho = {};
+  rows.filter((r) => r.dir === dir).forEach((r) => (byWho[r.who] = byWho[r.who] || []).push(r));
+  return Object.entries(byWho).map(([who, rs]) => {
+    const p = people[who];
+    const where = scope === 'all' ? [...new Set(rs.map((r) => gname(r.g)))].join(', ') : ((n) => n + (n === 1 ? ' expense' : ' expenses'))(rs.reduce((a, r) => a + r.n, 0));
+    return `<div class="row"><div class="av ${p.av}">${p.name[0]}</div><div class="meta"><div class="t">${p.name}</div><div class="s">${where}</div></div><div class="amt ${dir}">${amountLines(sumBy(rs), '')}</div></div>`;
+  }).join('');
+}
+
+function body(scope) {
+  const rows = bal.filter((r) => scope === 'all' || r.g === scope);
+  const label = scope === 'all' ? '' : ' in ' + gname(scope);
+  const owed = sumBy(rows.filter((r) => r.dir === 'in'));
+  const owe = sumBy(rows.filter((r) => r.dir === 'out'));
+  const settled = Object.entries(settledIn).filter(([who, gs]) => (scope === 'all' || gs.includes(scope)) && !rows.some((r) => r.who === who));
+  if (!rows.length && !settled.length) {
+    return `<div class="empty"><b>All settled here</b>No one owes anyone right now.</div>`;
+  }
+  const tot = (k, m, cls) => `<div class="tot"><div class="k">${k}${label}</div>${Object.keys(m).length ? Object.entries(m).map(([c, v], i) => `<div class="${i ? 'v2' : 'v'} ${cls}">${fmt(c, v)}</div>`).join('') : '<div class="v mut">$0</div>'}</div>`;
+  const ins = section(rows, 'in', scope), outs = section(rows, 'out', scope);
+  const pay = payments[scope === 'all' ? 'all' : scope];
+  return `<div class="list">
+    <div class="totals">${tot('Owed to you', owed, 'in')}${tot('You owe', owe, 'out')}</div>
+    ${ins ? `<div class="lbl">Owe you</div>${ins}` : ''}
+    ${outs ? `<div class="lbl">You owe</div>${outs}` : ''}
+    ${settled.length ? `<div class="coll">› All settled · ${settled.length}</div>` : ''}
+    ${pay ? `<div class="linkrow">Payments<span class="n">${pay}</span><span class="cv">›</span></div>` : ''}
+  </div>`;
+}
+
+let peopleScope = 'all';
+function renderPeople(flash) {
+  const el = document.getElementById('pPeople');
+  const opts = [{ id: 'all', name: 'All groups' }, ...groups];
+  el.innerHTML = `<div class="bar"><h4>People</h4><div class="me">A</div></div>
+    <div class="scopesel" id="sel"><div class="bar2"><span class="cur">${opts.find((o) => o.id === peopleScope).name}</span><span class="dd">▾</span></div>
+      <div class="menu">${opts.map((o) => `<div class="opt ${o.id === peopleScope ? 'cur' : ''}" data-s="${o.id}"><span class="e">${o.emo || ''}</span>${o.name}</div>`).join('')}</div></div>
+    ${body(peopleScope)}<div class="nav"><div>Groups</div><div class="on">People</div></div>`;
+  const sel = el.querySelector('#sel');
+  sel.querySelector('.bar2').onclick = () => sel.classList.toggle('open');
+  sel.querySelectorAll('.opt').forEach((c) => c.onclick = () => {
+    sel.querySelectorAll('.opt').forEach((x) => x.classList.remove('cur'));
+    c.classList.add('pick');
+    setTimeout(() => { peopleScope = c.dataset.s; renderPeople(); }, 220);
+  });
+  if (flash) { el.animate([{ boxShadow: '0 0 0 6px var(--blue)' }, { boxShadow: '0 0 0 0 transparent' }], { duration: 900 }); }
+}
+
+function renderGroup() {
+  const el = document.getElementById('pGroup');
+  el.innerHTML = `<div class="top"><span class="back">‹</span><h5>Balances</h5></div>
+    <div class="scopebar"><span class="lock">New York - Bien</span><a id="seeAll">See all groups</a></div>
+    ${body('ny')}<div class="nav"><div>Expenses</div><div class="on">Balances</div><div>Overview</div></div>`;
+  el.querySelector('#seeAll').onclick = () => { peopleScope = 'all'; renderPeople(true); };
+}
+
+const offers = [
+  { id: 'dc', emo: '🏛️', g: 'DC trip', by: 'Andrew added you as Purity', money: '4 expenses: you\'d owe <b class="out">$198.85</b>, be owed <b class="in">$30.00</b>', home: 'You owe Andrew $198.85 · Andrew owes you $30.00' },
+  { id: 'nj', emo: '🗽', g: 'New Jersey', by: 'Andrew added you as Purity', money: '2 expenses: you\'d owe <b class="out">$120.00</b>', home: 'You owe Andrew $120.00' },
+];
+let state = {};
+let toast = null;
+function renderOffer() {
+  const el = document.getElementById('pOffer');
+  const live = offers.filter((o) => !['gone', 'later', 'notme'].includes(state[o.id]));
+  const joined = offers.filter((o) => state[o.id] === 'gone');
+  const rows = live.map((o) => {
+    let foot = `<div class="acts"><span class="yes" data-a="yes" data-o="${o.id}">Yes</span><span class="txt" data-a="later" data-o="${o.id}">Later</span><span class="txt no" data-a="notme" data-o="${o.id}">Not me</span></div>`;
+    if (state[o.id] === 'joining') foot = `<div class="status"><span class="spin"></span>Joining ${o.g}…</div>`;
+    return `<div class="orow"><div class="g"><span class="emo">${o.emo}</span><div class="meta"><div class="gt">${o.g}</div><div class="gs">${o.by}</div></div></div><div class="money">${o.money}</div>${foot}</div>`;
+  }).join('');
+  const card = live.length ? `<div class="offer"><div class="oh"><b>Are these you?</b><span>Andrew linked these names to your account.</span></div>${rows}</div>` : '';
+  el.innerHTML = `<div class="hb"><h4>Evenly</h4><div class="me">P</div></div>
+    <div class="tabs"><span class="on">All</span><span>Groups</span><span>One-time</span></div>
+    <div class="list">${card}
+      ${joined.map((o) => `<div class="gcard"><span class="emo">${o.emo}</span><div class="meta"><div class="t">${o.g}</div><div class="s">${o.home}</div></div></div>`).join('')}
+      <div class="gcard"><span class="emo">🍕</span><div class="meta"><div class="t">New York - Bien</div><div class="s">You owe Andrew $107.84</div></div></div>
+    </div>
+    ${toast ? `<div class="toast"><span>${toast.text}</span>${toast.undo ? '<a id="undo">Undo</a>' : ''}</div>` : ''}
+    <div class="nav"><div class="on">Groups</div><div>People</div></div>`;
+  el.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => act(b.dataset.o, b.dataset.a));
+  const u = el.querySelector('#undo');
+  if (u) u.onclick = () => { state[toast.id] = undefined; toast = null; renderOffer(); };
+}
+function act(id, a) {
+  const o = offers.find((x) => x.id === id);
+  if (a === 'yes') {
+    state[id] = 'joining'; renderOffer();
+    setTimeout(() => { state[id] = 'gone'; toast = { text: `You're in ${o.g}` }; renderOffer(); setTimeout(() => { toast = null; renderOffer(); }, 2200); }, 1400);
+  } else if (a === 'later') {
+    state[id] = 'later'; renderOffer();
+  } else {
+    state[id] = 'notme'; toast = { text: `Removed ${o.g}`, undo: true, id }; renderOffer();
+    setTimeout(() => { if (toast && toast.id === id) { toast = null; renderOffer(); } }, 5000);
+  }
+}
+document.getElementById('resetOffer').onclick = () => { state = {}; toast = null; renderOffer(); };
+
+renderPeople(); renderGroup(); renderOffer();
+</script>
+</body>
+</html>

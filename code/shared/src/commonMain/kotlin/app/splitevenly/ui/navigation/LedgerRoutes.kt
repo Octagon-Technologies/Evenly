@@ -72,6 +72,7 @@ import app.splitevenly.ui.screen.expense.ReceiptUploadUi
 import app.splitevenly.ui.screen.expense.SplitApproach
 import app.splitevenly.ui.screen.expense.SplitMode
 import app.splitevenly.ui.screen.expense.format2dp
+import app.splitevenly.ui.screen.expense.formatPercent
 import app.splitevenly.ui.screen.expense.rememberedSplitOf
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
@@ -100,7 +101,6 @@ fun AddExpenseRoute(
     onSaved: () -> Unit,
     onCreatedBill: (String, BillNext) -> Unit,
     onOpenExpense: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
-    askForPaymentHandle: Boolean = true,
 ) {
     val expenses = koinInject<ExpenseRepository>()
     val bills = koinInject<BillRepository>()
@@ -376,12 +376,11 @@ fun AddExpenseRoute(
                         )
                     when (val result = expenses.addExpense(input)) {
                         is AppResult.Ok -> {
-                            // Bytes are already on disk; this only records them against the new expense.
-                            // billReceipts rides along too: scanning and then switching to Divide must not
-                            // throw away the receipt the user already photographed.
+                            // Bytes are already on disk; this only records them. billReceipts rides along: scanning
+                            // and then switching to Divide must not throw away the receipt already photographed.
                             attached = true
                             uploadManager?.attach(result.value.id, gid, pickedReceipts + billReceipts)
-                            if (askForPaymentHandle) postPaymentHandleAsk(me.value, submit, members)
+                            postPaymentHandleAsk(me.value, submit, members)
                             onSaved()
                         }
 
@@ -499,7 +498,7 @@ fun EditExpenseRoute(
                 selectedUserIds = ews.shares.map { it.userId.value }.toSet(),
                 mode = SplitMode.fromWire(e.splitMode),
                 shareUnits = ews.shares.mapNotNull { s -> s.shareUnits?.let { s.userId.value to it } }.toMap(),
-                percentText = ews.shares.mapNotNull { s -> s.sharePercentage?.let { s.userId.value to format2dp(it) } }.toMap(),
+                percentText = ews.shares.mapNotNull { s -> s.sharePercentage?.let { s.userId.value to formatPercent(it) } }.toMap(),
                 exactText = ews.shares.mapNotNull { s -> s.shareExactSubunits?.let { s.userId.value to format2dp(it / 100.0) } }.toMap(),
                 categoryId = e.categoryId,
                 expenseDate = e.expenseDate,

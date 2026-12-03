@@ -1,5 +1,6 @@
 package app.splitevenly.ui.screen.bill
 
+import app.splitevenly.domain.people.normalizeName
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.splitevenly.ui.components.EvNameMatches
+import app.splitevenly.ui.components.NameMatchUi
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvAvatar
@@ -74,6 +77,7 @@ internal fun PeoplePickerSheet(
     var newNames by remember { mutableStateOf(emptyList<String>()) }
     var typed by remember { mutableStateOf("") }
     var nameMissing by remember { mutableStateOf(false) }
+    var alreadyThere by remember { mutableStateOf<String?>(null) }
     var noneSelected by remember { mutableStateOf(false) }
     var dismissRequested by remember { mutableStateOf(false) }
 
@@ -90,7 +94,9 @@ internal fun PeoplePickerSheet(
             nameMissing = true
             return
         }
-        val existing = ordered.firstOrNull { label(it).equals(name, ignoreCase = true) || it.name.equals(name, ignoreCase = true) }
+        val existing = ordered.firstOrNull { normalizeName(label(it)) == normalizeName(name) || normalizeName(it.name) == normalizeName(name) }
+        // Same name, any case: never a second person. Tick the one who exists and say so.
+        alreadyThere = existing?.let { if (it.isMe) "That's you, so you're ticked." else "${label(it)} is already in this group, so they're ticked. Two people can't have the same name." }
         val key =
             when {
                 existing != null -> {
@@ -98,7 +104,7 @@ internal fun PeoplePickerSheet(
                 }
 
                 else -> {
-                    val dup = newNames.firstOrNull { it.equals(name, ignoreCase = true) }
+                    val dup = newNames.firstOrNull { normalizeName(it) == normalizeName(name) }
                     if (dup == null) newNames = newNames + name
                     NEW_PREFIX + (dup ?: name)
                 }
@@ -123,6 +129,7 @@ internal fun PeoplePickerSheet(
                 onValueChange = {
                     typed = it
                     nameMissing = false
+                    alreadyThere = null
                 },
                 placeholder = "Name",
                 minHeight = 46.dp,
@@ -134,6 +141,19 @@ internal fun PeoplePickerSheet(
         if (nameMissing) {
             Text("Type a name first", color = c.danger, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
         }
+        alreadyThere?.let { Text(it, color = c.owe, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
+        EvNameMatches(
+            typed = typed,
+            people = ordered.filterNot { it.isMe }.map { NameMatchUi(it.userId, it.name) },
+            caption = "Already in this group",
+            pickLabel = "Pick",
+            onPick = {
+                selected = selected + it.userId
+                typed = ""
+                alreadyThere = null
+                noneSelected = false
+            },
+        )
 
         Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
             if (ordered.isNotEmpty()) SectionLabel(sectionLabel)

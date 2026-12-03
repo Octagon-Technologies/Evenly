@@ -1,5 +1,9 @@
 package app.splitevenly.ui.screen.group
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import app.splitevenly.ui.navigation.GroupPeopleRoute
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -439,69 +443,56 @@ private fun plausiblyMe(
     return myParts.any { a.contains(it) } || (a.length > 2 && b.contains(a))
 }
 
-/** Balances tab content, wired: the current user's pairwise debts in each payable currency,
- *  split into owe / owed sections with a per-expense breakdown behind each row (F2). */
-@OptIn(ExperimentalTime::class)
+/**
+ * Balances tab content: the People screen fixed to this group (D3), with the group's double-payment alert
+ * on top (P1 #9) so a payment recorded twice can still be removed right here.
+ */
 @Composable
 fun GroupBalancesRoute(
     groupId: String,
     onBack: () -> Unit,
-    onSettleNav: (String, String) -> Unit,
-    onRecordReceivedNav: (String, String) -> Unit = onSettleNav,
+    onSeeAllGroups: () -> Unit = {},
+    onOpenPerson: (personKey: String, scope: String) -> Unit = { _, _ -> },
+    onOpenPayments: (scope: String) -> Unit = {},
 ) {
     val expenses = koinInject<ExpenseRepository>()
     val groups = koinInject<GroupRepository>()
     val settlements = koinInject<SettlementRepository>()
     val auth = koinInject<AuthSession>()
     val gid = remember(groupId) { GroupId(groupId) }
-    val items by remember(gid) { expenses.observeOutstandingItems(gid) }.collectAsStateWithLifecycle(emptyList())
     val members by remember(gid) { groups.observeMembers(gid) }.collectAsStateWithLifecycle(emptyList())
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
-    // Double-payment detection (P1 #9): pairs whose derived remaining went negative, + the payments behind
-    // them (from the group's settlements) so a duplicate can be voided from the banner.
     val overpaymentsRaw by remember(gid, userId) { expenses.observeOverpayments(gid, userId) }.collectAsStateWithLifecycle(emptyList())
     val settlementList by remember(gid) { settlements.observeSettlements(gid) }.collectAsStateWithLifecycle(emptyList())
     val coveredTitles by remember(gid) { settlements.observeCoveredExpenseTitles(gid) }.collectAsStateWithLifecycle(emptyMap())
-    val today = remember { Clock.System.localToday() }
     val group by remember(gid) { groups.observeGroup(gid) }.collectAsStateWithLifecycle(null)
-    val proofs = rememberPaymentProofs(gid, userId)
-    val rows = buildBalances(outstandingDebts(items), items, members, userId, today)
-    val overpaymentsUi = buildOverpayments(overpaymentsRaw, settlementList, members, userId, coveredTitles)
+    val overpayments = buildOverpayments(overpaymentsRaw, settlementList, members, userId, coveredTitles)
     val scope = rememberCoroutineScope()
-
-    fun nameOf(id: UserId?): String =
-        when (id) {
-            null -> "Someone"
-            userId -> "You"
-            else -> members.firstOrNull { it.userId == id }?.displayName ?: "Someone"
-        }
-    // Every live payment the viewer is in, newest first (the repository's order). A payment is shown at its
-    // whole total, so editing it re-spreads across the bills it covered, same as the settle screen.
-    val payments =
-        settlementList
-            .filter { it.fromUserId == userId || it.toUserId == userId }
-            .map { s ->
-                proofs.decorate(
-                    paymentUi(s, userId, s.paymentAmountSubunits, coveredTitles[s.id]?.size ?: 1) { nameOf(it) }
-                        .copy(currency = s.paymentCurrency),
-                )
-            }
-    GroupBalancesTab(
-        debts = rows,
-        overpayments = overpaymentsUi,
+    // Session-local: "Both are correct, dismiss" hides a banner until you leave and come back. The overpayment
+    // is derived, so there is nothing to store, and it re-derives away the moment a payment is removed.
+    var dismissed by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val alerts = overpayments.filter { it.peerUserId !in dismissed }
+    GroupPeopleRoute(
+        groupId = groupId,
+        groupName = group?.name.orEmpty(),
+        groupEmoji = group?.emoji ?: "💸",
         onBack = onBack,
-        onSettle = { onSettleNav(it.peerUserId, it.currency) },
-        onRecordReceived = { onRecordReceivedNav(it.peerUserId, it.currency) },
-        onVoidPayment = { id -> scope.launch { settlements.voidSettlement(SettlementId(id), userId) } },
-        payments = payments,
-        currencyCode = group?.baseCurrency ?: "USD",
-        previewPayment = { id, amount ->
-            val currency = settlementList.firstOrNull { it.id.value == id }?.paymentCurrency ?: group?.baseCurrency ?: "USD"
-            paymentPreview(settlements, id, amount, currency, scopeExpenseId = null)
+        onSeeAllGroups = onSeeAllGroups,
+        onOpenPerson = onOpenPerson,
+        onOpenPayments = onOpenPayments,
+        topContent = {
+            if (alerts.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    alerts.forEach { o ->
+                        OverpaymentBanner(
+                            o,
+                            onVoid = { id -> scope.launch { settlements.voidSettlement(SettlementId(id), userId) } },
+                            onDismiss = { dismissed = dismissed + o.peerUserId },
+                        )
+                    }
+                }
+            }
         },
-        onSavePayment = { id, amount -> savePaymentEdit(settlements, id, amount, userId, scopeExpenseId = null) },
-        onAddProof = { p -> scope.launch { proofs.pickAndAttach(p.chainId) } },
-        onRemoveProof = { p -> p.proofId?.let { id -> scope.launch { proofs.remove(id) } } },
     )
 }
 

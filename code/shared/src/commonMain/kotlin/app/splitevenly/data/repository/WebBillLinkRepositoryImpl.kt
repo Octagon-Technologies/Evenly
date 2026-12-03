@@ -38,6 +38,8 @@ class WebBillLinkRepositoryImpl(
     override suspend fun status(expenseId: ExpenseId, actor: UserId): AppResult<WebBillLinkState> =
         call { gw -> gw.status(expenseId.value, actor.value).toState(expenseId) }
 
+    override suspend fun cachedUrl(expenseId: ExpenseId): String? = storage.getString(tokenKey(expenseId))?.let { billClaimUrl(it) }
+
     override suspend fun create(expenseId: ExpenseId, actor: UserId): AppResult<WebBillLinkState> =
         call { gw ->
             val proposed = storage.getString(pendingKey(expenseId))

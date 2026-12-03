@@ -128,3 +128,32 @@ export function storeUrl(): string {
   if (/Android/i.test(ua)) return PLAY_STORE_URL;
   return 'https://split-evenly.app';
 }
+
+/**
+ * A person's name as shown: each word starts with a capital ("purity wanjiru" becomes "Purity Wanjiru"). Only
+ * the first letter changes, so "McDonald" keeps its inner capital. Mirrors the app's `capitalizeName`
+ * (domain/people/People.kt); display only, the name is stored as typed.
+ */
+export function capitalizeName(name: string): string {
+  return name
+    .split(' ')
+    .map((w) => (w ? w[0].toLocaleUpperCase() + w.slice(1) : w))
+    .join(' ');
+}
+
+/** Response keys that hold a person's name. `merchant_name` and `groupName` are deliberately not here. */
+const PERSON_NAME_KEYS = new Set(['name', 'payerName', 'payerOutsideName', 'winnerName']);
+
+/** Capitalizes every person's name in an API response, in place, so no screen can forget to. */
+export function capitalizeNamesIn<T>(value: T): T {
+  if (Array.isArray(value)) {
+    for (const v of value) capitalizeNamesIn(v);
+  } else if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    for (const [k, v] of Object.entries(obj)) {
+      if (PERSON_NAME_KEYS.has(k) && typeof v === 'string') obj[k] = capitalizeName(v);
+      else if (v && typeof v === 'object') capitalizeNamesIn(v);
+    }
+  }
+  return value;
+}

@@ -147,6 +147,12 @@ sealed interface Route {
     // ── People tab (docs/features/people-tab.md) ───────────────────────
     @Serializable data class Person(
         val personKey: String,
+        /** The People filter it was opened from, as [app.splitevenly.domain.people.key] ("all", "one", "g:<id>"). */
+        val scope: String = "all",
+    ) : Route
+
+    @Serializable data class Payments(
+        val scope: String = "all",
     ) : Route
 
     @Serializable data class LinkNames(

@@ -365,25 +365,36 @@ async function withEvidence(sb: SupabaseClient, groupId: string, placeholder: { 
   // remembers sits just outside the page. The cap is generous enough that only a very long history is
   // truncated, and only at the far end.
   const EVIDENCE_SCAN = 200;
-  const [{ data: claimIds }, { data: shareIds }] = await Promise.all([
+  // Every way a person can be on a bill: claimed or shared a line, holds an even/exact share, or paid it.
+  // Counting only item claims made everyone on an evenly split bill read "no expenses yet".
+  const [{ data: claimIds }, { data: shareIds }, { data: splitIds }, { data: paid }] = await Promise.all([
     sb.from("item_claims").select("expense_id, created_at").eq("user_id", placeholder.id).is("deleted_at", null)
       .order("created_at", { ascending: false }).limit(EVIDENCE_SCAN),
     sb.from("item_shares").select("expense_id, created_at").eq("user_id", placeholder.id).is("deleted_at", null)
       .order("created_at", { ascending: false }).limit(EVIDENCE_SCAN),
+    sb.from("shares").select("expense_id, created_at").eq("user_id", placeholder.id).is("deleted_at", null)
+      .order("created_at", { ascending: false }).limit(EVIDENCE_SCAN),
+    sb.from("expenses").select("id").eq("group_id", groupId).eq("payer_user_id", placeholder.id).is("deleted_at", null)
+      .order("created_at", { ascending: false }).limit(EVIDENCE_SCAN),
   ]);
-  const expenseIds = Array.from(new Set([...(claimIds ?? []), ...(shareIds ?? [])].map((r) => r.expense_id as string)));
+  const expenseIds = Array.from(new Set([
+    ...[...(claimIds ?? []), ...(shareIds ?? []), ...(splitIds ?? [])].map((r) => r.expense_id as string),
+    ...(paid ?? []).map((r) => r.id as string),
+  ]));
   let evidence: Array<{ title: string; date: string; amountSubunits: number; currency: string }> = [];
+  let expenseCount = 0;
   if (expenseIds.length > 0) {
     const { data: expenses } = await sb
       .from("expenses").select("title, expense_date, amount_subunits, currency, created_at")
       .eq("group_id", groupId).in("id", expenseIds).is("deleted_at", null)
-      .order("created_at", { ascending: false }).limit(2);
-    evidence = (expenses ?? []).map((e) => ({
+      .order("created_at", { ascending: false });
+    expenseCount = (expenses ?? []).length;
+    evidence = (expenses ?? []).slice(0, 2).map((e) => ({
       title: e.title as string, date: e.expense_date as string, amountSubunits: e.amount_subunits as number,
       currency: e.currency as string,
     }));
   }
-  return { userId: placeholder.id, name: placeholder.display_name, evidence };
+  return { userId: placeholder.id, name: placeholder.display_name, evidence, expenseCount };
 }
 
 /** POST /web-claim/name — submit a chosen name (spec §3.2). Exact match blocks; fuzzy match suggests
@@ -945,6 +956,45 @@ async function actionInvitePreview(sb: SupabaseClient, body: { token?: string },
 interface InviteContext {
   group: { id: string; name: string; emoji: string };
   tokenHash: string;
+  /** Set when the caller came in on a bill link rather than the group invite: every group action is then
+   *  confined to that one bill (web/AGENTS.md, "the bill page is one bill, one job"). */
+  onlyExpenseId?: string;
+}
+
+/** The group behind either a `/j/` invite token or a `/b/`/`/s/` bill token. A bill token reaches the
+ *  group actions only for its own bill, so a one-time bill's page can reuse the group page's bill screen
+ *  (edit, pay part of it, see past payments) without opening the rest of the group. */
+async function resolveGroupScope(sb: SupabaseClient, token: unknown): Promise<InviteContext | Response> {
+  if (typeof token === "string" && INVITE_TOKEN_SHAPE.test(token)) {
+    const invite = await resolveInvite(sb, token);
+    if (!(invite instanceof Response)) return invite;
+  }
+  if (typeof token !== "string") return err("GONE", 404, "unknown link");
+  const link = await resolveLink(sb, token);
+  if (link instanceof Response) return link;
+  return {
+    group: { id: link.group.id as string, name: link.group.name as string, emoji: (link.group.emoji as string) ?? "" },
+    tokenHash: link.link.token_hash,
+    onlyExpenseId: link.link.expense_id,
+  };
+}
+
+/** Refuses a bill-scoped caller's write that names anything but its own bill. Null when allowed. */
+async function outsideBillScope(
+  sb: SupabaseClient,
+  ctx: InviteContext,
+  body: { expenseId?: string | null; editId?: string; settlementId?: string },
+): Promise<Response | null> {
+  const only = ctx.onlyExpenseId;
+  if (!only) return null;
+  if (body.expenseId != null) return body.expenseId === only ? null : err("FORBIDDEN", 403, "this link is for one bill");
+  if (body.editId) {
+    const { data } = await sb.from("web_expense_edits").select("expense_id").eq("id", body.editId).maybeSingle();
+    return data?.expense_id === only ? null : err("FORBIDDEN", 403, "this link is for one bill");
+  }
+  // A payment screenshot is checked against the two people in the payment by its own action.
+  if (body.settlementId) return null;
+  return err("FORBIDDEN", 403, "this link is for one bill");
 }
 
 async function resolveInvite(sb: SupabaseClient, token: unknown): Promise<InviteContext | Response> {
@@ -1222,7 +1272,7 @@ async function resolveGroupGuest(
   sb: SupabaseClient,
   body: { token?: string; sessionToken?: string },
 ): Promise<GroupGuest | Response> {
-  const ctx = await resolveInvite(sb, body.token);
+  const ctx = await resolveGroupScope(sb, body.token);
   if (ctx instanceof Response) return ctx;
   const session = await resolveSession(sb, ctx.group.id, body.sessionToken);
   if (!session) return err("SESSION_REQUIRED", 401);
@@ -1231,11 +1281,13 @@ async function resolveGroupGuest(
 
 async function withGroupWriter(
   sb: SupabaseClient,
-  body: { token?: string; sessionToken?: string },
+  body: { token?: string; sessionToken?: string; expenseId?: string | null; editId?: string; settlementId?: string },
   action: (g: GroupGuest) => Promise<Response>,
 ): Promise<Response> {
-  const ctx = await resolveInvite(sb, body.token);
+  const ctx = await resolveGroupScope(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  const outside = await outsideBillScope(sb, ctx, body);
+  if (outside) return outside;
   return withTokenWriteGuard(sb, ctx.tokenHash, `group ${ctx.group.id}`, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.group.id, body.sessionToken));
     if (session instanceof Response) return session;
@@ -1280,12 +1332,23 @@ async function actionGroupView(sb: SupabaseClient, body: { token?: string; sessi
     .filter((e) => e.splitMode === "ITEMIZED" && e.participantIds.includes(session.user_id))
     .map((e) => e.id);
   const billTokens = session.claimedElsewhere ? {} : await billTokensFor(sb, ctx.group.id, mine, session.user_id);
+  const view = { ...snap };
+  const only = ctx.onlyExpenseId;
+  if (only) {
+    // A bill link sees its own bill, the payments that landed on it and its change log, nothing else.
+    view.expenses = (snap.expenses as Array<{ id: string }>).filter((e) => e.id === only);
+    view.payments = ((snap.payments ?? []) as Array<{ applied?: Array<{ expenseId: string; subunits: number }> }>)
+      .filter((p) => (p.applied ?? []).some((a) => a.expenseId === only))
+      .map((p) => ({ ...p, applied: (p.applied ?? []).filter((a) => a.expenseId === only) }));
+    view.edits = ((snap.edits ?? []) as Array<{ expenseId: string }>).filter((x) => x.expenseId === only);
+  }
   return json({
     header: { groupName: ctx.group.name, emoji: ctx.group.emoji, baseCurrency: g?.base_currency ?? "USD" },
     me: { userId: session.user_id, name: me?.name ?? "You" },
     readOnly: session.claimedElsewhere,
-    billTokens,
-    ...snap,
+    billTokens: only ? {} : billTokens,
+    onlyExpenseId: only ?? null,
+    ...view,
   });
 }
 

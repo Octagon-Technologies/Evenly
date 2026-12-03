@@ -19,7 +19,6 @@
 
   let action = $state<{ kind: 'record' } | { kind: 'edit'; payment: NonNullable<typeof latest> } | null>(null);
   const open = $derived(action !== null);
-  const displayed = $derived(action?.kind === 'edit' ? action.payment : action?.kind === 'record' ? null : latest);
   let text = $state('');
   let problem = $state<string | null>(null);
   // Removing puts the money back as owed, so it takes a second tap.
@@ -45,11 +44,11 @@
     problem = null;
   }
 
-  function startChanging() {
-    if (!latest) return;
-    text = amount(latest.hereSubunits, store.currency);
+  function startChanging(payment: NonNullable<typeof latest>) {
+    text = amount(payment.hereSubunits, store.currency);
     problem = null;
-    action = { kind: 'edit', payment: latest };
+    confirmRemove = false;
+    action = { kind: 'edit', payment };
   }
 
   async function save() {
@@ -75,41 +74,57 @@
   }
 </script>
 
-{#if displayed}
+<!-- Every payment on this bill, each changeable, then a way to pay more while anything is left: a
+     partial payment is normal, so recording one never hides the next. -->
+{#if (store.myPayments?.payments.length ?? 0) > 0}
   <div class="card mp">
-    <div class="mp-k">{open ? 'Change what you paid' : 'You paid'}</div>
-    <div class="mp-sub">
-      You recorded {money(displayed.hereSubunits, store.currency)}{displayed.app ? ` with ${paymentAppName(displayed.app)}` : ''}
-      at {time(displayed.settledAt)}.
-    </div>
-    {#if open}
-      <input class="inp mono" type="text" inputmode="decimal" aria-label="What you paid" bind:value={text} />
-      {#if problem}<div class="note note--amber" role="alert">{problem}</div>{/if}
-      <button type="button" class="btn" disabled={store.busy} onclick={save}>Save</button>
-      <button type="button" class="link mp-remove" disabled={store.busy} onclick={remove}>
-        {confirmRemove ? `Remove this ${money(displayed.hereSubunits, store.currency)} payment` : "I didn't pay this"}
-      </button>
-      <button type="button" class="link" onclick={cancel}>Cancel</button>
-    {:else}
-      <button type="button" class="link" onclick={startChanging}>Change what you paid</button>
-    {/if}
+    <div class="mp-k">Your payments</div>
+    {#each store.myPayments?.payments ?? [] as p (p.id)}
+      {#if action?.kind === 'edit' && action.payment.id === p.id}
+        <div class="mp-sub">You recorded {money(p.hereSubunits, store.currency)} at {time(p.settledAt)}.</div>
+        <input class="inp mono" type="text" inputmode="decimal" aria-label="What you paid" bind:value={text} />
+        {#if problem}<div class="note note--amber" role="alert">{problem}</div>{/if}
+        <button type="button" class="btn" disabled={store.busy} onclick={save}>Save</button>
+        <button type="button" class="link mp-remove" disabled={store.busy} onclick={remove}>
+          {confirmRemove ? `Remove this ${money(p.hereSubunits, store.currency)} payment` : "I didn't pay this"}
+        </button>
+        <button type="button" class="link" onclick={cancel}>Cancel</button>
+      {:else}
+        <div class="mp-row">
+          <span class="mp-sub">
+            <b class="mono">{money(p.hereSubunits, store.currency)}</b>{p.app ? ` with ${paymentAppName(p.app)}` : ''} at {time(p.settledAt)}
+          </span>
+          <button type="button" class="link" disabled={open} onclick={() => startChanging(p)}>Change</button>
+        </div>
+      {/if}
+    {/each}
   </div>
-{:else if action?.kind === 'record' || remaining > 0}
-  {#if open}
+{/if}
+{#if remaining > 0}
+  {#if action?.kind === 'record'}
     <div class="card mp">
-      <div class="mp-k">You paid {payerName}</div>
+      <div class="mp-k">How much did you pay {payerName}?</div>
       <input class="inp mono" type="text" inputmode="decimal" aria-label="What you paid" bind:value={text} />
-      <div class="mp-sub">of {money(remaining, store.currency)}</div>
+      <div class="mp-sub">Up to the {money(remaining, store.currency)} left. Paid part of it? Enter just that.</div>
       {#if problem}<div class="note note--amber" role="alert">{problem}</div>{/if}
       <button type="button" class="btn" disabled={store.busy} onclick={save}>Save</button>
       <button type="button" class="link" onclick={cancel}>Cancel</button>
     </div>
-  {:else}
-    <button type="button" class="btn" onclick={startRecording}>I paid {payerName}</button>
+  {:else if !open}
+    <button type="button" class="btn" onclick={startRecording}>
+      {(store.myPayments?.payments.length ?? 0) > 0 ? `Pay more to ${payerName}` : `Pay ${payerName}`}
+    </button>
   {/if}
 {/if}
 
 <style>
+  .mp-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+  }
   .mp {
     display: flex;
     flex-direction: column;

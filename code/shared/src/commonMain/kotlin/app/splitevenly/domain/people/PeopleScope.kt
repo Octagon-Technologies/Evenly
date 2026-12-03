@@ -16,7 +16,9 @@ sealed interface PeopleScope {
         override fun includes(line: PeopleLine): Boolean = true
     }
 
-    data class Group(val groupId: String) : PeopleScope {
+    data class Group(
+        val groupId: String,
+    ) : PeopleScope {
         override fun includes(line: PeopleLine): Boolean = line.groupId == groupId
     }
 
@@ -25,6 +27,22 @@ sealed interface PeopleScope {
         override fun includes(line: PeopleLine): Boolean = line.isQuick
     }
 }
+
+/** A stable string for this scope, for a nav argument or saved state ("all", "one", "g:<groupId>"). */
+fun PeopleScope.key(): String =
+    when (this) {
+        PeopleScope.All -> "all"
+        PeopleScope.OneTime -> "one"
+        is PeopleScope.Group -> "g:$groupId"
+    }
+
+/** The scope [key] names; anything unrecognised is [PeopleScope.All]. */
+fun peopleScopeOf(key: String?): PeopleScope =
+    when {
+        key == "one" -> PeopleScope.OneTime
+        key != null && key.startsWith("g:") && key.length > 2 -> PeopleScope.Group(key.removePrefix("g:"))
+        else -> PeopleScope.All
+    }
 
 /** One entry in the group filter. [name] and [emoji] are empty for [PeopleScope.All] and [PeopleScope.OneTime]. */
 data class ScopeOption(
