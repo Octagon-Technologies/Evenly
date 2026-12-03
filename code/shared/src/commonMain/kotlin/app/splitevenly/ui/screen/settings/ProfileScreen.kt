@@ -32,9 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.domain.auth.NotificationPrefs
 import app.splitevenly.domain.auth.ThemeMode
-import app.splitevenly.ui.theme.DARK_MODE_ENABLED
 import app.splitevenly.domain.fx.CurrencyInfo
 import app.splitevenly.domain.fx.FxCurrencyDefaults
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvAvatar
@@ -51,6 +51,7 @@ import app.splitevenly.ui.components.EvTopBar
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.topHairline
+import app.splitevenly.ui.theme.DARK_MODE_ENABLED
 import app.splitevenly.ui.theme.EvenlyTheme
 
 /** 18 · Profile & settings (design/src/screens-settings.jsx). */
@@ -82,9 +83,10 @@ fun ProfileScreen(
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onDeleteAccount: () -> Unit = {},
     deleteAccountError: String? = null,
+    analyticsEnabled: Boolean = true,
+    onAnalyticsChange: (Boolean) -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
-    var analytics by remember { mutableStateOf(true) }
     var editingName by remember { mutableStateOf(false) }
     var nameDraft by remember(displayName) { mutableStateOf(displayName) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -111,7 +113,7 @@ fun ProfileScreen(
                             if (editingName) {
                                 EvTextField(nameDraft, { nameDraft = it }, placeholder = "Your name")
                             } else {
-                                Text(displayName, color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                Text(capitalizeName(displayName), color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                                 Text(email, color = c.ink2, fontSize = 12.sp)
                             }
                         }
@@ -189,7 +191,7 @@ fun ProfileScreen(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .clickable { analytics = !analytics }
+                            .clickable { onAnalyticsChange(!analyticsEnabled) }
                             .heightIn(min = 56.dp)
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -197,10 +199,11 @@ fun ProfileScreen(
                 ) {
                     EvIcon(EvIcons.Chart, size = 20.dp, tint = c.ink2)
                     Column(Modifier.weight(1f)) {
-                        Text("Anonymous analytics", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Never includes expense details", color = c.ink2, fontSize = 12.sp)
+                        // Not "anonymous": events are tied to the signed-in account, so that word would be untrue.
+                        Text("Share usage analytics", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Helps us see what's confusing in Evenly", color = c.ink2, fontSize = 12.sp)
                     }
-                    EvToggle(analytics, { analytics = it })
+                    EvToggle(analyticsEnabled, onAnalyticsChange)
                 }
             }
 

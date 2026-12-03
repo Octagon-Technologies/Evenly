@@ -32,8 +32,7 @@ actual fun isReduceMotionEnabled(): Boolean =
     }.getOrDefault(false)
 
 // Throws for a region-less locale ("en"), which is exactly the "unknown" answer the caller wants as null.
-actual fun deviceCurrencyCode(): String? =
-    runCatching { Currency.getInstance(Locale.getDefault()).currencyCode }.getOrNull()
+actual fun deviceCurrencyCode(): String? = runCatching { Currency.getInstance(Locale.getDefault()).currencyCode }.getOrNull()
 
 private fun currentApplication(): Application? =
     runCatching {
@@ -42,3 +41,5 @@ private fun currentApplication(): Application? =
             .getMethod("currentApplication")
             .invoke(null) as? Application
     }.getOrNull()
+
+actual fun deviceRegionCode(): String? = Locale.getDefault().country.ifBlank { null }
