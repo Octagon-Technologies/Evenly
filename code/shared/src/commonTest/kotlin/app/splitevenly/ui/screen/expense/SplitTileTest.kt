@@ -40,6 +40,18 @@ class SplitTileTest {
     }
 
     @Test
+    fun aRunningReadShowsItsStatusLineInsteadOfACaption() {
+        val itemRead = receiptRowText(false, ReceiptReadUi.None, "Round1", null, null, scanning = true, itemsLine = null)
+        assertEquals(ReadProgress.Full, itemRead.progress)
+        assertEquals("Round1", itemRead.headline)
+        assertEquals(null, itemRead.caption)
+        val quickRead = receiptRowText(false, ReceiptReadUi.Reading, null, null, null, scanning = false, itemsLine = null)
+        assertEquals(ReadProgress.Quick, quickRead.progress)
+        val done = receiptRowText(false, ReceiptReadUi.None, "Round1", null, null, scanning = false, itemsLine = "3 items")
+        assertEquals(null, done.progress)
+    }
+
+    @Test
     fun clockLabelIsTwelveHour() {
         assertEquals("12:05 AM", clockLabel("00:05"))
         assertEquals("12:30 PM", clockLabel("12:30"))

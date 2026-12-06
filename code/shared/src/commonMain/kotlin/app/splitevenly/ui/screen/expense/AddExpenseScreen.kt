@@ -195,6 +195,18 @@ fun AddExpenseScreen(
     var scannedItems by remember { mutableStateOf<List<EditBillItemUi>?>(null) }
     // The last quick read, kept after the route hands its pages to the item scan, for the receipt row.
     var lastRead by remember { mutableStateOf<ReceiptSummary?>(null) }
+    // Set by Replace: the next read's result takes over the fields the old receipt filled, but only those
+    // still holding what it filled; anything typed since stays.
+    var replacing by remember { mutableStateOf(false) }
+
+    fun clearWhatTheOldReceiptFilled() {
+        if (!replacing) return
+        replacing = false
+        if (titleFromScan != null && title == titleFromScan) title = ""
+        if (amountFromScan != null && divide.amountText == amountFromScan) divide.amountText = ""
+        titleFromScan = null
+        amountFromScan = null
+    }
 
     // Leaving By items keeps the items in memory and carries their total into an empty Amount.
     fun leaveItems() {
@@ -231,6 +243,7 @@ fun AddExpenseScreen(
     // each time, so a re-scan replaces the list. Two or more named lines make it By items.
     LaunchedEffect(scanned) {
         scanned?.let {
+            clearWhatTheOldReceiptFilled()
             // The scan's suggested name ("Dinner at Tavolo") fills an empty Title, never a typed one.
             if (title.isBlank() && it.title.isNotBlank()) {
                 title = it.title
@@ -286,6 +299,7 @@ fun AddExpenseScreen(
     // A finished quick read fills what is still empty. Keyed on the read itself, so it fills once.
     LaunchedEffect(receiptRead) {
         val read = receiptRead as? ReceiptReadUi.Read ?: return@LaunchedEffect
+        clearWhatTheOldReceiptFilled()
         lastRead = read.summary
         val fill = receiptFill(read.summary, read.suggestedTitle, title, divide.amountSubunits)
         fill.title?.let {
@@ -426,6 +440,13 @@ fun AddExpenseScreen(
                         onRemoveReceipt = onRemoveReceipt,
                         onRemoveAttachedReceipt = onRemoveAttachedReceipt,
                         onOpen = { viewerIndex = it },
+                        // Same source choice as attaching; a pick swaps the receipt and reads it again, and a
+                        // cancelled picker leaves the old one exactly as it was.
+                        onReplace = {
+                            replacing = true
+                            if (isItemized) showScanSource = true else showReceiptSource = true
+                        },
+                        onCancelRead = onCancelScan,
                     )
                 }
                 duplicate?.let { match ->
@@ -504,6 +525,7 @@ fun AddExpenseScreen(
                             saveLabel = "Save & continue",
                             onSave = { submit(BillNext.Choose) },
                             showReceipts = false,
+                            reading = scanState is ScanUiState.Working,
                         )
                     } else {
                         DivideSplitBody(
@@ -617,10 +639,17 @@ fun AddExpenseScreen(
 
     // ── itemized scan sheets: source picker + progress/error, driven by the route's scan state ──
     if (showScanSource) {
-        ScanSourceSheet(onScan = { source -> startScan(source) }, onDismiss = { showScanSource = false })
+        ScanSourceSheet(
+            onScan = { source ->
+                if (replacing) lastRead = null
+                startScan(source)
+            },
+            onDismiss = { showScanSource = false },
+        )
     }
+    // Progress shows in the receipt card; only a failed read still needs the sheet, for its next steps.
     ScanStateSheets(
-        scanState = scanState,
+        scanState = scanState.takeIf { it is ScanUiState.Failed } ?: ScanUiState.Idle,
         onCancel = onCancelScan,
         onRetry = onRetryScan,
         onManual = onDismissScan,
