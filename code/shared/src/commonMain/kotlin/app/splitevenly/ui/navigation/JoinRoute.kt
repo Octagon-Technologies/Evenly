@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.splitevenly.core.error.AppError
 import app.splitevenly.core.error.AppResult
 import app.splitevenly.data.claim.PlaceholderClaimCoordinator
 import app.splitevenly.domain.auth.AuthSession
@@ -88,12 +89,21 @@ fun JoinRoute(
     val names = remember(unclaimed) { unclaimed.map { it.toUi() } }
 
     var askingNames by remember(token) { mutableStateOf(false) }
+    // Why the last Join tap did not go through; shown under the subtitle while Join stays tappable.
+    var joinError by remember(token) { mutableStateOf<String?>(null) }
+    // Join waits on the server now; a second tap while it runs would write a second membership row.
+    var joining by remember(token) { mutableStateOf(false) }
     var pendingAnswer by remember { mutableStateOf<IdentityAnswer?>(null) }
 
     fun join(answer: IdentityAnswer?) {
         val me = userId ?: return
+        if (joining) return
+        joinError = null
+        joining = true
         scope.launch {
-            when (val r = groups.joinByToken(token, me)) {
+            val r = groups.joinByToken(token, me)
+            joining = false
+            when (r) {
                 is AppResult.Ok -> {
                     if (answer != null) {
                         claims.submit(r.value.id, answer, me)
@@ -108,7 +118,7 @@ fun JoinRoute(
                 }
 
                 is AppResult.Err -> {
-                    Unit
+                    joinError = joinErrorText(r.error)
                 }
             }
         }
@@ -130,6 +140,8 @@ fun JoinRoute(
             emoji = g?.emoji ?: "🔗",
             memberNames = members.map { capitalizeName(it.displayName?.takeIf { n -> n.isNotBlank() } ?: "Member") },
             found = g != null || !resolved,
+            errorText = joinError,
+            joining = joining,
             onDismiss = onDismiss,
             onJoin = { if (names.isNotEmpty()) askingNames = true else join(null) },
             onOpen = { g?.let { onOpenGroup(it.id.value) } },
@@ -150,3 +162,12 @@ fun JoinRoute(
         )
     }
 }
+
+/** The join screen's line for a join the server did not accept; nothing was written in any of these cases. */
+private fun joinErrorText(error: AppError): String =
+    when {
+        error is AppError.Network -> "You're offline. Connect to the internet, then tap Join again."
+        error is AppError.Backend && error.code == "GROUP_NOT_FOUND" ->
+            "This invite link no longer works. Ask someone in the group for the current link."
+        else -> "Couldn't join right now. Try again in a moment."
+    }

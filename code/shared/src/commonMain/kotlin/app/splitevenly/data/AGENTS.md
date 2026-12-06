@@ -312,6 +312,10 @@ the Join-sheet identity picker) JOINs `members` and filters `status='ACTIVE' AND
 IS NULL`, so a claimed placeholder stops appearing as a pickable identity. **Do not revert it to a users-only
 query** — that resurrects the merged placeholder.
 
+**Joining always asks the server unless you are already an ACTIVE member** (`joinByToken` →
+`RemoteGroupGateway.resolveForJoin`), even when the group is cached, because the server records the join
+grant on that call and stores a grant-less self-join as `LEFT` (`supabase/AGENTS.md`, `private` schema).
+
 **A claim in flight is parked durably before the server is asked.** `claim_placeholder` retires the
 placeholder server-side, so dying between that RPC and the local merge strands the name's whole history
 where no picker will offer it again. `PlaceholderClaimCoordinator` writes a `PendingClaimStore` record

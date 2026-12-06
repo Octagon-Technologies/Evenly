@@ -208,10 +208,93 @@ class GroupRepositoryTest {
             assertTrue(withRemote.observeMembers(joined.value.id).first().any { it.userId.value == "u2" })
         }
 
-    /** Stand-in for the Supabase gateway: returns + caches a group for a single known token. */
+    private fun repoWith(gateway: RemoteGroupGateway) =
+        GroupRepositoryImpl(
+            db.groupDao(),
+            db.memberDao(),
+            db.userDao(),
+            db.expenseDao(),
+            db.placeholderMergeDao(),
+            db.placeholderClaimAnswerDao(),
+            clockAt("2026-06-12"),
+            remoteGroups = gateway,
+        )
+
+    private suspend fun cachedEntity(group: Group): GroupEntity = assertNotNull(db.groupDao().getById(group.id.value))
+
+    @Test
+    fun joinByToken_cachedGroupNotMember_asksServer() =
+        runTest {
+            val group = create()
+            val gateway = FakeRemoteGroupGateway(db, joinResult = AppResult.Ok(cachedEntity(group)))
+            val joined = repoWith(gateway).joinByToken(group.inviteToken, UserId("u2"))
+            assertTrue(joined is AppResult.Ok)
+            assertEquals(listOf(group.inviteToken), gateway.joinCalls)
+            assertEquals(MemberEntity.STATUS_ACTIVE, db.memberDao().getMember(group.id.value, "u2")?.status)
+        }
+
+    @Test
+    fun joinByToken_alreadyActive_skipsServer() =
+        runTest {
+            val group = create(creator = "u1")
+            val gateway = FakeRemoteGroupGateway(db, joinResult = AppResult.Ok(null))
+            val joined = repoWith(gateway).joinByToken(group.inviteToken, UserId("u1"))
+            assertTrue(joined is AppResult.Ok)
+            assertTrue(gateway.joinCalls.isEmpty())
+        }
+
+    @Test
+    fun joinByToken_serverNotFound_writesNothing() =
+        runTest {
+            val group = create()
+            val gateway = FakeRemoteGroupGateway(db, joinResult = AppResult.Ok(null))
+            val result = repoWith(gateway).joinByToken(group.inviteToken, UserId("u2"))
+            assertTrue(result is AppResult.Err)
+            assertEquals("GROUP_NOT_FOUND", (result.error as AppError.Backend).code)
+            assertNull(db.memberDao().getMember(group.id.value, "u2"))
+        }
+
+    @Test
+    fun joinByToken_offline_writesNothing() =
+        runTest {
+            val group = create()
+            val offline = AppError.Network(AppError.Network.Kind.Unreachable)
+            val gateway = FakeRemoteGroupGateway(db, joinResult = AppResult.Err(offline))
+            val result = repoWith(gateway).joinByToken(group.inviteToken, UserId("u2"))
+            assertTrue(result is AppResult.Err)
+            assertEquals(offline, result.error)
+            assertNull(db.memberDao().getMember(group.id.value, "u2"))
+        }
+
+    @Test
+    fun joinByToken_leftMemberRejoin_asksServer() =
+        runTest {
+            val group = create()
+            addMember(group.id, "u2", joinedAt = 2_000L)
+            val left = assertNotNull(db.memberDao().getMember(group.id.value, "u2"))
+            db.memberDao().upsert(left.copy(status = MemberEntity.STATUS_LEFT, leftAt = 3_000L, updatedAt = 3_000L))
+            val gateway = FakeRemoteGroupGateway(db, joinResult = AppResult.Ok(cachedEntity(group)))
+            val joined = repoWith(gateway).joinByToken(group.inviteToken, UserId("u2"))
+            assertTrue(joined is AppResult.Ok)
+            assertEquals(1, gateway.joinCalls.size)
+            assertEquals(MemberEntity.STATUS_ACTIVE, db.memberDao().getMember(group.id.value, "u2")?.status)
+        }
+
+    /**
+     * Stand-in for the Supabase gateway: returns + caches a group for a single known token. [joinResult],
+     * when set, is what [resolveForJoin] answers; [joinCalls] records each join-path call.
+     */
     private class FakeRemoteGroupGateway(
         private val db: EvenlyDatabase,
+        private val joinResult: AppResult<GroupEntity?>? = null,
     ) : RemoteGroupGateway {
+        val joinCalls = mutableListOf<String>()
+
+        override suspend fun resolveForJoin(token: String): AppResult<GroupEntity?> {
+            joinCalls += token
+            return joinResult ?: AppResult.Ok(resolveByToken(token))
+        }
+
         override suspend fun resolveByToken(token: String): GroupEntity? {
             if (token != "remote-token") return null
             val group =
