@@ -103,6 +103,8 @@ class PeopleRepositoryImpl(
                     isOneTime = first.groupKind == GroupEntity.KIND_QUICK,
                     amountSubunits = first.amountSubunits,
                     currency = first.currency,
+                    groupName = first.groupName,
+                    groupEmoji = first.groupEmoji,
                 )
             }
         }

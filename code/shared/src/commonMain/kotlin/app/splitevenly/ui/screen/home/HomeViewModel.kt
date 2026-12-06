@@ -11,6 +11,7 @@ import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.balance.Debt
 import app.splitevenly.domain.group.Group
 import app.splitevenly.domain.group.NewGroup
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.repository.ExpenseRepository
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.domain.repository.SettlementRepository
@@ -106,11 +107,11 @@ class HomeViewModel(
             quickSplitCard(
                 group = group,
                 viewer = uid,
-                memberNames = members.map { it.displayName },
+                memberNames = members.map { it.displayName?.let(::capitalizeName) },
                 debts = debts,
                 bill = bills.minByOrNull { it.expense.createdAt },
                 lastPaymentAt = payments.maxOfOrNull { it.settledAt },
-                otherNames = members.filter { it.userId != uid }.map { it.displayName?.takeIf(String::isNotBlank) ?: "?" },
+                otherNames = members.filter { it.userId != uid }.map { capitalizeName(it.displayName?.takeIf(String::isNotBlank) ?: "?") },
             )
         }
 

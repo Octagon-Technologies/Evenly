@@ -22,6 +22,7 @@ import app.splitevenly.domain.expense.ItemStatus
 import app.splitevenly.domain.expense.progress
 import app.splitevenly.domain.expense.receiptOrder
 import app.splitevenly.domain.expense.resolvedItemIds
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.repository.BillRepository
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.platform.SecureStorage
@@ -109,7 +110,7 @@ fun BillAssignRoute(
         return
     }
     val me = userId
-    val names = billNames(view, members.associate { it.userId.value to (it.displayName ?: "Someone") }, me)
+    val names = billNames(view, members.associate { it.userId.value to capitalizeName(it.displayName ?: "Someone") }, me)
     val order = view.receiptOrder()
     val layout = AssignOrder.layout(session, order)
     val state =
@@ -125,7 +126,7 @@ fun BillAssignRoute(
             resolvedCount = view.progress().resolvedCount,
             groupPeople =
                 members.map {
-                    ClaimParticipantUi(it.userId.value, it.displayName ?: "Someone", me != null && it.userId == me)
+                    ClaimParticipantUi(it.userId.value, capitalizeName(it.displayName ?: "Someone"), me != null && it.userId == me)
                 },
         )
 

@@ -45,6 +45,8 @@ data class ClaimedPlaceholderRow(
 /** One person on one live bill in a group the viewer is ACTIVE in: what the name suggestions match on. */
 data class BillPersonRow(
     @ColumnInfo(name = "group_id") val groupId: String,
+    @ColumnInfo(name = "group_name") val groupName: String,
+    @ColumnInfo(name = "group_emoji") val groupEmoji: String,
     @ColumnInfo(name = "expense_id") val expenseId: String,
     @ColumnInfo(name = "title") val title: String,
     @ColumnInfo(name = "expense_date") val expenseDate: String,

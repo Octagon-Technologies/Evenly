@@ -229,13 +229,9 @@ fun FeedbackScreen(
                         }
                     },
                     variant = ButtonVariant.Primary,
+                    loading = submitting,
                 ) {
-                    if (submitting) {
-                        CircularProgressIndicator(Modifier.size(18.dp), color = c.onAccent, strokeWidth = 2.dp)
-                        Text("Sending", color = c.onAccent)
-                    } else {
-                        Text("Send feedback", color = c.onAccent)
-                    }
+                    Text("Send feedback", color = c.onAccent)
                 }
 
                 Text(

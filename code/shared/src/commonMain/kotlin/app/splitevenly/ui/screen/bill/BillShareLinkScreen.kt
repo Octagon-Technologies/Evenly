@@ -1,7 +1,11 @@
 package app.splitevenly.ui.screen.bill
 
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,9 +20,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,7 +46,6 @@ import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvBanner
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvIconButton
-import app.splitevenly.ui.components.EvSpinner
 import app.splitevenly.ui.components.EvTopBar
 import app.splitevenly.ui.components.StatusBarScrim
 import app.splitevenly.ui.components.icon.EvIcon
@@ -89,6 +94,8 @@ fun BillShareLinkScreen(
     onBack: () -> Unit = {},
     onCreate: () -> Unit = {},
     onShare: () -> Unit = {},
+    /** Share tapped before the link exists: the route says it is still being made rather than doing nothing. */
+    onShareWhileCreating: () -> Unit = {},
     onCopyLink: () -> Unit = {},
     onRevoke: () -> Unit = {},
     onInviteToGroup: () -> Unit = {},
@@ -138,23 +145,14 @@ fun BillShareLinkScreen(
             val linkUsable = state.url != null && !state.revoked && state.live
             val qrShown = state.url != null && state.live && state.qrReady
             when {
-                qrShown || state.busy -> {
-                    // One call site for loading and ready, so the Crossfade inside keeps its state and the
-                    // QR fades in over the placeholder instead of swapping in abruptly.
+                linkUsable || state.busy -> {
+                    // The slot is reserved from the first frame and the QR animates into it, so nothing
+                    // below it jumps. The link and Share never wait for the QR: they only need the URL.
                     QrSlot(if (qrShown) state.url else null)
-                    when {
-                        qrShown -> {
-                            LinkRow(state.url!!, onCopyLink)
-                        }
-
-                        state.url != null && !state.qrReady -> {
-                            QrLoadingCaption(linkReady = true)
-                            LinkRow(state.url, onCopyLink)
-                        }
-
-                        else -> {
-                            QrLoadingCaption(linkReady = false)
-                        }
+                    if (state.url != null) {
+                        LinkRow(state.url, onCopyLink)
+                    } else {
+                        QrLoadingCaption()
                     }
                 }
 
@@ -171,9 +169,11 @@ fun BillShareLinkScreen(
 
             // Every branch keeps a live primary action. A greyed-out control with no explanation is the
             // dead end AGENTS.md §7 forbids; creation starts automatically and this is the retry path.
-            if (linkUsable && (state.busy || state.live)) {
+            if (linkUsable) {
                 EvButton("Share the link", onShare, leadingIcon = EvIcons.Share)
-            } else if (!state.busy) {
+            } else if (state.busy) {
+                EvButton("Share the link", onShareWhileCreating, leadingIcon = EvIcons.Share)
+            } else {
                 EvButton(
                     text = if (state.revoked || state.exists) "Create a new QR" else "Try again",
                     onClick = onCreate,
@@ -211,16 +211,21 @@ fun BillShareLinkScreen(
 }
 
 /**
- * The QR plate, or a same-size placeholder with a spinner while it is being made; the QR fades in.
- *
- * The placeholder is a flat tint, not a shimmer: the shimmer read as a broken image. Light mode uses the
- * blue tint so it sits with the brand; dark mode uses neutral grey because a blue tint glows on the dark page.
+ * The QR plate, or an empty slot of the same size in the page colour with a loading bar across its
+ * middle. The QR fades and scales in once its URL is confirmed, so the layout under it never moves.
  */
 @Composable
 private fun QrSlot(url: String?) {
     val c = EvenlyTheme.colors
     Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
-        Crossfade(targetState = url, animationSpec = tween(350), label = "qr-fade-in") { ready ->
+        AnimatedContent(
+            targetState = url,
+            transitionSpec = {
+                (fadeIn(tween(320)) + scaleIn(tween(320), initialScale = 0.92f)) togetherWith fadeOut(tween(160))
+            },
+            contentAlignment = Alignment.Center,
+            label = "qr-in",
+        ) { ready ->
             if (ready != null) {
                 // White plate + dark modules so it scans in both themes, and so a phone camera sees real contrast.
                 Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).padding(14.dp)) {
@@ -232,13 +237,14 @@ private fun QrSlot(url: String?) {
                 }
             } else {
                 Box(
-                    Modifier
-                        .size(QR_SIZE + 28.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (c.isDark) c.skeleton1 else c.blueTint),
+                    Modifier.size(QR_SIZE + 28.dp).background(c.page),
                     contentAlignment = Alignment.Center,
                 ) {
-                    EvSpinner(color = c.blueText, size = 32.dp)
+                    LinearProgressIndicator(
+                        modifier = Modifier.width(120.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
+                        color = c.blueText,
+                        trackColor = c.border,
+                    )
                 }
             }
         }
@@ -248,25 +254,15 @@ private fun QrSlot(url: String?) {
 private val QR_SIZE = 208.dp
 
 @Composable
-private fun QrLoadingCaption(linkReady: Boolean) {
+private fun QrLoadingCaption() {
     val c = EvenlyTheme.colors
     Text(
-        if (linkReady) "Your link is ready. The QR is on its way." else "Creating your bill QR…",
-        color = c.blueText,
+        "Creating your link…",
+        color = c.ink3,
         fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
         modifier = Modifier.fillMaxWidth(),
         textAlign = TextAlign.Center,
     )
-    if (!linkReady) {
-        Text(
-            "This may take a moment",
-            color = c.ink3,
-            fontSize = 11.sp,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center,
-        )
-    }
 }
 
 @Composable

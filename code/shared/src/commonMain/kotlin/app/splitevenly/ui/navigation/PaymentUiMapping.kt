@@ -9,6 +9,7 @@ import app.splitevenly.core.id.UserId
 import app.splitevenly.core.time.localNoonEpochMillis
 import app.splitevenly.core.time.shortDate
 import app.splitevenly.core.time.shortDateTime
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.repository.SettlementRepository
 import app.splitevenly.domain.settlement.NewSettlement
 import app.splitevenly.domain.settlement.PaymentEditRefusal
@@ -32,17 +33,17 @@ internal fun paymentUi(
 ): PaymentUi =
     PaymentUi(
         id = record.id.value,
-        payerName = nameOf(record.fromUserId),
+        payerName = capitalizeName(nameOf(record.fromUserId)),
         byMe = record.fromUserId == viewer,
         amountSubunits = shownSubunits,
-        payeeName = nameOf(record.toUserId),
+        payeeName = capitalizeName(nameOf(record.toUserId)),
         toMe = record.toUserId == viewer,
         totalSubunits = record.paymentAmountSubunits,
         billCount = billCount,
         app = paymentMethodLabel(record.paymentApp),
         dateLabel = shortDate(record.settledAt),
         dateTimeLabel = shortDateTime(record.settledAt),
-        recordedBy = record.createdBy?.let { if (it == viewer) "you" else nameOf(it) }.orEmpty(),
+        recordedBy = record.createdBy?.let { if (it == viewer) "you" else capitalizeName(nameOf(it)) }.orEmpty(),
         fromUserId = record.fromUserId.value,
         storedMethod = record.paymentApp,
         settledAt = record.settledAt,

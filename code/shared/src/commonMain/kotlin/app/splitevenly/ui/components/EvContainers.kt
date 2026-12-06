@@ -16,7 +16,6 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,13 +23,17 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -41,8 +44,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -73,6 +76,9 @@ private const val EvScrimAlpha = 0.10f
  *  long card off the status bar and the home indicator, and keeps the scrim visible top and bottom
  *  so the card still reads as a card rather than a full-screen page. */
 private const val EvModalMaxHeightFraction = 0.8f
+
+/** Space kept between the status bar and the top of the tallest [EvSheetScaffold] sheet. */
+private val EvSheetTopGap = 24.dp
 
 private val CardShape = RoundedCornerShape(16.dp)
 
@@ -142,6 +148,7 @@ fun EvSheetSurface(
     val shape = evSheetShape()
     val ios = isIOS()
     val docked = LocalSheetDockedAboveNav.current
+    val keyboardUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Column(
         modifier =
             modifier
@@ -152,7 +159,8 @@ fun EvSheetSurface(
                 .background(c.page)
                 .then(if (ios) Modifier.border(1.dp, c.border, shape) else Modifier)
                 .padding(horizontal = 16.dp)
-                .then(if (docked) Modifier else Modifier.navigationBarsPadding())
+                // With the keyboard up it covers the home indicator, so the inset would only pad empty space.
+                .then(if (docked || keyboardUp) Modifier else Modifier.navigationBarsPadding())
                 .padding(bottom = 16.dp),
     ) {
         EvSheetHeader(title = title, onClose = onClose)
@@ -207,7 +215,8 @@ fun EvSheetScaffold(
         exit = fadeOut(EvMotion.standard()),
     ) {
         Box(
-            modifier.fillMaxSize()
+            modifier
+                .fillMaxSize()
                 .then(if (dimBackground) Modifier.background(EvenlyTheme.colors.ink.copy(alpha = EvScrimAlpha)) else Modifier)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -219,7 +228,14 @@ fun EvSheetScaffold(
             // no return key, so a sheet's amount field would otherwise trap the keyboard.
             AnimatedVisibility(
                 visibleState = visibleState,
-                modifier = Modifier.align(Alignment.BottomCenter).imeAndDoneBarPadding(),
+                // The status-bar inset plus a gap caps a tall sheet below the clock, so it never reads as a page.
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .statusBarsPadding()
+                        .padding(top = EvSheetTopGap)
+                        // No extra gap: the sheet's own iOS inset already separates it from the Done bar.
+                        .imeAndDoneBarPadding(gapAboveBar = 0.dp),
                 enter = slideInVertically(EvMotion.standard()) { it } + fadeIn(EvMotion.standard()),
                 exit = slideOutVertically(EvMotion.standard()) { it } + fadeOut(EvMotion.quick()),
             ) {

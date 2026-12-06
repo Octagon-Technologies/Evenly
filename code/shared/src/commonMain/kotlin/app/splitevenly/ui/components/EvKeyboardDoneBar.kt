@@ -32,6 +32,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -142,17 +143,18 @@ fun EvKeyboardDoneBar(
  * leaving the page showing through between the sheet and the keyboard.
  */
 @Composable
-fun Modifier.imeAndDoneBarPadding(): Modifier {
+fun Modifier.imeAndDoneBarPadding(gapAboveBar: Dp = FocusedFieldGap): Modifier {
     val density = LocalDensity.current
     var spaceBelowPx by remember { mutableStateOf(0) }
-    val measured = onGloballyPositioned { coords ->
-        val rootHeight = coords.findRootCoordinates().size.height
-        spaceBelowPx = (rootHeight - (coords.positionInRoot().y + coords.size.height)).toInt().coerceAtLeast(0)
-    }
+    val measured =
+        onGloballyPositioned { coords ->
+            val rootHeight = coords.findRootCoordinates().size.height
+            spaceBelowPx = (rootHeight - (coords.positionInRoot().y + coords.size.height)).toInt().coerceAtLeast(0)
+        }
     val imePx = WindowInsets.ime.getBottom(density)
     if (imePx <= 0) return this.then(measured)
     val overlap = with(density) { (imePx - spaceBelowPx).coerceAtLeast(0).toDp() }
-    val extra = if (focusedFieldHasReturnKey) KeyboardGap else EvKeyboardDoneBarHeight + FocusedFieldGap
+    val extra = if (focusedFieldHasReturnKey) KeyboardGap else EvKeyboardDoneBarHeight + gapAboveBar
     return this.then(measured).padding(bottom = overlap + extra)
 }
 

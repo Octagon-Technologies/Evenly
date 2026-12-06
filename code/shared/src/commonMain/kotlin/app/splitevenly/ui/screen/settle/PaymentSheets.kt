@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -207,7 +209,8 @@ fun PaymentEditSheet(
     }
     val who = if (payment.byMe) "your" else "${payment.payerName}'s"
     EvSheetScaffold(onDismiss, title = "Change $who payment", dismissRequested = closing) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Weighted so a long "Now covers" list scrolls inside the capped sheet and Save stays on screen.
+        Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val meta = listOfNotNull(payment.app, payment.dateTimeLabel.ifBlank { null }).joinToString("  ")
                 Text(meta, color = c.ink2, fontSize = 13.sp, modifier = Modifier.weight(1f))
@@ -228,40 +231,42 @@ fun PaymentEditSheet(
                 helperColor = c.danger,
             )
             if (payment.billCount > 1 && result.lines.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Now covers", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    EvCard {
-                        result.lines.forEachIndexed { i, line ->
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .then(if (i > 0) Modifier.topHairline(c.border) else Modifier)
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    listOf(line.title, line.dateLabel).filter { it.isNotBlank() }.joinToString(" · "),
-                                    color = c.ink,
-                                    fontSize = 14.sp,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (line.beforeSubunits != line.afterSubunits) {
+                    EvCard(Modifier.weight(1f, fill = false)) {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            result.lines.forEachIndexed { i, line ->
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .then(if (i > 0) Modifier.topHairline(c.border) else Modifier)
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
                                     Text(
-                                        moneySubunits(line.beforeSubunits, currencyCode),
-                                        color = c.ink3,
-                                        fontSize = 13.sp,
+                                        listOf(line.title, line.dateLabel).filter { it.isNotBlank() }.joinToString(" · "),
+                                        color = c.ink,
+                                        fontSize = 14.sp,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (line.beforeSubunits != line.afterSubunits) {
+                                        Text(
+                                            moneySubunits(line.beforeSubunits, currencyCode),
+                                            color = c.ink3,
+                                            fontSize = 13.sp,
+                                            fontFamily = EvenlyTheme.monoFamily,
+                                            textDecoration = TextDecoration.LineThrough,
+                                        )
+                                    }
+                                    Text(
+                                        moneySubunits(line.afterSubunits, currencyCode),
+                                        color = c.ink,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
                                         fontFamily = EvenlyTheme.monoFamily,
-                                        textDecoration = TextDecoration.LineThrough,
                                     )
                                 }
-                                Text(
-                                    moneySubunits(line.afterSubunits, currencyCode),
-                                    color = c.ink,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = EvenlyTheme.monoFamily,
-                                )
                             }
                         }
                     }

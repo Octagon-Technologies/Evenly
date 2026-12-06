@@ -111,9 +111,9 @@ fun DeepLinkConfirmSheet(
                 // Live, validated on tap: a bad amount says why rather than greying the button out.
                 saveProblem?.let { Text(it, color = c.danger) }
                 EvButton(
-                    if (saving) "Recording…" else "Yes, I paid",
+                    "Yes, I paid",
                     { if (problem == null) onYes(entered) else showProblem = true },
-                    enabled = !saving,
+                    loading = saving,
                 )
                 Row(
                     Modifier

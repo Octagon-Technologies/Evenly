@@ -169,11 +169,8 @@ class SignOutFlow internal constructor(
                 } else {
                     // Saving is the primary path: the user asked to sign out, and this gets them there
                     // without losing anything. The destructive path is a small text link, never a peer.
-                    EvButton(onClick = { if (!busy) saveAndSignOut() }, variant = ButtonVariant.Primary) {
-                        if (busy) {
-                            EvSpinner(color = LocalContentColor.current)
-                            Text("Saving…", color = LocalContentColor.current)
-                        } else {
+                    EvButton(onClick = { if (!busy) saveAndSignOut() }, variant = ButtonVariant.Primary, loading = busy) {
+                        run {
                             Text(
                                 if (saveFailed) "Try again" else "Save and sign out",
                                 color = LocalContentColor.current,

@@ -1,9 +1,7 @@
 package app.splitevenly.ui.screen.group
 
-import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import app.splitevenly.ui.navigation.GroupPeopleRoute
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -16,6 +14,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.id.ExpenseId
 import app.splitevenly.core.id.GroupId
@@ -37,6 +36,7 @@ import app.splitevenly.domain.expense.ConflictSide
 import app.splitevenly.domain.group.InviteLink
 import app.splitevenly.domain.group.Member
 import app.splitevenly.domain.group.someoneElseJoined
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.repository.BillRepository
 import app.splitevenly.domain.repository.ExpenseRepository
 import app.splitevenly.domain.repository.GroupRepository
@@ -46,6 +46,7 @@ import app.splitevenly.domain.settlement.SettlementRecord
 import app.splitevenly.platform.PlatformShare
 import app.splitevenly.platform.SecureStorage
 import app.splitevenly.ui.components.moneySubunits
+import app.splitevenly.ui.navigation.GroupPeopleRoute
 import app.splitevenly.ui.navigation.paymentPreview
 import app.splitevenly.ui.navigation.paymentUi
 import app.splitevenly.ui.navigation.rememberKnownPeople
@@ -75,7 +76,7 @@ fun buildBalances(
     today: String,
 ): List<DebtUi> {
     val me = currentUserId ?: return emptyList()
-    val nameByUser = members.associate { it.userId.value to (it.displayName ?: "Someone") }
+    val nameByUser = members.associate { it.userId.value to capitalizeName(it.displayName ?: "Someone") }
 
     fun name(id: UserId): String = nameByUser[id.value] ?: "Someone"
     return debts.filter { it.debtorUserId == me || it.creditorUserId == me }.map { d ->
@@ -119,7 +120,7 @@ fun buildOverpayments(
     coveredTitles: Map<SettlementId, List<String>> = emptyMap(),
 ): List<OverpaymentUi> {
     val me = currentUserId ?: return emptyList()
-    val nameByUser = members.associate { it.userId.value to (it.displayName ?: "Someone") }
+    val nameByUser = members.associate { it.userId.value to capitalizeName(it.displayName ?: "Someone") }
 
     fun name(id: UserId): String = nameByUser[id.value] ?: "Someone"
     return overpayments.mapNotNull { o ->
@@ -294,19 +295,17 @@ fun GroupExpensesRoute(
     val undoText =
         (claimStatus as? ClaimStatus.Undoable)
             ?.takeIf { it.groupId.value == groupId }
-            ?.let { if (it.targets.size == 1) "${it.name} is now you" else "${it.name} are now you" }
+            ?.let { if (it.targets.size == 1) "${capitalizeName(it.name)} is now you" else "${capitalizeName(it.name)} are now you" }
     // Losing the race or failing to reach the guard both mean nothing was written, so both say so and
     // leave the card in place. Silence here would read as "it worked" and the money wouldn't have moved.
     val claimNotice =
         when (val s = claimStatus) {
             is ClaimStatus.Lost -> {
-                s.winnerName
-                    ?.let { "Someone else already claimed this name. ${s.name} now belongs to $it." }
-                    ?: "Someone else already claimed this name."
+                "${s.winnerName?.let { capitalizeName(it) } ?: "Someone"} already claimed ${capitalizeName(s.name)}"
             }
 
             is ClaimStatus.Failed -> {
-                "Couldn't confirm that claim. Check your connection and try again."
+                "Couldn't claim ${capitalizeName(s.name)}. Try again."
             }
 
             else -> {
@@ -511,7 +510,7 @@ fun GroupConflictsRoute(
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
-    val nameByUser = members.associate { it.userId.value to (it.displayName ?: "Someone") }
+    val nameByUser = members.associate { it.userId.value to capitalizeName(it.displayName ?: "Someone") }
 
     fun nameOf(id: UserId): String = if (id == userId) "You" else nameByUser[id.value] ?: "Someone"
 

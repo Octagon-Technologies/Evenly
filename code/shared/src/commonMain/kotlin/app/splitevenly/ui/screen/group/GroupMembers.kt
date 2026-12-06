@@ -26,6 +26,7 @@ import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.UserId
 import app.splitevenly.domain.group.Member
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.domain.repository.PeopleRepository
 import app.splitevenly.ui.components.AvatarSize
@@ -44,7 +45,7 @@ internal fun List<Member>.toMemberRows(me: UserId?): List<MemberRowUi> =
     map { m ->
         MemberRowUi(
             userId = m.userId.value,
-            name = m.displayName ?: "Someone",
+            name = capitalizeName(m.displayName ?: "Someone"),
             role =
                 when {
                     m.isAdmin -> "Admin"
@@ -178,7 +179,7 @@ internal fun MemberRow(
     ) {
         EvAvatar(m.name, me = m.isMe, size = AvatarSize.Sm)
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(m.name, style = t.itemTitle)
+            Text(capitalizeName(m.name), style = t.itemTitle)
             if (m.isMe) RosterTag("You")
             if (m.role == "Admin") RosterTag("Admin")
         }

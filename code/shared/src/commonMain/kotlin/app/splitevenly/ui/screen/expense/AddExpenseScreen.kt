@@ -49,6 +49,7 @@ import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvKeyboardDoneBar
 import app.splitevenly.ui.components.EvTextField
 import app.splitevenly.ui.components.EvTopBar
+import app.splitevenly.ui.components.NameMatchUi
 import app.splitevenly.ui.components.currencySymbol
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.imeAndDoneBarPadding
@@ -381,8 +382,7 @@ fun AddExpenseScreen(
             if (attachedReceipts.isNotEmpty()) lastRead else (receiptRead as? ReceiptReadUi.Read)?.summary,
             scanned.takeIf { attachedReceipts.isNotEmpty() },
             today,
-        )
-            ?.takeIf { !editing && rowReceipts.isNotEmpty() }
+        )?.takeIf { !editing && rowReceipts.isNotEmpty() }
             ?.let { findLikelyDuplicate(it, duplicateCandidates, today, currencyCode) }
             ?.takeIf { it.expenseId != dismissedDuplicate }
 
@@ -543,6 +543,12 @@ fun AddExpenseScreen(
     if (showAddDialog) {
         AddParticipantSheet(
             title = if (addingPayer) "Who paid?" else "Add a participant",
+            existing = participants.map { NameMatchUi(it.userId, it.name) },
+            onPickExisting = { id ->
+                if (addingPayer) payerId = id
+                selected = selected + id
+                known = known + id
+            },
             onAdd = { name ->
                 if (addingPayer) pendingPayerName = name
                 onAddPlaceholder(name)

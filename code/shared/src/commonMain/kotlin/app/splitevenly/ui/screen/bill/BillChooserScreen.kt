@@ -97,14 +97,14 @@ fun BillChooserScreen(
             )
             ModeCard(
                 icon = EvIcons.Qr,
-                title = if (state.returning) "Share this bill" else "Everyone picks their own",
+                title = if (state.returning) "Share this bill" else "Let friends pick on their phones",
                 body =
                     if (state.returning) {
                         "Friends can choose what they had in their browser."
                     } else {
-                        "Show this bill's QR code. Friends can choose in a browser, with no app needed."
+                        "Text them the link, or let them scan the QR code. No app needed."
                     },
-                action = "Show the QR code",
+                action = if (state.returning) "Show the QR code" else "Share the link",
                 primary = false,
                 onClick = onShowQr,
             )

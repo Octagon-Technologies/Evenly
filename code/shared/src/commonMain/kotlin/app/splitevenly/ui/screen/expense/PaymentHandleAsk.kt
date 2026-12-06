@@ -1,5 +1,6 @@
 package app.splitevenly.ui.screen.expense
 
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.settlement.PaymentApp
 
 /** Someone who owes the payer a share of the expense just saved. */
@@ -40,7 +41,7 @@ fun handleAskFor(
     val debtors =
         shares
             .filter { (userId, owed) -> userId != meUserId && owed > 0 }
-            .map { (userId, owed) -> HandleAskDebtor(nameOf(userId) ?: "Someone", owed, hasApp(userId)) }
+            .map { (userId, owed) -> HandleAskDebtor(capitalizeName(nameOf(userId) ?: "Someone"), owed, hasApp(userId)) }
     if (debtors.isEmpty()) return null
     return HandleAskUi(title.trim().ifEmpty { "Expense" }, currency, debtors)
 }

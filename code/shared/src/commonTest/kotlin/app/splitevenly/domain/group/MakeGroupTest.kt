@@ -206,11 +206,49 @@ class MakeGroupTest {
         val bills = listOf(dinner, uber, third, samBill)
         val keys = personKeys(bills, pickedLinks)
         val s = nameSuggestions(" bo", me, bills, keys)
-        // bob1 + bob2 are one person (newest bill: Uber); bob3 is someone else.
-        assertEquals(listOf("Pizza", "Uber to the airport"), s.map { it.billTitle })
-        assertEquals("2026-11-12", s.last().billDate)
+        // bob3 is a different identity from bob1 + bob2, but the same letters make one row: the newest, Pizza.
+        assertEquals(listOf("Pizza"), s.map { it.billTitle })
+        assertEquals("bob3", s.single().userId)
+        assertEquals("2026-11-13", s.single().billDate)
         assertTrue(nameSuggestions("", me, bills, keys).isEmpty())
         assertEquals(1, nameSuggestions("b", me, bills, keys, limit = 1).size)
+    }
+
+    @Test
+    fun `18c names that differ only by case are one row`() {
+        val older = bill("o", 1, typed("p1", "Purity", 1), title = "Late dinner")
+        val newer = bill("n", 2, typed("p2", "purity ", 2), title = "groceries")
+        val bills = listOf(older, newer)
+        val s = nameSuggestions("pur", me, bills, personKeys(bills, emptyList()))
+        assertEquals(listOf("p2"), s.map { it.userId })
+    }
+
+    @Test
+    fun `18d a row lists groups before one-time bills newest first`() {
+        val chicago =
+            BillPeople("gc", "c", "Late dinner at McDonald's", "2026-11-20", 2, listOf(you, typed("p1", "Purity")))
+                .copy(groupName = "Chicago with Bae", groupEmoji = "⛰️")
+        val chicagoAgain =
+            BillPeople("gc", "c2", "Museum", "2026-11-21", 3, listOf(you, typed("p1", "Purity")))
+                .copy(groupName = "Chicago with Bae", groupEmoji = "⛰️")
+        val heirloom =
+            BillPeople("gh", "h", "Rent", "2026-11-22", 4, listOf(you, typed("p3", "Pookie")))
+                .copy(groupName = "heirloom group", groupEmoji = "🏝️")
+        val groceries =
+            BillPeople("gq", "q", "groceries", "2026-11-30", 5, listOf(you, typed("p2", "Purity")), isOneTime = true)
+                .copy(groupName = "groceries", groupEmoji = "🧾")
+        val bills = listOf(chicago, chicagoAgain, heirloom, groceries)
+        // p3 goes by "Pookie" in heirloom group but is linked, so that group is still one of hers.
+        val keys = personKeys(bills, listOf(same("p2", "p1"), same("p3", "p1")))
+        val s = nameSuggestions("pu", me, bills, keys).single()
+        assertEquals(
+            listOf(
+                SuggestionPlace("heirloom group", "🏝️"),
+                SuggestionPlace("Chicago with Bae", "⛰️"),
+                SuggestionPlace("groceries", "🧾", "2026-11-30"),
+            ),
+            s.places,
+        )
     }
 
     @Test

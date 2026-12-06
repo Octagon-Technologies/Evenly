@@ -310,9 +310,14 @@ The guard trigger (§2.3) protects both directions.
 
 On the people step of a **new one-time bill**, typing a name suggests people you have split with before
 whose name starts with what you typed. Each row shows the name and, under it, **one chip holding a single
-grey line: the last bill you split with that person, then its date**, "Dinner at Nopa · Nov 12"
-(`expenseDateChipLabel`: "Dec 30, 2025" in another year; a long title truncates, the date never does). No
-emoji, no co-people. A filled tint **Add** pill adds that person. Below the rows, a full-width button
+grey line: "from", that person's newest ordinary group as a chip with its emoji**, "⛰️ Chicago with Bae",
+because the group is what you remember them by, not a bill in it, **then every other place as an emoji**
+(owner call 2026-12-01, `design/brainstorm/same-name-and-known-people.html` 2C). Groups come first, then
+one-time bills; a one-time bill has no group, so it shows as its title and date, "Dinner at Nopa · Nov 12"
+(`expenseDateChipLabel`: "Dec 30, 2025" in another year; a long title truncates, the date never does).
+Tapping the person (not Add) lists every place, one per line; with a single place the tap adds. No
+co-people. **Names with the same letters are one row** ("Purity" and "purity"), whoever of them is on the
+newest bill (owner call 2026-12-01). A filled tint **Add** pill adds that person. Below the rows, a full-width button
 **+ Add new person named "Sam"** (plus sign first) adds someone new. Adding someone new is always a separate, explicit choice.
 That button shows only when someone listed has exactly the typed name; while a name is half typed, the
 field's own Add adds it as typed. With an exact match, Return, the field's Add and Next all keep the name
@@ -327,7 +332,7 @@ What each choice writes, all local-first and synced as today:
 
 These are the People tab's own links, so its pages agree with the grouping for free. Suggestions come
 from names in any of my groups and one-time bills (including names someone else typed, which picking
-then links), up to 3, one per person, newest first. Accounts are not suggested here in v1: adding an
+then links), up to 3, one per name, newest first. Accounts are not suggested here in v1: adding an
 account to a one-time bill without an invite is a separate decision. Normal groups' pickers are unchanged
 (they already list the group's own people).
 

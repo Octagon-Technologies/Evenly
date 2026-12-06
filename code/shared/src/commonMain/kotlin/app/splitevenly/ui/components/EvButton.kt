@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -72,7 +73,14 @@ private data class BtnStyle(
     val plain: Boolean get() = bg == Color.Transparent && borderWidth == 0.dp
 }
 
-/** Slot-based button for content beyond a label and icon (a spinner, a two-part label). */
+/**
+ * Slot-based button for content beyond a label and icon (a two-part label).
+ *
+ * [loading] swaps the label for a spinner in place: the button keeps its size and colour, so nothing on
+ * the screen jumps, and taps are ignored until it clears, so a slow network can't record anything twice.
+ * The label is still composed (invisible) to hold the width and keep the button's accessibility name. On failure the caller clears [loading] and
+ * shows the error next to the button; the label simply comes back.
+ */
 @Composable
 fun EvButton(
     onClick: () -> Unit,
@@ -81,6 +89,7 @@ fun EvButton(
     enabled: Boolean = true,
     small: Boolean = false,
     fillMaxWidth: Boolean = true,
+    loading: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
     val c = EvenlyTheme.colors
@@ -168,7 +177,7 @@ fun EvButton(
                 .background(pressLayer)
                 .then(
                     if (style.borderWidth > 0.dp) Modifier.border(style.borderWidth, style.border, shape) else Modifier,
-                ).clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button) {
+                ).clickable(interactionSource = interaction, indication = null, enabled = enabled && !loading, role = Role.Button) {
                     focusManager.clearFocus()
                     onClick()
                 }.then(if (ios && style.plain && pressed) Modifier.alpha(IOS_PLAIN_PRESSED_ALPHA) else Modifier)
@@ -202,7 +211,21 @@ fun EvButton(
                     },
                 letterSpacing = if (ios) (-0.2).sp else 0.1.sp,
             )
-        CompositionLocalProvider(LocalContentColor provides style.fg, LocalTextStyle provides label) { content() }
+        CompositionLocalProvider(LocalContentColor provides style.fg, LocalTextStyle provides label) {
+            if (!loading) {
+                content()
+            } else {
+                Box(contentAlignment = Alignment.Center) {
+                    Row(
+                        Modifier.alpha(0f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        content = content,
+                    )
+                    EvSpinner(size = if (small) 16.dp else 20.dp, color = style.fg)
+                }
+            }
+        }
     }
 }
 
@@ -217,8 +240,9 @@ fun EvButton(
     enabled: Boolean = true,
     small: Boolean = false,
     fillMaxWidth: Boolean = true,
+    loading: Boolean = false,
 ) {
-    EvButton(onClick, modifier, variant, enabled, small, fillMaxWidth) {
+    EvButton(onClick, modifier, variant, enabled, small, fillMaxWidth, loading) {
         leadingIcon?.let { EvIcon(it, size = if (small) 16.dp else 20.dp, tint = LocalContentColor.current) }
         Text(text = text, color = LocalContentColor.current)
     }

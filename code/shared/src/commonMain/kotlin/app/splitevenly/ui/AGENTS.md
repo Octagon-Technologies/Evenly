@@ -144,6 +144,11 @@ This is enforced by the `em-dash-guard` hook, which only inspects Kotlin string 
 genuinely required (a rendered document, a test fixture), add the marker `agents-allow-dash` in a comment on
 that line.
 
+**A person's name is shown through `capitalizeName`** (`domain/people/People.kt`): "purity" renders
+"Purity", inner capitals ("McDonald") untouched (owner call 2026-12-01). Wrap it where a read-only name map
+is built (`nameByUser`, `toMemberRows`) or at the `Text`; never where the name is saved back, so a name is
+stored as typed. "You"/"you" is never passed through it.
+
 **Avoid jargon.** Grep new user-facing strings against the `ux-firsttimer` skill's jargon blocklist before
 finishing.
 
@@ -212,6 +217,11 @@ a back arrow; never close the sheet to open another one out of view. Adding by n
 settings has no add row). The add page keeps the keyboard up after each add and hands focus back to the field,
 because `EvButton` clears focus on every tap. Don't prewarm the iOS share sheet on a likely tap: it blocks the
 main thread for about a second and freezes whatever the person taps next.
+
+**Every field that adds a person by name shows `EvNameMatches` under it** (`components/EvNameMatches.kt`):
+whoever is already in the group (or on the one-time list) whose name starts with what is typed, with a pick
+action, and on an exact match "Someone else named X", which asks for a last name or initial. A group never
+holds the same name twice in any case or spacing (`duplicateNameOf`); a new add-person field uses this too.
 
 **The participant picker scales with group size.** ≤6 members render as inline select-all/deselect toggle
 chips; larger groups collapse to a summary row that opens a searchable member-picker sheet. Same underlying

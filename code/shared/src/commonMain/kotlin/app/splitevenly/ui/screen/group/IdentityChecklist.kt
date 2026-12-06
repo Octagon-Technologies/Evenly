@@ -32,6 +32,7 @@ import app.splitevenly.data.claim.PlaceholderClaimCoordinator
 import app.splitevenly.domain.group.ClaimLine
 import app.splitevenly.domain.group.ClaimPreview
 import app.splitevenly.domain.group.UnclaimedName
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvButton
@@ -42,7 +43,10 @@ import app.splitevenly.ui.theme.EvSelectionTintDark
 import app.splitevenly.ui.theme.EvenlyTheme
 
 /** One expense a claim would move, already formatted for display. */
-data class ClaimLineUi(val title: String, val amountLabel: String)
+data class ClaimLineUi(
+    val title: String,
+    val amountLabel: String,
+)
 
 /**
  * What the confirm sheet is asking about: the names to claim (empty for "none of these are me") and the
@@ -110,20 +114,21 @@ fun IdentityNameRow(
     val restFill = if (c.isDark) EvSelectionTintDark else c.surface
     val restStroke = if (c.isDark) Color.Transparent else c.border
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(if (selected) (if (c.isDark) c.blueTint2 else c.blueTint) else restFill)
-            .border(1.dp, if (selected) c.blueText.copy(alpha = 0.55f) else restStroke, shape)
-            .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onToggle() })
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(if (selected) (if (c.isDark) c.blueTint2 else c.blueTint) else restFill)
+                .border(1.dp, if (selected) c.blueText.copy(alpha = 0.55f) else restStroke, shape)
+                .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onToggle() })
+                .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         EvCheck(checked = selected)
         Column(Modifier.weight(1f)) {
             Text(
-                person.name,
+                capitalizeName(person.name),
                 color = c.ink,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -218,12 +223,15 @@ private fun ConfirmPersonCard(person: ClaimConfirmPersonUi) {
     val c = EvenlyTheme.colors
     val shape = RoundedCornerShape(14.dp)
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(if (c.isDark) EvSelectionTintDark else c.surface)
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (c.isDark) EvSelectionTintDark else c.surface)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column {
-            Text(person.name, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(capitalizeName(person.name), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(person.summary, color = c.ink2, fontSize = 12.sp)
         }
         if (person.owed.isNotEmpty() || person.paid.isNotEmpty()) {
@@ -239,11 +247,18 @@ private fun ConfirmPersonCard(person: ClaimConfirmPersonUi) {
 }
 
 @Composable
-private fun LineChip(title: String, amount: String) {
+private fun LineChip(
+    title: String,
+    amount: String,
+) {
     val c = EvenlyTheme.colors
     val shape = RoundedCornerShape(10.dp)
     Row(
-        Modifier.clip(shape).background(c.page).border(1.dp, c.border, shape).padding(horizontal = 10.dp, vertical = 6.dp),
+        Modifier
+            .clip(shape)
+            .background(c.page)
+            .border(1.dp, c.border, shape)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -295,12 +310,13 @@ private fun paidSummary(paid: List<ClaimLine>): String {
 }
 
 /** The row's evidence, short enough for one line under the name. */
-private fun shortEvidence(person: UnclaimedNameUi): String = when {
-    person.expenseCount == 0 -> "No expenses yet"
-    person.amountLabel == null -> "${person.expenseCount} expenses"
-    person.expenseCount == 1 -> "1 expense · ${person.amountLabel}"
-    else -> "${person.expenseCount} expenses · ${person.amountLabel}"
-}
+private fun shortEvidence(person: UnclaimedNameUi): String =
+    when {
+        person.expenseCount == 0 -> "No expenses yet"
+        person.amountLabel == null -> "${person.expenseCount} expenses"
+        person.expenseCount == 1 -> "1 expense · ${person.amountLabel}"
+        else -> "${person.expenseCount} expenses · ${person.amountLabel}"
+    }
 
 @Preview
 @Composable
@@ -319,10 +335,23 @@ private fun IdentityNameRowPreview() {
 private fun IdentityClaimConfirmSheetPreview() {
     EvenlyTheme {
         IdentityClaimConfirmSheet(
-            people = listOf(
-                ClaimConfirmPersonUi("p1", "Mamba", "Adds $21.94 to what you owe", listOf(ClaimLineUi("Groceries", "$21.94")), emptyList()),
-                ClaimConfirmPersonUi("p2", "Mslow", "Adds $8.78 to what you owe", listOf(ClaimLineUi("Coffee run", "$8.78")), emptyList()),
-            ),
+            people =
+                listOf(
+                    ClaimConfirmPersonUi(
+                        "p1",
+                        "Mamba",
+                        "Adds $21.94 to what you owe",
+                        listOf(ClaimLineUi("Groceries", "$21.94")),
+                        emptyList(),
+                    ),
+                    ClaimConfirmPersonUi(
+                        "p2",
+                        "Mslow",
+                        "Adds $8.78 to what you owe",
+                        listOf(ClaimLineUi("Coffee run", "$8.78")),
+                        emptyList(),
+                    ),
+                ),
             othersCount = 3,
             noneConfirmLabel = "None of these are me",
             noneSub = "",

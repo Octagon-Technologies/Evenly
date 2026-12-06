@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.splitevenly.domain.people.Person
 import app.splitevenly.domain.people.SplitTarget
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.people.checkSplit
 import app.splitevenly.domain.people.oldestFirst
 import app.splitevenly.ui.components.ButtonVariant
@@ -97,7 +98,7 @@ fun RecordPaymentSheet(
 
     EvSheetScaffold(
         onDismiss = onDismiss,
-        title = if (viewerPays) "You paid ${person.name}" else "${person.name} paid you",
+        title = if (viewerPays) "You paid ${capitalizeName(person.name)}" else "${capitalizeName(person.name)} paid you",
         dimBackground = true,
     ) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -123,7 +124,7 @@ fun RecordPaymentSheet(
                 currency = currency,
                 helper =
                     if (viewerPays) {
-                        "You owe ${person.name} ${moneySubunits(owed, currency)} in all."
+                        "You owe ${capitalizeName(person.name)} ${moneySubunits(owed, currency)} in all."
                     } else {
                         "They owe you ${moneySubunits(owed, currency)} in all."
                     },

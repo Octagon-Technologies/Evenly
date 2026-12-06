@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.domain.expense.expenseDateChipLabel
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvAmountInput
 import app.splitevenly.ui.components.EvButton
@@ -112,7 +113,7 @@ fun RecordPaymentSheet(
     val entered = amountTextToSubunits(amountText)
     LaunchedEffect(entered) { problem = null }
 
-    val title = if (person.isMe) "You paid $payeeName" else "${person.name} paid you"
+    val title = if (person.isMe) "You paid $payeeName" else "${capitalizeName(person.name)} paid you"
     EvSheetScaffold(onDismiss = onDismiss, title = title, dismissRequested = closing) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (left > 0) {
@@ -127,14 +128,14 @@ fun RecordPaymentSheet(
                 MethodAndDateRow(method, date, today, onMethod = { showMethods = true }, onDate = { showDate = true })
             } else {
                 Text(
-                    if (person.isMe) "You've paid your share." else "${person.name} has paid their share.",
+                    if (person.isMe) "You've paid your share." else "${capitalizeName(person.name)} has paid their share.",
                     color = c.ink2,
                     fontSize = 14.sp,
                 )
             }
             if (history.isNotEmpty()) PaymentHistoryCard(history, currencyCode, onEditPayment, onOpenProof, onAddProof)
             if (left > 0) {
-                EvButton(if (saving) "Saving…" else "Record payment", {
+                EvButton("Record payment", {
                     when {
                         saving -> {
                             Unit
@@ -157,7 +158,7 @@ fun RecordPaymentSheet(
                             }
                         }
                     }
-                }, variant = ButtonVariant.Primary)
+                }, variant = ButtonVariant.Primary, loading = saving)
             }
         }
     }
@@ -419,7 +420,7 @@ fun EditBillPaymentSheet(
                 val after = leftBeforeSubunits + payment.amountSubunits - entered
                 ShareLine("Left after this", moneySubunits(after.coerceAtLeast(0L), currencyCode), if (after > 0) c.credit else c.settled)
             }
-            EvButton(if (saving) "Saving…" else "Save", {
+            EvButton("Save", {
                 val p = previewProblem
                 when {
                     saving -> {
@@ -443,7 +444,7 @@ fun EditBillPaymentSheet(
                         }
                     }
                 }
-            }, variant = ButtonVariant.Primary)
+            }, variant = ButtonVariant.Primary, loading = saving)
             if (confirmCancel) {
                 if (payment.billCount > 1) {
                     Text(

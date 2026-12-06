@@ -182,5 +182,5 @@ fun ItemizedExpenseBody(
         onDiscount = { state.discountText = it },
     )
     // Save right under the total — where you look when you're done (A4).
-    EvButton(if (saving) "Saving…" else saveLabel, onSave, enabled = !saving)
+    EvButton(saveLabel, onSave, loading = saving)
 }

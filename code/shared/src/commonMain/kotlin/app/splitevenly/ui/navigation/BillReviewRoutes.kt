@@ -16,6 +16,7 @@ import app.splitevenly.domain.expense.BillView
 import app.splitevenly.domain.expense.progress
 import app.splitevenly.domain.expense.receiptOrder
 import app.splitevenly.domain.expense.unresolvedLines
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.repository.BillRepository
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.ui.screen.bill.BillReviewScreen
@@ -52,7 +53,10 @@ fun BillReviewRoute(
     var notice by remember { mutableStateOf<String?>(null) }
 
     val me = userId
-    val state = bill?.let { view -> reviewState(view, members.associate { it.userId.value to (it.displayName ?: "Someone") }, me) }
+    val state =
+        bill?.let { view ->
+            reviewState(view, members.associate { it.userId.value to capitalizeName(it.displayName ?: "Someone") }, me)
+        }
 
     fun markMineDone() {
         val who = me ?: return

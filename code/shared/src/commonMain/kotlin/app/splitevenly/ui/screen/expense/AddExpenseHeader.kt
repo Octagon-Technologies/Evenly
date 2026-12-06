@@ -1,8 +1,8 @@
 package app.splitevenly.ui.screen.expense
 
-import app.splitevenly.domain.expense.GroupCategory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,11 +30,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.splitevenly.domain.expense.GroupCategory
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.BannerVariant
-import app.splitevenly.ui.components.EvBanner
-import androidx.compose.foundation.clickable
 import app.splitevenly.ui.components.EvAvatar
+import app.splitevenly.ui.components.EvBanner
 import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.EvCheck
 import app.splitevenly.ui.components.EvField
@@ -73,7 +74,7 @@ internal fun ParticipantsField(
                 participants.forEach { p ->
                     val on = p.userId in selected
                     EvParticipantChip(
-                        p.name,
+                        capitalizeName(p.name),
                         selected = on,
                         leading = { EvAvatar(p.name, me = p.isMe, size = AvatarSize.Xs) },
                         trailing = if (on) ({ EvIcon(EvIcons.Check, size = 14.dp) }) else null,
@@ -160,7 +161,7 @@ internal fun ParticipantsField(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 EvAvatar(p.name, me = p.isMe, size = AvatarSize.Xs)
-                                Text(p.name, color = c.ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                Text(capitalizeName(p.name), color = c.ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
                                 EvCheck(checked = on, onCheckedChange = { onToggle(p.userId) })
                             }
                         }

@@ -41,6 +41,7 @@ import app.splitevenly.domain.people.Person
 import app.splitevenly.domain.people.PersonGroup
 import app.splitevenly.domain.people.SameNameCard
 import app.splitevenly.domain.people.ScopeOption
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.EvAvatar
 import app.splitevenly.ui.components.EvCard
@@ -309,7 +310,7 @@ private fun PersonRow(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        person.name,
+                        capitalizeName(person.name),
                         style = t.rowTitle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -388,7 +389,7 @@ private fun SettledRow(
             EvAvatar(person.name, size = AvatarSize.Md)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(person.name, style = t.rowTitle.copy(color = c.ink2), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(capitalizeName(person.name), style = t.rowTitle.copy(color = c.ink2), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("All settled", style = t.caption.copy(color = c.ink3))
             }
         }

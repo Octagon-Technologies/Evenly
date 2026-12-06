@@ -1,6 +1,5 @@
 package app.splitevenly.ui.navigation
 
-import app.splitevenly.domain.expense.trustedReceiptDate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -16,8 +15,8 @@ import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.ReceiptId
 import app.splitevenly.core.id.UserId
 import app.splitevenly.core.time.localHour
-import app.splitevenly.core.time.nowEpochMillis
 import app.splitevenly.core.time.localToday
+import app.splitevenly.core.time.nowEpochMillis
 import app.splitevenly.data.upload.ReceiptUploadManager
 import app.splitevenly.data.upload.StagedReceipt
 import app.splitevenly.domain.auth.AuthSession
@@ -29,6 +28,8 @@ import app.splitevenly.domain.expense.ItemStatus
 import app.splitevenly.domain.expense.NewBill
 import app.splitevenly.domain.expense.NewBillItem
 import app.splitevenly.domain.expense.TipSplitMode
+import app.splitevenly.domain.expense.trustedReceiptDate
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.receipt.ReceiptDraft
 import app.splitevenly.domain.receipt.ReceiptOcr
 import app.splitevenly.domain.receipt.ReceiptOcrFile
@@ -122,6 +123,7 @@ fun BillEditRoute(
     val http = koinInject<HttpClient>()
     val rasterizer = remember { PdfRasterizer() }
     val remotePdfBytes = remember { mutableMapOf<String, ByteArray>() }
+
     suspend fun remotePdf(url: String): ByteArray? =
         remotePdfBytes[url] ?: runCatching { http.get(url).readRawBytes() }.getOrNull()?.also { remotePdfBytes[url] = it }
     val analytics = remember { koin.getOrNull<EvAnalytics>() }
@@ -189,9 +191,11 @@ fun BillEditRoute(
         // The pages the user just photographed ARE the receipt, whatever the OCR makes of them. Stage them
         // on a job of their own so a cancelled, failed or blocked scan still leaves the receipt attached —
         // scanJob gets cancelled, and this must not go with it.
-        if (restage) scope.launch {
-            // Pages from earlier scans stay: a second scan adds a page, it never throws the first away.
-            attachedReceipts = attachedReceipts + uploadManager?.stage(files).orEmpty()
+        if (restage) {
+            scope.launch {
+                // Pages from earlier scans stay: a second scan adds a page, it never throws the first away.
+                attachedReceipts = attachedReceipts + uploadManager?.stage(files).orEmpty()
+            }
         }
         scanJob =
             scope.launch {
@@ -293,18 +297,19 @@ fun BillEditRoute(
                 val before = bills.observeBill(eid).first()
                 val result =
                     bills.editBill(
-                    eid,
-                    EditBill(
-                        title = submit.title,
-                        expenseDate =
-                            submit.expenseDate ?: before?.expense?.expenseDate ?: existing?.expense?.expenseDate ?: Clock.System.localToday(),
-                        payerUserId = if (keepPayer) (before?.expense?.payerUserId ?: me) else payer,
-                        items = submit.items.map { EditBillItem(it.id, it.label.trim(), it.quantity, priceToSubunits(it.totalText)) },
-                        extras = extras,
-                        participantUserIds = submit.participantIds.map { UserId(it) },
-                        editedBy = me,
-                    ),
-                )
+                        eid,
+                        EditBill(
+                            title = submit.title,
+                            expenseDate =
+                                submit.expenseDate ?: before?.expense?.expenseDate ?: existing?.expense?.expenseDate
+                                    ?: Clock.System.localToday(),
+                            payerUserId = if (keepPayer) (before?.expense?.payerUserId ?: me) else payer,
+                            items = submit.items.map { EditBillItem(it.id, it.label.trim(), it.quantity, priceToSubunits(it.totalText)) },
+                            extras = extras,
+                            participantUserIds = submit.participantIds.map { UserId(it) },
+                            editedBy = me,
+                        ),
+                    )
                 // A rejected edit must not light up "Changes saved"; the editor keeps the state and retries.
                 if (result is AppResult.Err) return null
                 eid
@@ -316,7 +321,11 @@ fun BillEditRoute(
             uploadManager?.attach(saved, gid, fresh)
         }
         lastSubmit = submit
-        return bills.observeBill(saved).first()?.items?.map { it.id }
+        return bills
+            .observeBill(saved)
+            .first()
+            ?.items
+            ?.map { it.id }
     }
 
     BillEditScreen(
@@ -341,13 +350,15 @@ fun BillEditRoute(
                     activity.deleteReceipt(ReceiptId(r.id))
                 }
             }
-            ({
-                if (deferred.cancel(r.id)) {
-                    hiddenReceiptIds = hiddenReceiptIds - r.id
-                    if (queued) attachedIds += r.id
-                    if (staged != null) attachedReceipts = attachedReceipts + staged
+            (
+                {
+                    if (deferred.cancel(r.id)) {
+                        hiddenReceiptIds = hiddenReceiptIds - r.id
+                        if (queued) attachedIds += r.id
+                        if (staged != null) attachedReceipts = attachedReceipts + staged
+                    }
                 }
-            })
+            )
         },
         savedReceipts =
             savedReceipts.filter { it.id.value !in hiddenReceiptIds }.map {
@@ -364,7 +375,14 @@ fun BillEditRoute(
             if (url.startsWith("file://")) stagedPdf.pageCount(url) else remotePdf(url)?.let { rasterizer.pageCount(it) } ?: 0
         },
         renderPdfPage = { url, page, width ->
-            if (url.startsWith("file://")) stagedPdf.renderPage(url, page, width) else remotePdf(url)?.let { rasterizer.renderPage(it, page, width) }
+            if (url.startsWith(
+                    "file://",
+                )
+            ) {
+                stagedPdf.renderPage(url, page, width)
+            } else {
+                remotePdf(url)?.let { rasterizer.renderPage(it, page, width) }
+            }
         },
         participants =
             members.map {
@@ -375,7 +393,7 @@ fun BillEditRoute(
                     ) {
                         "You"
                     } else {
-                        (it.displayName ?: "Someone")
+                        capitalizeName(it.displayName ?: "Someone")
                     },
                     it.userId == userId,
                 )

@@ -35,6 +35,7 @@ import app.splitevenly.domain.people.PeopleScope
 import app.splitevenly.domain.people.Person
 import app.splitevenly.domain.people.PersonExpense
 import app.splitevenly.domain.people.ScopeOption
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvAvatar
@@ -89,7 +90,7 @@ fun PersonScreen(
         Column(Modifier.fillMaxSize().background(c.page)) {
             StatusBarScrim(c.page)
             EvTopBar(
-                title = person?.name ?: "",
+                title = person?.name?.let(::capitalizeName) ?: "",
                 navIcon = { EvIconButton(EvIcons.Back, onClick = onBack) },
                 showDivider = false,
             )
@@ -179,7 +180,7 @@ private fun Hero(
             BalanceCard("Owes you$inScope", person.totals, c.settled, "Record payment", ButtonVariant.Primary, onRecordPayment)
         }
         if (person.youOweThem) {
-            BalanceCard("You owe$inScope", person.youOweTotals, c.owe, "Pay ${person.name}", ButtonVariant.Secondary, onPay)
+            BalanceCard("You owe$inScope", person.youOweTotals, c.owe, "Pay ${capitalizeName(person.name)}", ButtonVariant.Secondary, onPay)
         }
     }
 }
@@ -242,7 +243,7 @@ private fun NamesCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "\"${m.name}\" in ${m.groupEmoji} ${m.groupName}",
+                            "\"${capitalizeName(m.name)}\" in ${m.groupEmoji} ${m.groupName}",
                             style = t.body,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -261,7 +262,12 @@ private fun NamesCard(
             }
             person.otherNames.forEach { n ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("\"${n.name}\" in ${n.groupEmoji} ${n.groupName}", style = t.body, modifier = Modifier.weight(1f), maxLines = 2)
+                    Text(
+                        "\"${capitalizeName(n.name)}\" in ${n.groupEmoji} ${n.groupName}",
+                        style = t.body,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                    )
                     EvButton(
                         onClick = { onUnlink(n.userId) },
                         small = true,
@@ -320,7 +326,7 @@ private fun ExpenseRow(
                     }
                 val direction = if (youOwe) "You owe" else "Owes you"
                 Text(
-                    listOfNotNull(direction, where, e.alias?.let { "as $it" }).joinToString(" · "),
+                    listOfNotNull(direction, where, e.alias?.let { "as ${capitalizeName(it)}" }).joinToString(" · "),
                     style = t.caption.copy(color = c.ink3),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

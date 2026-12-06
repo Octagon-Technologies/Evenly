@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvAvatar
@@ -36,10 +37,10 @@ import app.splitevenly.ui.components.EvAvatarStack
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.EvCheck
-import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.EvModalScaffold
 import app.splitevenly.ui.components.EvSheetScaffold
 import app.splitevenly.ui.components.EvTextField
+import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.theme.EvenlyTheme
 
@@ -81,7 +82,11 @@ internal fun BillPeopleRow(
 }
 
 /** A pending "take them off the bill" that would discard claims. [next] is the selection once confirmed. */
-internal data class PendingRemoval(val names: List<String>, val items: Int, val next: Set<String>)
+internal data class PendingRemoval(
+    val names: List<String>,
+    val items: Int,
+    val next: Set<String>,
+)
 
 /**
  * The gate in front of a removal: null when [next] can just be applied, otherwise the confirmation to
@@ -95,12 +100,13 @@ internal fun pendingRemovalFor(
     next: Set<String>,
     claimedItemsByUser: Map<String, Int>,
 ): PendingRemoval? {
-    val claiming = participants.filter {
-        it.userId in selected && it.userId !in next && (claimedItemsByUser[it.userId] ?: 0) > 0
-    }
+    val claiming =
+        participants.filter {
+            it.userId in selected && it.userId !in next && (claimedItemsByUser[it.userId] ?: 0) > 0
+        }
     if (claiming.isEmpty()) return null
     return PendingRemoval(
-        names = claiming.map { if (it.isMe) "You" else it.name },
+        names = claiming.map { if (it.isMe) "You" else capitalizeName(it.name) },
         items = claiming.sumOf { claimedItemsByUser[it.userId] ?: 0 },
         next = next,
     )
@@ -108,7 +114,11 @@ internal fun pendingRemovalFor(
 
 /** Says what taking them off costs, in claims, before it happens. Their money goes with the claims. */
 @Composable
-internal fun RemoveParticipantSheet(removal: PendingRemoval, onConfirm: () -> Unit, onCancel: () -> Unit) {
+internal fun RemoveParticipantSheet(
+    removal: PendingRemoval,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
     val c = EvenlyTheme.colors
     val one = removal.names.size == 1
     val who = if (one) removal.names.first() else "${removal.names.size} people"
@@ -116,12 +126,20 @@ internal fun RemoveParticipantSheet(removal: PendingRemoval, onConfirm: () -> Un
     EvModalScaffold(onDismiss = onCancel) {
         Text(
             if (one) "Take $who off this bill?" else "Take these $who off the bill?",
-            color = c.ink, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 6.dp),
+            color = c.ink,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(bottom = 6.dp),
         )
         Text(
-            if (one) "$who claimed $items. Taking them off clears those claims, and the items go back to needing someone."
-            else "They claimed $items between them. Taking them off clears those claims, and the items go back to needing someone.",
-            color = c.ink2, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(bottom = 16.dp),
+            if (one) {
+                "$who claimed $items. Taking them off clears those claims, and the items go back to needing someone."
+            } else {
+                "They claimed $items between them. Taking them off clears those claims, and the items go back to needing someone."
+            },
+            color = c.ink2,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            modifier = Modifier.padding(bottom = 16.dp),
         )
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             EvButton("Take them off", onConfirm, variant = ButtonVariant.Danger)
@@ -149,10 +167,14 @@ private fun ParticipantChips(
             val allOn = selected.size >= allIds.size
             Text(
                 if (allOn) "Deselect all" else "Select all",
-                color = c.blueText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                    .clickable { if (allOn) onDeselectAll() else onSelectAll() }
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                color = c.blueText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier =
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { if (allOn) onDeselectAll() else onSelectAll() }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
             )
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -160,7 +182,8 @@ private fun ParticipantChips(
                 val on = p.userId in selected
                 val shape = RoundedCornerShape(999.dp)
                 Row(
-                    Modifier.clip(shape)
+                    Modifier
+                        .clip(shape)
                         .background(if (on) c.blue else c.page)
                         .then(if (on) Modifier else Modifier.border(1.dp, c.borderStrong, shape))
                         .clickable { onToggle(p.userId) }
@@ -169,13 +192,20 @@ private fun ParticipantChips(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (on) EvIcon(EvIcons.Check, size = 14.dp, tint = c.onAccent)
-                    Text(if (p.isMe) "You" else p.name, color = if (on) c.onAccent else c.ink, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                    Text(
+                        if (p.isMe) "You" else capitalizeName(p.name),
+                        color = if (on) c.onAccent else c.ink,
+                        fontSize = 14.sp,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    )
                 }
             }
             // Add a person who isn't in the group yet, right from the roster — mirrors the add-expense editor.
             val addShape = RoundedCornerShape(999.dp)
             Row(
-                Modifier.clip(addShape).border(1.dp, c.borderStrong, addShape)
+                Modifier
+                    .clip(addShape)
+                    .border(1.dp, c.borderStrong, addShape)
                     .clickable(onClick = onAddClick)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -218,7 +248,9 @@ private fun ParticipantSummary(
                         count >= allCount -> "Everyone · $allCount"
                         else -> "$count of $allCount"
                     },
-                    color = c.blueText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    color = c.blueText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
                 )
                 EvIcon(EvIcons.ChevR, size = 18.dp, tint = c.blueText)
             }
@@ -242,10 +274,11 @@ internal fun ParticipantPickerSheet(
 ) {
     val c = EvenlyTheme.colors
     val allOn = selected.size >= allCount
-    val filtered = participants.filter {
-        val label = if (it.isMe) "You" else it.name
-        query.isBlank() || label.contains(query.trim(), ignoreCase = true)
-    }
+    val filtered =
+        participants.filter {
+            val label = if (it.isMe) "You" else capitalizeName(it.name)
+            query.isBlank() || label.contains(query.trim(), ignoreCase = true)
+        }
     EvSheetScaffold(
         onDismiss = onDone,
         title = "Who's on this bill",
@@ -264,20 +297,29 @@ internal fun ParticipantPickerSheet(
         ) {
             Text(
                 "${filtered.size} ${if (filtered.size == 1) "member" else "members"}",
-                color = c.ink3, fontSize = 12.sp, modifier = Modifier.weight(1f),
+                color = c.ink3,
+                fontSize = 12.sp,
+                modifier = Modifier.weight(1f),
             )
             Text(
                 if (allOn) "Deselect all" else "Select all",
-                color = c.blueText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                    .clickable { if (allOn) onDeselectAll() else onSelectAll() }
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                color = c.blueText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier =
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { if (allOn) onDeselectAll() else onSelectAll() }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
             )
         }
         Column(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
             // Add a person who isn't in the group yet (a placeholder) — they'll be added and put on the bill.
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onAddPerson)
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onAddPerson)
                     .padding(vertical = 8.dp, horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -289,13 +331,16 @@ internal fun ParticipantPickerSheet(
             }
             filtered.forEach { p ->
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onToggle(p.userId) }
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onToggle(p.userId) }
                         .padding(vertical = 8.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     EvAvatar(name = if (p.isMe) "You" else p.name, me = p.isMe, size = AvatarSize.Sm)
-                    Text(if (p.isMe) "You" else p.name, color = c.ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Text(if (p.isMe) "You" else capitalizeName(p.name), color = c.ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
                     EvCheck(checked = p.userId in selected, onCheckedChange = { onToggle(p.userId) })
                 }
             }

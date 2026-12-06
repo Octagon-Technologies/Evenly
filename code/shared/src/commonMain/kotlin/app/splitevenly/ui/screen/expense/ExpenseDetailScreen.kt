@@ -32,6 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,6 +50,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.core.time.localIsoDate
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.ChipVariant
@@ -90,8 +93,6 @@ data class DetailShareUi(
     val userId: String = "",
     /** The viewer can record or edit this person's payments: the bill's payer on every row, anyone on their own. */
     val canRecord: Boolean = false,
-    // At least one payment from this person on this bill has a screenshot (docs/features/payment-proof.md).
-    val hasProof: Boolean = false,
 )
 
 /** A receipt thumbnail (F5). [url] null = still uploading / unavailable; [isPdf] renders a file tile. */
@@ -112,15 +113,6 @@ data class ReceiptUploadUi(
     val isPdf: Boolean,
     val fraction: Float,
     val failed: Boolean,
-)
-
-/** A comment in the thread (F5). [timeLabel] is a short relative stamp ("2h"). */
-data class CommentUi(
-    val id: String,
-    val authorName: String,
-    val body: String,
-    val timeLabel: String,
-    val me: Boolean,
 )
 
 /** One activity-log entry (F5): a rendered sentence + a short relative stamp. */
@@ -145,11 +137,7 @@ fun ExpenseDetailScreen(
     payments: List<PaymentUi> = emptyList(),
     receipts: List<ReceiptUi> = emptyList(),
     pendingUploads: List<ReceiptUploadUi> = emptyList(),
-    comments: List<CommentUi> = DemoComments,
     historyEvents: List<HistoryUi> = DemoHistory,
-    commentDraft: String = "",
-    onCommentDraftChange: (String) -> Unit = {},
-    onSendComment: () -> Unit = {},
     onRetryUpload: (String) -> Unit = {},
     onCancelUpload: (String) -> Unit = {},
     onDeleteReceipt: (String) -> Unit = {},
@@ -403,8 +391,17 @@ fun ExpenseDetailScreen(
                             EvCard {
                                 split.forEachIndexed { i, s ->
                                     val divider = if (i > 0) Modifier.topHairline(c.border) else Modifier
-                                    // Your own row is tinted + given a blue rail so "my money" leads at a glance.
-                                    val mineRail = if (s.me) Modifier.background(c.selectionTint) else Modifier
+                                    // Your own row is marked by a 4dp blue rail only. A full-row tint hid the blue
+                                    // "left" chip on your row, so everything else matches the other rows.
+                                    val railColor = c.blueText
+                                    val mineRail =
+                                        if (s.me) {
+                                            Modifier.drawBehind {
+                                                drawRect(railColor, size = Size(4.dp.toPx(), size.height))
+                                            }
+                                        } else {
+                                            Modifier
+                                        }
                                     if (s.payer) {
                                         // The bill-fronter can't owe themselves, so the debt/progress/"settled"
                                         // machinery is just noise here — drop it. Show only who paid and their share.
@@ -423,12 +420,7 @@ fun ExpenseDetailScreen(
                                                     buildAnnotatedString {
                                                         withStyle(
                                                             SpanStyle(fontWeight = FontWeight.SemiBold),
-                                                        ) { append(if (s.me) "You" else s.name) }
-                                                        if (s.me) {
-                                                            withStyle(
-                                                                SpanStyle(color = c.blueText, fontWeight = FontWeight.SemiBold),
-                                                            ) { append(" · your share") }
-                                                        }
+                                                        ) { append(if (s.me) "You" else capitalizeName(s.name)) }
                                                     },
                                                     color = c.ink,
                                                     fontSize = 15.sp,
@@ -439,12 +431,12 @@ fun ExpenseDetailScreen(
                                                 Column(horizontalAlignment = Alignment.End) {
                                                     Text(
                                                         moneySubunits(s.owedSubunits, currencyCode),
-                                                        color = if (s.me) c.blueText else c.ink,
+                                                        color = c.ink,
                                                         fontSize = 15.sp,
                                                         fontWeight = FontWeight.SemiBold,
                                                         fontFamily = EvenlyTheme.monoFamily,
                                                     )
-                                                    Text(if (s.me) "your share" else "their share", color = c.ink3, fontSize = 11.sp)
+                                                    Text("share", color = c.ink3, fontSize = 11.sp)
                                                 }
                                             }
                                         }
@@ -463,7 +455,14 @@ fun ExpenseDetailScreen(
                                             if (s.canRecord) {
                                                 Modifier.clickable(
                                                     role = Role.Button,
-                                                    onClickLabel = if (s.me) "Record your payment" else "Record a payment for ${s.name}",
+                                                    onClickLabel =
+                                                        if (s.me) {
+                                                            "Record your payment"
+                                                        } else {
+                                                            "Record a payment for ${capitalizeName(
+                                                                s.name,
+                                                            )}"
+                                                        },
                                                 ) {
                                                     focusManager.clearFocus()
                                                     recordFor = s
@@ -505,27 +504,12 @@ fun ExpenseDetailScreen(
                                                         buildAnnotatedString {
                                                             withStyle(
                                                                 SpanStyle(fontWeight = FontWeight.SemiBold),
-                                                            ) { append(if (s.me) "You" else s.name) }
-                                                            if (s.me) {
-                                                                withStyle(
-                                                                    SpanStyle(color = c.blueText, fontWeight = FontWeight.SemiBold),
-                                                                ) { append(" · your share") }
-                                                            }
+                                                            ) { append(if (s.me) "You" else capitalizeName(s.name)) }
                                                         },
                                                         color = c.ink,
                                                         fontSize = 15.sp,
                                                         modifier = Modifier.weight(1f),
                                                     )
-                                                    // Someone's payment here has a screenshot: one glance says whose.
-                                                    if (s.hasProof) {
-                                                        EvIcon(
-                                                            EvIcons.Paperclip,
-                                                            "Has a payment screenshot",
-                                                            Modifier.padding(top = 2.dp),
-                                                            size = 15.dp,
-                                                            tint = c.blueText,
-                                                        )
-                                                    }
                                                     val balance =
                                                         when {
                                                             overpaid -> moneySubunits(-s.remainingSubunits, currencyCode) + " back"
@@ -541,7 +525,6 @@ fun ExpenseDetailScreen(
                                                                 when {
                                                                     overpaid -> c.credit
                                                                     cleared -> c.settled
-                                                                    s.me -> c.blueText
                                                                     else -> c.ink
                                                                 },
                                                             fontSize = 14.sp,
@@ -586,7 +569,7 @@ fun ExpenseDetailScreen(
                                                             s.paidSubunits,
                                                             currencyCode,
                                                         )} of ${moneySubunits(s.owedSubunits, currencyCode)}",
-                                                        color = if (s.me) c.ink2 else c.ink3,
+                                                        color = c.ink3,
                                                         fontSize = 12.sp,
                                                         fontFamily = EvenlyTheme.monoFamily,
                                                         modifier = Modifier.weight(1f),
@@ -595,80 +578,6 @@ fun ExpenseDetailScreen(
                                             }
                                         }
                                     }
-                                }
-                            }
-                        }
-
-                        // comments — collapsible. Defaults open for a short thread (≤2), collapsed once it's 3+
-                        // so a long back-and-forth doesn't bury the split below it. The composer stays visible.
-                        EvCard(padded = true) {
-                            var commentsOverride by remember { mutableStateOf<Boolean?>(null) }
-                            val commentsOpen = commentsOverride ?: (comments.size <= 2)
-                            Row(
-                                Modifier.fillMaxWidth().clickable { commentsOverride = !commentsOpen }.padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                EvIcon(EvIcons.Comment, size = 18.dp, tint = c.ink2)
-                                Text(
-                                    "Comments",
-                                    color = c.ink,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (comments.isNotEmpty()) Text("${comments.size}", color = c.ink2, fontSize = 12.sp)
-                                EvIcon(if (commentsOpen) EvIcons.ChevU else EvIcons.ChevD, size = 16.dp, tint = c.ink3)
-                            }
-                            if (commentsOpen) {
-                                if (comments.isEmpty()) {
-                                    Text("No comments yet.", color = c.ink2, fontSize = 13.sp, modifier = Modifier.padding(vertical = 2.dp))
-                                } else {
-                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 4.dp)) {
-                                        comments.forEach { cm -> CommentBubble(cm.authorName, cm.body, cm.timeLabel, me = cm.me) }
-                                    }
-                                }
-                            } else if (comments.isNotEmpty()) {
-                                // Collapsed peek: the latest comment so the thread isn't fully hidden.
-                                comments.last().let { cm ->
-                                    Text(
-                                        "${cm.authorName}: ${cm.body}",
-                                        color = c.ink2,
-                                        fontSize = 13.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(top = 2.dp),
-                                    )
-                                }
-                            }
-                            Row(
-                                Modifier.padding(top = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                EvTextField(
-                                    value = commentDraft,
-                                    onValueChange = onCommentDraftChange,
-                                    modifier = Modifier.weight(1f),
-                                    placeholder = "Add a comment…",
-                                    singleLine = false,
-                                    minHeight = 44.dp,
-                                )
-                                val canSend = commentDraft.isNotBlank()
-                                // Keep the button on a solid, page-distinct fill in both states — a low-alpha
-                                // ghost reads as "not there". Idle is a muted blue tint, active is full blue.
-                                Box(
-                                    Modifier
-                                        .size(44.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (canSend) c.blue else c.blueTint2)
-                                        .clickable(enabled = canSend) {
-                                            onSendComment()
-                                            commentsOverride = true
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    EvIcon(EvIcons.Send, size = 18.dp, tint = if (canSend) c.onAccent else c.disabledInk)
                                 }
                             }
                         }
@@ -977,38 +886,6 @@ private fun EvTopBarDetail(
 }
 
 @Composable
-private fun CommentBubble(
-    name: String,
-    text: String,
-    time: String,
-    me: Boolean,
-) {
-    val c = EvenlyTheme.colors
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (me) Arrangement.End else Arrangement.Start) {
-        if (!me) EvAvatar(name, size = AvatarSize.Sm)
-        Column(
-            Modifier.padding(horizontal = 8.dp).widthIn(max = 250.dp),
-            horizontalAlignment = if (me) Alignment.End else Alignment.Start,
-        ) {
-            // Mine: solid blue. Others': white with a hairline so the bubble lifts off the surface bg
-            // (which is itself c.surface) instead of melting into it.
-            val bubbleShape = RoundedCornerShape(14.dp)
-            Box(
-                Modifier
-                    .clip(bubbleShape)
-                    .background(if (me) c.blue else c.page)
-                    .then(if (me) Modifier else Modifier.border(1.dp, c.border, bubbleShape))
-                    .padding(horizontal = 13.dp, vertical = 9.dp),
-            ) {
-                Text(text, color = if (me) c.onAccent else c.ink, fontSize = 14.sp, lineHeight = 20.sp)
-            }
-            Text("$name · $time", color = c.ink2, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
-        }
-        if (me) EvAvatar(name, me = true, size = AvatarSize.Sm)
-    }
-}
-
-@Composable
 private fun Collapsible(
     title: String,
     icon: ImageVector,
@@ -1202,12 +1079,6 @@ private val DemoSplit =
         DetailShareUi("Andrew", owedSubunits = 2400, paidSubunits = 2400, remainingSubunits = 0, payer = true),
         DetailShareUi("Bob", owedSubunits = 2400, paidSubunits = 0, remainingSubunits = 2400),
         DetailShareUi("Maya", owedSubunits = 2400, paidSubunits = 1600, remainingSubunits = 800),
-    )
-
-private val DemoComments =
-    listOf(
-        CommentUi("1", "Maya", "I already sent Andrew \$16 in cash 🙌", "2h", me = false),
-        CommentUi("2", "You", "Nice — I'll settle my half tonight.", "1h", me = true),
     )
 
 private val DemoHistory =

@@ -8,7 +8,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PaymentHandleAskTest {
-    private val names = mapOf("me" to "Andrew", "m" to "Maya", "j" to "Jo", "s" to "Sam", "k" to "Kim")
+    private val names = mapOf("me" to "Andrew", "m" to "maya", "j" to "Jo", "s" to "Sam", "k" to "Kim")
     private val dollars = { subunits: Long -> "$" + (subunits / 100) }
 
     private fun ask(
@@ -27,7 +27,7 @@ class PaymentHandleAskTest {
     }
 
     @Test
-    fun debtorsExcludeThePayer() {
+    fun debtorsExcludeThePayerAndCapitalizeNames() {
         val a = ask(shares = listOf("me" to 3200L, "m" to 3200L, "j" to 3200L))!!
         assertEquals(listOf("Maya", "Jo"), a.debtors.map { it.name })
     }

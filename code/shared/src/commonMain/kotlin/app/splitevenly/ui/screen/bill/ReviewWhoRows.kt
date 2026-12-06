@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.EvAvatar
 import app.splitevenly.ui.components.EvAvatarStack
@@ -50,14 +51,20 @@ internal fun ReviewWhoRows(
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (missing) "No one picked yet" else if (people.size == 1) "1 person" else "${people.size} people",
+                    if (missing) {
+                        "No one picked yet"
+                    } else if (people.size == 1) {
+                        "1 person"
+                    } else {
+                        "${people.size} people"
+                    },
                     color = if (missing) c.ink2 else c.ink,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 if (!missing) {
                     Text(
-                        people.joinToString { if (it.isMe) "You" else it.name },
+                        people.joinToString { if (it.isMe) "You" else capitalizeName(it.name) },
                         color = c.ink2,
                         fontSize = 12.sp,
                         maxLines = 1,

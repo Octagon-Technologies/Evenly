@@ -17,11 +17,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.EvAvatar
 import app.splitevenly.ui.components.EvField
-import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.EvSelectField
+import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.screen.expense.AddParticipantUi
 import app.splitevenly.ui.screen.expense.PayerSheet
@@ -42,11 +43,12 @@ internal fun BillPaidByRow(
 ) {
     val c = EvenlyTheme.colors
     val payer = participants.firstOrNull { it.userId == payerUserId }
-    val display = when {
-        payer == null -> "Choose"
-        payer.isMe -> "You"
-        else -> payer.name
-    }
+    val display =
+        when {
+            payer == null -> "Choose"
+            payer.isMe -> "You"
+            else -> capitalizeName(payer.name)
+        }
 
     EvField("Paid by") {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -55,7 +57,10 @@ internal fun BillPaidByRow(
                 onOpenSheet,
                 leading = {
                     if (payer == null) {
-                        Box(Modifier.size(28.dp).clip(RoundedCornerShape(99.dp)).background(c.blueTint), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.size(28.dp).clip(RoundedCornerShape(99.dp)).background(c.blueTint),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             EvIcon(EvIcons.User, size = 15.dp, tint = c.blueText)
                         }
                     } else {
@@ -67,9 +72,14 @@ internal fun BillPaidByRow(
             // removal looks like. Saying it beats leaving the reader to spot the mismatch themselves.
             if (payer != null && payer.userId !in selected) {
                 Text(
-                    if (payer.isMe) "You paid but aren't splitting this bill."
-                    else "${payer.name} paid but isn't splitting this bill.",
-                    color = c.ink3, fontSize = 12.sp, lineHeight = 16.sp,
+                    if (payer.isMe) {
+                        "You paid but aren't splitting this bill."
+                    } else {
+                        "${capitalizeName(payer.name)} paid but isn't splitting this bill."
+                    },
+                    color = c.ink3,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
                 )
             }
         }
@@ -86,7 +96,7 @@ internal fun BillPayerSheet(
     onDismiss: () -> Unit,
 ) {
     PayerSheet(
-        participants = participants.map { AddParticipantUi(it.userId, if (it.isMe) "You" else it.name, it.isMe) },
+        participants = participants.map { AddParticipantUi(it.userId, if (it.isMe) "You" else capitalizeName(it.name), it.isMe) },
         effectivePayerId = payerUserId,
         onPickMember = onPickMember,
         onAddSomeoneNew = onAddSomeoneNew,

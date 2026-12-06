@@ -25,6 +25,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.domain.expense.ClaimProgressState
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.BannerVariant
 import app.splitevenly.ui.components.EvAvatar
@@ -220,7 +221,7 @@ private fun PersonRow(
     ) {
         EvAvatar(p.name, me = p.isMe, size = AvatarSize.Sm)
         Column(Modifier.weight(1f)) {
-            Text(if (p.isMe) "You" else p.name, color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (p.isMe) "You" else capitalizeName(p.name), color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 if (p.itemCount >
                     0

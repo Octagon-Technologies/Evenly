@@ -215,7 +215,7 @@ fun MakeGroupNameScreen(
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             error?.let { Text(it, color = c.owe, fontSize = 13.sp) }
             onOpenExisting?.let { EvButton(text = "Open that group", onClick = it, variant = ButtonVariant.Secondary) }
-            EvButton(text = if (busy) "Creating…" else "Create group", onClick = { if (!busy) onCreate() })
+            EvButton(text = "Create group", onClick = { if (!busy) onCreate() }, loading = busy)
         }
     }
 }

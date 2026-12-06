@@ -36,6 +36,8 @@ data class BillPeople(
     val isOneTime: Boolean = false,
     val amountSubunits: Long = 0,
     val currency: String = "USD",
+    val groupName: String = "",
+    val groupEmoji: String = "",
 )
 
 /**
@@ -267,11 +269,25 @@ data class NameSuggestion(
     val name: String,
     val billTitle: String,
     val billDate: String,
+    /** Everywhere this person is: ordinary groups newest first, then one-time bills newest first. */
+    val places: List<SuggestionPlace> = emptyList(),
+)
+
+/** A group, or a one-time bill, which has no group of its own to name. */
+data class SuggestionPlace(
+    val name: String,
+    val emoji: String,
+    /** ISO date; set only for a one-time bill, whose title alone is easy to mix up. */
+    val billDate: String? = null,
 )
 
 /**
- * People to offer for [typed]: hand-typed names whose normalized form starts with it, one row per identity,
- * newest bill first, at most [limit]. Accounts are not offered in v1.
+ * People to offer for [typed]: hand-typed names whose normalized form starts with it, newest bill first, at
+ * most [limit]. Accounts are not offered in v1.
+ *
+ * One row per name as its letters read, so "Purity" and "purity" are never offered as two people (owner
+ * call 2026-12-01); the row is whoever of them is on the newest bill. Its places lead with ordinary groups
+ * rather than bills, because the group is what the viewer remembers them by.
  */
 fun nameSuggestions(
     typed: String,
@@ -282,20 +298,34 @@ fun nameSuggestions(
 ): List<NameSuggestion> {
     val prefix = normalizeName(typed)
     if (prefix.isEmpty()) return emptyList()
-    val newest = mutableMapOf<String, Pair<BillPeople, BillPerson>>()
+    // normalized name -> (newest bill, the person on it, their identity key)
+    val newest = mutableMapOf<String, Triple<BillPeople, BillPerson, String>>()
+    // identity key -> group id -> place, newest first (bills are walked newest first)
+    val groupsOf = mutableMapOf<String, LinkedHashMap<String, SuggestionPlace>>()
+    val oneTimeOf = mutableMapOf<String, LinkedHashMap<String, SuggestionPlace>>()
     for (b in bills.sortedByDescending { it.createdAt }) {
         for (p in b.people) {
             if (!p.isPlaceholder || p.userId == me) continue
-            if (!normalizeName(p.name).startsWith(prefix)) continue
             val key = keys[p.userId] ?: "p:${p.userId}"
             if (key.startsWith("u:")) continue
-            newest.getOrPut(key) { b to p }
+            // Before the name check: a group where they go by another name ("Pookie") is still one of theirs.
+            if (b.isOneTime) {
+                oneTimeOf.getOrPut(key) { LinkedHashMap() }.getOrPut(b.groupId) { SuggestionPlace(b.title, b.groupEmoji, b.date) }
+            } else if (b.groupName.isNotBlank()) {
+                groupsOf.getOrPut(key) { LinkedHashMap() }.getOrPut(b.groupId) { SuggestionPlace(b.groupName, b.groupEmoji) }
+            }
+            val name = normalizeName(p.name)
+            if (!name.startsWith(prefix)) continue
+            newest.getOrPut(name) { Triple(b, p, key) }
         }
     }
-    return newest.entries
-        .sortedByDescending { it.value.first.createdAt }
+    return newest.values
+        .sortedByDescending { it.first.createdAt }
         .take(limit)
-        .map { (key, v) -> NameSuggestion(key, v.second.userId, v.second.name, v.first.title, v.first.date) }
+        .map { (b, p, key) ->
+            val places = groupsOf[key]?.values.orEmpty() + oneTimeOf[key]?.values.orEmpty()
+            NameSuggestion(key, p.userId, p.name, b.title, b.date, places)
+        }
 }
 
 /** "Add new person named Sam": the shown people with exactly that name, each of whom gets a NOT_SAME link. */

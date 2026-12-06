@@ -30,15 +30,21 @@ class WebBillLinkRepositoryImpl(
     private val storage: SecureStorage,
     private val clock: Clock = Clock.System,
 ) : WebBillLinkRepository {
-
     private fun tokenKey(expenseId: ExpenseId) = "$TOKEN_KEY_PREFIX${expenseId.value}"
 
     private fun pendingKey(expenseId: ExpenseId) = "$PENDING_KEY_PREFIX${expenseId.value}"
 
-    override suspend fun status(expenseId: ExpenseId, actor: UserId): AppResult<WebBillLinkState> =
-        call { gw -> gw.status(expenseId.value, actor.value).toState(expenseId) }
+    override suspend fun status(
+        expenseId: ExpenseId,
+        actor: UserId,
+    ): AppResult<WebBillLinkState> = call { gw -> gw.status(expenseId.value, actor.value).toState(expenseId) }
 
-    override suspend fun create(expenseId: ExpenseId, actor: UserId): AppResult<WebBillLinkState> =
+    override suspend fun cachedUrl(expenseId: ExpenseId): String? = storage.getString(tokenKey(expenseId))?.let { billClaimUrl(it) }
+
+    override suspend fun create(
+        expenseId: ExpenseId,
+        actor: UserId,
+    ): AppResult<WebBillLinkState> =
         call { gw ->
             val proposed = storage.getString(pendingKey(expenseId))
             val created = gw.create(expenseId.value, actor.value, clock.nowEpochMillis(), proposed)
@@ -49,7 +55,10 @@ class WebBillLinkRepositoryImpl(
             gw.status(expenseId.value, actor.value).toState(expenseId)
         }
 
-    override suspend fun revoke(expenseId: ExpenseId, actor: UserId): AppResult<WebBillLinkState> =
+    override suspend fun revoke(
+        expenseId: ExpenseId,
+        actor: UserId,
+    ): AppResult<WebBillLinkState> =
         call { gw ->
             gw.revoke(expenseId.value, actor.value, clock.nowEpochMillis())
             // Drop the plaintext too: a revoked token is worthless, and keeping it around only invites a

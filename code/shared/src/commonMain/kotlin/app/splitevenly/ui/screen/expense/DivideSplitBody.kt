@@ -40,7 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.splitevenly.ui.components.bringIntoViewOnFocus
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.ChipVariant
 import app.splitevenly.ui.components.EvAvatar
@@ -48,6 +48,7 @@ import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.EvChip
 import app.splitevenly.ui.components.EvField
+import app.splitevenly.ui.components.bringIntoViewOnFocus
 import app.splitevenly.ui.components.clickableClearingFocus
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
@@ -110,7 +111,7 @@ internal class DivideSplitState(
         selected: Set<String>,
     ) {
         if (mode == SplitMode.Percent && percentText.keys != selected) {
-            percentText = distributeRemainder(ids, emptyMap()).mapValues { format2dp(it.value) }
+            percentText = evenWholePercents(ids).mapValues { formatPercent(it.value) }
         }
         if (mode == SplitMode.Exact && exactText.keys != selected) {
             val even = splitOwed(SplitMode.Even, amountSubunits, ids)
@@ -190,7 +191,13 @@ internal fun DivideSplitBody(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 EvAvatar(p.name, me = p.isMe, size = AvatarSize.Sm)
-                Text(p.name, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(
+                    capitalizeName(p.name),
+                    color = c.ink,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
                 when (mode) {
                     SplitMode.Even -> {
                         Text(
@@ -219,9 +226,10 @@ internal fun DivideSplitBody(
                     SplitMode.Percent -> {
                         InlineNumberField(
                             value = state.percentText[p.userId].orEmpty(),
-                            onValueChange = { state.percentText = state.percentText + (p.userId to sanitizeDecimal(it)) },
+                            onValueChange = { state.percentText = state.percentText + (p.userId to sanitizeWholePercent(it)) },
                             width = 88.dp,
                             suffix = "%",
+                            keyboardType = KeyboardType.Number,
                         )
                     }
 
@@ -271,28 +279,12 @@ internal fun DivideSplitBody(
                 Text(
                     when {
                         ok -> "Adds up to 100%"
-                        over -> "${format2dp(-remainingScaled / 100.0)}% over"
-                        else -> "${format2dp(remainingScaled / 100.0)}% left to assign"
+                        over -> "${formatPercent(-remainingScaled / 100.0)}% over"
+                        else -> "${formatPercent(remainingScaled / 100.0)}% left to assign"
                     },
                     color = statusTint,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                )
-            }
-            if (!ok) {
-                Text(
-                    "Distribute remainder",
-                    color = c.blueText,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier =
-                        Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickableClearingFocus {
-                                state.percentText =
-                                    distributeRemainder(ids, ids.associateWith { parsePercent(state.percentText[it]) })
-                                        .mapValues { format2dp(it.value) }
-                            }.padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
         }
@@ -346,7 +338,7 @@ internal fun DivideSplitBody(
         }
     }
     // Save right under the per-person split — where you look when you're done (A4).
-    EvButton(if (saving) "Saving…" else "Save", onSave, enabled = !saving)
+    EvButton("Save", onSave, loading = saving)
 }
 
 /** A compact `[-] n× [+]` integer stepper for SHARE weights; clamps at a minimum of one share. */
@@ -396,6 +388,7 @@ private fun InlineNumberField(
     width: Dp,
     prefix: String? = null,
     suffix: String? = null,
+    keyboardType: KeyboardType = KeyboardType.Decimal,
 ) {
     val c = EvenlyTheme.colors
     val interaction = remember { MutableInteractionSource() }
@@ -409,7 +402,7 @@ private fun InlineNumberField(
         cursorBrush = SolidColor(c.blue),
         interactionSource = interaction,
         modifier = Modifier.bringIntoViewOnFocus(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         decorationBox = { inner ->
             Row(
                 Modifier
@@ -461,7 +454,14 @@ internal fun AmountField(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(12.dp)
-    val ring = if (focused) c.blue else if (isError) c.danger else c.borderStrong
+    val ring =
+        if (focused) {
+            c.blue
+        } else if (isError) {
+            c.danger
+        } else {
+            c.borderStrong
+        }
     EvField("Amount") {
         Row(
             Modifier

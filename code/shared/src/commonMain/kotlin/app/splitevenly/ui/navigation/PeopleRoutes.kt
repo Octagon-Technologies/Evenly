@@ -22,6 +22,7 @@ import app.splitevenly.domain.people.PeopleScope
 import app.splitevenly.domain.people.PeopleSummary
 import app.splitevenly.domain.people.PersonExpense
 import app.splitevenly.domain.people.ScopeOption
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.people.dismissPairs
 import app.splitevenly.domain.people.key
 import app.splitevenly.domain.people.linkPool
@@ -113,7 +114,7 @@ private fun namesOf(summary: PeopleSummary?): Map<String, String> =
     summary
         ?.everyone
         .orEmpty()
-        .flatMap { p -> p.memberIds.map { it to p.name } }
+        .flatMap { p -> p.memberIds.map { it to capitalizeName(p.name) } }
         .toMap()
 
 /** "People you know" for an add-by-name sheet in [groupId]: everyone from the viewer's other groups. */
@@ -324,7 +325,7 @@ fun LinkNamesRoute(
         (person.groups.map { it.groupName } + person.otherNames.map { it.groupName })
             .distinct()
     LinkNamesScreen(
-        personName = person.name,
+        personName = capitalizeName(person.name),
         leftOut = leftOut,
         candidates = linkPool(person, summary),
         onBack = onBack,

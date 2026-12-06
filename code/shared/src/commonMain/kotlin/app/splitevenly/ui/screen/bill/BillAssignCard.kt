@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.domain.expense.ItemStatus
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.EvAvatar
 import app.splitevenly.ui.components.EvParticipantChip
@@ -137,7 +138,7 @@ internal fun AccordionCard(
                     participants.forEach { p ->
                         val on = p.userId in item.assignedMemberIds
                         EvParticipantChip(
-                            if (p.isMe) "You" else p.name,
+                            if (p.isMe) "You" else capitalizeName(p.name),
                             selected = on,
                             leading = { EvAvatar(p.name, me = p.isMe, size = AvatarSize.Xs) },
                             trailing = if (on) ({ EvIcon(EvIcons.Check, size = 14.dp) }) else null,

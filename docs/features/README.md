@@ -34,4 +34,5 @@ Precedence is unchanged: the nearest `AGENTS.md` > root `AGENTS.md` > `design/` 
 | Tester feedback Nov 2026 (coordination, W1–W9) | Planned | [feedback-round-nov-2026.md](feedback-round-nov-2026.md) |
 | App Store screenshots (6-frame strip) | Plan locked, capture not started | [app-store-screenshots.md](app-store-screenshots.md) |
 | Make a group from one-time bills (W11) | Model revised with owner calls, one question open | [make-group-from-bills.md](make-group-from-bills.md) |
+| Membership, payment-handle + receipt-storage hardening (audit 1–3) | Planned; server SQL prototyped locally | [membership-and-storage-hardening.md](membership-and-storage-hardening.md) |
 | Payment handle ask after you pay (replaces onboarding step) | Built | [payment-handle-ask.md](payment-handle-ask.md) |

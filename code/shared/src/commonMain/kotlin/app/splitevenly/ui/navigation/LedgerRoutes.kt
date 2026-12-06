@@ -22,6 +22,7 @@ import app.splitevenly.core.time.localToday
 import app.splitevenly.core.time.nowEpochMillis
 import app.splitevenly.data.upload.ReceiptUploadManager
 import app.splitevenly.data.upload.StagedReceipt
+import app.splitevenly.domain.activity.HistoryEventType
 import app.splitevenly.domain.activity.ReceiptUploadStatus
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.expense.BillExtrasInput
@@ -34,6 +35,7 @@ import app.splitevenly.domain.expense.NewShare
 import app.splitevenly.domain.expense.SPLIT_MODE_ITEMIZED
 import app.splitevenly.domain.expense.TipSplitMode
 import app.splitevenly.domain.expense.expenseDateChipLabel
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.receipt.ReceiptOcr
 import app.splitevenly.domain.receipt.ReceiptOcrFile
 import app.splitevenly.domain.receipt.ScanOutcome
@@ -62,7 +64,6 @@ import app.splitevenly.ui.screen.bill.scanEditStats
 import app.splitevenly.ui.screen.expense.AddExpensePrefill
 import app.splitevenly.ui.screen.expense.AddExpenseScreen
 import app.splitevenly.ui.screen.expense.AddParticipantUi
-import app.splitevenly.ui.screen.expense.CommentUi
 import app.splitevenly.ui.screen.expense.DetailShareUi
 import app.splitevenly.ui.screen.expense.ExpenseDetailScreen
 import app.splitevenly.ui.screen.expense.ExpenseDetailState
@@ -72,6 +73,7 @@ import app.splitevenly.ui.screen.expense.ReceiptUploadUi
 import app.splitevenly.ui.screen.expense.SplitApproach
 import app.splitevenly.ui.screen.expense.SplitMode
 import app.splitevenly.ui.screen.expense.format2dp
+import app.splitevenly.ui.screen.expense.formatPercent
 import app.splitevenly.ui.screen.expense.rememberedSplitOf
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
@@ -155,7 +157,7 @@ fun AddExpenseRoute(
 
     val participants =
         members
-            .map { AddParticipantUi(it.userId.value, it.displayName ?: "Someone", it.userId == userId) }
+            .map { AddParticipantUi(it.userId.value, capitalizeName(it.displayName ?: "Someone"), it.userId == userId) }
             .ifEmpty { listOfNotNull(userId?.let { AddParticipantUi(it.value, "You", true) }) }
     val currency = group?.baseCurrency ?: "USD"
     val duplicateCandidates = rememberDuplicateCandidates(gid, userId, expenses, groups)
@@ -485,7 +487,7 @@ fun EditExpenseRoute(
     // Real members drive the participant chips; fall back to the share roster while members still load.
     val participants =
         members
-            .map { AddParticipantUi(it.userId.value, it.displayName ?: "Someone", it.userId == userId) }
+            .map { AddParticipantUi(it.userId.value, capitalizeName(it.displayName ?: "Someone"), it.userId == userId) }
             .ifEmpty { ews.shares.map { AddParticipantUi(it.userId.value, "Someone", it.userId == userId) } }
 
     val prefill =
@@ -497,7 +499,7 @@ fun EditExpenseRoute(
                 selectedUserIds = ews.shares.map { it.userId.value }.toSet(),
                 mode = SplitMode.fromWire(e.splitMode),
                 shareUnits = ews.shares.mapNotNull { s -> s.shareUnits?.let { s.userId.value to it } }.toMap(),
-                percentText = ews.shares.mapNotNull { s -> s.sharePercentage?.let { s.userId.value to format2dp(it) } }.toMap(),
+                percentText = ews.shares.mapNotNull { s -> s.sharePercentage?.let { s.userId.value to formatPercent(it) } }.toMap(),
                 exactText = ews.shares.mapNotNull { s -> s.shareExactSubunits?.let { s.userId.value to format2dp(it / 100.0) } }.toMap(),
                 categoryId = e.categoryId,
                 expenseDate = e.expenseDate,
@@ -620,7 +622,6 @@ fun ExpenseDetailRoute(
     val supersededNotice by remember(eid) { expenses.observeSupersededNotice(eid) }.collectAsStateWithLifecycle(false)
     val members by remember(gid) { groups.observeMembers(gid) }.collectAsStateWithLifecycle(emptyList())
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
-    val comments by remember(eid) { activity.observeComments(eid) }.collectAsStateWithLifecycle(emptyList())
     val payments by remember(eid) { settlements.observeExpensePayments(eid) }.collectAsStateWithLifecycle(emptyList())
     val receipts by remember(eid) { activity.observeReceipts(eid) }.collectAsStateWithLifecycle(emptyList())
     val history by remember(eid) { activity.observeHistory(eid) }.collectAsStateWithLifecycle(emptyList())
@@ -629,7 +630,6 @@ fun ExpenseDetailRoute(
     }.collectAsStateWithLifecycle(emptyList())
     val scope = rememberCoroutineScope()
     val proofs = rememberPaymentProofs(gid, userId)
-    var draft by remember { mutableStateOf("") }
     // The method last used on this device, pre-picked next time. Device-local: it's a convenience, and a
     // wrong guess costs one tap.
     val storage = koinInject<SecureStorage>()
@@ -643,7 +643,7 @@ fun ExpenseDetailRoute(
         return
     }
     val e = ews.expense
-    val nameByUser = members.associate { it.userId.value to (it.displayName ?: "Someone") }
+    val nameByUser = members.associate { it.userId.value to capitalizeName(it.displayName ?: "Someone") }
 
     fun nameOf(id: UserId?): String =
         when {
@@ -659,13 +659,6 @@ fun ExpenseDetailRoute(
     val billPick = rememberBillPick(eid, isItemized, userId)
     val unclaimedSubunits = if (isItemized) (e.amountSubunits - ews.shares.sumOf { it.owedSubunits }).coerceAtLeast(0L) else 0L
     val paymentUi = payments.map { p -> proofs.decorate(paymentUi(p.record, userId, p.appliedHereSubunits, p.billCount) { nameOf(it) }) }
-    // Whose payments on this bill carry a screenshot, for the paperclip on their row.
-    val provedPayers =
-        payments
-            .zip(paymentUi)
-            .filter { (_, ui) -> ui.hasProof }
-            .map { (p, _) -> p.record.fromUserId }
-            .toSet()
     val rows =
         ews.shares.map { s ->
             DetailShareUi(
@@ -678,7 +671,6 @@ fun ExpenseDetailRoute(
                 userId = s.userId.value,
                 // Only an in-app payer can be paid back here; the payer records for anyone, others for themselves.
                 canRecord = e.payerUserId != null && s.userId != e.payerUserId && (userId == e.payerUserId || s.userId == userId),
-                hasProof = s.userId in provedPayers,
             )
         } +
             if (unclaimedSubunits > 0L) {
@@ -695,11 +687,7 @@ fun ExpenseDetailRoute(
             }
 
     // One "now" per data change keeps the relative stamps ("2h") stable within a frame.
-    val now = remember(comments, receipts, history) { Clock.System.nowEpochMillis() }
-    val commentUi =
-        comments.map { cm ->
-            CommentUi(cm.id.value, nameOf(cm.authorUserId), cm.body, relativeTimeLabel(cm.createdAt, now), me = cm.authorUserId == userId)
-        }
+    val now = remember(receipts, history) { Clock.System.nowEpochMillis() }
     val receiptUi = receipts.map { r -> ReceiptUi(r.id.value, r.url, r.isPdf) }
     val pendingUi =
         pendingUploads.map { u ->
@@ -712,7 +700,8 @@ fun ExpenseDetailRoute(
             )
         }
     val historyUi =
-        history.map { ev ->
+        // Comments are off for v1, so an old "Maya commented" would point at a thread nobody can open.
+        history.filter { it.type != HistoryEventType.COMMENTED }.map { ev ->
             HistoryUi(historyText(ev, e.currency, userId) { nameOf(it) }, relativeTimeLabel(ev.createdAt, now))
         }
     // On a bill's screen a payment shows (and edits) only what it put on this bill; a "Settle up"
@@ -732,17 +721,7 @@ fun ExpenseDetailRoute(
         payments = paymentUi,
         receipts = receiptUi,
         pendingUploads = pendingUi,
-        comments = commentUi,
         historyEvents = historyUi,
-        commentDraft = draft,
-        onCommentDraftChange = { draft = it },
-        onSendComment = {
-            val body = draft.trim()
-            if (body.isNotEmpty()) {
-                draft = ""
-                scope.launch { activity.postComment(eid, gid, body) }
-            }
-        },
         onRetryUpload = { id -> scope.launch { uploadManager?.retry(id) } },
         onCancelUpload = { id -> scope.launch { uploadManager?.cancel(id) } },
         onDeleteReceipt = { id -> scope.launch { activity.deleteReceipt(ReceiptId(id)) } },

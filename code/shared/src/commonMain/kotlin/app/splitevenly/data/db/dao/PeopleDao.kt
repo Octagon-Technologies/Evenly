@@ -89,7 +89,8 @@ interface PeopleDao {
     /** Everyone on each live bill in [me]'s live groups, one row per person per bill. */
     @Query(
         """
-        SELECT e.group_id AS group_id, e.id AS expense_id, e.title AS title, e.expense_date AS expense_date,
+        SELECT e.group_id AS group_id, g.name AS group_name, g.emoji AS group_emoji,
+               e.id AS expense_id, e.title AS title, e.expense_date AS expense_date,
                e.created_at AS expense_created_at, s.user_id AS user_id, u.display_name AS display_name,
                COALESCE(u.is_placeholder, 0) AS is_placeholder, COALESCE(u.created_at, 0) AS user_created_at,
                g.kind AS group_kind, e.amount_subunits AS amount_subunits, e.currency AS currency

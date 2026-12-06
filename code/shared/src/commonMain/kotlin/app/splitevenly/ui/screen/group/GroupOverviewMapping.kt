@@ -5,6 +5,7 @@ import app.splitevenly.domain.balance.Debt
 import app.splitevenly.domain.expense.Expense
 import app.splitevenly.domain.group.Group
 import app.splitevenly.domain.group.Member
+import app.splitevenly.domain.people.capitalizeName
 
 /**
  * Aggregates for the Overview tab — pure, so it is unit-testable without Compose. All money is in
@@ -41,26 +42,29 @@ fun buildOverview(
     val name = group?.name ?: ""
     val emoji = group?.emoji ?: "💸"
     val currency = group?.baseCurrency ?: "USD"
-    val nameByUser = members.associate { it.userId.value to (it.displayName ?: "Someone") }
+    val nameByUser = members.associate { it.userId.value to capitalizeName(it.displayName ?: "Someone") }
 
-    val byDay = expenses
-        .groupBy { it.expenseDate }
-        .map { (date, list) -> dayLabel(date, today) to list.sumOf { it.amountSubunits } }
+    val byDay =
+        expenses
+            .groupBy { it.expenseDate }
+            .map { (date, list) -> dayLabel(date, today) to list.sumOf { it.amountSubunits } }
 
-    val byMember = expenses
-        .groupBy { it.payerUserId }
-        .map { (payer, list) ->
-            val label = payerName(payer, nameByUser)
-            label to list.sumOf { it.amountSubunits }
-        }
+    val byMember =
+        expenses
+            .groupBy { it.payerUserId }
+            .map { (payer, list) ->
+                val label = payerName(payer, nameByUser)
+                label to list.sumOf { it.amountSubunits }
+            }
 
     val total = expenses.sumOf { it.amountSubunits }
     val count = expenses.size
     val perPerson = total / maxOf(1, members.size)
 
-    val balanceRows = balances.map { d ->
-        Triple(memberName(d.debtorUserId, nameByUser), memberName(d.creditorUserId, nameByUser), d.amountSubunits)
-    }
+    val balanceRows =
+        balances.map { d ->
+            Triple(memberName(d.debtorUserId, nameByUser), memberName(d.creditorUserId, nameByUser), d.amountSubunits)
+        }
 
     return GroupOverviewUi(
         groupName = name,
@@ -75,8 +79,12 @@ fun buildOverview(
     )
 }
 
-private fun payerName(payer: UserId?, nameByUser: Map<String, String>): String =
-    if (payer == null) "Outside" else nameByUser[payer.value] ?: "Outside"
+private fun payerName(
+    payer: UserId?,
+    nameByUser: Map<String, String>,
+): String = if (payer == null) "Outside" else nameByUser[payer.value] ?: "Outside"
 
-private fun memberName(userId: UserId, nameByUser: Map<String, String>): String =
-    nameByUser[userId.value] ?: "Someone"
+private fun memberName(
+    userId: UserId,
+    nameByUser: Map<String, String>,
+): String = nameByUser[userId.value] ?: "Someone"

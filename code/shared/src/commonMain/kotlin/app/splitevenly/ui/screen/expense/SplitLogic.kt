@@ -10,15 +10,21 @@ import kotlin.math.roundToLong
  * control caption; [wire] is the value persisted in `expense.split_mode` (and read back by the detail
  * screen). The order matches the design's segmented control.
  */
-enum class SplitMode(val label: String, val wire: String) {
+enum class SplitMode(
+    val label: String,
+    val wire: String,
+) {
     Even("Even", "EVEN"),
     Share("Share", "SHARE"),
     Percent("%", "PERCENT"),
-    Exact("Exact", "EXACT");
+    Exact("Exact", "EXACT"),
+    ;
 
     companion object {
         fun fromLabel(label: String): SplitMode = entries.firstOrNull { it.label == label } ?: Even
+
         fun fromWire(wire: String): SplitMode = entries.firstOrNull { it.wire == wire } ?: Even
+
         val labels: List<String> get() = entries.map { it.label }
     }
 }
@@ -38,7 +44,7 @@ data class RememberedSplit(
 
 fun rememberedSplitOf(last: ExpenseWithShares?): RememberedSplit {
     if (last == null || SplitMode.fromWire(last.expense.splitMode) != SplitMode.Percent) return RememberedSplit(SplitMode.Even)
-    val percents = last.shares.mapNotNull { s -> s.sharePercentage?.let { s.userId.value to format2dp(it) } }.toMap()
+    val percents = last.shares.mapNotNull { s -> s.sharePercentage?.let { s.userId.value to formatPercent(it) } }.toMap()
     return if (percents.isEmpty()) RememberedSplit(SplitMode.Even) else RememberedSplit(SplitMode.Percent, percents)
 }
 
@@ -79,22 +85,31 @@ fun splitOwed(
 ): Map<String, Long> {
     if (ids.isEmpty() || totalSubunits <= 0) return emptyMap()
     return when (mode) {
-        SplitMode.Even -> alloc(totalSubunits, ids.map { it to 1L })
+        SplitMode.Even -> {
+            alloc(totalSubunits, ids.map { it to 1L })
+        }
+
         SplitMode.Share -> {
             val weights = ids.map { it to (units[it] ?: 1).coerceAtLeast(0).toLong() }
             if (weights.sumOf { it.second } <= 0L) emptyMap() else alloc(totalSubunits, weights)
         }
+
         SplitMode.Percent -> {
             // 4-decimal precision: percentage × 10_000 = integer weight (AC-M2-004).
             val weights = ids.map { it to ((percents[it] ?: 0.0) * 10_000).roundToLong() }
             if (weights.sumOf { it.second } <= 0L) emptyMap() else alloc(totalSubunits, weights)
         }
-        SplitMode.Exact -> ids.associateWith { (exact[it] ?: 0L).coerceAtLeast(0L) }
+
+        SplitMode.Exact -> {
+            ids.associateWith { (exact[it] ?: 0L).coerceAtLeast(0L) }
+        }
     }
 }
 
-private fun alloc(total: Long, weights: List<Pair<String, Long>>): Map<String, Long> =
-    allocate(total, weights.map { (id, w) -> UserId(id) to w }).mapKeys { it.key.value }
+private fun alloc(
+    total: Long,
+    weights: List<Pair<String, Long>>,
+): Map<String, Long> = allocate(total, weights.map { (id, w) -> UserId(id) to w }).mapKeys { it.key.value }
 
 /** One participant's computed owed amount plus the raw input that produced it (for re-rendering). */
 data class SplitShareInput(
@@ -119,38 +134,47 @@ data class AddExpenseSubmit(
 )
 
 /** Sum of typed percentages in hundredths-of-a-percent (so an exact 100% reads as `10_000`). */
-fun percentTotalScaled(ids: List<String>, percents: Map<String, Double>): Long =
-    ids.sumOf { ((percents[it] ?: 0.0) * 100).roundToLong() }
+fun percentTotalScaled(
+    ids: List<String>,
+    percents: Map<String, Double>,
+): Long = ids.sumOf { ((percents[it] ?: 0.0) * 100).roundToLong() }
 
 /** Sum of the typed exact amounts (subunits). */
-fun exactTotalSubunits(ids: List<String>, exact: Map<String, Long>): Long =
-    ids.sumOf { exact[it] ?: 0L }
+fun exactTotalSubunits(
+    ids: List<String>,
+    exact: Map<String, Long>,
+): Long = ids.sumOf { exact[it] ?: 0L }
 
 /**
- * Adjusts [percents] so the [ids] sum to exactly 100.00%, returning the new map. A shortfall is spread
- * across the participants still at 0% (or everyone if none are zero); an overshoot is rebalanced across
- * everyone. Works in hundredths so the result is exact to two decimals. Also seeds an even split when
- * called with no prior percentages.
+ * An even split in whole percentages, summing to exactly 100: 34, 33, 33 for three people. The leftover
+ * points go to the first ids, so the order the screen lists people in decides who carries them.
  */
-fun distributeRemainder(ids: List<String>, percents: Map<String, Double>): Map<String, Double> {
-    if (ids.isEmpty()) return percents
-    val scaled = ids.associateWith { ((percents[it] ?: 0.0) * 100).roundToLong() }.toMutableMap()
-    val remainder = 10_000L - scaled.values.sum()
-    if (remainder == 0L) return scaled.mapValues { it.value / 100.0 }
+fun evenWholePercents(ids: List<String>): Map<String, Double> {
+    if (ids.isEmpty()) return emptyMap()
+    val per = 100 / ids.size
+    val extra = 100 % ids.size
+    return ids.mapIndexed { i, id -> id to (per + if (i < extra) 1 else 0).toDouble() }.toMap()
+}
 
-    val targets = if (remainder > 0) ids.filter { scaled[it] == 0L }.ifEmpty { ids } else ids
-    val per = remainder / targets.size
-    var leftover = remainder - per * targets.size // same sign as remainder, |leftover| < targets.size
-    targets.forEach { id ->
-        var add = per
-        if (leftover != 0L) {
-            val step = if (leftover > 0) 1L else -1L
-            add += step
-            leftover -= step
-        }
-        scaled[id] = (scaled.getValue(id) + add).coerceAtLeast(0L)
-    }
-    return scaled.mapValues { it.value / 100.0 }
+/** A percentage as people type it: "60" for a whole number, two decimals only for a legacy split that has them. */
+fun formatPercent(value: Double): String {
+    val scaled = (value * 100).roundToLong()
+    return if (scaled % 100 == 0L) (scaled / 100).toString() else format2dp(value)
+}
+
+/**
+ * Keeps a percentage field to a whole number from 0 to 100. Anything after a decimal point is dropped, so
+ * editing an older "33.33" lands on "33" rather than "3333".
+ */
+internal fun sanitizeWholePercent(text: String): String {
+    val whole =
+        text
+            .substringBefore('.')
+            .filter { it.isDigit() }
+            .take(3)
+            .trimStart('0')
+    val n = whole.toIntOrNull() ?: return if (text.startsWith("0")) "0" else ""
+    return n.coerceAtMost(100).toString()
 }
 
 /** Two-decimal formatter (no platform `String.format` in commonMain). For non-negative values. */
@@ -182,7 +206,10 @@ internal fun parseAmountSubunits(text: String): Long {
 }
 
 /** Even split with largest-remainder distribution (first `rem` ids get +1 subunit). Sums to total. */
-internal fun evenSplit(totalSubunits: Long, ids: List<String>): Map<String, Long> {
+internal fun evenSplit(
+    totalSubunits: Long,
+    ids: List<String>,
+): Map<String, Long> {
     if (ids.isEmpty() || totalSubunits <= 0) return emptyMap()
     val base = totalSubunits / ids.size
     val rem = (totalSubunits % ids.size).toInt()

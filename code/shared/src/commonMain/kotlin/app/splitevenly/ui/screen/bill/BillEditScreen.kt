@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.core.time.localToday
 import app.splitevenly.domain.expense.perUnitSubunits
+import app.splitevenly.domain.people.duplicateNameMessage
+import app.splitevenly.domain.people.duplicateNameOf
 import app.splitevenly.platform.PickSource
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvButton
@@ -65,9 +67,11 @@ import app.splitevenly.ui.components.EvField
 import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvKeyboardDoneBar
 import app.splitevenly.ui.components.EvModalScaffold
+import app.splitevenly.ui.components.EvNameMatches
 import app.splitevenly.ui.components.EvSheetScaffold
 import app.splitevenly.ui.components.EvTextField
 import app.splitevenly.ui.components.EvTopBar
+import app.splitevenly.ui.components.NameMatchUi
 import app.splitevenly.ui.components.StatusBarScrim
 import app.splitevenly.ui.components.bringIntoViewOnFocus
 import app.splitevenly.ui.components.currencySymbol
@@ -790,6 +794,7 @@ fun BillEditScreen(
 
         if (showAddDialog) {
             var newName by remember { mutableStateOf("") }
+            var nameError by remember { mutableStateOf<String?>(null) }
             val closeAdd = {
                 showAddDialog = false
                 addingPayer = false
@@ -807,15 +812,44 @@ fun BillEditScreen(
                     fontSize = 13.sp,
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
-                EvField("Name") { EvTextField(newName, { newName = it }, placeholder = "e.g. Bob") }
+                EvField("Name") {
+                    EvTextField(newName, {
+                        newName = it
+                        nameError = null
+                    }, placeholder = "e.g. Bob")
+                }
+                EvNameMatches(
+                    typed = newName,
+                    people = participants.map { NameMatchUi(it.userId, it.name) },
+                    caption = "Already in this group",
+                    pickLabel = "Pick",
+                    onPick = {
+                        // Already in the group: put them on the bill instead of making a second person.
+                        if (addingPayer) payerId = it.userId
+                        selectTo(effectiveSelected + it.userId)
+                        closeAdd()
+                    },
+                )
+                nameError?.let { Text(it, color = c.danger, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
                 Box(Modifier.fillMaxWidth().padding(top = 16.dp)) {
                     EvButton("Add", {
-                        if (newName.isNotBlank()) {
-                            if (addingPayer) pendingPayerName = newName.trim()
-                            onAddPerson(newName.trim())
-                            closeAdd()
+                        val taken = duplicateNameOf(newName, participants.map { it.name })
+                        when {
+                            newName.isBlank() -> {
+                                nameError = "Type a name first."
+                            }
+
+                            taken != null -> {
+                                nameError = duplicateNameMessage(taken)
+                            }
+
+                            else -> {
+                                if (addingPayer) pendingPayerName = newName.trim()
+                                onAddPerson(newName.trim())
+                                closeAdd()
+                            }
                         }
-                    }, enabled = newName.isNotBlank())
+                    })
                 }
                 Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                     EvButton("Cancel", closeAdd, variant = ButtonVariant.Dismiss)
@@ -1159,7 +1193,7 @@ private fun StepBtn(
 private const val AUTO_SAVE_DEBOUNCE_MS = 700L
 private const val SAVED_CARD_HOLD_MS = 2500L
 
-/** The small centered "Changes saved..." card. Muted so it confirms without competing with the form. */
+/** The small centered "Changes saved..." card. Blue-tinted: the muted grey one went unnoticed (owner call 2026-12-01). */
 @Composable
 private fun SavedCard(modifier: Modifier = Modifier) {
     val c = EvenlyTheme.colors
@@ -1167,11 +1201,11 @@ private fun SavedCard(modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(c.surface)
+            .background(c.blueTint)
             .padding(vertical = 10.dp, horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text("Changes saved...", color = c.ink2, fontSize = 13.sp, textAlign = TextAlign.Center)
+        Text("Changes saved...", color = c.blueText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 

@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.splitevenly.domain.people.Person
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.people.normalizeName
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.EvAvatar
@@ -76,7 +77,7 @@ fun KnownPeopleList(
             ) {
                 EvAvatar(k.name, size = AvatarSize.Sm)
                 Column(Modifier.weight(1f)) {
-                    Text(k.name, style = t.itemTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(capitalizeName(k.name), style = t.itemTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (k.where.isNotEmpty()) {
                         Text(
                             k.where,

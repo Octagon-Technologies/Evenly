@@ -21,6 +21,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.domain.expense.ExpenseCategory
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvAvatar
@@ -32,7 +33,11 @@ import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.theme.EvenlyTheme
 
 /** A member offered in the filter sheet's "Paid by" group. */
-data class FilterMemberUi(val id: String, val name: String, val me: Boolean = false)
+data class FilterMemberUi(
+    val id: String,
+    val name: String,
+    val me: Boolean = false,
+)
 
 /**
  * 7 · Filter sheet (design/src/screens-group2.jsx) — wired (F6). Edits a [GroupFilter] draft; [countFor]
@@ -59,7 +64,7 @@ fun FilterSheet(
                     FilterGroup("Paid by") {
                         members.forEach { m ->
                             EvParticipantChip(
-                                m.name,
+                                capitalizeName(m.name),
                                 selected = draft.payerUserId == m.id,
                                 leading = { EvAvatar(m.name, me = m.me, size = AvatarSize.Xs) },
                                 onClick = { draft = draft.copy(payerUserId = if (draft.payerUserId == m.id) null else m.id) },
@@ -84,7 +89,10 @@ fun FilterSheet(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EvButton("Reset", { draft = GroupFilter(); onReset() }, variant = ButtonVariant.Secondary, modifier = Modifier.weight(1f))
+                    EvButton("Reset", {
+                        draft = GroupFilter()
+                        onReset()
+                    }, variant = ButtonVariant.Secondary, modifier = Modifier.weight(1f))
                     EvButton("Show $count ${if (count == 1) "result" else "results"}", { onApply(draft) }, modifier = Modifier.weight(1f))
                 }
             }
@@ -94,7 +102,10 @@ fun FilterSheet(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FilterGroup(label: String, content: @Composable FlowRowScope.() -> Unit) {
+private fun FilterGroup(
+    label: String,
+    content: @Composable FlowRowScope.() -> Unit,
+) {
     val c = EvenlyTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)

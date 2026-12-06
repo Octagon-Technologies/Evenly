@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvAvatar
@@ -90,13 +91,19 @@ internal fun ServingsSheet(
             Text("Tap a name for each serving", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text(
                 if (item.leftQty > 0) "${item.assignedQty} of ${item.quantity} assigned" else "All ${item.quantity} assigned",
-                color = if (item.leftQty > 0) c.warning else c.ink3, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
+                color = if (item.leftQty > 0) c.warning else c.ink3,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
 
         Column(
-            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             slots.forEachIndexed { index, members ->
@@ -123,7 +130,12 @@ internal fun ServingsSheet(
 
 /** A compact "big number over small label" figure used in the sheet header (servings / each / total). */
 @Composable
-private fun StatTile(label: String, value: String, modifier: Modifier = Modifier, mono: Boolean = false) {
+private fun StatTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    mono: Boolean = false,
+) {
     val c = EvenlyTheme.colors
     Column(
         modifier.clip(RoundedCornerShape(12.dp)).background(c.surface).padding(vertical = 10.dp),
@@ -151,7 +163,9 @@ private fun ServingCard(
     val c = EvenlyTheme.colors
     val shape = RoundedCornerShape(12.dp)
     Column(
-        Modifier.fillMaxWidth().clip(shape)
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
             .background(if (expanded) c.surface else c.page)
             .border(1.dp, if (expanded) c.blueTint2 else c.border, shape)
             .clickable(onClick = onToggleExpand)
@@ -159,19 +173,36 @@ private fun ServingCard(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Serving ${index + 1}", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(0.55f))
+            Text(
+                "Serving ${index + 1}",
+                color = c.ink,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(0.55f),
+            )
             if (members.isEmpty()) {
                 // Bigger + accented so the "this is where you assign" affordance is obvious in the sheet.
                 Text(
-                    "Tap to assign", color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    "Tap to assign",
+                    color = c.blueText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
                     textAlign = androidx.compose.ui.text.style.TextAlign.End,
                     modifier = Modifier.weight(0.45f),
                 )
             } else {
-                val names = participants.filter { it.userId in members }.joinToString(", ") { if (it.isMe) "You" else it.name }
+                val names =
+                    participants.filter { it.userId in members }.joinToString(
+                        ", ",
+                    ) { if (it.isMe) "You" else capitalizeName(it.name) }
                 Text(
-                    names, color = c.blueText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    names,
+                    color = c.blueText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(0.4f),
                 )
             }
@@ -181,7 +212,8 @@ private fun ServingCard(
                 participants.forEach { p ->
                     val on = p.userId in members
                     EvParticipantChip(
-                        if (p.isMe) "You" else p.name, selected = on,
+                        if (p.isMe) "You" else capitalizeName(p.name),
+                        selected = on,
                         leading = { EvAvatar(p.name, me = p.isMe, size = AvatarSize.Xs) },
                         trailing = if (on) ({ EvIcon(EvIcons.Check, size = 14.dp) }) else null,
                         onClick = { onToggleMember(p.userId) },

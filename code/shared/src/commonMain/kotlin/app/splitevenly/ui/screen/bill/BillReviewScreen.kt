@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,11 +28,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.domain.expense.ItemStatus
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.BannerVariant
 import app.splitevenly.ui.components.ButtonVariant
@@ -194,15 +195,15 @@ fun BillReviewScreen(
         }
         Column(Modifier.fillMaxWidth().topHairline(c.border).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.complete) {
-                EvButton(if (busy) "Saving…" else "Finish splitting", onFinish, enabled = !busy)
+                EvButton("Finish splitting", onFinish, loading = busy)
             } else {
                 Column {
-                    Text("Are you done picking your own dishes", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("You and other group members can pick the rest later.", color = c.ink2, fontSize = 12.5.sp)
+                    Text("Picked all of yours?", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Others can pick theirs later.", color = c.ink2, fontSize = 14.sp)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EvButton(
-                        "I'll finish later",
+                        "Not yet",
                         onPickMoreLater,
                         modifier = Modifier.weight(1f),
                         variant = ButtonVariant.Tonal,
@@ -210,11 +211,11 @@ fun BillReviewScreen(
                         fillMaxWidth = false,
                     )
                     EvButton(
-                        if (busy) "Saving…" else "Yes",
+                        "Yes, I'm done",
                         onPickedAllMine,
                         modifier = Modifier.weight(1f),
-                        enabled = !busy,
                         fillMaxWidth = false,
+                        loading = busy,
                     )
                 }
             }
@@ -292,15 +293,15 @@ private fun StillNeedsSomeone(
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 11.dp, bottom = 4.dp)) {
             Text(
                 "Still needs someone",
-                color = c.warning,
-                fontSize = 14.sp,
+                color = c.ink,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 moneySubunits(state.notAssignedSubunits, state.currency),
-                color = c.warning,
-                fontSize = 14.sp,
+                color = c.ink,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = EvenlyTheme.monoFamily,
             )
@@ -331,7 +332,7 @@ private fun StillNeedsSomeone(
                             else -> money
                         },
                         color = c.ink2,
-                        fontSize = 12.sp,
+                        fontSize = 13.5.sp,
                     )
                 }
                 Text(
@@ -374,9 +375,14 @@ private fun TotalsCard(
                 ) {
                     EvAvatar(p.name, me = p.isMe, size = AvatarSize.Sm)
                     Column(Modifier.weight(1f)) {
-                        Text(if (p.isMe) "You" else p.name, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (p.isMe) "You" else capitalizeName(p.name),
+                            color = c.ink,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                         if (p.itemsLine.isNotEmpty() && !state.complete) {
-                            Text(p.itemsLine, color = c.ink2, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(p.itemsLine, color = c.ink2, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Text(
@@ -441,7 +447,7 @@ private fun AssignmentsList(
                     Text(
                         item.assigneeLine(),
                         color = if (item.status == ItemStatus.RESOLVED) c.ink2 else c.warning,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         textAlign = TextAlign.End,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

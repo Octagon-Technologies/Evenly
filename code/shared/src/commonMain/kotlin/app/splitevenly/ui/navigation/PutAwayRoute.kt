@@ -83,11 +83,8 @@ fun PutAwayRoute(
         onOpen = { g -> if (g.quick != null) onOpenQuickSplit(g.id, g.quick.expenseId) else onOpenGroup(g.id) },
         onUnarchive = { id ->
             val me = userId ?: return@PutAwayScreen
-            val name = (content?.archived.orEmpty()).firstOrNull { it.id == id }?.name
-            scope.launch {
-                groups.setArchived(GroupId(id), me, archived = false)
-                message = "${name ?: "It"} is back on Home"
-            }
+            // No toast: the row leaving this list is the confirmation.
+            scope.launch { groups.setArchived(GroupId(id), me, archived = false) }
         },
         onRestoreDeleted = { id ->
             val me = userId ?: return@PutAwayScreen
@@ -95,8 +92,8 @@ fun PutAwayRoute(
             scope.launch {
                 message =
                     when (groups.restoreGroup(GroupId(id), me)) {
-                        is AppResult.Ok -> "${name ?: "It"} is back for everyone"
-                        is AppResult.Err -> "Couldn't restore that. Please try again."
+                        is AppResult.Ok -> "${name ?: "It"} restored"
+                        is AppResult.Err -> "Couldn't restore ${name ?: "that"}. Try again."
                     }
             }
         },

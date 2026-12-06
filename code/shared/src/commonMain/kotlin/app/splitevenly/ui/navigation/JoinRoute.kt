@@ -12,6 +12,7 @@ import app.splitevenly.core.error.AppResult
 import app.splitevenly.data.claim.PlaceholderClaimCoordinator
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.group.Group
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.platform.AnalyticsEvents
 import app.splitevenly.platform.EvAnalytics
@@ -106,7 +107,9 @@ fun JoinRoute(
                     onOpenGroup(r.value.id.value)
                 }
 
-                is AppResult.Err -> Unit
+                is AppResult.Err -> {
+                    Unit
+                }
             }
         }
     }
@@ -125,7 +128,7 @@ fun JoinRoute(
         JoinGroupSheet(
             groupName = g?.name ?: if (resolved) "" else "Checking invite…",
             emoji = g?.emoji ?: "🔗",
-            memberNames = members.map { it.displayName?.takeIf { n -> n.isNotBlank() } ?: "Member" },
+            memberNames = members.map { capitalizeName(it.displayName?.takeIf { n -> n.isNotBlank() } ?: "Member") },
             found = g != null || !resolved,
             onDismiss = onDismiss,
             onJoin = { if (names.isNotEmpty()) askingNames = true else join(null) },

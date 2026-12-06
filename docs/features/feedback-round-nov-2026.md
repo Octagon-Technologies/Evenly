@@ -220,6 +220,11 @@ same `person_links` rows the person page writes; Dismiss writes the existing `NO
 never comes back. Same matching rule as today: exact name only, hand-typed names only, never two real accounts,
 never two people from the same group. Mock it.
 
+**Revised 2026-12-01** (`design/brainstorm/same-name-and-known-people.html`, option 1A). The card asks **"Are
+these the same Purity?"** with no description, then one tinted row per person: "in" + their first group as a
+chip + every other group as an emoji, and what they owe on the right. Tapping a row lists all their groups
+in place. Buttons are **Different people** and **Same person**; what each writes is unchanged.
+
 ---
 
 ### W9 · "I signed up. Where are my books?" (design first, no session yet)

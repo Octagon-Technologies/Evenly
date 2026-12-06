@@ -179,12 +179,10 @@ fun MagicLinkScreen(
                     val usePassword = showPasswordField && password.isNotEmpty()
                     EvButton(
                         onClick = { if (usePassword) onPasswordSignIn(email, password) else onSend(email) },
-                        enabled = state != MagicLinkState.Loading && email.contains("@"),
+                        enabled = email.contains("@"),
+                        loading = state == MagicLinkState.Loading,
                     ) {
-                        if (state == MagicLinkState.Loading) {
-                            EvSpinner(size = 18.dp)
-                            Text("Signing in…", color = LocalContentColor.current)
-                        } else {
+                        run {
                             EvIcon(EvIcons.Send, size = 20.dp, tint = LocalContentColor.current)
                             Text(
                                 if (usePassword) "Sign in" else "Email me a code",

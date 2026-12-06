@@ -30,14 +30,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.domain.expense.GroupCategory
+import app.splitevenly.domain.people.capitalizeName
+import app.splitevenly.domain.people.duplicateNameMessage
+import app.splitevenly.domain.people.duplicateNameOf
 import app.splitevenly.platform.PickSource
 import app.splitevenly.ui.components.AvatarSize
-import app.splitevenly.ui.components.EvAvatar
 import app.splitevenly.ui.components.ButtonVariant
+import app.splitevenly.ui.components.EvAvatar
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvField
 import app.splitevenly.ui.components.EvModalScaffold
+import app.splitevenly.ui.components.EvNameMatches
 import app.splitevenly.ui.components.EvTextField
+import app.splitevenly.ui.components.NameMatchUi
 import app.splitevenly.ui.components.currencySymbol
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
@@ -51,14 +56,55 @@ private val CurrencyChoices = listOf("USD", "EUR", "GBP", "MXN", "CAD", "AUD", "
 
 /** Creates a placeholder member from a typed name (also reachable from inside the payer sheet). */
 @Composable
-internal fun AddParticipantSheet(onAdd: (String) -> Unit, onDismiss: () -> Unit, title: String = "Add a participant") {
+internal fun AddParticipantSheet(
+    onAdd: (String) -> Unit,
+    onDismiss: () -> Unit,
+    title: String = "Add a participant",
+    existing: List<NameMatchUi> = emptyList(),
+    // Picking someone who is already in the group selects them rather than making a second person.
+    onPickExisting: (String) -> Unit = {},
+) {
     val c = EvenlyTheme.colors
     var newName by remember { mutableStateOf("") }
+    // Shown after a tap on Add, cleared as soon as the name changes: the button stays live and explains itself.
+    var error by remember { mutableStateOf<String?>(null) }
     EvModalScaffold(onDismiss = onDismiss) {
         Text(title, color = c.ink, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 12.dp))
-        EvField("Name") { EvTextField(newName, { newName = it }, placeholder = "e.g. Bob") }
+        EvField("Name") {
+            EvTextField(newName, {
+                newName = it
+                error = null
+            }, placeholder = "e.g. Bob")
+        }
+        EvNameMatches(
+            typed = newName,
+            people = existing,
+            caption = "Already in this group",
+            pickLabel = "Pick",
+            onPick = {
+                onPickExisting(it.userId)
+                onDismiss()
+            },
+        )
+        error?.let { Text(it, color = c.danger, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
         Box(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-            EvButton("Add", { if (newName.isNotBlank()) { onAdd(newName.trim()); onDismiss() } }, enabled = newName.isNotBlank())
+            EvButton("Add", {
+                val taken = duplicateNameOf(newName, existing.map { it.name })
+                when {
+                    newName.isBlank() -> {
+                        error = "Type a name first."
+                    }
+
+                    taken != null -> {
+                        error = duplicateNameMessage(taken)
+                    }
+
+                    else -> {
+                        onAdd(newName.trim())
+                        onDismiss()
+                    }
+                }
+            })
         }
         Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
             EvButton("Cancel", onDismiss, variant = ButtonVariant.Dismiss)
@@ -68,45 +114,92 @@ internal fun AddParticipantSheet(onAdd: (String) -> Unit, onDismiss: () -> Unit,
 
 /** Source picker for a locally-attached receipt in the divide flow. */
 @Composable
-internal fun ReceiptSourceSheet(onPick: (PickSource) -> Unit, onDismiss: () -> Unit) {
+internal fun ReceiptSourceSheet(
+    onPick: (PickSource) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val c = EvenlyTheme.colors
     EvModalScaffold(onDismiss = onDismiss) {
         Text("Add a receipt", color = c.ink, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
-        Text("Attach a photo or PDF. It uploads after you save.", color = c.ink2, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
-        ReceiptSourceRow(EvIcons.Image, "Photos") { onDismiss(); onPick(PickSource.Photos) }
-        ReceiptSourceRow(EvIcons.Archive, "Files (image or PDF)") { onDismiss(); onPick(PickSource.Files) }
-        ReceiptSourceRow(EvIcons.Camera, "Take a photo") { onDismiss(); onPick(PickSource.Camera) }
+        Text(
+            "Attach a photo or PDF. It uploads after you save.",
+            color = c.ink2,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        ReceiptSourceRow(EvIcons.Image, "Photos") {
+            onDismiss()
+            onPick(PickSource.Photos)
+        }
+        ReceiptSourceRow(EvIcons.Archive, "Files (image or PDF)") {
+            onDismiss()
+            onPick(PickSource.Files)
+        }
+        ReceiptSourceRow(EvIcons.Camera, "Take a photo") {
+            onDismiss()
+            onPick(PickSource.Camera)
+        }
     }
 }
 
 /** Source picker for the itemized body's receipt *scan* (the extracted items pre-fill the list). */
 @Composable
-internal fun ScanSourceSheet(onScan: (PickSource) -> Unit, onDismiss: () -> Unit) {
+internal fun ScanSourceSheet(
+    onScan: (PickSource) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val c = EvenlyTheme.colors
     EvModalScaffold(onDismiss = onDismiss) {
         Text("Scan the bill", color = c.ink, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
         Text(
             "A restaurant check or store receipt with line items. We'll pull them out for you, several pages read as one bill.",
-            color = c.ink2, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp),
+            color = c.ink2,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(bottom = 8.dp),
         )
-        ScanSourceRow(EvIcons.Image, "Photos") { onDismiss(); onScan(PickSource.Photos) }
-        ScanSourceRow(EvIcons.Archive, "Files (image or PDF)") { onDismiss(); onScan(PickSource.Files) }
-        ScanSourceRow(EvIcons.Camera, "Take a photo") { onDismiss(); onScan(PickSource.Camera) }
+        ScanSourceRow(EvIcons.Image, "Photos") {
+            onDismiss()
+            onScan(PickSource.Photos)
+        }
+        ScanSourceRow(EvIcons.Archive, "Files (image or PDF)") {
+            onDismiss()
+            onScan(PickSource.Files)
+        }
+        ScanSourceRow(EvIcons.Camera, "Take a photo") {
+            onDismiss()
+            onScan(PickSource.Camera)
+        }
     }
 }
 
 @Composable
-internal fun CurrencySheet(currency: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun CurrencySheet(
+    currency: String,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val c = EvenlyTheme.colors
     EvModalScaffold(onDismiss = onDismiss) {
         Text("Expense currency", color = c.ink, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 12.dp))
         CurrencyChoices.forEach { code ->
             Row(
-                Modifier.fillMaxWidth().clickable { onPick(code); onDismiss() }.padding(vertical = 12.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        onPick(code)
+                        onDismiss()
+                    }.padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(code, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = EvenlyTheme.monoFamily, modifier = Modifier.width(48.dp))
+                Text(
+                    code,
+                    color = c.ink,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = EvenlyTheme.monoFamily,
+                    modifier = Modifier.width(48.dp),
+                )
                 Text(currencySymbol(code), color = c.ink2, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 if (code == currency) EvIcon(EvIcons.Check, size = 18.dp, tint = c.blueText)
             }
@@ -135,19 +228,28 @@ internal fun CategorySheet(
                         val tint = Color(cat.colorHex)
                         val shape = RoundedCornerShape(12.dp)
                         Row(
-                            Modifier.weight(1f).clip(shape)
+                            Modifier
+                                .weight(1f)
+                                .clip(shape)
                                 .background(if (on) tint.copy(alpha = 0.12f) else c.page)
                                 .border(if (on) 2.dp else 1.dp, if (on) tint else c.borderStrong, shape)
                                 .clickable {
                                     onPick(if (on) null else cat.key)
                                     onDismiss()
-                                }
-                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                                }.padding(horizontal = 12.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             EvIcon(CategoryCatalog.icon(cat.iconToken), size = 18.dp, tint = tint)
-                            Text(cat.label, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                cat.label,
+                                color = c.ink,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                             if (on) EvIcon(EvIcons.Check, size = 15.dp, tint = tint)
                         }
                     }
@@ -176,15 +278,23 @@ internal fun PayerSheet(
         Text("Who paid?", color = c.ink, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 12.dp))
         participants.forEach { p ->
             Row(
-                Modifier.fillMaxWidth().clickable {
-                    onPickMember(p.userId)
-                    onDismiss()
-                }.padding(vertical = 12.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        onPickMember(p.userId)
+                        onDismiss()
+                    }.padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 EvAvatar(p.name, me = p.isMe, size = AvatarSize.Sm)
-                Text(p.name, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(
+                    capitalizeName(p.name),
+                    color = c.ink,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
                 if (p.userId == effectivePayerId) EvIcon(EvIcons.Check, size = 18.dp, tint = c.blueText)
             }
         }
@@ -192,14 +302,25 @@ internal fun PayerSheet(
         // exist first, and this covers "the payer isn't in the group yet".
         Box(Modifier.topHairline(c.border)) {
             Row(
-                Modifier.fillMaxWidth().clickable { onDismiss(); onAddSomeoneNew() }.padding(vertical = 12.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        onDismiss()
+                        onAddSomeoneNew()
+                    }.padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(Modifier.size(28.dp).clip(RoundedCornerShape(99.dp)).background(c.blueTint), contentAlignment = Alignment.Center) {
                     EvIcon(EvIcons.Plus, size = 15.dp, tint = c.blueText)
                 }
-                Text("Add someone new", color = c.blueText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(
+                    "Add someone new",
+                    color = c.blueText,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
@@ -207,10 +328,18 @@ internal fun PayerSheet(
 
 /** A tappable source row in the "Add a receipt" sheet (Photos / Files / Camera). */
 @Composable
-private fun ReceiptSourceRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun ReceiptSourceRow(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
     val c = EvenlyTheme.colors
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp),
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

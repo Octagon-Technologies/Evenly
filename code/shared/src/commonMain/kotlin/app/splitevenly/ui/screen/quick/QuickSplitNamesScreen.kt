@@ -42,13 +42,19 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.splitevenly.domain.expense.expenseDateChipLabel
 import app.splitevenly.domain.group.NameSuggestion
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.people.normalizeName
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvIconButton
+import app.splitevenly.ui.components.EvNameMatches
 import app.splitevenly.ui.components.EvTextField
 import app.splitevenly.ui.components.EvTopBar
+import app.splitevenly.ui.components.NameMatchUi
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
+import app.splitevenly.ui.screen.people.PlaceUi
+import app.splitevenly.ui.screen.people.PlacesList
+import app.splitevenly.ui.screen.people.PlacesSummary
 import app.splitevenly.ui.theme.EvenlyTheme
 import kotlinx.coroutines.flow.first
 
@@ -111,8 +117,8 @@ fun QuickSplitNamesScreen(
     fun add(entry: QuickName): Boolean {
         val name = entry.name.trim()
         if (name.isEmpty()) return false
-        if (names.any { it.name.equals(name, ignoreCase = true) } || name.equals("you", ignoreCase = true)) {
-            hint = "$name is already on the list."
+        if (names.any { normalizeName(it.name) == normalizeName(name) } || normalizeName(name) == "you") {
+            hint = "${capitalizeName(name)} is already on the list. Two people can't have the same name, so add a last name or initial."
             return false
         }
         onAdd(entry.copy(name = name.take(MAX_NAME_LENGTH)))
@@ -164,7 +170,7 @@ fun QuickSplitNamesScreen(
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NameChip("You", onRemove = null)
-                names.forEachIndexed { i, n -> NameChip(n.name, onRemove = { onRemove(i) }) }
+                names.forEachIndexed { i, n -> NameChip(capitalizeName(n.name), onRemove = { onRemove(i) }) }
             }
             EvTextField(
                 value = draft,
@@ -195,11 +201,24 @@ fun QuickSplitNamesScreen(
                 // Return adds the name and keeps the keyboard up for the next one; on an empty field it closes it.
                 onDone = { if (draft.isBlank()) focusManager.clearFocus() else commit() },
             )
+            // A name already on this list: the same person (nothing to add) or someone else with that name,
+            // who then needs a last name or initial, since the bill can't hold the same name twice.
+            EvNameMatches(
+                typed = draft,
+                people = names.mapIndexed { i, n -> NameMatchUi("list:$i", n.name) },
+                caption = "Already on this list",
+                pickLabel = "Same person",
+                onPick = {
+                    hint = "${capitalizeName(it.name)} is already on the list."
+                    lastAdded = draft
+                    draft = ""
+                },
+            )
             (hint ?: error)?.let { Text(it, color = c.owe, fontSize = 13.sp) }
             if (suggestions.isNotEmpty()) {
                 Column {
                     suggestions.forEach { s ->
-                        SuggestionRow(s, dateLabel = if (today.isEmpty()) s.billDate else expenseDateChipLabel(s.billDate, today)) {
+                        SuggestionRow(s, dateLabel = { d -> if (today.isEmpty()) d else expenseDateChipLabel(d, today) }) {
                             add(QuickName(s.name, sameAs = s.userId))
                         }
                     }
@@ -218,7 +237,6 @@ fun QuickSplitNamesScreen(
             EvButton(
                 text =
                     when {
-                        busy -> "Setting it up…"
                         count == 1 -> "Next: add the bill"
                         else -> "Next: add the bill · $count people"
                     },
@@ -234,21 +252,34 @@ fun QuickSplitNamesScreen(
                         else -> onNext()
                     }
                 },
+                loading = busy,
             )
         }
     }
 }
 
-/** One earlier person (§2.8): name, then one chip with their last bill and its date, then Add. */
+/**
+ * One earlier person (§2.8): name, then "from" with their first group as a chip and every other place as an
+ * emoji, then Add. Tapping the person (not Add) lists every place instead; with only one place it adds.
+ */
 @Composable
 private fun SuggestionRow(
     s: NameSuggestion,
-    dateLabel: String,
+    dateLabel: (String) -> String,
     onAdd: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
+    val places =
+        s.places
+            .map { PlaceUi(it.emoji, it.name, it.billDate?.let(dateLabel)) }
+            .ifEmpty { listOf(PlaceUi("", s.billTitle, dateLabel(s.billDate))) }
+    val expandable = places.size > 1
+    var open by remember(s.userId) { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onAdd).padding(vertical = 7.dp),
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button) { if (expandable) open = !open else onAdd() }
+            .padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -256,26 +287,18 @@ private fun SuggestionRow(
             Text(s.name.take(1).uppercase(), color = c.blueText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
         Column(Modifier.weight(1f)) {
-            Text(s.name, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val chip = RoundedCornerShape(8.dp)
-            Row(
-                Modifier
-                    .padding(top = 4.dp)
-                    .clip(chip)
-                    .background(c.page)
-                    .border(1.dp, c.border, chip)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            ) {
-                // The title gives way to the date: a long title truncates, the date never does.
-                Text(
-                    s.billTitle,
-                    color = c.ink3,
-                    fontSize = 12.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Text(" · $dateLabel", color = c.ink3, fontSize = 12.5.sp, maxLines = 1)
+            Text(
+                capitalizeName(s.name),
+                color = c.ink,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (open) {
+                PlacesList(places, Modifier.padding(top = 4.dp))
+            } else {
+                PlacesSummary("from", places, Modifier.padding(top = 4.dp))
             }
         }
         Text(
@@ -283,7 +306,12 @@ private fun SuggestionRow(
             color = c.blueText,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(c.blueTint).padding(horizontal = 14.dp, vertical = 7.dp),
+            modifier =
+                Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(c.blueTint)
+                    .clickable(role = Role.Button, onClick = onAdd)
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
         )
     }
 }
