@@ -42,7 +42,8 @@
   {#if sub}<div class="sub">{sub}</div>{/if}
 </div>
 
-{#if showProof && header.participantCount > 0}
+<!-- Claim progress means nothing on a bill with no items to claim. -->
+{#if showProof && header.participantCount > 0 && header.itemCount > 0}
   <div class="prog" style="margin-bottom:14px">
     <div
       class="trk"

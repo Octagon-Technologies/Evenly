@@ -579,8 +579,43 @@ body {
 .btn--off {
   opacity: 0.42;
 }
+/*
+ * Working: the spinner takes the label's place and the button keeps its size, so nothing jumps and a
+ * second tap can't send it twice. Every `.btn` with `aria-busy` gets this; there is no per-button markup.
+ */
+.btn {
+  --spin-track: rgba(255, 255, 255, 0.35);
+  --spin-head: #fff;
+}
+.btn--ghost,
+.btn--tonal,
+.btn--text {
+  --spin-track: var(--blue-tint-2);
+  --spin-head: var(--blue);
+}
+.btn--danger {
+  --spin-track: var(--red-tint);
+  --spin-head: var(--red);
+}
 .btn[aria-busy='true'] {
-  opacity: 0.6;
+  position: relative;
+  color: transparent;
+  pointer-events: none;
+}
+.btn[aria-busy='true'] > * {
+  visibility: hidden;
+}
+.btn[aria-busy='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--spin-track);
+  border-top-color: var(--spin-head);
+  animation: spin 0.7s linear infinite;
 }
 
 /* ── inputs ──────────────────────────────────────────────────────────────────────────────── */

@@ -63,7 +63,7 @@
     {/if}
     <span class="proof__text">
       <b>{reading ? 'Reading…' : value ? 'Screenshot attached' : 'Add a screenshot'}</b>
-      <span>{value ? `${otherName} sees it with the payment. Tap to change it.` : `Optional. ${otherName} sees it with the payment.`}</span>
+      {#if !value}<span>Optional. {otherName} sees it with the payment.</span>{/if}
     </span>
   </button>
   {#if value}

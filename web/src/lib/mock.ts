@@ -111,7 +111,16 @@ function nextId(prefix: string): string {
   return `${prefix}-${state.seq}`;
 }
 
+/** `?mock&quick`: a one-time even split (the Airport Uber), nothing to claim, the guest still owes. */
+const QUICK = typeof location !== 'undefined' && new URLSearchParams(location.search).has('quick');
+
 function header() {
+  if (QUICK) {
+    return {
+      kind: 'quick', payerName: 'andrew chelimo', groupName: 'One-time', title: 'Airport Uber', currency: 'USD',
+      totalSubunits: 4960, itemCount: 0, claimedCount: 0, participantCount: 4,
+    };
+  }
   return {
     groupName: 'Ramen night',
     title: 'Tuk Tuk Kitchen',
@@ -227,7 +236,8 @@ function mockImage(label: string, sub: string, tint: string): string {
 // The Airport Uber: Purity paid her share back with a screenshot; Mo paid without one.
 {
   const uber = groupState.expenses.find((e) => e.id === 'gx-uber')!;
-  for (const [who, app, proof] of [['u-purity', 'ZELLE', true], ['u-mo', 'VENMO', false]] as const) {
+  // In `?quick` Purity has not paid yet, so the partial-payment path is the one on screen.
+  for (const [who, app, proof] of (QUICK ? [['u-mo', 'VENMO', false]] : [['u-purity', 'ZELLE', true], ['u-mo', 'VENMO', false]]) as Array<readonly [string, string, boolean]>) {
     const share = uber.shares.find((sh) => sh.userId === who)!;
     share.paid = share.owedSubunits;
     const id = `gp-${who}`;
@@ -259,7 +269,7 @@ function groupView(me: string) {
     readOnly: false,
     billTokens: groupState.expenses.some((e) => e.id === 'gx-ramen' && e.participantIds.includes(me)) ? { 'gx-ramen': 'mockmockmockmock' } : {},
     members: Object.entries(NAMES).map(([userId, name]) => ({ userId, name, isPlaceholder: userId !== 'u-andrew' })),
-    expenses: groupState.expenses.map((e) => ({
+    expenses: groupState.expenses.filter((e) => !QUICK || e.id === 'gx-uber').map((e) => ({
       ...e, payerOutsideName: null, categoryId: null, iClaimed: false, iAmDone: false,
       receipts: groupState.receipts[e.id] ?? [], comments: groupState.comments[e.id] ?? [],
       shares: e.shares.map((s) => ({ userId: s.userId, owedSubunits: s.owedSubunits, exactSubunits: s.exactSubunits,
@@ -384,6 +394,18 @@ export function installMockTransport(): void {
       }
 
       case 'bill':
+        if (QUICK) {
+          const uber = groupState.expenses.find((e) => e.id === 'gx-uber')!;
+          return {
+            expense: { id: 'gx-uber', title: 'Airport Uber', currency: 'USD', taxSubunits: 0, gratuitySubunits: 0, tipSubunits: 0,
+              tipSplitMode: 'EVEN', discountSubunits: 0, splitVersion: uber.splitVersion },
+            items: [], claims: [], shares: [], pendingEdits: [],
+            fixedShares: uber.shares.map((sh) => ({ userId: sh.userId, owedSubunits: sh.owedSubunits })),
+            participants: uber.shares.map((sh) => ({ userId: sh.userId, name: NAMES[sh.userId] ?? 'Someone', doneAt: null })),
+            namesByUser: NAMES,
+            payer: { userId: 'u-andrew', name: NAMES['u-andrew'], app: null, handle: null },
+          };
+        }
         return {
           expense: {
             id: 'e-ramen',

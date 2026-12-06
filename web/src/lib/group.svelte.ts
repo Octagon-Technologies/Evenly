@@ -187,15 +187,6 @@ export class GroupStore {
     });
   }
 
-  async comment(expenseId: string, body: string): Promise<string | null> {
-    return this.#write(async () => {
-      const res = await groupApi.comment(this.token, this.sessionToken, expenseId, body);
-      if (!res.ok) return "That didn't go through. Try again.";
-      capture('group_web_commented', {});
-      return null;
-    });
-  }
-
   async create(expense: NewExpense): Promise<{ problem: string | null; billToken: string | null }> {
     let billToken: string | null = null;
     const problem = await this.#write(async () => {
@@ -301,7 +292,7 @@ function refusal(res: GroupWriteResult): string {
     case 'UNSUPPORTED':
       return 'This one is split by items. Change the items on the bill itself.';
     case 'NAME_TAKEN':
-      return `${res.detail ?? 'That name'} is already in the group. Pick them from the list instead.`;
+      return `${res.detail ?? 'That name'} is already in the group, and two people can't have the same name. Pick them from the list, or add a last name or initial.`;
     case 'INVALID':
       return capitalise(res.detail ?? 'Something is missing.');
     case 'GONE':

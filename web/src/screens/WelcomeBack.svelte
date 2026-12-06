@@ -20,7 +20,9 @@
       <BillHeader
         header={store.header}
         title="Welcome back, {store.identity?.name ?? 'you'}"
-        sub="This phone remembers you, so there's nothing to set up. Straight to the food."
+        sub={store.header.itemCount === 0
+          ? "This phone remembers you, so there's nothing to set up."
+          : "This phone remembers you, so there's nothing to set up. Straight to the food."}
       />
     {/if}
 
@@ -29,7 +31,7 @@
     {/if}
 
     <button type="button" class="btn" aria-busy={store.busy} onclick={() => store.enterClaiming()}>
-      Claim my items
+      {store.header?.itemCount === 0 ? 'See the bill' : 'Claim my items'}
     </button>
 
     <div class="spacer"></div>

@@ -10,6 +10,7 @@
  * `Authorization` header is sent from here — there is no key to send.
  */
 
+import { capitalizeNamesIn } from './format.ts';
 import type { BillPayload } from './money/fromApi.ts';
 
 const BASE: string = (import.meta.env.VITE_WEB_CLAIM_URL as string | undefined)?.replace(/\/+$/, '') ?? '';
@@ -196,7 +197,8 @@ export function setTransport(next: Transport): void {
 }
 
 function post<T>(action: string, body: Record<string, unknown>): Promise<T> {
-  return transport(action, body) as Promise<T>;
+  // Names are capitalized once, here, as the app does in its name maps (web/AGENTS.md: copy the app).
+  return transport(action, body).then((res) => capitalizeNamesIn(res)) as Promise<T>;
 }
 
 /**
@@ -536,8 +538,6 @@ export const groupApi = {
     post<GroupWriteResult>('group-expense-edit', { token, sessionToken, ...edit }),
   undo: (token: string, sessionToken: string, editId: string) =>
     post<GroupWriteResult>('group-expense-undo', { token, sessionToken, editId }),
-  comment: (token: string, sessionToken: string, expenseId: string, body: string) =>
-    post<{ ok: boolean; commentId: string }>('group-comment', { token, sessionToken, expenseId, body }),
   /** Attach (or, with `file` null, take off) the screenshot on a payment the guest is in. */
   paymentProof: (token: string, sessionToken: string, settlementId: string, file: ProofFile | null) =>
     post<{ ok: boolean; proof: { id: string; url: string } | null }>('group-payment-proof', { token, sessionToken, settlementId, file }),

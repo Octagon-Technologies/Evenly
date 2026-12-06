@@ -8,6 +8,7 @@
    * Edits apply at once and anyone in the group may undo them, the same rule as a bill line
    * (web/AGENTS.md): there is no approval queue to wait on.
    */
+  import type { Snippet } from 'svelte';
   import Screen from '../../components/Screen.svelte';
   import Avatar from '../../components/Avatar.svelte';
   import Icon from '../../components/Icon.svelte';
@@ -26,9 +27,12 @@
     expense: GroupExpense;
     onclose: () => void;
     onsaved: (message: string) => void;
+    /** The bill is the whole page (a one-time bill's `/s/` link): no back button, and [footer] at the end. */
+    standalone?: boolean;
+    footer?: Snippet;
   }
 
-  const { store, expense, onclose, onsaved }: Props = $props();
+  const { store, expense, onclose, onsaved, standalone = false, footer }: Props = $props();
 
   let editing = $state(false);
   let paying = $state(false);
@@ -42,15 +46,13 @@
   });
   let problem = $state<string | null>(null);
 
-  // Receipts, payment screenshots, the payments on this bill and its comments: the same things the app's
+  // Receipts, payment screenshots, and the payments on this bill: the same things the app's
   // bill screen shows, so a guest can check a payment without asking (docs/features/payment-proof.md).
   const paymentsHere = $derived(store.paymentsOn(expense.id));
-  const provedPayers = $derived(new Set(paymentsHere.filter((x) => x.payment.proof?.url).map((x) => x.payment.fromUserId)));
   const receipts = $derived((expense.receipts ?? []).filter((r) => r.url && !r.mimeType.includes('pdf')));
   const pdfReceipts = $derived((expense.receipts ?? []).filter((r) => r.url && r.mimeType.includes('pdf')));
   const proofs = $derived(paymentsHere.filter((x) => x.payment.proof?.url));
   let viewing = $state<{ url: string; title: string; caption?: string; detail?: string; payment?: GroupPayment } | null>(null);
-  let draft = $state('');
   let fileInput = $state<HTMLInputElement | null>(null);
   let proofFor = $state<GroupPayment | null>(null);
 
@@ -91,7 +93,7 @@
     if (!file || !p) return;
     try {
       problem = await store.setProof(p.id, await toProofFile(file));
-      if (!problem) onsaved('Screenshot added.');
+      if (!problem) onsaved('Screenshot added');
     } catch (e) {
       problem = e instanceof ProofImageError ? e.message : "That image couldn't be read. Try another one.";
     }
@@ -100,14 +102,7 @@
   async function removeProof(p: GroupPayment) {
     viewing = null;
     problem = await store.setProof(p.id, null);
-    if (!problem) onsaved('Screenshot removed.');
-  }
-
-  async function send() {
-    const body = draft.trim();
-    if (!body) return;
-    problem = await store.comment(expense.id, body);
-    if (!problem) draft = '';
+    if (!problem) onsaved('Screenshot removed');
   }
 
   // Only the payer records money coming back in, and only from someone who still owes on this bill.
@@ -144,7 +139,7 @@
 
   async function undo(editId: string) {
     problem = await store.undo(editId);
-    if (!problem) onsaved('Undone.');
+    if (!problem) onsaved('Change undone');
   }
 </script>
 
@@ -183,7 +178,7 @@
   {@const iPaid = expense.payerUserId === store.me}
   {@const payerName = iPaid ? (store.view?.me.name ?? 'You') : store.name(expense.payerUserId)}
   {@const cat = category(expense.categoryId)}
-  <Screen title={expense.title} onback={onclose}>
+  <Screen title={expense.title} onback={onclose} nav={standalone ? 'none' : 'back'}>
     <div class="evcard evcard--pad">
       <div class="hero-top">
         <div>
@@ -234,31 +229,48 @@
           {@const me = s.userId === store.me}
           {@const isPayer = s.userId === expense.payerUserId}
           {@const name = me ? (store.view?.me.name ?? 'You') : store.name(s.userId)}
-          {@const paidPart = s.owedSubunits > 0 ? Math.min(1, Math.max(0, (s.owedSubunits - s.remainingSubunits) / s.owedSubunits)) : 1}
+          {@const paid = Math.max(0, s.owedSubunits - s.remainingSubunits)}
+          {@const paidPart = s.owedSubunits > 0 ? Math.min(1, paid / s.owedSubunits) : 0}
+          {@const cleared = s.remainingSubunits <= 0}
+          {@const canPay = me && !!owe && !store.view?.readOnly}
+          {@const canGet = !me && canReceive && !cleared}
+          <!-- ExpenseDetailScreen's split row: a 4px blue rail marks yours, the balance chip records a payment. -->
           <div class="srow hair" class:srow--me={me}>
             <Avatar {name} {me} size="sm" />
-            <div class="grow">
-              <div class="sname">
-                <b>{me ? 'You' : name}</b>{#if me}<span class="mine">&nbsp;· your share</span>{/if}
-                {#if provedPayers.has(s.userId)}<span class="clip" title="Has a payment screenshot" aria-label="Has a payment screenshot">📎</span>{/if}
-              </div>
-              {#if isPayer}
+            {#if isPayer}
+              <div class="grow">
+                <div class="sname"><b>{me ? 'You' : name}</b></div>
                 <div class="sk">Paid the bill</div>
-              {:else if s.remainingSubunits <= 0}
-                <div class="sk" style="color:var(--green)">Settled</div>
-              {:else}
-                <div class="prog-s"><i style="width:{paidPart * 100}%"></i></div>
-                <div class="sk">{money(s.remainingSubunits, expense.currency)} left</div>
-              {/if}
-            </div>
-            <div class="sv">
-              <span class="mono" class:mine={me}>{money(s.owedSubunits, expense.currency)}</span>
-              {#if !isPayer && canReceive && s.remainingSubunits > 0}
-                <button type="button" class="link sv-a" onclick={() => receiveFrom(s.userId, s.remainingSubunits)}>Got paid</button>
-              {:else}
-                <span class="sk">{isPayer ? (me ? 'your share' : 'their share') : 'share'}</span>
-              {/if}
-            </div>
+              </div>
+              <div class="sv">
+                <span class="mono">{money(s.owedSubunits, expense.currency)}</span>
+                <span class="sk">share</span>
+              </div>
+            {:else}
+              <div class="grow">
+                <div class="stop">
+                  <b class="sname grow">{me ? 'You' : name}</b>
+                  {#if canPay || canGet}
+                    <button
+                      type="button"
+                      class="bchip"
+                      class:bchip--paid={cleared}
+                      aria-label={me ? 'Record your payment' : `Record a payment from ${name}`}
+                      onclick={() => (me ? (paying = true) : receiveFrom(s.userId, s.remainingSubunits))}
+                    >
+                      <span class:mono={!cleared}>{cleared ? '✓ Paid' : `${money(s.remainingSubunits, expense.currency)} left`}</span>
+                      <Icon name="chevR" size={14} />
+                    </button>
+                  {:else}
+                    <span class="mono sbal" class:sbal--paid={cleared}>
+                      {cleared ? 'settled' : `${money(s.remainingSubunits, expense.currency)} left`}
+                    </span>
+                  {/if}
+                </div>
+                <div class="prog-s" class:prog-s--paid={cleared}><i style="width:{(cleared ? 1 : paidPart) * 100}%"></i></div>
+                <div class="sk mono">Paid {money(paid, expense.currency)} of {money(s.owedSubunits, expense.currency)}</div>
+              </div>
+            {/if}
           </div>
         {/each}
       </div>
@@ -266,7 +278,7 @@
 
     {#if owe && !store.view?.readOnly}
       <button type="button" class="btn" style="margin-top:16px" onclick={() => (paying = true)}>
-        Pay {store.name(owe.creditorUserId)} back {money(owe.amountSubunits, owe.currency)}
+        Pay {store.name(owe.creditorUserId)} back
       </button>
     {/if}
 
@@ -324,25 +336,6 @@
       </div>
     {/if}
 
-    <div class="sec" style="margin-top:20px">Comments</div>
-    <div class="evcard evcard--pad">
-      {#each expense.comments ?? [] as c (c.id)}
-        <div class="cmt" class:cmt--me={c.userId === store.me}>
-          <b>{store.name(c.userId)}</b>
-          <span class="cmt__body">{c.body}</span>
-          <span class="sk">{time(c.createdAt)}</span>
-        </div>
-      {:else}
-        <p class="sk" style="margin:0 0 12px">No comments yet.</p>
-      {/each}
-      {#if !store.view?.readOnly}
-        <form class="cmt__form" onsubmit={(e) => { e.preventDefault(); void send(); }}>
-          <input class="inp" type="text" placeholder="Add a comment" aria-label="Add a comment" maxlength="2000" bind:value={draft} />
-          <button type="submit" class="btn btn--sm btn--tonal" style="width:auto" disabled={store.busy || !draft.trim()}>Send</button>
-        </form>
-      {/if}
-    </div>
-
     {#if edits.length > 0}
       <div class="sec" style="margin-top:20px">Activity</div>
       <div class="evcard">
@@ -371,6 +364,7 @@
         (e.currentTarget as HTMLInputElement).value = '';
       }}
     />
+    {#if footer}{@render footer()}{/if}
   </Screen>
   {#if viewing}
     {@const v = viewing}
@@ -386,10 +380,6 @@
 {/if}
 
 <style>
-  .clip {
-    font-size: 12px;
-    margin-left: 4px;
-  }
   .cardt {
     font-size: 15px;
     font-weight: 600;
@@ -474,35 +464,6 @@
     color: var(--blue);
     background: none;
   }
-  .cmt {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 10px 12px;
-    margin-bottom: 8px;
-    border-radius: 12px;
-    background: var(--surface);
-    font-size: 14px;
-  }
-  .cmt--me {
-    background: var(--blue-tint);
-  }
-  .cmt b {
-    font-size: 13px;
-    font-weight: 600;
-  }
-  .cmt__body {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  .cmt__form {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-  }
-  .cmt__form .inp {
-    flex: 1;
-  }
   .hero-top {
     display: flex;
     justify-content: space-between;
@@ -563,17 +524,56 @@
     gap: 12px;
     padding: 14px 16px;
   }
+  /* Yours is marked by the rail alone, like the app: a full-row tint hid the blue chip on it. */
   .srow--me {
-    background: var(--selection-tint);
+    box-shadow: inset 4px 0 0 var(--blue);
+  }
+  .srow:has(.stop) {
+    align-items: flex-start;
+  }
+  .stop {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  /* BalanceChip: pill, blue tint, mono label and a chevron; green "✓ Paid" once settled. */
+  .bchip {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 28px;
+    padding: 4px 6px 4px 10px;
+    border: 0;
+    border-radius: 99px;
+    background: var(--blue-tint);
+    color: var(--blue);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    flex: none;
+  }
+  .bchip--paid {
+    background: var(--green-tint);
+    color: var(--green);
+  }
+  .sbal {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .sbal--paid {
+    color: var(--green);
+  }
+  .prog-s--paid {
+    background: var(--green-tint);
+  }
+  .prog-s--paid i {
+    background: var(--green);
   }
   .sname {
     font-size: 15px;
   }
   .sname b {
-    font-weight: 600;
-  }
-  .mine {
-    color: var(--blue);
     font-weight: 600;
   }
   .sk {
@@ -599,11 +599,6 @@
     align-items: flex-end;
     font-size: 15px;
     font-weight: 600;
-  }
-  .sv-a {
-    font-size: 13px;
-    margin-top: 2px;
-    min-height: 24px;
   }
   .sx {
     display: flex;

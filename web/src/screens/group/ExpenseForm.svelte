@@ -76,8 +76,11 @@
   let typingName = $state(false);
   let pickingPayer = $state(false);
   let problem = $state<string | null>(null);
+  /** Why the last Save / Add failed, shown right above the button the person just tapped. */
+  let saveProblem = $state<string | null>(null);
+  let saving = $state(false);
   const refreshed = $derived(editing && store.view?.expenses.find((row) => row.id === editing?.id));
-  const canReload = $derived(!!problem && !!editing && !!refreshed && refreshed.splitVersion !== editing.splitVersion);
+  const canReload = $derived(!!saveProblem && !!editing && !!refreshed && refreshed.splitVersion !== editing.splitVersion);
 
   function useLatest() {
     if (!refreshed) return;
@@ -92,7 +95,7 @@
         const share = current.shares.find((row) => row.userId === userId);
         return { key: userId, userId, on: !!share, exact: share ? amount(share.owedSubunits, currency) : '' };
       });
-    problem = null;
+    saveProblem = null;
   }
   /** From an itemized scan: split in proportion to what each person had, like an app-made bill. */
   let extras = $state<{ tax: number; tip: number; gratuity: number; discount: number; other: number } | null>(null);
@@ -207,10 +210,19 @@
   }
 
   async function save() {
-    if (store.busy) return;
+    if (saving || store.busy) return;
     const total = mode === 'ITEMIZED' ? itemsTotal : parseAmount(amountText, currency);
-    problem = missing(total);
-    if (problem) return;
+    saveProblem = missing(total);
+    if (saveProblem) return;
+    saving = true;
+    try {
+      await commit(total);
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function commit(total: number | null) {
 
     if (!editing) {
       const withExtras = mode === 'ITEMIZED' && extras;
@@ -230,8 +242,9 @@
             : undefined,
         extras: withExtras ? extras ?? undefined : undefined,
       });
-      if (res.problem) problem = res.problem;
-      else onsaved(mode === 'ITEMIZED' ? 'Added. Now pick what you had.' : 'Added. Everyone will see it.', res.billToken);
+      // An itemized bill goes straight to its pick page, which says what to do; a toast would only flash.
+      if (res.problem) saveProblem = res.problem;
+      else onsaved(mode === 'ITEMIZED' ? '' : 'Expense added', res.billToken);
       return;
     }
 
@@ -256,8 +269,8 @@
         ? { amountSubunits: total ?? 0, payerUserId: payer ?? undefined, splitMode: mode as 'EVEN' | 'EXACT', people: toPeople() }
         : {}),
     });
-    if (res) problem = res;
-    else onsaved('Saved. Anyone can undo it from the expense.', null);
+    if (res) saveProblem = res;
+    else onsaved('Changes saved', null);
   }
 </script>
 
@@ -398,13 +411,14 @@
     {/if}
 
     {#if problem}<div class="note note--amber" role="alert">{problem}</div>{/if}
-    {#if canReload}
-      <button type="button" class="link" onclick={useLatest}>Discard my draft and load the latest expense</button>
-    {/if}
   </div>
 
   {#snippet dock()}
-    <button type="button" class="btn" aria-busy={store.busy} disabled={store.busy} onclick={save}>{editing ? 'Save changes' : 'Add expense'}</button>
+    {#if saveProblem}<div class="note note--amber" role="alert">{saveProblem}</div>{/if}
+    {#if canReload}
+      <button type="button" class="link" onclick={useLatest}>Discard my draft and load the latest expense</button>
+    {/if}
+    <button type="button" class="btn" aria-busy={saving} onclick={save}>{editing ? 'Save changes' : 'Add expense'}</button>
   {/snippet}
 </Screen>
 

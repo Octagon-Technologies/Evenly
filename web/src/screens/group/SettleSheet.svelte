@@ -43,7 +43,6 @@
   let text = $state(first ? amount(first.amountSubunits, first.currency) : '');
   let problem = $state<string | null>(null);
   let saving = $state(false);
-  let settlementId = $state<string | null>(null);
   let proof = $state<ProofFile | null>(null);
   // "They paid me": the guest is the one owed, so the other person is the debtor.
   const received = $derived(!!picked && picked.creditorUserId === store.me);
@@ -56,7 +55,7 @@
   }
 
   async function save() {
-    if (saving || store.busy || settlementId) return;
+    if (saving || store.busy) return;
     if (!picked) {
       problem = 'Pick who you paid.';
       return;
@@ -83,26 +82,10 @@
         problem = res.problem ?? 'Could not confirm the payment. Try again.';
         return;
       }
-      settlementId = res.settlementId;
-      await attachProof(res.settlementId);
-    } finally {
-      saving = false;
-    }
-  }
-
-  async function attachProof(id: string) {
-    if (proof && await store.setProof(id, proof)) {
-      problem = 'Payment recorded. The screenshot did not upload.';
-      return;
-    }
-    ondone(`Recorded. ${other} will see it.`);
-  }
-
-  async function retryProof() {
-    if (!settlementId || saving || store.busy) return;
-    saving = true;
-    try {
-      await attachProof(settlementId);
+      // The payment is recorded either way, so the sheet closes. A screenshot that didn't upload can be
+      // added from the expense's Payments list, which is where the toast points.
+      const proofFailed = !!proof && !!(await store.setProof(res.settlementId, proof));
+      ondone(proofFailed ? "Payment recorded. The screenshot didn't upload, so add it from the expense." : 'Payment recorded');
     } finally {
       saving = false;
     }
@@ -111,11 +94,6 @@
 
 <!-- SettleSingleSheet (ui/screen/settle/SettleSingleSheet.kt): Lg avatar, "Pay X", Amount, the action. -->
 <Sheet title={received ? 'Record a payment' : 'Settle up'} onclose={() => { if (!saving) onclose(); }}>
-  {#if settlementId}
-    {#if problem}<div class="note note--amber" role="alert">{problem}</div>{/if}
-    <button type="button" class="btn" disabled={saving || store.busy} onclick={retryProof}>Retry screenshot</button>
-    <button type="button" class="link" disabled={saving} onclick={() => ondone(`Recorded. ${other} will see it.`)}>Done</button>
-  {:else}
   {#if picked}
     <div class="who">
       <Avatar name={other} size="lg" />
@@ -155,24 +133,16 @@
       />
     </div>
     <p class="helper">
-      {received ? `Up to the ${money(picked.amountSubunits, picked.currency)} left. Paid part of it? Enter just what you got.` : `Paying back up to your ${money(picked.amountSubunits, picked.currency)}. Send it however you two usually do.`}
+      {received ? `Up to the ${money(picked.amountSubunits, picked.currency)} left.` : `Enter just that, up to ${money(picked.amountSubunits, picked.currency)}.`}
     </p>
   {/if}
   {#if picked}
     <ProofPicker otherName={other} value={proof} onchange={(f) => (proof = f)} />
   {/if}
   {#if problem}<div class="note note--amber" role="alert">{problem}</div>{/if}
-  <button type="button" class="btn" aria-busy={saving} disabled={saving || store.busy} onclick={save}>
+  <button type="button" class="btn" aria-busy={saving} onclick={save}>
     {picked ? (received ? `${other} paid me` : `I paid ${other}`) : 'Record payment'}
   </button>
-  <p class="helper center" style="margin-top:10px">
-    {#if received}
-      {other} gets a notification if they use the app.
-    {:else}
-      {picked ? `${other} gets` : 'They get'} a notification and can say if it didn't arrive.
-    {/if}
-  </p>
-  {/if}
 </Sheet>
 
 <style>
