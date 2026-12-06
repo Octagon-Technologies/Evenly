@@ -78,7 +78,9 @@ export type VenueKind = "restaurant" | "cafe" | "bar" | "grocery" | "shop" | "ot
 export interface RawReceiptItem {
   label: string;
   quantity: number;
-  line_total: string;
+  line_total?: string;
+  /** Set only when the line prints a per-unit price ("2@ 0.99"); code multiplies it by quantity. */
+  unit_price?: string;
 }
 
 export interface RawSummaryLine {
@@ -153,7 +155,10 @@ export const RECEIPT_TOOL = {
         description:
           "Every ordered line, in the order printed. A line reading '3 Strawberry Mint Sparkler  $38.22' " +
           "is one entry: quantity 3, line_total \"38.22\". Do not divide 38.22 by 3 — record the printed " +
-          "figure. If a line has no price printed beside it, it is a modifier of the line above (a topping, " +
+          "figure. Some receipts print a count and a PER-UNIT price instead of a line total: '2@ 0.99', " +
+          "'4 x 1.50', '3 @ 2.00 ea'. That figure is not a line total, so put it in unit_price (\"0.99\") with " +
+          "quantity 2, and leave line_total out — do not multiply it yourself. When a line prints both a unit " +
+          "price and a line total, record both. If a line has no price printed beside it, it is a modifier of the line above (a topping, " +
           "'NO Cheddar Cheese', 'Flour Tortilla'), not an item of its own; leave it out. A line whose price " +
           "is NEGATIVE is never an item, however it is positioned: it is a discount or comp and belongs in " +
           "`summary`.",
@@ -162,9 +167,18 @@ export const RECEIPT_TOOL = {
           properties: {
             label: { type: "string", description: "The item name as printed." },
             quantity: { type: "integer", minimum: 1, description: "The count printed on the line; 1 if none is printed." },
-            line_total: { ...AMOUNT_FIELD, description: "The price printed beside this line." + AMOUNT_DESC },
+            line_total: {
+              ...AMOUNT_FIELD,
+              description: "The line's total price as printed. Omit when only a per-unit price is printed." + AMOUNT_DESC,
+            },
+            unit_price: {
+              ...AMOUNT_FIELD,
+              description:
+                "The price of ONE unit, only when the receipt prints it as such ('2@ 0.99' -> \"0.99\"). " +
+                "Omit otherwise." + AMOUNT_DESC,
+            },
           },
-          required: ["label", "quantity", "line_total"],
+          required: ["label", "quantity"],
         },
       },
       summary: {
@@ -237,11 +251,14 @@ const KINDS: ReadonlySet<string> = new Set([
 export function normalizeReceipt(raw: RawReceipt): Receipt {
   return {
     currency: typeof raw?.currency === "string" && raw.currency ? raw.currency : "USD",
-    items: (raw?.items ?? []).map((it) => ({
-      label: String(it?.label ?? ""),
-      quantity: Number.isFinite(it?.quantity) && it.quantity > 0 ? Math.floor(it.quantity) : 1,
-      line_total_subunits: parseAmountSubunits(it?.line_total),
-    })),
+    items: (raw?.items ?? []).map((it) => {
+      const quantity = Number.isFinite(it?.quantity) && it.quantity > 0 ? Math.floor(it.quantity) : 1;
+      return {
+        label: String(it?.label ?? ""),
+        quantity,
+        line_total_subunits: lineTotalSubunits(it, quantity),
+      };
+    }),
     summary: (raw?.summary ?? []).map((s) => ({
       label: String(s?.label ?? ""),
       // An unrecognised kind becomes "other" rather than being dropped: an amount we can't classify still
@@ -255,6 +272,16 @@ export function normalizeReceipt(raw: RawReceipt): Receipt {
     printed_time: normalizeTime(raw?.printed_time),
     printed_date: normalizeDate(raw?.printed_date),
   };
+}
+
+/**
+ * A printed line total wins; otherwise a printed unit price times the quantity. The multiplication lives here,
+ * not in the model, for the same reason every other sum does: a "2@ 0.99" line is transcribed, never computed.
+ */
+function lineTotalSubunits(it: RawReceiptItem | undefined, quantity: number): number {
+  const printed = parseAmountSubunits(it?.line_total);
+  if (printed > 0) return printed;
+  return parseAmountSubunits(it?.unit_price) * quantity;
 }
 
 const VENUE_KINDS: ReadonlySet<string> = new Set(["restaurant", "cafe", "bar", "grocery", "shop", "other"]);
