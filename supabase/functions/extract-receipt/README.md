@@ -132,6 +132,12 @@ There is no `subtotal` field now. The model lists every line of the totals block
 with its label, and tags each with what it is. Reading a line is transcription; saying it is a tax line is
 classification; neither is arithmetic.
 
+The same goes for a line priced per unit. "2@ 0.99" is a count and a unit price, not a line total, so the
+item carries `unit_price` ("0.99") and no `line_total`, and `normalizeReceipt` multiplies it by the quantity.
+A printed line total always wins over a unit price. Before this slot existed (Round1 receipt, 2026-12-05),
+every pass recorded 0.99 as each line's total and the scan failed reconciliation. The client's wire shape is
+unchanged: it still receives `line_total_subunits`.
+
 > **Never add a gate whose two sides both come from the model.** It cannot fail, and it will read like
 > safety in the diff.
 

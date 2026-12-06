@@ -17,6 +17,11 @@ the remainders are handed out deterministically so the parts always sum back to 
 units bills 334/333/333 with no leak. If you are writing a division that produces money, you are almost
 certainly meant to call `allocate` instead.
 
+**Never multiply two money-sized Longs directly.** `total * weight` passes `Long.MAX_VALUE` on real input (a
+$40M bill at weight 4e9) and wraps silently on both JVM and Native, so one share goes negative. Use
+`mulDivRem` (`Allocator.kt`), which is exact past 64 bits; `test-vectors/bill-split.json`
+`largeProductPreservesExactAllocation` pins it for both engines.
+
 **A money rule gets ONE home here, even a trivial one.** `BillTotal.kt` holds what a bill adds up to and the
 two ways that sum stops being a legal expense (`billTotalProblem`); it lived twice in `data/repository/` and
 the second copy called no validator at all, so create and edit refused a negative bill and *undo* stored one.
