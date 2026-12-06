@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evenly · One receipt card that reads in place</title>
+<style>
+  :root {
+    --page: #F6F7FB; --card: #FFFFFF; --ink: #0F1222; --ink2: #545A70; --ink3: #8A90A6;
+    --blue: #3762E3; --blueText: #3762E3; --blueTint: #E8EEFD; --border: #E3E6EF; --borderStrong: #CDD2E0;
+    --frame: #E9EBF2; --green: #1F9D63; --greenTint: #E5F5EC; --amber: #B7791F; --amberTint: #FDF4E3;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--frame); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif; color: var(--ink); }
+  header, section { padding: 26px 32px 6px; }
+  h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: -.3px; }
+  h2 { font-size: 17px; margin: 0 0 4px; }
+  header p, .sec-head p { margin: 0; color: var(--ink2); max-width: 860px; }
+  .row { display: grid; grid-template-columns: repeat(4, minmax(240px, 1fr)); gap: 22px; padding: 16px 32px 10px; }
+  .step-label { font-weight: 700; font-size: 13px; margin-bottom: 8px; }
+  .step-label span { color: var(--ink3); font-weight: 600; }
+  .note { font-size: 12.5px; color: var(--ink2); margin-top: 8px; max-width: 300px; }
+  .phone { width: 100%; max-width: 300px; aspect-ratio: 300/640; background: var(--page); border-radius: 34px; border: 8px solid #10131F; position: relative; overflow: hidden; }
+  .scr { padding: 10px 14px; }
+  .bar { height: 44px; display: flex; align-items: center; font-weight: 700; font-size: 15px; gap: 10px; }
+  .bar .back { color: var(--ink); font-size: 20px; }
+  .bar .save { margin-left: auto; background: var(--blue); color: #fff; border-radius: 9px; padding: 5px 12px; font-size: 13px; }
+  .lbl { font-size: 11.5px; font-weight: 600; color: var(--ink2); margin: 10px 0 5px; }
+  .field { background: var(--card); border: 1px solid var(--border); border-radius: 11px; padding: 9px 11px; font-size: 13.5px; display: flex; justify-content: space-between; align-items: center; }
+  .field.ph { color: var(--ink3); }
+  .field.filled { border-color: #C9D6FA; background: #FBFCFF; }
+  .tag { font-size: 10.5px; color: var(--blueText); font-weight: 700; }
+  .seg { display: flex; gap: 6px; }
+  .seg div { flex: 1; border: 1px solid var(--border); background: var(--card); border-radius: 10px; text-align: center; font-size: 11.5px; padding: 6px 0; font-weight: 600; color: var(--ink2); }
+  .seg .on { border: 1.5px solid var(--blue); background: var(--blueTint); color: var(--blueText); }
+
+  /* The receipt card: one component, four states. */
+  .rc { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 9px; display: flex; gap: 10px; align-items: flex-start; }
+  .rc.reading { border-color: #C9D6FA; }
+  .rc.ok { border-color: #BFE3CF; }
+  .rc.warn { border-color: #EBCF9C; background: #FFFCF6; }
+  .thumb { width: 40px; height: 52px; border-radius: 7px; flex: none; background: linear-gradient(160deg, #d9d3c8, #f4f1ea 40%, #c9c2b6); position: relative; overflow: hidden; }
+  .reading .thumb::after { content: ""; position: absolute; left: 0; right: 0; height: 10px; background: linear-gradient(transparent, rgba(55,98,227,.55), transparent); animation: scan 1.6s ease-in-out infinite; }
+  @keyframes scan { 0% { top: -10px; } 100% { top: 52px; } }
+  .rc .body { flex: 1; min-width: 0; }
+  .rc b { font-size: 13.5px; display: block; }
+  .rc .cap { font-size: 11.5px; color: var(--ink3); }
+  .rc .more { color: var(--ink3); font-size: 18px; line-height: 1; padding: 2px 4px; }
+  .steps { margin-top: 6px; display: grid; gap: 3px; }
+  .st { font-size: 11.5px; color: var(--ink3); display: flex; gap: 6px; align-items: center; }
+  .st.done { color: var(--ink2); }
+  .st.done::before { content: "✓"; color: var(--green); font-weight: 800; width: 10px; }
+  .st.now { color: var(--blueText); font-weight: 600; }
+  .st.now::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--blue); border-right-color: transparent; animation: spin .8s linear infinite; }
+  .st.todo::before { content: "○"; width: 10px; }
+  .status { margin-top: 5px; }
+  .sl { white-space: nowrap; font-size: 11.5px; color: var(--blueText); font-weight: 600; display: flex; gap: 6px; align-items: center; height: 16px; overflow: hidden; }
+  .sl::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--blue); border-right-color: transparent; animation: spin .8s linear infinite; }
+  .sl .t { overflow: hidden; text-overflow: ellipsis; }
+  .cyc { position: relative; display: block; height: 16px; flex: 1; }
+  .cyc span { position: absolute; left: 0; right: 0; top: 0; overflow: hidden; text-overflow: ellipsis; opacity: 0; animation: cyc 9s infinite; }
+  .cyc span:nth-child(2) { animation-delay: 3s; }
+  .cyc span:nth-child(3) { animation-delay: 6s; }
+  @keyframes cyc { 0% { opacity: 0; transform: translateY(6px); } 4%, 30% { opacity: 1; transform: none; } 34%, 100% { opacity: 0; transform: translateY(-6px); } }
+  .seg3 { display: flex; gap: 3px; margin-top: 5px; }
+  .seg3 i { flex: 1; height: 3px; border-radius: 2px; background: #E3E8F6; }
+  .seg3 i.on { background: var(--blue); }
+  .seg3 i.now { background: linear-gradient(90deg, var(--blue) 40%, #E3E8F6 40%); }
+  .seg3 i.c1, .seg3 i.c2, .seg3 i.c3 { background: linear-gradient(90deg, var(--blue) 50%, #E3E8F6 50%) right / 200% 100%; animation: fill 9s infinite steps(1, end); }
+  .seg3 i.c1 { animation-name: f1; } .seg3 i.c2 { animation-name: f2; } .seg3 i.c3 { animation-name: f3; }
+  @keyframes f1 { 0% { background-position: right; } 33%, 100% { background-position: left; } }
+  @keyframes f2 { 0%, 33% { background-position: right; } 66%, 100% { background-position: left; } }
+  @keyframes f3 { 0%, 66% { background-position: right; } 99% { background-position: left; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .badge { display: inline-flex; gap: 4px; align-items: center; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 8px; margin-top: 4px; }
+  .badge.g { background: var(--greenTint); color: var(--green); }
+  .badge.a { background: var(--amberTint); color: var(--amber); }
+
+  /* Items arriving one by one. */
+  .items { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .it { display: flex; justify-content: space-between; padding: 8px 11px; border-top: 1px solid var(--border); font-size: 13px; }
+  .it:first-child { border-top: 0; }
+  .it small { color: var(--ink3); font-size: 11.5px; display: block; }
+  .it .amt { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-weight: 600; }
+  .it.new { animation: arrive 2.4s ease-out both; background: #FBFCFF; }
+  .it.new:nth-child(2) { animation-delay: .6s; }
+  .it.new:nth-child(3) { animation-delay: 1.2s; }
+  @keyframes arrive { 0% { opacity: 0; transform: translateY(-6px); } 25% { opacity: 1; transform: none; } 100% { opacity: 1; } }
+  .it.ghost { color: transparent; }
+  .it.ghost span, .it.ghost .amt { background: #EEF0F6; border-radius: 6px; }
+  .it.flag { background: var(--amberTint); }
+  .tot { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink2); padding: 6px 11px; border-top: 1px dashed var(--border); }
+  .tot b { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  .cta { position: absolute; left: 14px; right: 14px; bottom: 14px; background: var(--blue); color: #fff; text-align: center; border-radius: 12px; padding: 11px; font-weight: 600; font-size: 14px; }
+  .cta.soft { background: var(--blueTint); color: var(--blueText); }
+
+  /* Card actions. */
+  .scrim { position: absolute; inset: 0; background: rgba(15,18,34,.32); }
+  .menu { position: absolute; left: 10px; right: 10px; bottom: 10px; background: var(--card); border-radius: 18px; padding: 8px; }
+  .menu .h { font-size: 12px; color: var(--ink3); padding: 6px 10px 8px; }
+  .menu .a { padding: 12px 10px; font-size: 15px; border-top: 1px solid var(--border); display: flex; gap: 10px; }
+  .menu .a.red { color: #C93B3B; }
+  .toast { position: absolute; left: 14px; right: 14px; bottom: 64px; background: #1B1F31; color: #fff; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; display: flex; justify-content: space-between; }
+  .toast b { color: #9DB5FF; }
+  .decide { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 32px 14px; margin: 18px 32px 30px; }
+  .decide li { margin: 6px 0; color: var(--ink2); }
+  .decide b { color: var(--ink); }
+</style>
+</head>
+<body>
+<header>
+  <h1>One receipt card that reads in place</h1>
+  <p>Today, Evenly reads a receipt quietly in the card, but By items opens a second loading sheet after the upload. In this design
+  both modes read <b>inside the receipt card</b> and fill the form underneath it as results arrive. Nothing pops up, and the card is
+  also where you replace or remove the receipt. Sample: the Round1 ice cream receipt ($10.69).</p>
+</header>
+
+<section class="sec-head">
+  <h2>Evenly: the card reads, then fills the title, date and amount</h2>
+  <p>The quick read takes about 2 seconds, so you only see one short step. The fields stay editable the whole time. If you start typing in a field, the read won't overwrite it.</p>
+</section>
+<div class="row">
+  <div>
+    <div class="step-label">E1 <span>· just attached</span></div>
+    <div class="phone"><div class="scr">
+      <div class="bar"><span class="back">←</span>New expense<span class="save">Save</span></div>
+      <div class="rc reading"><div class="thumb"></div><div class="body">
+        <b>Reading the receipt…</b>
+        <div class="status"><div class="sl"><span class="t">Calculating totals</span></div></div>
+      </div><span class="more">⋯</span></div>
+      <div class="lbl">Title</div><div class="field ph">What was it for?<span class="tag">reading…</span></div>
+      <div class="lbl">Amount</div><div class="field ph">$ 0.00<span class="tag">reading…</span></div>
+      <div class="lbl">How to split</div>
+      <div class="seg"><div class="on">Evenly</div><div>Percentage</div><div>By items</div></div>
+      <div class="lbl">Who's splitting this?</div><div class="field">5 people</div>
+    </div></div>
+    <div class="note">The thumbnail shows a scanning line. "reading…" in an empty field tells you it will be filled for you, but you can still type in it.</div>
+  </div>
+  <div>
+    <div class="step-label">E2 <span>· read</span></div>
+    <div class="phone"><div class="scr">
+      <div class="bar"><span class="back">←</span>New expense<span class="save">Save</span></div>
+      <div class="rc ok"><div class="thumb"></div><div class="body">
+        <b>Round1 Philadelphia</b>
+        <div class="cap">Dec 5 · 11:56 PM</div>
+        <span class="badge g">✓ Filled in $10.69</span>
+      </div><span class="more">⋯</span></div>
+      <div class="lbl">Title</div><div class="field filled">Ice cream at Round1</div>
+      <div class="lbl">Amount</div><div class="field filled"><span>$ 10.69</span></div>
+      <div class="lbl">How to split</div>
+      <div class="seg"><div class="on">Evenly</div><div>Percentage</div><div>By items</div></div>
+      <div class="lbl">Who's splitting this?</div><div class="field">5 people · $2.14 each</div>
+    </div></div>
+    <div class="note">Filled fields get a soft blue tint until you edit them. The ✕ becomes a ⋯ menu (R1), which is where Replace goes.</div>
+  </div>
+  <div>
+    <div class="step-label">E3 <span>· switch to By items</span></div>
+    <div class="phone"><div class="scr">
+      <div class="bar"><span class="back">←</span>New expense<span class="save">Save</span></div>
+      <div class="rc reading"><div class="thumb"></div><div class="body">
+        <b>Reading the items…</b>
+        <div class="status"><div class="sl"><span class="t">Identifying items · 1</span></div><div class="seg3"><i class="on"></i><i class="now"></i><i class=""></i></div></div>
+      </div><span class="more">⋯</span></div>
+      <div class="lbl">How to split</div>
+      <div class="seg"><div>Evenly</div><div>Percentage</div><div class="on">By items</div></div>
+      <div class="lbl">Items</div>
+      <div class="items">
+        <div class="it new"><span>Mint Chocolate Chip<small>2 × $0.99</small></span><span class="amt">$1.98</span></div>
+        <div class="it ghost"><span>Loading item</span><span class="amt">$0.00</span></div>
+        <div class="it ghost"><span>Loading</span><span class="amt">$0.00</span></div>
+      </div>
+    </div></div>
+    <div class="note">Switching modes reuses the receipt that's already attached, so you don't pick it again. The item read starts in the same card and continues in frame I2.</div>
+  </div>
+  <div>
+    <div class="step-label">E4 <span>· couldn't read</span></div>
+    <div class="phone"><div class="scr">
+      <div class="bar"><span class="back">←</span>New expense<span class="save">Save</span></div>
+      <div class="rc warn"><div class="thumb"></div><div class="body">
+        <b>Couldn't read this one</b>
+        <div class="cap">It's still attached. Type the amount below, or replace the photo.</div>
+        <span class="badge a">Replace photo</span>
+      </div><span class="more">⋯</span></div>
+      <div class="lbl">Title</div><div class="field ph">What was it for?</div>
+      <div class="lbl">Amount</div><div class="field ph">$ 0.00</div>
+    </div></div>
+    <div class="note">If the read fails, the card says what you can do next, with Replace right there.</div>
+  </div>
+</div>
+
+<section class="sec-head">
+  <h2>By items: the items appear in the list as the receipt is read</h2>
+  <p>No bottom sheet. The card shows one status line that changes as it goes (<i>Calculating totals → Identifying items → Verifying correctness</i>) with a thin three-part bar under it, and each item appears in the real Items list as soon as
+  it's read, so you can start reading the list during the ~10–20s full scan. When the check finishes, the card shows whether the items add up to the receipt total.</p>
+</section>
+<div class="row">
+  <div>
+    <div class="step-label">I1 <span>· attached, 1 s in</span></div>
+    <div class="phone"><div class="scr">
+      <div class="bar"><span class="back">←</span>New expense<span class="save">Save</span></div>
+      <div class="rc reading"><div class="thumb"></div><div class="body">
+        <b>Reading the receipt…</b>
+        <div class="status"><div class="sl"><span class="cyc"><span>Calculating totals</span><span>Identifying items · 3</span><span>Verifying correctness</span></span></div><div class="seg3"><i class="c1"></i><i class="c2"></i><i class="c3"></i></div></div>
+      </div><span class="more">⋯</span></div>
+      <div class="lbl">How to split</div>
+      <div class="seg"><div>Evenly</div><div>Percentage</div><div class="on">By items</div></div>
+      <div class="lbl">Items</div>
+      <div class="items">
+        <div class="it ghost"><span>Loading item one</span><span class="amt">$0.00</span></div>
+        <div class="it ghost"><span>Loading item</span><span class="amt">$0.00</span></div>
+      </div>
+      <div class="cta soft">+ Add an item by hand</div>
+    </div></div>
+    <div class="note">This frame plays on a loop: the one status line changes in place and the bar fills a third at a time. Empty placeholder rows show where the items will go. You can still add an item by hand; it stays at the top and the read never replaces it.</div>
+  </div>
+  <div>
+    <div class="step-label">I2 <span>· items streaming</span></div>
+    <div class="phone"><div class="scr">
+      <div class="bar"><span class="back">←</span>New expense<span class="save">Save</span></div>
+      <div class="rc reading"><div class="thumb"></div><div class="body">
+        <b>Round1 Philadelphia</b>
+        <div class="status"><div class="sl"><span class="t">Identifying items · 3</span></div><div class="seg3"><i class="on"></i><i class="now"></i><i class=""></i></div></div>
+      </div><span class="more">⋯</span></div>
+      <div class="lbl">Items</div>
+      <div class="items">
+        <div class="it new"><span>Mint Chocolate Chip<small>2 × $0.99</small></span><span class="amt">$1.98</span></div>
+        <div class="it new"><span>Vanilla<small>4 × $0.99</small></span><span class="amt">$3.96</span></div>
+        <div class="it new"><span>Cookies &amp; Cream<small>4 × $0.99</small></span><span class="amt">$3.96</span></div>
+      </div>
+    </div></div>
+    <div class="note">Each row slides in as it's read. Rows are editable straight away, and an edited row is kept if the check later updates that line.</div>
+  </div>
+  <div>
+    <div class="step-label">I3 <span>· checked, adds up</span></div>
+    <div class="phone"><div class="scr">
+      <div class="bar"><span class="back">←</span>New expense<span class="save">Save</span></div>
+      <div class="rc ok"><div class="thumb"></div><div class="body">
+        <b>Round1 Philadelphia</b>
+        <div class="cap">3 items · tax $0.79</div>
+        <span class="badge g">✓ Adds up to $10.69</span>
+      </div><span class="more">⋯</span></div>
+      <div class="lbl">Items</div>
+      <div class="items">
+        <div class="it"><span>Mint Chocolate Chip<small>2 × $0.99</small></span><span class="amt">$1.98</span></div>
+        <div class="it"><span>Vanilla<small>4 × $0.99</small></span><span class="amt">$3.96</span></div>
+        <div class="it"><span>Cookies &amp; Cream<small>4 × $0.99</small></span><span class="amt">$3.96</span></div>
+        <div class="tot"><span>Tax</span><b>$0.79</b></div>
+        <div class="tot"><span>Total</span><b>$10.69</b></div>
+      </div>
+      <div class="cta">Who had what →</div>
+    </div></div>
+    <div class="note">The bottom button changes to the next step, assigning items to people.</div>
+  </div>
+  <div>
+    <div class="step-label">I4 <span>· checked, doesn't add up</span></div>
+    <div class="phone"><div class="scr">
+      <div class="bar"><span class="back">←</span>New expense<span class="save">Save</span></div>
+      <div class="rc warn"><div class="thumb"></div><div class="body">
+        <b>Round1 Philadelphia</b>
+        <div class="cap">Items and tax add to $3.76, receipt says $10.69.</div>
+        <span class="badge a">Check the marked lines</span>
+      </div><span class="more">⋯</span></div>
+      <div class="lbl">Items</div>
+      <div class="items">
+        <div class="it flag"><span>Mint Chocolate Chip<small>2 × ?</small></span><span class="amt">$0.99</span></div>
+        <div class="it flag"><span>Vanilla<small>4 × ?</small></span><span class="amt">$0.99</span></div>
+        <div class="it flag"><span>Cookies &amp; Cream<small>4 × ?</small></span><span class="amt">$0.99</span></div>
+        <div class="tot"><span>Off by</span><b>$6.93</b></div>
+      </div>
+      <div class="cta">Who had what →</div>
+    </div></div>
+    <div class="note">This is the result your receipt got today, shown in the card instead of failing with nothing. The fix I've already made should make this case rare, but it still needs a clear screen. The button stays enabled; tapping it shows what's off.</div>
+  </div>
+</div>
+
+<section class="sec-head">
+  <h2>Replace and remove, on new and existing expenses</h2>
+  <p>The receipt card's ⋯ menu works the same in every mode, on a new expense and when editing a saved one.</p>
+</section>
+<div class="row">
+  <div>
+    <div class="step-label">R1 <span>· tap ⋯ on the card</span></div>
+    <div class="phone"><div class="scr">
+      <div class="bar"><span class="back">←</span>Edit expense<span class="save">Save</span></div>
+      <div class="rc ok"><div class="thumb"></div><div class="body"><b>Round1 Philadelphia</b><div class="cap">3 items · tax $0.79</div></div><span class="more">⋯</span></div>
+    </div>
+    <div class="scrim"></div>
+    <div class="menu">
+      <div class="h">Receipt</div>
+      <div class="a">👁 View receipt</div>
+      <div class="a">🔄 Replace receipt</div>
+      <div class="a red">🗑 Remove receipt</div>
+    </div></div>
+    <div class="note">Replace opens the same camera / photos / files choice you get when attaching.</div>
+  </div>
+  <div>
+    <div class="step-label">R2 <span>· replaced, re-reading</span></div>
+    <div class="phone"><div class="scr">
+      <div class="bar"><span class="back">←</span>Edit expense<span class="save">Save</span></div>
+      <div class="rc reading"><div class="thumb"></div><div class="body">
+        <b>Reading the new receipt…</b>
+        <div class="status"><div class="sl"><span class="t">Calculating totals</span></div><div class="seg3"><i class="now"></i><i class=""></i><i class=""></i></div></div>
+      </div><span class="more">⋯</span></div>
+      <div class="lbl">Items</div>
+      <div class="items">
+        <div class="it ghost"><span>Loading item one</span><span class="amt">$0.00</span></div>
+        <div class="it ghost"><span>Loading item</span><span class="amt">$0.00</span></div>
+      </div>
+    </div>
+    <div class="toast"><span>Receipt replaced</span><b>Undo</b></div></div>
+    <div class="note">Undo brings back the old photo and the items read from it. The old file is only deleted when you save.</div>
+  </div>
+  <div>
+    <div class="step-label">R3 <span>· removed</span></div>
+    <div class="phone"><div class="scr">
+      <div class="bar"><span class="back">←</span>Edit expense<span class="save">Save</span></div>
+      <div class="rc" style="border:1.5px solid var(--blue)"><div class="body"><b>Add a receipt</b><div class="cap">Camera · Photos · Files</div></div></div>
+      <div class="lbl">Items</div>
+      <div class="items">
+        <div class="it"><span>Mint Chocolate Chip</span><span class="amt">$1.98</span></div>
+        <div class="it"><span>Vanilla</span><span class="amt">$3.96</span></div>
+      </div>
+    </div>
+    <div class="toast"><span>Receipt removed. Your items stay.</span><b>Undo</b></div></div>
+    <div class="note">Removing the photo doesn't touch the bill. The card goes straight back to its empty "Add a receipt" state; the Undo moves into a toast instead of blocking the card for 5 seconds.</div>
+  </div>
+  <div></div>
+</div>
+
+<div class="decide">
+  <h2>Decisions I need from you</h2>
+  <ol>
+    <li><b>Show items as they're read (I2), or only once the check is done?</b> Showing them as they're read means a line can occasionally change when the check finishes (it is re-read only if the total is off). The other option is a progress card plus placeholder rows, then everything at once. Showing them as they're read needs the extract-receipt function to send results as it goes, about a day of backend work.</li>
+    <li><b>After a Replace, re-read automatically?</b> I'd say yes for a new expense. On a saved one, replacing the photo could quietly rewrite a bill people already agreed to, so there I'd ask with "Re-read items from the new photo?".</li>
+    <li><b>Swap the ✕ for ⋯ on the card?</b> It's one extra tap to remove, but it gives Replace a home and stops a stray tap from removing the receipt.</li>
+  </ol>
+</div>
+</body>
+</html>

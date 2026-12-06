@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Same Person Cards</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+/* Two People-area surfaces: the "Same Purity?" card (SameNameCardView.kt) and the "People you know"
+   row under a name field (KnownPeople.kt). Three directions each, for the owner to pick from. */
+:root{
+  --page:#F4F6FB; --paper:#FFFFFF; --ink:#141A2E; --ink2:#5A6378; --ink3:#8A92A6; --line:#E3E7F0;
+  --blue:#3762E3; --blueText:#2B52C9; --blueTint:#EAF0FF; --owed:#1E8A55; --soft:#F1F3F8;
+  --display:"Space Grotesk",ui-sans-serif,system-ui,sans-serif;
+  --body:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --page:#0E1220; --paper:#161B2C; --ink:#EEF1F8; --ink2:#A7AFC2; --ink3:#78809A; --line:#2A3148;
+  --blueText:#8FA9FF; --blueTint:#1D2747; --owed:#4CCB8A; --soft:#1C2236; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --page:#0E1220; --paper:#161B2C; --ink:#EEF1F8; --ink2:#A7AFC2; --ink3:#78809A; --line:#2A3148;
+  --blueText:#8FA9FF; --blueTint:#1D2747; --owed:#4CCB8A; --soft:#1C2236; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5;padding:40px 16px 80px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:56px}
+h1,h2{font-family:var(--display);margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(28px,5vw,38px);line-height:1.1}
+h2{font-size:23px}
+p{margin:0;max-width:72ch}
+.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--blueText);font-weight:600}
+.lede{color:var(--ink2)}
+section,header{display:flex;flex-direction:column;gap:14px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:24px}
+.opt{display:flex;flex-direction:column;gap:10px}
+.opt h3{margin:0;font-size:15px}
+.opt h3 span{color:var(--blueText);margin-right:6px}
+.why{font-size:13px;color:var(--ink2)}
+.why b{color:var(--ink)}
+
+/* app pieces */
+.screen{background:var(--paper);border:1px solid var(--line);border-radius:20px;padding:14px;max-width:370px}
+.card{border:1px solid var(--line);border-radius:16px;padding:16px;background:var(--paper)}
+.av{width:40px;height:40px;border-radius:50%;background:var(--soft);border:1px solid var(--line);display:grid;place-items:center;font-weight:600;color:var(--ink2);flex:none;font-size:15px}
+.av.sm{width:34px;height:34px;font-size:13px;background:var(--blueTint);border:none;color:var(--blueText)}
+.t{font-weight:700;font-size:17px;line-height:1.3}
+.sub{color:var(--ink3);font-size:13px}
+.row{display:flex;align-items:center;gap:10px}
+.btns{display:flex;gap:8px;margin-top:14px}
+.btn{flex:1;border-radius:99px;padding:11px 10px;text-align:center;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap}
+.btn.sec{border:1px solid var(--line);color:var(--blueText)}
+.btn.pri{background:var(--blue);color:#fff;flex:1.4}
+.owes{color:var(--owed);font-weight:600;font-size:13px;white-space:nowrap}
+.more{color:var(--blueText);font-weight:600;cursor:pointer;white-space:nowrap}
+.gp{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;padding:3px 9px;border-radius:99px;background:var(--soft);color:var(--ink2);white-space:nowrap}
+.gp.line{background:none;border:1px solid var(--line)}
+.wrapchips{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.hidden{display:none !important}
+
+/* A1 */
+.who{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--soft)}
+.who .nm{font-weight:600;font-size:14px}
+.who .in{font-size:13px;color:var(--ink2)}
+.stack{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+/* A2 */
+.vs{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:stretch;margin-top:12px}
+.side{border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center}
+.side .g{font-size:13px;color:var(--ink2);line-height:1.35}
+.eq{align-self:center;font-weight:700;color:var(--ink3);font-size:18px}
+/* B */
+.pyk{font-size:11.5px;letter-spacing:.07em;color:var(--ink3);font-weight:600;margin:4px 0 6px}
+.kp{display:flex;align-items:center;gap:12px;padding:9px 0}
+.kp .nm{font-weight:600;font-size:15px}
+.add{font-weight:600;font-size:14px;color:var(--blueText);background:var(--blueTint);padding:7px 14px;border-radius:99px}
+.field{border:1px solid var(--blue);border-radius:12px;padding:10px 12px;font-size:15px}
+.from{font-size:12.5px;color:var(--ink3)}
+.emo{display:flex}
+.emo span{width:22px;height:22px;border-radius:50%;background:var(--soft);border:2px solid var(--paper);display:grid;place-items:center;font-size:11px;margin-left:-6px}
+.emo span:first-child{margin-left:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <span class="eyebrow">People · brainstorm</span>
+  <h1>Same person card and People you know</h1>
+  <p class="lede">Three directions for each. In the "Same Purity?" example, the first Purity is already linked across 4 groups and the second is only in heirloom group. That's why the old card showed two lines. All three options keep that split but put it as one question.</p>
+</header>
+
+<section>
+  <h2>1 · "Same Purity?" card</h2>
+  <p class="lede">The description is gone in all three. The No button says "Different people" because it records that they're different and the card won't come back.</p>
+  <div class="opts">
+
+    <div class="opt">
+      <h3><span>A</span>Two Puritys, side by side as rows</h3>
+      <div class="screen"><div class="card">
+        <div class="t">Are these the same Purity?</div>
+        <div class="stack">
+          <div class="who"><div class="av sm">P</div><div style="flex:1;min-width:0"><div class="nm">Purity</div>
+            <div class="in">in ⛰️ Chicago with Bae <span class="more" data-x="a1">+3 more</span><span class="hidden" data-y="a1">, ❤️ My baby, 🎉 NYE 2026, 🧾 groceries (one-time)</span></div></div>
+            <span class="owes">owes $0.87</span></div>
+          <div class="who"><div class="av sm">P</div><div style="flex:1;min-width:0"><div class="nm">Purity</div>
+            <div class="in">in 🏝️ heirloom group</div></div></div>
+        </div>
+        <div class="btns"><div class="btn sec">Different people</div><div class="btn pri">Same person</div></div>
+      </div></div>
+      <p class="why"><b>Pro:</b> you can see there are two people here at a glance. Each row names its first group, and "+3 more" opens the rest in place. <b>Con:</b> it's the tallest of the three.</p>
+    </div>
+
+    <div class="opt">
+      <h3><span>B</span>One sentence that asks the question</h3>
+      <div class="screen"><div class="card">
+        <div class="row" style="align-items:flex-start"><div class="av">P</div>
+          <div style="flex:1">
+            <div class="t" style="font-size:16px;font-weight:600">Is Purity in <b>🏝️ heirloom group</b> the same Purity as in <b>⛰️ Chicago with Bae</b> <span class="more" data-x="b1">and 3 others</span>?</div>
+            <div class="wrapchips hidden" data-y="b1" style="margin-top:8px"><span class="gp">❤️ My baby</span><span class="gp">🎉 NYE 2026</span><span class="gp">🧾 groceries</span></div>
+          </div></div>
+        <div class="btns"><div class="btn sec">No</div><div class="btn pri">Yes, same person</div></div>
+      </div></div>
+      <p class="why"><b>Pro:</b> the shortest, and it reads like a real question. <b>Con:</b> it drops the "owes $0.87," and a long group name makes the sentence wrap a lot.</p>
+    </div>
+
+    <div class="opt">
+      <h3><span>C</span>Side by side, with an equals sign</h3>
+      <div class="screen"><div class="card">
+        <div class="t" style="text-align:center">Same Purity?</div>
+        <div class="vs">
+          <div class="side"><div class="av sm">P</div><div class="g">⛰️ Chicago with Bae<br><span class="more" data-x="c1">+3 more</span><span class="hidden" data-y="c1">❤️ My baby<br>🎉 NYE 2026<br>🧾 groceries</span></div><span class="owes">owes $0.87</span></div>
+          <div class="eq">=?</div>
+          <div class="side"><div class="av sm">P</div><div class="g">🏝️ heirloom group</div></div>
+        </div>
+        <div class="btns"><div class="btn sec">Different people</div><div class="btn pri">Same person</div></div>
+      </div></div>
+      <p class="why"><b>Pro:</b> the most visual, and "=?" says it all without words. <b>Con:</b> two columns get tight with long names, and a card with three Puritys needs a third column.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>2 · "People you know" row</h2>
+  <p class="lede">Each option shows wilson (only in a one-time split) and Purity (in 5 places) under a name field where "w"/"p" was typed. A one-time split gets 🧾 and its date, since it has no emoji of its own.</p>
+  <div class="opts">
+
+    <div class="opt">
+      <h3><span>A</span>"from" outside, a chip per group</h3>
+      <div class="screen">
+        <div class="field">Name</div>
+        <div class="pyk">PEOPLE YOU KNOW</div>
+        <div class="kp"><div class="av sm">W</div><div style="flex:1;min-width:0"><div class="nm">wilson</div>
+          <div class="wrapchips"><span class="from">from</span><span class="gp line">🧾 groceries · Oct 31</span></div></div><span class="add">Add</span></div>
+        <div class="kp"><div class="av sm">P</div><div style="flex:1;min-width:0"><div class="nm">Purity</div>
+          <div class="wrapchips"><span class="from">from</span><span class="gp line">⛰️ Chicago with Bae</span><span class="gp line">❤️ My baby</span><span class="gp line">🎉 NYE 2026</span><span class="gp line">🏝️ heirloom group</span><span class="gp line">🧾 groceries · Oct 31</span></div></div><span class="add">Add</span></div>
+      </div>
+      <p class="why"><b>Pro:</b> it's what you described, and every group is visible. <b>Con:</b> someone in 5 groups takes up three lines, so the list gets long fast.</p>
+    </div>
+
+    <div class="opt">
+      <h3><span>B</span>Plain text, no chips</h3>
+      <div class="screen">
+        <div class="field">Name</div>
+        <div class="pyk">PEOPLE YOU KNOW</div>
+        <div class="kp"><div class="av sm">W</div><div style="flex:1;min-width:0"><div class="nm">wilson</div>
+          <div class="sub">from 🧾 groceries (one-time split, Oct 31)</div></div><span class="add">Add</span></div>
+        <div class="kp"><div class="av sm">P</div><div style="flex:1;min-width:0"><div class="nm">Purity</div>
+          <div class="sub">from ⛰️ Chicago with Bae, ❤️ My baby, 🎉 NYE 2026, 🏝️ heirloom group, 🧾 groceries</div></div><span class="add">Add</span></div>
+      </div>
+      <p class="why"><b>Pro:</b> the calmest, and "(one-time split)" explains itself. <b>Con:</b> a long list turns into a block of text that's hard to scan.</p>
+    </div>
+
+    <div class="opt">
+      <h3><span>C</span>"from" + first group, then emoji for the rest</h3>
+      <div class="screen">
+        <div class="field">Name</div>
+        <div class="pyk">PEOPLE YOU KNOW</div>
+        <div class="kp"><div class="av sm">W</div><div style="flex:1;min-width:0"><div class="nm">wilson</div>
+          <div class="row" style="gap:6px"><span class="from">from</span><span class="gp line">🧾 groceries · Oct 31</span></div></div><span class="add">Add</span></div>
+        <div class="kp"><div class="av sm">P</div><div style="flex:1;min-width:0"><div class="nm">Purity</div>
+          <div class="row" style="gap:6px"><span class="from">from</span><span class="gp line">⛰️ Chicago with Bae</span><span class="emo"><span>❤️</span><span>🎉</span><span>🏝️</span><span>🧾</span></span></div></div><span class="add">Add</span></div>
+      </div>
+      <p class="why"><b>Pro:</b> every row stays two lines tall and still accounts for all the groups. <b>Con:</b> you have to recognize the other groups by their emoji (tapping them could list the names).</p>
+    </div>
+  </div>
+</section>
+</div>
+<script>
+document.querySelectorAll('[data-x]').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('[data-y="'+b.dataset.x+'"]').forEach(e=>e.classList.remove('hidden'));b.classList.add('hidden');}));
+</script>
+</body>
+</html>

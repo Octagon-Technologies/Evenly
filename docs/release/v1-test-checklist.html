@@ -1,0 +1,666 @@
+<title>Evenly v1 Release Checklist</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: a single release ledger. Sticky verdict bar, then the rule, the cast, the stories as receipts, the bug log. */
+:root{
+  --bg:#F3F5FB; --surface:#FFFFFF; --sunk:#E9EDF7; --line:#D6DCEB; --fg:#141A2E; --muted:#5B6480;
+  --blue:#3762E3; --blue-ink:#2549B8; --blue-soft:#E3EAFD;
+  --pass:#14804A; --pass-soft:#DDF3E6; --fail:#C5362B; --fail-soft:#FBE3E0; --warn:#A86200; --warn-soft:#FCEFD6;
+  --skip:#6B7390; --skip-soft:#ECEEF4;
+  --ava:#3762E3; --ben:#0F8A6A; --cam:#B4570F; --dana:#8B5CC7;
+  --display:"Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+  --body:"Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --radius:14px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0E1220; --surface:#161B2C; --sunk:#1D2338; --line:#2A3250; --fg:#E8ECF7; --muted:#9AA3C0;
+  --blue:#6E8FF0; --blue-ink:#9DB4FF; --blue-soft:#1F2A52;
+  --pass:#4CC488; --pass-soft:#123326; --fail:#F0766B; --fail-soft:#3A1A1A; --warn:#F0B04F; --warn-soft:#3A2A10;
+  --skip:#9AA3C0; --skip-soft:#232A40;
+  --ava:#7D9BF5; --ben:#3DC2A0; --cam:#E8975A; --dana:#B48DEB; color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0E1220; --surface:#161B2C; --sunk:#1D2338; --line:#2A3250; --fg:#E8ECF7; --muted:#9AA3C0;
+  --blue:#6E8FF0; --blue-ink:#9DB4FF; --blue-soft:#1F2A52;
+  --pass:#4CC488; --pass-soft:#123326; --fail:#F0766B; --fail-soft:#3A1A1A; --warn:#F0B04F; --warn-soft:#3A2A10;
+  --skip:#9AA3C0; --skip-soft:#232A40;
+  --ava:#7D9BF5; --ben:#3DC2A0; --cam:#E8975A; --dana:#B48DEB; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.5;
+  background-image:radial-gradient(var(--line) 1px, transparent 1px);background-size:22px 22px;background-attachment:fixed}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+.wrap{max-width:980px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 64px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h2{font-size:1.45rem;font-weight:800}
+h3{font-size:1.1rem;font-weight:700}
+p{margin:0}
+code,.mono{font-family:var(--mono);font-size:.86em}
+code{background:var(--sunk);padding:1px 5px;border-radius:5px}
+b{font-weight:600}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.eyebrow{font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+
+/* verdict bar */
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.bar-in{max-width:980px;margin:0 auto;display:flex;align-items:center;gap:14px;padding-block:10px;flex-wrap:wrap}
+.ring{width:44px;height:44px;flex:none}
+.ring circle{fill:none;stroke-width:5}
+.ring .track{stroke:var(--sunk)} .ring .val{stroke:var(--blue);stroke-linecap:round;transition:stroke-dashoffset .4s}
+.bar-txt{min-width:0;flex:1}
+.bar-txt .big{font-family:var(--display);font-weight:800;font-size:1.05rem}
+.bar-txt .small{color:var(--muted);font-size:.82rem}
+.verdict{font-family:var(--display);font-weight:700;font-size:.85rem;padding:6px 12px;border-radius:999px;white-space:nowrap}
+.verdict.no{background:var(--fail-soft);color:var(--fail)} .verdict.yes{background:var(--pass-soft);color:var(--pass)}
+.save{font-family:var(--mono);font-size:.72rem;color:var(--muted);white-space:nowrap}
+.save.err{color:var(--fail)}
+
+/* hero */
+.hero{padding-block:36px 20px;display:grid;gap:14px}
+.hero h1{font-size:clamp(2rem,6vw,3.2rem);font-weight:800;line-height:1.02}
+.hero h1 span{color:var(--blue)}
+.hero .lede{color:var(--muted);max-width:62ch;font-size:1.02rem}
+.meta{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:.78rem;padding:4px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--muted)}
+
+section{margin-top:34px;display:grid;gap:14px}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+
+/* gates */
+.gates{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.gate{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+.gate .dot{width:22px;height:22px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:.75rem;font-weight:700;margin-top:1px}
+.gate.ok .dot{background:var(--pass-soft);color:var(--pass)} .gate.bad .dot{background:var(--fail-soft);color:var(--fail)} .gate.info .dot{background:var(--warn-soft);color:var(--warn)}
+.gate .t{font-weight:600;font-size:.9rem} .gate .s{color:var(--muted);font-size:.8rem}
+
+/* rule */
+details.rule summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px}
+details.rule summary::-webkit-details-marker{display:none}
+details.rule summary .tog{font-size:.8rem;color:var(--blue-ink);font-weight:600}
+details.rule[open] summary .tog::after{content:" (hide)"}
+.rule-list{margin:14px 0 0;padding-left:1.2em;display:grid;gap:8px;max-width:70ch}
+.sev{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:16px}
+.sev div{border-radius:12px;padding:12px 14px;font-size:.86rem}
+.sev .s1{background:var(--fail-soft)} .sev .s2{background:var(--warn-soft)} .sev .s3{background:var(--skip-soft)}
+.sev b{font-family:var(--mono);display:block;margin-bottom:2px}
+
+/* invariants */
+.invs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.inv{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.inv .k{font-family:var(--mono);font-weight:600;color:var(--blue-ink);font-size:.8rem}
+.inv .n{font-weight:600;font-size:.92rem;margin-top:2px} .inv .d{color:var(--muted);font-size:.8rem;margin-top:2px}
+
+/* checklists */
+.checks{display:grid;gap:2px}
+.check{display:flex;gap:12px;align-items:flex-start;padding:10px 6px;border-radius:10px;cursor:pointer}
+.check:hover{background:var(--sunk)}
+.check input{width:20px;height:20px;accent-color:var(--blue);flex:none;margin-top:1px;cursor:pointer}
+.check.done span{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--line)}
+
+/* cast */
+.cast{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.person{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:6px}
+.avatar{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:#fff;font-family:var(--display);font-weight:800}
+.person .nm{font-family:var(--display);font-weight:700;font-size:1.05rem}
+.person .ln{font-size:.82rem;color:var(--muted)}
+
+/* stories */
+.story{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.story-head{padding:16px 18px;display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;border-bottom:1px dashed var(--line)}
+.story-no{font-family:var(--display);font-weight:800;font-size:1.6rem;color:var(--blue);width:40px;height:40px;border-radius:12px;background:var(--blue-soft);display:grid;place-items:center}
+.story-head .sub{color:var(--muted);font-size:.82rem;margin-top:2px}
+.story-count{font-family:var(--mono);font-size:.8rem;color:var(--muted);text-align:right;min-width:64px}
+.mini{height:4px;border-radius:4px;background:var(--sunk);margin-top:6px;overflow:hidden;display:flex}
+.mini i{display:block;height:100%}
+.mini .p{background:var(--pass)} .mini .f{background:var(--fail)} .mini .k{background:var(--skip)}
+.story-intro{padding:12px 18px 0;color:var(--muted);font-size:.88rem;max-width:75ch}
+.steps{display:grid}
+.step{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;padding:14px 18px;border-top:1px solid var(--sunk);align-items:start;transition:background .2s}
+.step:first-child{border-top:0}
+.step.pass{background:linear-gradient(90deg,var(--pass-soft),transparent 40%)}
+.step.fail{background:linear-gradient(90deg,var(--fail-soft),transparent 40%)}
+.step.skip{background:linear-gradient(90deg,var(--skip-soft),transparent 40%)}
+.sid{font-family:var(--mono);font-weight:600;font-size:.82rem;color:var(--muted);padding-top:2px}
+.step .do{font-size:.93rem}
+.step .ex{font-size:.86rem;color:var(--muted);margin-top:4px}
+.step .ex::before{content:"Expect  ";font-family:var(--mono);font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--blue-ink)}
+.invtag{display:inline-block;margin-top:6px;font-family:var(--mono);font-size:.68rem;padding:2px 7px;border-radius:6px;background:var(--blue-soft);color:var(--blue-ink)}
+.seg{display:flex;gap:4px;flex-wrap:nowrap}
+.seg button{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:6px 9px;font-size:.78rem;font-weight:600;color:var(--muted);min-width:40px}
+.seg button:hover{border-color:var(--blue)}
+.seg button.on.p{background:var(--pass);border-color:var(--pass);color:#fff}
+.seg button.on.f{background:var(--fail);border-color:var(--fail);color:#fff}
+.seg button.on.k{background:var(--skip);border-color:var(--skip);color:#fff}
+.step-tools{display:flex;gap:12px;margin-top:8px;flex-wrap:wrap}
+.link{background:none;border:0;padding:0;color:var(--blue-ink);font-size:.8rem;font-weight:600}
+.note{width:100%;margin-top:8px;font:inherit;font-size:.86rem;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--fg);resize:vertical;min-height:38px}
+
+/* receipt */
+.receipt{margin:22px 18px 12px;max-width:360px;background:var(--bg);padding:16px 18px;font-family:var(--mono);font-size:.8rem;position:relative}
+.receipt::before,.receipt::after{content:"";position:absolute;left:0;right:0;height:8px}
+.receipt::before{top:-8px;background:radial-gradient(circle at 6px 8px,var(--bg) 5px,transparent 5.5px) 0 0/12px 8px repeat-x}
+.receipt::after{bottom:-8px;background:radial-gradient(circle at 6px 0,var(--bg) 5px,transparent 5.5px) 0 0/12px 8px repeat-x}
+.receipt .r{display:flex;justify-content:space-between;gap:10px;font-variant-numeric:tabular-nums}
+.receipt hr{border:0;border-top:1px dashed var(--line);margin:8px 0}
+.receipt .tot{font-weight:600}
+.receipt .who{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+.receipt .who span{display:inline-flex;align-items:center;gap:5px}
+.receipt .who i{width:9px;height:9px;border-radius:50%;display:inline-block}
+
+/* expense ledger for story 2 */
+.ledger{margin:14px 18px 4px;overflow-x:auto}
+.ledger table{border-collapse:collapse;font-size:.82rem;min-width:520px;width:100%}
+.ledger th,.ledger td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--sunk);white-space:nowrap}
+.ledger th{font-family:var(--mono);font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.ledger td.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* issues */
+.issue-form{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.issue-form .wide{grid-column:1/-1}
+label.f{display:grid;gap:4px;font-size:.78rem;color:var(--muted);font-weight:600}
+label.f input,label.f select,label.f textarea{font:inherit;font-size:.9rem;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px 10px;min-width:0;width:100%}
+label.f textarea{min-height:64px;resize:vertical}
+.btn{border:0;border-radius:10px;padding:9px 16px;font-weight:600;font-size:.88rem;background:var(--blue);color:#fff}
+.btn.ghost{background:var(--surface);color:var(--fg);border:1px solid var(--line)}
+.btn.danger{background:var(--fail)}
+.form-msg{font-size:.82rem;color:var(--fail);align-self:center}
+.issue-list{display:grid;gap:8px}
+.issue{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--skip);border-radius:10px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.issue.S1{border-left-color:var(--fail)} .issue.S2{border-left-color:var(--warn)}
+.issue.fixed{opacity:.6}
+.issue .top{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.76rem}
+.pill{font-family:var(--mono);font-weight:600;font-size:.7rem;padding:2px 7px;border-radius:6px;background:var(--sunk);color:var(--muted)}
+.pill.S1{background:var(--fail-soft);color:var(--fail)} .pill.S2{background:var(--warn-soft);color:var(--warn)}
+.pill.fx{background:var(--pass-soft);color:var(--pass)}
+.issue .what{margin-top:6px;font-size:.9rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.issue .exp{margin-top:3px;font-size:.82rem;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.issue .acts{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.empty{color:var(--muted);font-size:.88rem;padding:18px;text-align:center;border:1px dashed var(--line);border-radius:12px}
+.filters{display:flex;gap:6px;flex-wrap:wrap}
+.filters button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 12px;font-size:.8rem;color:var(--muted)}
+.filters button.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+
+/* smoke */
+.smoke-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.hist{font-size:.8rem;color:var(--muted)}
+.confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.85rem}
+
+/* modal */
+.scrim{position:fixed;inset:0;background:rgba(10,14,30,.45);z-index:20;display:grid;place-items:end center;padding:16px}
+.sheet{background:var(--surface);border-radius:18px;padding:20px;width:min(560px,100%);max-height:85vh;overflow:auto;display:grid;gap:12px;margin-bottom:env(safe-area-inset-bottom,0px)}
+.foot{margin-top:40px;color:var(--muted);font-size:.8rem;text-align:center}
+
+@media (max-width:620px){
+  .step{grid-template-columns:40px minmax(0,1fr);}
+  .step .seg{grid-column:2}
+  .story-head{grid-template-columns:auto 1fr}
+  .story-count{grid-column:1/-1;text-align:left}
+  .bar-in{gap:10px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="bar" id="bar">
+  <div class="bar-in">
+    <svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle class="track" cx="22" cy="22" r="18"/><circle class="val" id="ringVal" cx="22" cy="22" r="18" stroke-dasharray="113.1" stroke-dashoffset="113.1" transform="rotate(-90 22 22)"/></svg>
+    <div class="bar-txt"><div class="big" id="barBig">0 of 0 steps run</div><div class="small" id="barSmall">Loading…</div></div>
+    <span class="verdict no" id="verdict">Not ready</span>
+    <span class="save" id="saveState">Connecting…</span>
+  </div>
+</div>
+
+<main class="wrap">
+  <header class="hero">
+    <span class="eyebrow">Evenly · release 1.0 · manual pass</span>
+    <h1>Is Evenly ready to <span>ship?</span></h1>
+    <p class="lede">Seven connected stories, three people on three surfaces, five checks at every checkpoint. Mark each step as you go. Your progress and bug log save automatically, so you can stop and pick up later on any device.</p>
+    <div class="meta">
+      <span class="chip">About 4 hours, first pass</span>
+      <span class="chip">15 minutes per smoke run</span>
+      <span class="chip">Release builds on real phones</span>
+    </div>
+  </header>
+
+  <section aria-labelledby="gatesH">
+    <div class="sec-head"><h2 id="gatesH">Ship when all of these are green</h2></div>
+    <div class="gates" id="gates"></div>
+  </section>
+
+  <section>
+    <details class="rule panel" id="ruleBox">
+      <summary><div><span class="eyebrow">Where to stop</span><h3 style="margin-top:4px">The freeze rule</h3></div><span class="tog">Read it</span></summary>
+      <ol class="rule-list">
+        <li><b>Freeze now.</b> Version 1 is what is in the app today. Unified balances, the rest of the November tester round, recurring expenses and unbuilt App Overview items are v1.1. New ideas go on a list, not a branch.</li>
+        <li><b>Only bugs this plan finds get fixed before release.</b> A fix is a fix, not a redesign.</li>
+        <li><b>Every exposed feature passes or is hidden.</b> Hiding is a valid fix, the way dark mode already is.</li>
+        <li><b>Ship when</b> no S1 is open, every S2 has a workaround you would explain in a support reply, and the smoke run passes on release builds of both platforms on the same day.</li>
+      </ol>
+      <div class="sev">
+        <div class="s1"><b>S1 · blocks release</b>Wrong money, lost data, a crash or dead end in a core flow, cannot sign in or join.</div>
+        <div class="s2"><b>S2 · fix if cheap</b>A normal person would get stuck or confused, but can recover. Slow sync over 30 s.</div>
+        <div class="s3"><b>S3 · v1.1 list</b>Cosmetic: alignment, copy polish, an icon.</div>
+      </div>
+      <p style="margin-top:14px;font-size:.86rem;color:var(--muted)">Core flows (S1 if any breaks): sign in, create group, invite and join, add expense in every split mode, itemized bill and claim, balances, settle up, sync between two devices.</p>
+    </details>
+  </section>
+
+  <section aria-labelledby="invH">
+    <div class="sec-head"><h2 id="invH">Five checks at every checkpoint</h2><span class="eyebrow">About 30 seconds each time</span></div>
+    <div class="invs" id="invs"></div>
+  </section>
+
+  <section aria-labelledby="castH">
+    <div class="sec-head"><h2 id="castH">The cast</h2><span class="eyebrow">Fresh throwaway accounts · production</span></div>
+    <div class="cast" id="cast"></div>
+  </section>
+
+  <section aria-labelledby="preH">
+    <div class="sec-head"><h2 id="preH">Before you start</h2><span class="eyebrow" id="preCount"></span></div>
+    <div class="panel"><p style="font-size:.86rem;color:var(--muted);margin-bottom:8px">An agent can do all of these. Ask for them first.</p><div class="checks" id="pre"></div></div>
+  </section>
+
+  <section aria-labelledby="storiesH">
+    <div class="sec-head"><h2 id="storiesH">The stories</h2><span class="eyebrow">Run in order · each leaves data for the next</span></div>
+    <div id="stories" style="display:grid;gap:18px"></div>
+  </section>
+
+  <section aria-labelledby="issuesH" id="issuesSec">
+    <div class="sec-head"><h2 id="issuesH">Bug log</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="copyIssues" type="button">Copy as table</button><button class="btn" id="newIssue" type="button">Log an issue</button></div>
+    </div>
+    <p style="font-size:.86rem;color:var(--muted)">Do not stop the run for S2 or S3. Stop only for an S1 that makes the rest of the story meaningless. "Copy as table" gives you rows an agent can take straight into fixes.</p>
+    <div class="filters" id="issueFilters"></div>
+    <div class="issue-list" id="issues"></div>
+  </section>
+
+  <section aria-labelledby="storeH">
+    <div class="sec-head"><h2 id="storeH">Store blockers</h2><span class="eyebrow" id="storeCount"></span></div>
+    <div class="panel"><div class="checks" id="store"></div></div>
+  </section>
+
+  <section aria-labelledby="smokeH">
+    <div class="sec-head"><h2 id="smokeH">The 15-minute smoke run</h2><span class="eyebrow">After every fix, and on release day</span></div>
+    <div class="panel" style="display:grid;gap:10px">
+      <div class="smoke-head"><p style="font-size:.86rem;color:var(--muted)">Release builds, both phones, fresh install on one. After a fix, run this plus the whole story the bug came from.</p>
+        <div id="smokeReset"></div></div>
+      <div class="checks" id="smoke"></div>
+      <p class="hist" id="smokeHist"></p>
+    </div>
+  </section>
+
+  <p class="foot">Plan source: <code>docs/release/v1-manual-test-plan.md</code></p>
+</main>
+
+<div class="scrim" id="scrim" hidden>
+  <form class="sheet" id="issueForm" novalidate>
+    <div><span class="eyebrow">New issue</span><h3 style="margin-top:4px">What went wrong?</h3></div>
+    <div class="issue-form">
+      <label class="f">Step<select id="fStep"></select></label>
+      <label class="f">Platform<select id="fPlat"><option>iOS</option><option>Android</option><option>Web</option><option>Both phones</option><option>All three</option></select></label>
+      <label class="f">Severity<select id="fSev"><option value="S1">S1 · blocks</option><option value="S2" selected>S2 · confusing</option><option value="S3">S3 · cosmetic</option></select></label>
+      <label class="f wide">What happened<textarea id="fWhat" placeholder="Ben's phone showed $93.33 but the web page showed $93.34"></textarea></label>
+      <label class="f wide">What you expected (optional)<textarea id="fExp"></textarea></label>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;align-items:center">
+      <span class="form-msg" id="fMsg"></span>
+      <button class="btn ghost" type="button" id="fCancel">Cancel</button>
+      <button class="btn" type="submit">Save issue</button>
+    </div>
+  </form>
+</div>
+
+<script>
+const INV=[
+  ["I1","Sums","Every expense's shares add up to its total, to the cent."],
+  ["I2","Three-way agreement","Same figure on Ava's iPhone, Ben's Android and the web. A mismatch is S1."],
+  ["I3","Balance equals settle","A balance row equals what its Settle screen asks for."],
+  ["I4","Nothing silent","Every tap does something visible or says what is missing."],
+  ["I5","Survives a kill","Force-quit and reopen; same screen, same data."]
+];
+const CAST=[
+  ["Ava","you","var(--ava)","iPhone · TestFlight","Sign in with Apple","Group creator, payer"],
+  ["Ben","","var(--ben)","Android · release APK","Sign in with Google","Member with the app; has Venmo or Cash App"],
+  ["Cam","","var(--cam)","Laptop browser, private window","No account","Friend who will not install"],
+  ["Dana","","var(--dana)","Nobody","n/a","Placeholder name, never claimed"]
+];
+const PRE=[
+  ["pre1","Both platforms green: <code>compileAndroidMain</code>, <code>compileKotlinIosSimulatorArm64</code>, <code>linkReleaseFrameworkIosArm64</code>, both test suites"],
+  ["pre2","<code>fix/overnight-review</code> merged to <code>main</code>; the build under test is built from <code>main</code>"],
+  ["pre3","<code>USE_LOCAL_WEB_CLAIM_HOST</code> is false; split-evenly.app serves the current bundle; edge functions and migrations match the repo"],
+  ["pre4","Supabase security advisors show no RLS errors"],
+  ["pre5","Crash reporting and analytics receive events from a release build"]
+];
+const STORE=[
+  ["st1","Store listing and website promise only what this plan passed (App Overview lists refunds, PDF/JSON export and dark mode, which are not in the app)"],
+  ["st2","Sign in with Apple present and in-app account deletion works (step 7.7)"],
+  ["st3","Privacy policy URL works; App Privacy and Data safety forms match what analytics collects"],
+  ["st4","Production keys only in the release build; no debug menu or test account reachable"],
+  ["st5","Version and build numbers set; app icon correct on both home screens"]
+];
+const SMOKE=[
+  ["sm1","Sign in, create a group, Ben joins by link","1.2, 2.1–2.2"],
+  ["sm2","Add one Even and one Exact expense; balances agree on both phones","2.5, 2.9, 2.11–2.12"],
+  ["sm3","Itemized bill with one web claim","3.3–3.6"],
+  ["sm4","Pay back one expense through the payment app hand-off","4.1–4.3"],
+  ["sm5","Offline edit, then reconnect","6.1"],
+  ["sm6","A push notification opens the expense","6.6"]
+];
+const S=(id,d,e,inv)=>({id,d,e,inv:!!inv});
+const STORIES=[
+ {n:1,t:"First launch and identity",who:"Both phones",min:20,steps:[
+  S("1.1","Fresh install on both phones, open.","Splash in brand blue with no white or black flicker; the Welcome carousel shows once."),
+  S("1.2","Ava: <b>Sign in with Apple</b>. Ben: <b>Sign in with Google</b>.","Lands in onboarding, not an error or a blank screen."),
+  S("1.3","Onboarding: enter name. Ava adds a Venmo handle, Ben a Cash App handle (Settings → Payment apps if onboarding skips it).","Saved; visible again after relaunch."),
+  S("1.4","Force-quit, reopen.","Still signed in; Home shows the empty state with a clear first action."),
+  S("1.5","Ben: sign out, then sign in with the <b>email magic link</b>.","Email arrives within a minute; the link opens the app signed in; name and handle still there."),
+  S("1.6","Ava: airplane mode on, open the app, then turn it off.","Opens offline without a dead end; recovers when online.")]},
+ {n:2,t:"The trip group",who:"All three",min:60,intro:"The core loop. Ava creates group “V1 Test Trip” with an emoji, currency USD.",ledger:true,steps:[
+  S("2.1","Ava: invite. Use <b>Copy link</b> once and the share sheet once; also show the QR.","Link and QR both present; share sheet opens."),
+  S("2.2","Ben: open the link on Android.","The app opens the join sheet (not the browser or Play Store); join succeeds; group on Home."),
+  S("2.3","Cam: open the same link in the laptop browser.","Web group page loads with no account; Cam can pick or enter a name."),
+  S("2.4","Ava: add member “Dana” by name only.","Dana appears as a member without an account."),
+  S("2.5","Ava adds <b>E1 Hotel $120.00</b>, paid by Ava, <b>Even</b> across all four.","$30.00 each.",1),
+  S("2.6","Ben adds <b>E2 Gas $60.00</b>, paid by Ben, <b>By share</b> Ava 2, Ben 1.","Ava $40.00, Ben $20.00; shows on Ava's phone without a manual refresh.",1),
+  S("2.7","Ava adds <b>E3 Groceries $100.00</b>, paid by Ava, <b>Even</b> across Ava, Ben, Cam.","33.33 / 33.33 / 33.34. Note who got 33.34; it must be the same person on all three surfaces.",1),
+  S("2.8","Ava adds <b>E4 Tickets $50.00</b>, paid by Ava, <b>Percentage</b> Ben 60, Cam 40 (Ava not on it).","Ben $30.00, Cam $20.00; Ava owes nothing on it."),
+  S("2.9","Ava adds <b>E5 Taxi $47.10</b>, paid by <b>Cam</b>, <b>Exact</b>. First type Ava 20.00, Ben 27.00 and tap Save.","Save stays live and says 10¢ is unassigned. Fix Ben to 27.10 and save.",1),
+  S("2.10","On E3: date three days ago, a category, and a receipt photo from the camera.","Moves under the right day header; receipt opens full screen; survives relaunch."),
+  S("2.11","<b>Balances tab</b> on Ava's phone.","Owes you: Ben $93.33/34, Cam $83.33/34, Dana $30.00. You owe: Ben $40.00, Cam $20.00. Not netted into one row.",1),
+  S("2.12","<b>Balances</b> on Ben's phone and the <b>web page</b> as Cam.","Same pair figures from their side: Ben owes Ava 93.3x, Ava owes Ben 40.00, Ben owes Cam 27.10.",1),
+  S("2.13","Tap each balance row, then Settle.","The settle screen asks for exactly the row's amount."),
+  S("2.14","Ben: edit <b>E1</b> to $160.00.","$40.00 each; Ava sees it within about 10 s; History shows who and when."),
+  S("2.15","Ava: comment on E1; Ben replies.","Both see the thread; the unread marker clears after viewing."),
+  S("2.16","Ava: delete E4, then Home → Recently deleted → restore.","E4 returns with the same split; balances match 2.11 again (with E1 at $160).",1),
+  S("2.17","Expenses tab: search “taxi”, filter by member Cam, open the Overview tab.","Search finds E5; filter shows only Cam's; Overview totals equal the sum of live expenses.")]},
+ {n:3,t:"Restaurant bill, itemized",who:"All three",min:40,intro:"The signature flow. Use a real receipt if you have one; otherwise type these items.",receipt:true,steps:[
+  S("3.1","Ava: add expense, <b>By items</b>, <b>scan</b> the receipt.","Items pre-filled and editable; a wrong line can be fixed in place; a low-confidence scan says so."),
+  S("3.2","Add tax and tip as extras, save.","Bill total 78.00; “How should everyone pick their items?” appears."),
+  S("3.3","Choose <b>Everyone picks their own</b>, then <b>Share this bill</b> / <b>Show the QR code</b>.","Link and QR shown."),
+  S("3.4","Ben: open the link on Android, take Pepperoni and one Drinks serving.","Claim saved; Ava's progress screen updates."),
+  S("3.5","Cam: scan the QR with a phone camera (browser, no app), take Salad and one Drinks serving.","Web claim works without an account; Ava sees it."),
+  S("3.6","Ava: take Margherita on her phone.","All items claimed; review shows 23.40 / 32.50 / 22.10.",1),
+  S("3.7","Ava: edit the bill after claims (Salad to 14.00).","Claims kept; Cam's total updates on the phone and on web reload.",1),
+  S("3.8","Second bill, <b>Assign on this phone</b>: assign every item but one, back out.","Shows as unfinished on Group home with a way back in; finish it.")]},
+ {n:4,t:"Settling up",who:"All three",min:30,steps:[
+  S("4.1","Ben: open E3, pay back <b>only that expense</b> via Ava's Venmo.","Venmo opens with amount and Ava's handle pre-filled. Cancel in Venmo, return, confirm paid."),
+  S("4.2","Ben: attach a payment screenshot.","Uploads with visible progress; Ava sees the proof."),
+  S("4.3","Check E3 and balances.","Ben's E3 remaining is 0, original share shown smaller; Ben owes Ava drops by exactly that.",1),
+  S("4.4","Ben: <b>partial</b> payment of $10.00 against E1.","E1 remaining for Ben is 30.00.",1),
+  S("4.5","Ava: from Balances, pay Ben the full $40.00 she owes.","“You owe Ben” disappears; E2 moves to Settled once every share is paid."),
+  S("4.6","Ava: on Dana's “Owes you” row, record <b>Dana paid you</b> $30.00.","Works although Dana has no account; Dana's row clears."),
+  S("4.7","Ava: open the payment under <b>Payments</b>, tap Change, $40 → $35, then back.","Balances follow both edits; Ben's phone agrees.",1),
+  S("4.8","Cam: on the web bill from Story 3, pay back.","Web records it; Ava's phone shows it."),
+  S("4.9","<b>People tab</b> on Ava's phone, open Ben.","Two-sided totals across groups, not netted; a payment recorded here is allocated oldest first.",1)]},
+ {n:5,t:"One-time bills into a group",who:"Ava and Cam",min:20,steps:[
+  S("5.1","Ava: <b>Split a one-time bill</b>, $45.00 Coffee, names Sam and Lee.","$15.00 each; no group screen; a bill card on Home."),
+  S("5.2","Share the link; Cam opens it as “Sam” and pays back on the web.","Ava sees Sam paid."),
+  S("5.3","Second one-time bill: $30.00 Lunch, Ava and Sam.","$15.00 each."),
+  S("5.4","Home card → <b>make a group</b> from both bills.","New group holds both bills; Sam and Lee carried over; balances unchanged.",1)]},
+ {n:6,t:"Things going wrong",who:"Both phones",min:30,intro:"The highest bug yield per minute in the whole plan.",steps:[
+  S("6.1","Ben offline: add an expense and edit E5's note. Meanwhile Ava edits E5's amount. Ben back online.","Both edits survive, no duplicate, no Conflicts tab for different fields.",1),
+  S("6.2","Both edit the <b>same</b> field of one expense offline, then reconnect.","The result is explained; nothing silently lost."),
+  S("6.3","Attach a receipt with the network off, then turn it on.","Upload resumes by itself."),
+  S("6.4","Save, then swipe the app away immediately.","After reopening: saved once, or clearly not saved. Never twice."),
+  S("6.5","Android: Don't keep activities on; background mid add-expense, return.","Form kept or a clean restart; no crash."),
+  S("6.6","<b>Push:</b> Ava adds an expense with Ben backgrounded, then with Ben's app killed. Then reverse.","A notification each time; tapping opens that expense."),
+  S("6.7","Open an invite link for a deleted group, and a malformed link.","A friendly message, not a crash or blank screen."),
+  S("6.8","Smallest phone or largest text size through 2.5, 2.11 and 4.1.","Nothing clipped that blocks a tap; Save always reachable."),
+  S("6.9","VoiceOver on the iPhone through 2.5.","Every control announced with a sensible name.")]},
+ {n:7,t:"Housekeeping and exits",who:"Ava",min:20,intro:"Do this one last.",steps:[
+  S("7.1","Group settings: rename, edit categories, change currency, <b>Export CSV</b>.","Share sheet opens; CSV totals equal Overview."),
+  S("7.2","<b>Archive</b> the trip group (only for you).","Gone from Ava's Home, still on Ben's; under Archived; unarchive restores it."),
+  S("7.3","Ben: <b>Leave group</b> while he still owes.","Explained before confirming; Ava's balances stay correct."),
+  S("7.4","Ava: delete the coffee group, then restore from Recently deleted.","Back with bills and payments intact."),
+  S("7.5","Settings → <b>Send feedback</b> with a screenshot.","Arrives in the admin dashboard."),
+  S("7.6","Settings → <b>Privacy policy</b>.","Opens a live page."),
+  S("7.7","On a throwaway account: <b>Delete account</b>.","Clear warning; pending-deletion screen; others still see the shared expenses."),
+  S("7.8","Sign out.","Back to sign-in; signing in again restores everything.")]}
+];
+const ALL_STEPS=STORIES.flatMap(s=>s.steps);
+const key=id=>"s"+id.replace(/\./g,"_");
+
+let state={steps:{},notes:{},pre:{},store:{},smoke:{},smokeStarted:null,smokeHistory:[],localIssues:[]};
+let db=null, progRef=null, issuesCol=null, dbIssues=[], issueFilter="open", dirty=false, saving=Promise.resolve(), saveTimer=null, loadTimer=null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+
+function lsGet(){try{const v=localStorage.getItem("evenly-v1-checklist");return v?JSON.parse(v):null}catch(e){return null}}
+function lsSet(){try{localStorage.setItem("evenly-v1-checklist",JSON.stringify(state))}catch(e){}}
+function normalize(o){const d={steps:{},notes:{},pre:{},store:{},smoke:{},smokeStarted:null,smokeHistory:[],localIssues:[]};return Object.assign(d,o||{})}
+
+function setSave(t,err){const el=$("saveState");el.textContent=t;el.classList.toggle("err",!!err)}
+function persist(){
+  dirty=true; lsSet();
+  if(!progRef){setSave("Saved on this device");dirty=false;return}
+  setSave("Saving…");
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(()=>{
+    const body=JSON.parse(JSON.stringify(state)); delete body.localIssues;
+    saving=saving.then(()=>progRef.set(body)).then(()=>{dirty=false;setSave("Saved")}).catch(e=>{setSave("Not saved: "+(e&&e.code||"error")+". Kept on this device",true)});
+  },600);
+}
+
+function issues(){return progRef?dbIssues:state.localIssues}
+function openIssues(sev){return issues().filter(i=>i.status!=="fixed"&&(!sev||i.sev===sev))}
+
+/* ---------- render ---------- */
+function renderStatic(){
+  $("invs").innerHTML=INV.map(([k,n,d])=>`<div class="inv"><div class="k">${k}</div><div class="n">${n}</div><div class="d">${d}</div></div>`).join("");
+  $("cast").innerHTML=CAST.map(([n,you,c,dev,sign,role])=>`<div class="person"><div class="avatar" style="background:${c}">${n[0]}</div><div class="nm">${n}${you?' <span class="pill">you</span>':""}</div><div class="ln">${dev}</div><div class="ln">${sign}</div><div class="ln" style="color:var(--fg)">${role}</div></div>`).join("");
+  $("fStep").innerHTML=`<option value="">General</option>`+STORIES.map(s=>`<optgroup label="Story ${s.n}: ${esc(s.t)}">${s.steps.map(st=>`<option value="${st.id}">${st.id}</option>`).join("")}</optgroup>`).join("");
+  $("stories").innerHTML=STORIES.map(storyHTML).join("");
+}
+function checkList(el,items,bucket){
+  el.innerHTML=items.map(([id,txt,ref])=>`<label class="check" data-b="${bucket}" data-id="${id}"><input type="checkbox" id="c_${id}"><span>${txt}${ref?` <span class="pill">${ref}</span>`:""}</span></label>`).join("");
+}
+function storyHTML(s){
+  const extra=s.receipt?receiptHTML():s.ledger?ledgerHTML():"";
+  return `<article class="story" id="story${s.n}">
+   <div class="story-head"><div class="story-no">${s.n}</div><div><h3>${s.t}</h3><div class="sub">${s.who} · about ${s.min} min</div></div>
+   <div class="story-count"><span id="cnt${s.n}">0/${s.steps.length}</span><div class="mini" id="mini${s.n}"></div></div></div>
+   ${s.intro?`<p class="story-intro">${s.intro}</p>`:""}${extra}
+   <div class="steps" style="margin-top:8px">${s.steps.map(stepHTML).join("")}</div></article>`;
+}
+function stepHTML(st){
+  const k=key(st.id);
+  return `<div class="step" id="row_${k}" data-k="${k}" data-id="${st.id}">
+   <div class="sid">${st.id}</div>
+   <div><div class="do">${st.d}</div><div class="ex">${st.e}</div>${st.inv?`<span class="invtag" title="Sums · three-way agreement · balance equals settle · nothing silent · survives a kill">Check I1–I5</span>`:""}
+     <div class="step-tools"><button type="button" class="link" data-act="note">Add a note</button><button type="button" class="link" data-act="log">Log an issue</button></div>
+     <textarea class="note" id="note_${k}" placeholder="What you actually saw (for example: Cam got 33.34)" hidden></textarea></div>
+   <div class="seg" role="group" aria-label="Result for step ${st.id}">
+     <button type="button" class="p" data-v="pass" aria-label="Pass">Pass</button><button type="button" class="f" data-v="fail" aria-label="Fail">Fail</button><button type="button" class="k" data-v="skip" aria-label="Skip">Skip</button></div></div>`;
+}
+function receiptHTML(){
+  const r=(a,b,c="")=>`<div class="r ${c}"><span>${a}</span><span>${b}</span></div>`;
+  return `<div class="receipt" aria-label="Test receipt">
+   ${r("Margherita","18.00")}${r("Pepperoni","20.00")}${r("Salad","12.00")}${r("Drinks ×2 (shared)","10.00")}<hr>
+   ${r("Subtotal","60.00")}${r("Tax","6.00")}${r("Tip","12.00")}<hr>${r("TOTAL","78.00","tot")}<hr>
+   <div style="color:var(--muted)">Extras spread ×1.3</div>
+   <div class="who"><span><i style="background:var(--ava)"></i>Ava 23.40</span><span><i style="background:var(--ben)"></i>Ben 32.50</span><span><i style="background:var(--cam)"></i>Cam 22.10</span></div></div>`;
+}
+function ledgerHTML(){
+  const rows=[["E1","Hotel","120.00","Ava","Even","30.00 × 4 (Ava, Ben, Cam, Dana)"],["E2","Gas","60.00","Ben","By share","Ava 40.00 · Ben 20.00"],["E3","Groceries","100.00","Ava","Even","33.33 / 33.33 / 33.34"],["E4","Tickets","50.00","Ava","Percentage","Ben 30.00 · Cam 20.00"],["E5","Taxi","47.10","Cam","Exact","Ava 20.00 · Ben 27.10"]];
+  return `<div class="ledger"><table><thead><tr><th>#</th><th>Expense</th><th>Total</th><th>Paid by</th><th>Mode</th><th>Shares</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="num">${r[0]}</td><td>${r[1]}</td><td class="num">$${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td><td class="num">${r[5]}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
+function refresh(){
+  // steps
+  let run=0,pass=0,fail=0;
+  for(const st of ALL_STEPS){const k=key(st.id),v=state.steps[k],row=$("row_"+k);
+    row.classList.remove("pass","fail","skip"); if(v)row.classList.add(v);
+    row.querySelectorAll(".seg button").forEach(b=>{const on=b.dataset.v===v;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)});
+    const note=$("note_"+k); if(document.activeElement!==note){note.value=state.notes[k]||""} if(state.notes[k])note.hidden=false;
+    if(v){run++; if(v==="pass")pass++; if(v==="fail")fail++;}
+  }
+  for(const s of STORIES){const vals=s.steps.map(st=>state.steps[key(st.id)]);const n=s.steps.length;
+    const p=vals.filter(v=>v==="pass").length,f=vals.filter(v=>v==="fail").length,k=vals.filter(v=>v==="skip").length;
+    $("cnt"+s.n).textContent=`${p+f+k}/${n}`+(f?` · ${f} failed`:"");
+    $("mini"+s.n).innerHTML=`<i class="p" style="width:${p/n*100}%"></i><i class="f" style="width:${f/n*100}%"></i><i class="k" style="width:${k/n*100}%"></i>`;
+  }
+  // checklists
+  for(const [b,items,cntEl] of [["pre",PRE,"preCount"],["store",STORE,"storeCount"],["smoke",SMOKE,null]]){
+    let c=0; for(const [id] of items){const on=!!state[b][id]; const box=$("c_"+id); box.checked=on; box.closest(".check").classList.toggle("done",on); if(on)c++;}
+    if(cntEl)$(cntEl).textContent=`${c} of ${items.length} done`;
+  }
+  // smoke reset/history
+  const smokeDone=SMOKE.every(([id])=>state.smoke[id]);
+  const h=state.smokeHistory||[];
+  $("smokeHist").textContent=h.length?`Passed smoke runs: ${h.slice(-5).map(t=>new Date(t).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})).join(" · ")}`:"No complete smoke run recorded yet.";
+  if(!$("smokeReset").dataset.confirm){$("smokeReset").innerHTML=`<button class="btn ghost" type="button" data-act="smokeNew">Start a new smoke run</button>`}
+  // issues
+  renderIssues();
+  // gates
+  const total=ALL_STEPS.length, s1=openIssues("S1").length, s2=openIssues("S2").length;
+  const preOk=PRE.every(([id])=>state.pre[id]), storeOk=STORE.every(([id])=>state.store[id]);
+  const storiesOk=run===total&&fail===0;
+  const gates=[
+    [preOk,"Preflight done",`${PRE.filter(([id])=>state.pre[id]).length} of ${PRE.length} checks`],
+    [storiesOk,"Every story run, no failures",`${run} of ${total} steps run${fail?`, ${fail} failed`:""}`],
+    [s1===0,"No open S1",s1?`${s1} open: these block release`:"Nothing blocking"],
+    [null,"S2 have workarounds",s2?`${s2} open: each needs a workaround you'd explain`:"None open"],
+    [storeOk,"Store blockers cleared",`${STORE.filter(([id])=>state.store[id]).length} of ${STORE.length}`],
+    [smokeDone,"Smoke run passes",`${SMOKE.filter(([id])=>state.smoke[id]).length} of ${SMOKE.length} in the current run`]
+  ];
+  $("gates").innerHTML=gates.map(([ok,t,s])=>`<div class="gate ${ok===null?"info":ok?"ok":"bad"}"><span class="dot">${ok===null?"!":ok?"✓":"✕"}</span><div><div class="t">${t}</div><div class="s">${s}</div></div></div>`).join("");
+  const ready=gates.every(([ok])=>ok!==false);
+  const v=$("verdict"); v.textContent=ready?"Ready to ship":(s1?`Not ready · ${s1} S1 open`:"Not ready"); v.className="verdict "+(ready?"yes":"no");
+  $("barBig").textContent=`${run} of ${total} steps run`;
+  $("barSmall").textContent=`${pass} passed · ${fail} failed · ${openIssues().length} open issues`;
+  $("ringVal").style.strokeDashoffset=113.1*(1-run/total);
+}
+
+function renderIssues(){
+  const all=issues().slice().sort((a,b)=>(a.sev||"S9").localeCompare(b.sev||"S9")||(b.createdAt||0)-(a.createdAt||0));
+  const counts={open:all.filter(i=>i.status!=="fixed").length,S1:openIssues("S1").length,fixed:all.filter(i=>i.status==="fixed").length,all:all.length};
+  $("issueFilters").innerHTML=[["open","Open"],["S1","Open S1"],["fixed","Fixed"],["all","All"]].map(([k,l])=>`<button type="button" class="${issueFilter===k?"on":""}" data-filter="${k}">${l} ${counts[k]}</button>`).join("");
+  const list=all.filter(i=>issueFilter==="all"?true:issueFilter==="fixed"?i.status==="fixed":issueFilter==="S1"?(i.status!=="fixed"&&i.sev==="S1"):i.status!=="fixed");
+  const el=$("issues"); el.innerHTML="";
+  if(!list.length){el.innerHTML=`<div class="empty">${all.length?"Nothing in this view.":"No issues logged yet. Tap Fail on a step or Log an issue to add the first one."}</div>`;return}
+  for(const i of list){
+    const d=document.createElement("div"); d.className="issue "+(["S1","S2","S3"].includes(i.sev)?i.sev:"")+(i.status==="fixed"?" fixed":"");
+    const left=document.createElement("div");
+    const top=document.createElement("div"); top.className="top";
+    const mk=(t,c)=>{const s=document.createElement("span");s.className="pill "+(c||"");s.textContent=t;top.appendChild(s)};
+    mk(i.sev||"S?",i.sev); mk(i.step?("Step "+i.step):"General"); mk(i.platform||""); if(i.status==="fixed")mk("Fixed","fx");
+    const w=document.createElement("div");w.className="what";w.textContent=i.what||"";
+    left.append(top,w);
+    if(i.expected){const e=document.createElement("div");e.className="exp";e.textContent="Expected: "+i.expected;left.appendChild(e)}
+    const acts=document.createElement("div");acts.className="acts";
+    const fx=document.createElement("button");fx.type="button";fx.className="link";fx.textContent=i.status==="fixed"?"Reopen":"Mark fixed";fx.onclick=()=>setIssue(i,{status:i.status==="fixed"?"open":"fixed"});
+    const del=document.createElement("button");del.type="button";del.className="link";del.style.color="var(--fail)";del.textContent="Delete";
+    del.onclick=()=>{if(del.dataset.sure){removeIssue(i)}else{del.dataset.sure="1";del.textContent="Tap again to delete";setTimeout(()=>{if(del.isConnected){del.dataset.sure="";del.textContent="Delete"}},3000)}};
+    acts.append(fx,del); d.append(left,acts); el.appendChild(d);
+  }
+}
+
+/* ---------- issues ---------- */
+async function addIssue(rec){
+  if(issuesCol){try{await issuesCol.add(rec)}catch(e){state.localIssues.push(Object.assign({id:"l"+Date.now()},rec));persist();setSave("Issue kept on this device only",true)}}
+  else{state.localIssues.push(Object.assign({id:"l"+Date.now()},rec));persist()}
+  refresh();
+}
+async function setIssue(i,patch){
+  if(progRef&&i._db){try{await issuesCol.doc(i.id).update(patch)}catch(e){setSave("Couldn't update the issue",true)}}
+  else{Object.assign(state.localIssues.find(x=>x.id===i.id)||{},patch);persist();refresh()}
+}
+async function removeIssue(i){
+  if(progRef&&i._db){try{await issuesCol.doc(i.id).delete()}catch(e){setSave("Couldn't delete the issue",true)}}
+  else{state.localIssues=state.localIssues.filter(x=>x.id!==i.id);persist();refresh()}
+}
+function openForm(step){
+  $("fStep").value=step||""; $("fWhat").value=""; $("fExp").value=""; $("fMsg").textContent="";
+  const st=ALL_STEPS.find(s=>s.id===step); if(st){$("fExp").value=st.e}
+  $("scrim").hidden=false; setTimeout(()=>$("fWhat").focus(),30);
+}
+function closeForm(){$("scrim").hidden=true}
+
+/* ---------- events ---------- */
+document.addEventListener("click",e=>{
+  const segB=e.target.closest(".seg button");
+  if(segB){const row=segB.closest(".step"),k=row.dataset.k,v=segB.dataset.v;
+    state.steps[k]=state.steps[k]===v?undefined:v; if(!state.steps[k])delete state.steps[k];
+    persist(); refresh(); if(state.steps[k]==="fail")openForm(row.dataset.id); return}
+  const act=e.target.closest("[data-act]");
+  if(act){const a=act.dataset.act, row=act.closest(".step");
+    if(a==="note"){const n=$("note_"+row.dataset.k);n.hidden=false;n.focus()}
+    if(a==="log")openForm(row.dataset.id);
+    if(a==="smokeNew"){const box=$("smokeReset");box.dataset.confirm="1";
+      box.innerHTML=`<div class="confirm"><span>Clear the six smoke checks?</span><button class="btn danger" type="button" data-act="smokeYes">Clear</button><button class="btn ghost" type="button" data-act="smokeNo">Keep</button></div>`}
+    if(a==="smokeYes"){state.smoke={};state.smokeStarted=Date.now();$("smokeReset").dataset.confirm="";persist();refresh()}
+    if(a==="smokeNo"){$("smokeReset").dataset.confirm="";refresh()}
+    return}
+  const f=e.target.closest("[data-filter]"); if(f){issueFilter=f.dataset.filter;renderIssues();return}
+  if(e.target===$("scrim"))closeForm();
+});
+document.addEventListener("change",e=>{
+  const c=e.target.closest(".check"); if(!c)return;
+  const b=c.dataset.b,id=c.dataset.id; state[b][id]=e.target.checked; if(!e.target.checked)delete state[b][id];
+  if(b==="smoke"&&SMOKE.every(([sid])=>state.smoke[sid])){state.smokeHistory=(state.smokeHistory||[]).concat(Date.now()).slice(-20)}
+  persist(); refresh();
+});
+let noteTimer=null;
+document.addEventListener("input",e=>{
+  if(!e.target.classList.contains("note"))return;
+  const k=e.target.id.slice(5); state.notes[k]=e.target.value; if(!e.target.value)delete state.notes[k];
+  clearTimeout(noteTimer); noteTimer=setTimeout(persist,500);
+});
+$("newIssue").onclick=()=>openForm("");
+$("fCancel").onclick=closeForm;
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("scrim").hidden)closeForm()});
+$("issueForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  const what=$("fWhat").value.trim();
+  if(!what){$("fMsg").textContent="Describe what happened first.";$("fWhat").focus();return}
+  addIssue({step:$("fStep").value,platform:$("fPlat").value,sev:$("fSev").value,what,expected:$("fExp").value.trim(),status:"open",createdAt:Date.now()});
+  closeForm(); issueFilter="open";
+});
+$("copyIssues").onclick=async()=>{
+  const rows=issues().map((i,n)=>`| ${n+1} | ${i.step||"-"} | ${i.platform||""} | ${i.sev} | ${(i.expected||"").replace(/\n/g," ").replace(/\|/g,"/")} | ${(i.what||"").replace(/\n/g," ").replace(/\|/g,"/")} | ${i.status==="fixed"?"fixed":"open"} |`);
+  const md=["| ID | Step | Platform | Severity | Expected | What happened | Status |","| --- | --- | --- | --- | --- | --- | --- |",...rows].join("\n");
+  const btn=$("copyIssues");
+  try{await navigator.clipboard.writeText(md);btn.textContent="Copied"}catch(e){btn.textContent="Copy blocked";console.log(md)}
+  setTimeout(()=>btn.textContent="Copy as table",1600);
+};
+$("ruleBox").addEventListener("toggle",e=>{try{localStorage.setItem("evenly-rule-open",e.target.open?"1":"0")}catch(_){}});
+
+/* ---------- boot ---------- */
+function boot(){
+  state=normalize(lsGet());
+  renderStatic();
+  checkList($("pre"),PRE,"pre"); checkList($("store"),STORE,"store"); checkList($("smoke"),SMOKE,"smoke");
+  try{const o=localStorage.getItem("evenly-rule-open");$("ruleBox").open=o===null?true:o==="1"}catch(_){$("ruleBox").open=true}
+  refresh();
+  connect();
+}
+async function connect(){
+  let d=null;
+  try{d=window.claude&&window.claude.use?await window.claude.use("db"):null}catch(e){d=null}
+  if(!d){setSave("Saved on this device");return}
+  db=d; progRef=db.doc("progress/run"); issuesCol=db.collection("issues");
+  setSave("Loading…");
+  loadTimer=setTimeout(()=>setSave("Can't reach saved progress yet",true),10000);
+  progRef.onSnapshot(snap=>{
+    if(!snap.metadata.fromCache){clearTimeout(loadTimer)}
+    if(snap.metadata.hasPendingWrites||dirty)return;
+    if(snap.exists){const local=state.localIssues;state=normalize(JSON.parse(JSON.stringify(snap.data())));state.localIssues=local;lsSet();setSave("Saved")}
+    else if(!snap.metadata.fromCache){
+      const hasLocal=Object.keys(state.steps).length||Object.keys(state.pre).length;
+      if(hasLocal)persist(); else setSave("Ready");
+    }
+    refresh();
+  },err=>{clearTimeout(loadTimer);setSave("Saving unavailable: kept on this device",true);progRef=null;refresh()});
+  issuesCol.onSnapshot(snap=>{
+    dbIssues=snap.docs.map(x=>Object.assign({},x.data(),{id:x.id,_db:true}));
+    if(state.localIssues.length&&!snap.metadata.fromCache){const pend=state.localIssues;state.localIssues=[];lsSet();pend.forEach(p=>{const c=Object.assign({},p);delete c.id;issuesCol.add(c).catch(()=>{})})}
+    refresh();
+  },()=>{});
+}
+boot();
+</script>
