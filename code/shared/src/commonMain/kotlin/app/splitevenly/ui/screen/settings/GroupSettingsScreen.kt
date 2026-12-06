@@ -35,11 +35,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.splitevenly.domain.fx.CurrencyInfo
 import app.splitevenly.domain.fx.FxCurrencyDefaults
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.EvCurrencyPickerModal
-import app.splitevenly.ui.components.EvEmojiDefaults
+import app.splitevenly.ui.components.EmojiDeck
+import app.splitevenly.ui.components.EvEmojiDefaultDeck
 import app.splitevenly.ui.components.EvEmojiPicker
 import app.splitevenly.ui.components.EvField
 import app.splitevenly.ui.components.EvIconButton
@@ -69,7 +71,7 @@ data class MemberRowUi(
 fun GroupSettingsScreen(
     groupName: String = "Tulum Trip",
     groupEmoji: String = "🏝️",
-    recentEmojis: List<String> = EvEmojiDefaults,
+    recentEmojis: EmojiDeck = EvEmojiDefaultDeck,
     baseCurrency: String = "USD",
     currencies: List<CurrencyInfo> = FxCurrencyDefaults.fallback,
     onChangeCurrency: (String) -> Unit = {},
@@ -339,7 +341,7 @@ fun GroupSettingsScreen(
     removeTarget?.let { target ->
         EvModalScaffold(onDismiss = { removeTarget = null }) {
             Text(
-                "Remove ${target.name}?",
+                "Remove ${capitalizeName(target.name)}?",
                 style = t.sheetTitle,
                 modifier = Modifier.padding(bottom = 8.dp),
             )

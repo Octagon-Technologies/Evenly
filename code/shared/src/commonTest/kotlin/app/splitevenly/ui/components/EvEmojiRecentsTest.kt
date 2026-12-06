@@ -4,32 +4,43 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class EvEmojiRecentsTest {
-    private val deck = listOf("🏝️", "🏠", "✈️", "🎉")
+    private val deck = EmojiDeck(listOf("🏝️", "🏠", "✈️", "🎉"), listOf("🏝️", "🏠", "✈️", "🎉"))
 
     @Test
-    fun newEmojiGoesToTheEndAndTheOldestDrops() {
-        assertEquals(listOf("🏠", "✈️", "🎉", "🍕"), pushRecentEmoji(deck, "🍕"))
+    fun newEmojiTakesTheLeastRecentlyUsedSlotInPlace() {
+        val next = deck.use("🍕")
+        assertEquals(listOf("🍕", "🏠", "✈️", "🎉"), next.slots)
+        assertEquals(listOf("🏠", "✈️", "🎉", "🍕"), next.useOrder)
     }
 
     @Test
-    fun emojiAlreadyInTheDeckOnlyMovesToTheEnd() {
-        assertEquals(listOf("🏝️", "✈️", "🎉", "🏠"), pushRecentEmoji(deck, "🏠"))
+    fun reusingAnEmojiKeepsTheSlotsAndProtectsItFromEviction() {
+        val reused = deck.use("🏝️")
+        assertEquals(deck.slots, reused.slots)
+        assertEquals(listOf("🏝️", "🍕", "✈️", "🎉"), reused.use("🍕").slots)
     }
 
     @Test
     fun noneLeavesTheDeckAlone() {
-        assertEquals(deck, pushRecentEmoji(deck, ""))
+        assertEquals(deck, deck.use(""))
     }
 
     @Test
     fun encodingRoundTrips() {
-        val next = pushRecentEmoji(deck, "🍕")
+        val next = deck.use("🏠").use("🍕")
         assertEquals(next, decodeRecentEmojis(encodeRecentEmojis(next)))
     }
 
     @Test
+    fun theOlderSingleListFormatStillReads() {
+        val old = listOf("🏠", "✈️", "🎉", "🍕")
+        assertEquals(EmojiDeck(old, old), decodeRecentEmojis(old.joinToString("\n")))
+    }
+
+    @Test
     fun missingOrMalformedStoreFallsBackToDefaults() {
-        assertEquals(EvEmojiDefaults, decodeRecentEmojis(null))
-        assertEquals(EvEmojiDefaults, decodeRecentEmojis("🍕\n🍕"))
+        assertEquals(EvEmojiDefaultDeck, decodeRecentEmojis(null))
+        assertEquals(EvEmojiDefaultDeck, decodeRecentEmojis("🍕\n🍕"))
+        assertEquals(EvEmojiDefaultDeck, decodeRecentEmojis("🍕\n🏠\n✈️\n🎉\n#use\n🏠"))
     }
 }

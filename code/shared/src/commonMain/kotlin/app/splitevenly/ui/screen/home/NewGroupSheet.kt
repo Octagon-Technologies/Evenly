@@ -29,7 +29,8 @@ import app.splitevenly.domain.fx.CurrencyInfo
 import app.splitevenly.domain.fx.FxCurrencyDefaults
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCurrencyPickerModal
-import app.splitevenly.ui.components.EvEmojiDefaults
+import app.splitevenly.ui.components.EmojiDeck
+import app.splitevenly.ui.components.EvEmojiDefaultDeck
 import app.splitevenly.ui.components.EvEmojiPicker
 import app.splitevenly.ui.components.EvField
 import app.splitevenly.ui.components.EvIconButton
@@ -52,12 +53,12 @@ fun NewGroupSheet(
     currencies: List<CurrencyInfo> = FxCurrencyDefaults.fallback,
     initialCurrency: String = "USD",
     onCreate: (name: String, emoji: String, baseCurrency: String) -> Unit = { _, _, _ -> },
-    recentEmojis: List<String> = EvEmojiDefaults,
+    recentEmojis: EmojiDeck = EvEmojiDefaultDeck,
 ) {
     val c = EvenlyTheme.colors
     // The deck loads asynchronously, so an untouched choice follows its newest emoji and a picked one sticks.
     var pickedEmoji by remember { mutableStateOf<String?>(null) }
-    val sel = pickedEmoji ?: recentEmojis.lastOrNull().orEmpty()
+    val sel = pickedEmoji ?: recentEmojis.useOrder.lastOrNull().orEmpty()
     var name by remember { mutableStateOf("") }
     // The profile's currency arrives asynchronously, so an untouched field follows it and a picked one sticks.
     var picked by remember { mutableStateOf<String?>(null) }

@@ -1,5 +1,11 @@
 package app.splitevenly.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,9 +47,9 @@ import app.splitevenly.ui.theme.EvenlyTheme
  * inline beneath it. An empty [selected] means no emoji, which is a real choice and not an unset state.
  *
  * The row shows [recents] as they will look once this choice is saved: a [selected] emoji outside the deck
- * (picked from the catalog, or an existing group's emoji) takes the newest slot and the oldest one drops,
- * so the row never wraps and never hides what is selected. The deck itself is only written by the caller,
- * on save, so browsing the catalog doesn't churn it.
+ * (picked from the catalog, or an existing group's emoji) swaps into the least recently used slot in place,
+ * so the row never wraps, never reorders, and never hides what is selected. The deck itself is only written
+ * by the caller, on save, so browsing the catalog doesn't churn it.
  *
  * The catalog opens inline rather than as a sheet because both callers are already a sheet or modal.
  */
@@ -51,11 +57,11 @@ import app.splitevenly.ui.theme.EvenlyTheme
 fun EvEmojiPicker(
     selected: String,
     onSelect: (String) -> Unit,
-    recents: List<String> = EvEmojiDefaults,
+    recents: EmojiDeck = EvEmojiDefaultDeck,
 ) {
     val c = EvenlyTheme.colors
     var catalogOpen by remember { mutableStateOf(false) }
-    val row = pushRecentEmoji(recents, selected)
+    val row = recents.use(selected).slots
 
     // Full width and centered so opening the catalog (which fills the width) doesn't slide the row sideways.
     Column(
@@ -63,21 +69,35 @@ fun EvEmojiPicker(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(TILE_GAP)) {
             // "None" is a tile rather than a clear button, so that not having an emoji looks like the
             // other choices instead of like undoing one.
             EvEmojiTileBox(selected = selected.isEmpty(), onClick = {
                 onSelect("")
                 catalogOpen = false
-            }) { Text("None", color = c.ink2, fontSize = 11.sp) }
+            }) { Text("None", color = c.ink2, fontSize = 12.sp) }
+            // Keyed by slot, so a new emoji animates into the slot it replaces instead of the row reflowing.
             row.forEach { e ->
-                EvEmojiTile(e, selected = e == selected, onClick = {
-                    onSelect(e)
-                    catalogOpen = false
-                })
+                AnimatedContent(
+                    targetState = e,
+                    transitionSpec = {
+                        (scaleIn(initialScale = 0.6f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.6f) + fadeOut())
+                    },
+                    label = "emojiSlot",
+                ) { slotEmoji ->
+                    EvEmojiTile(slotEmoji, selected = slotEmoji == selected, onClick = {
+                        onSelect(slotEmoji)
+                        catalogOpen = false
+                    })
+                }
             }
             EvEmojiTileBox(selected = catalogOpen, onClick = { catalogOpen = !catalogOpen }) {
-                EvIcon(if (catalogOpen) EvIcons.Close else EvIcons.Plus, size = 16.dp, tint = if (catalogOpen) c.blueText else c.ink2)
+                // Labelled, because a bare plus read as "add a group" rather than "more emojis".
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    val tint = if (catalogOpen) c.blueText else c.ink2
+                    EvIcon(if (catalogOpen) EvIcons.Close else EvIcons.Plus, size = 14.dp, tint = tint)
+                    Text(if (catalogOpen) "Close" else "More", color = tint, fontSize = 10.sp)
+                }
             }
         }
         if (catalogOpen) {
@@ -192,13 +212,17 @@ private fun EvEmojiTypeField(onPick: (String) -> Unit) {
 
 private const val CATALOG_COLUMNS = 7
 
+// Six tiles at 46dp with 6dp gaps is 306dp: one line inside the 320dp a 360dp phone's padded sheet leaves.
+private val TILE_SIZE = 46.dp
+private val TILE_GAP = 6.dp
+
 @Composable
 private fun EvEmojiTile(
     emoji: String,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    EvEmojiTileBox(selected = selected, onClick = onClick) { Text(emoji, fontSize = 22.sp) }
+    EvEmojiTileBox(selected = selected, onClick = onClick) { Text(emoji, fontSize = 24.sp) }
 }
 
 @Composable
@@ -210,10 +234,10 @@ private fun EvEmojiTileBox(
     val c = EvenlyTheme.colors
     Box(
         Modifier
-            .size(40.dp)
-            .clip(RoundedCornerShape(11.dp))
+            .size(TILE_SIZE)
+            .clip(RoundedCornerShape(12.dp))
             .background(if (selected) c.blueTint else c.surface)
-            .border(if (selected) 2.dp else 1.dp, if (selected) c.blue else c.border, RoundedCornerShape(11.dp))
+            .border(if (selected) 2.dp else 1.dp, if (selected) c.blue else c.border, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
