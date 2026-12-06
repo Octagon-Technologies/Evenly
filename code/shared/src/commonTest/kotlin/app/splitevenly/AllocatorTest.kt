@@ -71,4 +71,18 @@ class AllocatorTest {
         assertEquals(333L, result[c])
         assertEquals(1000L, result.values.sum())
     }
+
+    @Test
+    fun mulDivRemMatchesLongArithmeticWhereItFits() {
+        for ((a, b, c) in listOf(Triple(1000L, 3L, 7L), Triple(-1000L, 3L, 7L), Triple(1000L, -3L, 7L), Triple(0L, 5L, 9L))) {
+            assertEquals(a * b / c to (a * b).rem(c), mulDivRem(a, b, c))
+        }
+    }
+
+    @Test
+    fun mulDivRemIsExactPastLongMax() {
+        // 4e9 * 4e9 = 1.6e19 > Long.MAX_VALUE; / 6e9 = 2_666_666_666 r 4e9.
+        assertEquals(2_666_666_666L to 4_000_000_000L, mulDivRem(4_000_000_000L, 4_000_000_000L, 6_000_000_000L))
+        assertEquals(-2_666_666_666L to -4_000_000_000L, mulDivRem(-4_000_000_000L, 4_000_000_000L, 6_000_000_000L))
+    }
 }
