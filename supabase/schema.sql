@@ -5148,13 +5148,15 @@ begin
     end if;
   end if;
   -- Some moves have no placeholder identities, so look for moved bills.
+  -- tg_argv is NULL, not '{}', on a trigger attached with no columns (expense_items,
+  -- settlement_allocations), and FOREACH over NULL raises, failing every update to those tables.
   if not exists (select 1 from public.group_merge_bills limit 1) then return new; end if;
   if tg_op = 'UPDATE' then
     if v_has_group and v_new->>'group_id' is distinct from v_old->>'group_id' then
       v_new := jsonb_set(v_new, '{group_id}', v_old->'group_id');
       v_changed := true;
     end if;
-    foreach v_col in array tg_argv loop
+    foreach v_col in array coalesce(tg_argv, '{}'::text[]) loop
       if v_new->>v_col is distinct from v_old->>v_col and exists (
         select 1 from public.group_merges gm
         where (gm.old_user_id = v_new->>v_col and gm.new_user_id = v_old->>v_col)
@@ -5170,7 +5172,7 @@ begin
       from public.groups g where g.id = v_new->>'group_id' and g.merged_into_group_id is not null;
     if v_target is not null then
       perform 1 from public.groups where id = v_target for key share;
-      foreach v_col in array tg_argv loop
+      foreach v_col in array coalesce(tg_argv, '{}'::text[]) loop
         v_new := jsonb_set(v_new, array[v_col], coalesce(to_jsonb((
           select gm.new_user_id from public.group_merges gm
           where gm.old_group_id = v_new->>'group_id' and gm.old_user_id = v_new->>v_col
