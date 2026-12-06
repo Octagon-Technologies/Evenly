@@ -227,7 +227,7 @@ in place. Buttons are **Different people** and **Same person**; what each writes
 
 ---
 
-### W9 · "I signed up. Where are my books?" (design first, no session yet)
+### W9 · "I signed up. Where are my books?" (future feature: [claim-your-books.md](claim-your-books.md))
 
 Today a friend who was a hand-typed name becomes themselves only by opening a **group link** and answering
 "Is this you?" (`IdentityClaimCard.kt`) for that group. A friend who installs the app on their own sees an

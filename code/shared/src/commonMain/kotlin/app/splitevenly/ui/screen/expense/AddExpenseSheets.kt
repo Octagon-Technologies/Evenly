@@ -1,5 +1,9 @@
 package app.splitevenly.ui.screen.expense
 
+import app.splitevenly.domain.people.duplicateNameMessage
+import app.splitevenly.domain.people.duplicateNameOf
+import app.splitevenly.ui.components.EvNameMatches
+import app.splitevenly.ui.components.NameMatchUi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,8 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.domain.expense.GroupCategory
 import app.splitevenly.domain.people.capitalizeName
-import app.splitevenly.domain.people.duplicateNameMessage
-import app.splitevenly.domain.people.duplicateNameOf
 import app.splitevenly.platform.PickSource
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.ButtonVariant
@@ -40,9 +42,7 @@ import app.splitevenly.ui.components.EvAvatar
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvField
 import app.splitevenly.ui.components.EvModalScaffold
-import app.splitevenly.ui.components.EvNameMatches
 import app.splitevenly.ui.components.EvTextField
-import app.splitevenly.ui.components.NameMatchUi
 import app.splitevenly.ui.components.currencySymbol
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons

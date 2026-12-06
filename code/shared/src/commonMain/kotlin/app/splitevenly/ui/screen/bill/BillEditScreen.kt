@@ -1,5 +1,9 @@
 package app.splitevenly.ui.screen.bill
 
+import app.splitevenly.domain.people.duplicateNameMessage
+import app.splitevenly.domain.people.duplicateNameOf
+import app.splitevenly.ui.components.EvNameMatches
+import app.splitevenly.ui.components.NameMatchUi
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -57,8 +61,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.core.time.localToday
 import app.splitevenly.domain.expense.perUnitSubunits
-import app.splitevenly.domain.people.duplicateNameMessage
-import app.splitevenly.domain.people.duplicateNameOf
 import app.splitevenly.platform.PickSource
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvButton
@@ -67,11 +69,9 @@ import app.splitevenly.ui.components.EvField
 import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvKeyboardDoneBar
 import app.splitevenly.ui.components.EvModalScaffold
-import app.splitevenly.ui.components.EvNameMatches
 import app.splitevenly.ui.components.EvSheetScaffold
 import app.splitevenly.ui.components.EvTextField
 import app.splitevenly.ui.components.EvTopBar
-import app.splitevenly.ui.components.NameMatchUi
 import app.splitevenly.ui.components.StatusBarScrim
 import app.splitevenly.ui.components.bringIntoViewOnFocus
 import app.splitevenly.ui.components.currencySymbol

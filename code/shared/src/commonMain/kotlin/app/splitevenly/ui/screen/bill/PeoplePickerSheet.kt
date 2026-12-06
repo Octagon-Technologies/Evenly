@@ -1,5 +1,6 @@
 package app.splitevenly.ui.screen.bill
 
+import app.splitevenly.domain.people.normalizeName
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,16 +26,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.domain.people.capitalizeName
-import app.splitevenly.domain.people.normalizeName
+import app.splitevenly.ui.components.EvNameMatches
+import app.splitevenly.ui.components.NameMatchUi
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvAvatar
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCheck
-import app.splitevenly.ui.components.EvNameMatches
 import app.splitevenly.ui.components.EvSheetScaffold
 import app.splitevenly.ui.components.EvTextField
-import app.splitevenly.ui.components.NameMatchUi
 import app.splitevenly.ui.theme.EvenlyTheme
 
 /** Someone the picker can offer: a group member, or a person already on the bill. */
