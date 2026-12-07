@@ -38,8 +38,9 @@ second *claim* screen that is not in `design/web-claim-mockup.html`, stop and re
 (`docs/features/web-group-page.md`, mockup `design/web-group-page-mockup.html`): one person has the app,
 everyone else uses the link. A guest sees the app's group screen: an Expenses tab (Active / All / Settled, as the
 app) and a Balances tab on a bottom bar, their bilateral balances, a "Needs your pick" section for itemized bills that list them, and can
-settle up, edit an EVEN/EXACT expense (applies at once, logged, anyone may undo) and add an expense
-(even, exact, or typed items). As of 2026-11-23 adding can also start from a receipt photo
+settle up, edit an EVEN/EXACT/PERCENT expense (applies at once, logged, anyone may undo), add people by name
+(`group-member-add`, placeholders) and add an expense (evenly, percentage, or typed items; a By-items save
+lands on Finish splitting). As of 2026-11-23 adding can also start from a receipt photo
 (`group-receipt-scan`, which proxies to `extract-receipt` under the service role with guest-only limits:
 5/hour per guest, 30/day per group), and the payer of an expense can record a partial payment they
 received on it. Still out of scope: group settings, other people's profiles, offline. Do not "fix" the group page back out on the strength of

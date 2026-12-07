@@ -1,5 +1,16 @@
 package app.splitevenly.ui.screen.bill
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -119,6 +130,9 @@ fun ItemizedExpenseBody(
     onSave: () -> Unit,
     // Add expense shows its receipt in the card at the top, so it leaves the strip out.
     showReceipts: Boolean = true,
+    // A receipt read is running: the lines it finds replace the list when it finishes, so placeholder rows
+    // stand in for them, and adding a line by hand waits, since the result would overwrite it.
+    reading: Boolean = false,
 ) {
     val c = EvenlyTheme.colors
     // Sits above the items it is talking about.
@@ -136,6 +150,10 @@ fun ItemizedExpenseBody(
         )
     }
     Text("Items", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    if (reading) {
+        EvCard { repeat(2) { i -> ItemPlaceholderRow(showDivider = i > 0) } }
+        return
+    }
     EvCard {
         state.items.forEachIndexed { i, item ->
             ItemEditorRow(
@@ -183,4 +201,28 @@ fun ItemizedExpenseBody(
     )
     // Save right under the total — where you look when you're done (A4).
     EvButton(saveLabel, onSave, loading = saving)
+}
+
+/** A grey stand-in for an item line while a receipt is being read. */
+@Composable
+private fun ItemPlaceholderRow(showDivider: Boolean) {
+    val c = EvenlyTheme.colors
+    val pulse = rememberInfiniteTransition(label = "itemPlaceholder")
+    val alpha by pulse.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+        label = "itemPlaceholderAlpha",
+    )
+    Column {
+        if (showDivider) Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 16.dp).alpha(alpha),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.fillMaxWidth(0.55f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(c.border))
+            Box(Modifier.size(width = 48.dp, height = 12.dp).clip(RoundedCornerShape(6.dp)).background(c.border))
+        }
+    }
 }

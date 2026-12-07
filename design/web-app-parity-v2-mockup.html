@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web ↔ app parity, round 2 — mockup</title>
+<style>
+@font-face{font-family:'IBM Plex Sans';font-weight:400;src:url(../web/public/fonts/ibm-plex-sans-regular.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Sans';font-weight:500;src:url(../web/public/fonts/ibm-plex-sans-medium.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Sans';font-weight:600;src:url(../web/public/fonts/ibm-plex-sans-semibold.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Sans';font-weight:700;src:url(../web/public/fonts/ibm-plex-sans-bold.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Mono';font-weight:400;src:url(../web/public/fonts/ibm-plex-mono-regular.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Mono';font-weight:500;src:url(../web/public/fonts/ibm-plex-mono-medium.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Mono';font-weight:600;src:url(../web/public/fonts/ibm-plex-mono-semibold.woff2) format('woff2')}
+:root{
+  --blue:#2563eb;--blue-tint:#eff4ff;--blue-tint-2:#dbe6ff;--page:#fff;--surface:#f6f8fb;--border:#e6eaf0;--border-strong:#d6dce6;
+  --ink:#0b1220;--ink-2:#5b6577;--ink-3:#9aa3b2;--red:#e0686b;--green:#16a34a;--green-tint:#e7f4ec;
+  --font:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--font);background:#eef1f6;color:var(--ink)}
+.doc{max-width:1360px;margin:0 auto;padding:40px 28px 80px}
+h1{font-size:30px;margin:0 0 6px;letter-spacing:-.3px}
+.lede{color:var(--ink-2);font-size:16px;max-width:860px;line-height:1.5;margin:0}
+.key{display:flex;gap:18px;flex-wrap:wrap;margin:18px 0 0;font-size:13px;color:var(--ink-2)}
+.key b{color:var(--ink)}
+.finding{margin:22px 0 0;background:#fff;border:1px solid var(--border);border-left:4px solid var(--blue);border-radius:12px;padding:14px 18px;font-size:14.5px;line-height:1.5;max-width:980px}
+section.scr{margin-top:56px}
+section.scr h2{font-size:22px;margin:0 0 4px}
+section.scr .what{color:var(--ink-2);font-size:14.5px;margin:0 0 18px;max-width:900px;line-height:1.5}
+.row{display:flex;gap:26px;align-items:flex-start;flex-wrap:wrap}
+.col{display:flex;flex-direction:column;gap:8px;align-items:center}
+.cap{font-size:12px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--ink-3)}
+.cap.new{color:var(--blue)}
+.shot{width:250px;border-radius:26px;border:1px solid var(--border-strong);box-shadow:0 4px 18px rgba(15,23,42,.08);background:#fff;display:block}
+.notes{flex:1;min-width:280px;max-width:420px;background:#fff;border:1px solid var(--border);border-radius:14px;padding:16px 18px;font-size:14px;line-height:1.5}
+.notes h3{margin:0 0 8px;font-size:13px;letter-spacing:.5px;text-transform:uppercase;color:var(--ink-3)}
+.notes ul{margin:0;padding-left:18px}.notes li{margin:0 0 6px}
+.notes .q{margin-top:12px;padding:10px 12px;background:#fff8e6;border-radius:10px;border:1px solid #f3e2b3}
+.notes .q b{display:block;margin-bottom:2px}
+
+/* ---------- the phone (proposed web, 393px = iPhone base width) ---------- */
+.phone{width:393px;height:852px;border-radius:44px;background:#fff;border:10px solid #0b1220;position:relative;overflow:hidden;box-shadow:0 10px 30px rgba(15,23,42,.18);flex:none}
+.phone .sb{height:47px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 30px 6px 36px;font-weight:600;font-size:16px}
+.phone .sb i{font-style:normal;font-size:12px;letter-spacing:1px}
+.ph-scroll{position:absolute;top:47px;bottom:0;left:0;right:0;overflow-y:auto;scrollbar-width:none}
+.ph-scroll::-webkit-scrollbar{display:none}
+.mono{font-family:var(--mono)}
+/* top bar: EvTopBar */
+.tb{height:58px;display:flex;align-items:center;gap:8px;padding:0 10px 0 6px;border-bottom:1px solid var(--border);background:#fff;position:sticky;top:0;z-index:3}
+.tb .nav{width:44px;height:44px;display:grid;place-items:center;flex:none}
+.tb .t{font-size:21px;font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb .t2{font-size:20px;font-weight:700;line-height:1.15;flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tb .emo{font-size:26px;flex:none}
+.tb .save{background:var(--blue);color:#fff;font-weight:600;font-size:17px;border-radius:12px;padding:9px 16px;flex:none}
+.ic{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.s{width:18px;height:18px}.ic.xs{width:15px;height:15px}
+.body{padding:16px;display:flex;flex-direction:column;gap:16px}
+.card{border:1px solid var(--border);border-radius:16px;background:#fff}
+.av{width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center;font-size:12px;font-weight:600;background:var(--surface);border:1px solid var(--border);color:var(--ink-2);flex:none}
+.av.me{background:var(--blue);border-color:var(--blue);color:#fff}
+.av.sm{width:30px;height:30px;font-size:13px}.av.md{width:28px;height:28px}
+.av.xs{width:22px;height:22px;font-size:11px}
+/* members strip */
+.mem{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--surface)}
+.mem .stack{display:flex}.mem .stack .av{margin-left:-8px;border:2px solid var(--surface)}.mem .stack .av:first-child{margin-left:0}
+.mem b{font-size:17px;font-weight:600;flex:1}
+.pill-t{background:var(--blue-tint);color:var(--blue);font-weight:600;font-size:16px;border-radius:99px;padding:7px 14px;display:inline-flex;gap:6px;align-items:center}
+/* segmented */
+.segrow{display:flex;gap:8px}
+.seg{flex:1;display:flex;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:3px}
+.seg span{flex:1;text-align:center;font-size:17px;font-weight:600;color:var(--ink-2);padding:8px 0;border-radius:11px}
+.seg span.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(15,23,42,.1)}
+.filt{width:44px;border:1px solid var(--border);border-radius:14px;background:var(--surface);display:grid;place-items:center;color:var(--ink-2)}
+.day{background:var(--surface);color:var(--ink-2);font-weight:600;font-size:15.5px;padding:12px 16px;margin:0 -16px}
+/* expense card */
+.x{display:flex;align-items:center;gap:12px;padding:13px 12px 13px 14px;border:1px solid var(--border);border-radius:16px;position:relative;overflow:hidden}
+.x.in::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--blue)}
+.tile{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none}
+.x .mid{flex:1;min-width:0}
+.x .tt{font-size:17.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.x .ss{display:flex;align-items:center;gap:6px;color:var(--ink-2);font-size:15px;margin-top:3px;white-space:nowrap;overflow:hidden}
+.x .end{text-align:right;flex:none}
+.x .lbl{font-size:13px;font-weight:600}
+.x .xamt{font-size:18px;font-weight:600}
+.owed{color:var(--green)}
+.chev{color:var(--ink-3)}
+.fab{position:absolute;right:16px;bottom:104px;background:var(--blue);color:#fff;font-weight:600;font-size:17px;border-radius:16px;padding:13px 18px;display:flex;gap:8px;align-items:center;box-shadow:0 6px 16px rgba(37,99,235,.3);z-index:4}
+.bnav{position:absolute;left:12px;right:12px;bottom:18px;height:74px;border-radius:30px;background:#fff;box-shadow:0 6px 24px rgba(15,23,42,.14);border:1px solid var(--border);display:flex;padding:6px;z-index:4}
+.bnav span{flex:1;border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:13px;font-weight:600;color:var(--ink-3)}
+.bnav span.on{background:var(--blue-tint);color:var(--blue)}
+.who{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink-2);background:var(--surface);border-radius:12px;padding:8px 12px}
+.who b{color:var(--ink)}.who a{margin-left:auto;color:var(--blue);font-weight:600;text-decoration:none}
+/* detail */
+.hero{padding:20px}
+.hero .big{font-family:var(--mono);font-weight:600;font-size:46px;letter-spacing:-1px;line-height:1}
+.hero .k{color:var(--ink-2);font-size:14px;margin-top:6px}
+.band{margin-top:16px;border-radius:16px;padding:14px 14px 12px;background:var(--blue-tint)}
+.band .r{display:flex;justify-content:space-between;align-items:baseline;color:var(--blue);font-weight:600;font-size:16px}
+.band .r .mono{font-size:22px}
+.band.g{background:var(--green-tint)}.band.g .r{color:var(--green)}
+.bar{height:6px;border-radius:9px;background:var(--blue-tint-2);margin:10px 0 9px;overflow:hidden}
+.band.g .bar{background:#c9e6d3}
+.band .c{font-family:var(--mono);font-size:13.5px;color:var(--ink-2)}
+.hr{height:1px;background:var(--border);margin:16px 0 14px}
+.payer{display:flex;align-items:center;gap:10px;font-size:17px}.payer .d{margin-left:auto;color:var(--ink-2);font-size:15px}
+.btn{display:flex;justify-content:center;align-items:center;gap:8px;height:50px;border-radius:99px;font-weight:600;font-size:17px}
+.btn.p{background:var(--blue);color:#fff}
+.btn.o{border:1px solid var(--border-strong);color:var(--blue);background:#fff}
+.btn.t{background:var(--blue-tint);color:var(--blue)}
+.sec{font-size:13.5px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--ink-3);margin:6px 4px -6px}
+.sr{display:flex;gap:12px;padding:14px 16px;border-top:1px solid var(--border);position:relative}
+.sr:first-child{border-top:none}
+.sr.me{background:#fff}.sr.me::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--blue)}
+.sr .g{flex:1;min-width:0}
+.sr .n{display:flex;justify-content:space-between;align-items:center;font-size:17px;font-weight:600}
+.sr .k{color:var(--ink-3);font-size:14px;margin-top:2px}
+.chip{font-family:var(--mono);font-weight:600;font-size:15px;background:var(--blue-tint);color:var(--blue);border-radius:99px;padding:5px 10px;display:inline-flex;align-items:center;gap:3px}
+.sr .bar{margin:9px 0 7px}
+.sr .pk{font-family:var(--mono);font-size:13.5px;color:var(--ink-3)}
+.coll{display:flex;align-items:center;gap:12px;padding:15px 16px;font-size:17px;font-weight:600}
+.coll .m{margin-left:auto;color:var(--ink-2);font-weight:400;font-size:15px}
+.foot{display:flex;flex-direction:column;gap:8px;align-items:center;color:var(--ink-2);font-size:13.5px;text-align:center}
+.foot a{color:var(--blue);font-weight:600;text-decoration:none;font-size:15px}
+/* add expense */
+.lab{font-size:15px;font-weight:600;color:var(--ink-2);margin-bottom:8px}
+.scan{border:2px solid var(--blue);border-radius:18px;padding:14px}
+.scan .top{display:flex;gap:12px;align-items:center}
+.scan .bi{width:42px;height:42px;border-radius:12px;background:var(--blue);color:#fff;display:grid;place-items:center}
+.scan .st{font-size:18px;font-weight:700}
+.spark{display:inline-flex;gap:5px;align-items:center;background:var(--blue-tint);color:var(--blue);font-weight:600;font-size:13.5px;border-radius:99px;padding:3px 10px;margin-top:4px}
+.srcs{display:flex;gap:8px;margin-top:12px}
+.srcs span{flex:1;border:1px solid var(--border);background:var(--surface);border-radius:12px;padding:10px 0 8px;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--ink-2);font-weight:600;font-size:14px}
+.srcs span .ic{color:var(--blue)}
+.td{display:flex;gap:10px;align-items:flex-end}
+.inp{height:52px;border:1px solid var(--border-strong);border-radius:14px;padding:0 14px;display:flex;align-items:center;font-size:17px;color:var(--ink-3);background:#fff}
+.inp.v{color:var(--ink)}
+.today{height:40px;margin-bottom:6px;padding:0 20px;border-radius:99px;background:var(--blue-tint);color:var(--blue);font-weight:600;font-size:16px;display:flex;align-items:center}
+.amt{height:56px;border:1px solid var(--border-strong);border-radius:14px;display:flex;align-items:center;padding:0 8px 0 14px;gap:6px}
+.amt .sym{font-family:var(--mono);color:var(--ink-3);font-size:20px}
+.amt .val{font-family:var(--mono);font-weight:600;font-size:28px;flex:1}
+.amt .val.ph{color:var(--ink-3)}
+.cur{border:1px solid var(--border);border-radius:10px;padding:6px 10px;font-weight:600;font-size:15px;color:var(--ink-2);display:flex;gap:6px;align-items:center}
+.tiles{display:flex;gap:8px}
+.tiles span{flex:1;border:1.5px solid var(--border);border-radius:14px;padding:13px 0 11px;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:600;font-size:15.5px;color:var(--ink-2)}
+.tiles span.on{border:2px solid var(--blue);background:var(--blue-tint);color:var(--blue)}
+.pc{display:flex;flex-wrap:wrap;gap:8px}
+.pp{height:38px;border-radius:99px;display:inline-flex;align-items:center;gap:8px;padding:0 13px 0 6px;font-weight:600;font-size:16px;border:1px solid var(--border-strong);color:var(--ink);background:var(--surface)}
+.pp.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.pp.on .av{background:#fff;color:var(--blue);border-color:#fff}
+.pp.add{padding:0 14px}
+.two{display:flex;gap:10px}.two>div{flex:1;min-width:0}
+.dd{height:52px;border:1px solid var(--border-strong);border-radius:14px;display:flex;align-items:center;gap:9px;padding:0 12px;font-size:17px}
+.dd .x2{margin-left:auto;color:var(--ink-3)}
+.dd .ph{color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow{display:flex;align-items:center;gap:12px;padding:13px 16px;border-top:1px solid var(--border);font-size:17px;font-weight:500}
+.prow:first-child{border-top:none}
+.prow .v{margin-left:auto;font-family:var(--mono);font-weight:600}
+.pin{margin-left:auto;display:flex;align-items:center;border:1px solid var(--border-strong);border-radius:10px;height:38px;padding:0 10px;font-family:var(--mono);font-size:16px;gap:2px}
+.mathok{display:flex;justify-content:space-between;font-size:14px;padding:10px 16px;border-top:1px solid var(--border);color:var(--green);font-weight:600}
+.item{padding:12px;display:flex;flex-direction:column;gap:10px}
+.item .r1{display:flex;gap:8px;align-items:center}
+.item .r1 .inp{flex:1;height:46px}
+.qty{display:flex;align-items:flex-end;gap:8px}
+.stp{display:flex;gap:6px;align-items:center}
+.stp span{width:38px;height:38px;border:1px solid var(--border-strong);border-radius:10px;display:grid;place-items:center;font-size:18px;color:var(--blue)}
+.stp span.n{color:var(--ink);font-weight:600}
+.pr{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12.5px;color:var(--ink-3)}
+.pr .f{width:84px;height:38px;border:1px solid var(--border-strong);border-radius:10px;font-family:var(--mono);display:flex;align-items:center;justify-content:space-between;padding:0 8px;font-size:15px;color:var(--ink-3)}
+.pr .f.on{border:2px solid var(--blue);background:var(--blue-tint)}
+.tot{display:flex;justify-content:space-between;padding:12px 16px;border-top:1px solid var(--border);font-weight:600}
+.addi{color:var(--blue);font-weight:600;display:flex;gap:6px;align-items:center;font-size:16px;padding:2px 4px}
+/* finish splitting */
+.saved{background:var(--green-tint);border-radius:14px;padding:12px 14px;color:var(--green)}
+.saved b{display:block;font-size:15px}.saved span{font-size:13.5px}
+.opt{padding:16px;display:flex;flex-direction:column;gap:10px}
+.opt h4{margin:0;font-size:18px}.opt p{margin:0;color:var(--ink-2);font-size:15px;line-height:1.45}
+.opt .ico{width:44px;height:44px;border-radius:12px;background:var(--blue-tint);color:var(--blue);display:grid;place-items:center}
+.badge{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;background:#fff3cd;color:#8a6100;border-radius:6px;padding:2px 6px;margin-left:6px;vertical-align:middle}
+</style>
+</head>
+<body>
+<!-- Icons (Lucide-style strokes, as the app's EvIcons) -->
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="back" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="filter" viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="chevD" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="card" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/></symbol>
+  <symbol id="food" viewBox="0 0 24 24"><path d="M6 3v7a2 2 0 0 0 4 0V3M8 10v11M16 3c-1.5 1-2 3-2 6s1 3 2 3v9"/></symbol>
+  <symbol id="receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></symbol>
+  <symbol id="swap" viewBox="0 0 24 24"><path d="M4 8h14l-3-3M20 16H6l3 3"/></symbol>
+  <symbol id="edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+  <symbol id="hist" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
+  <symbol id="camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="5" rx="1"/><path d="M5 9v10h14V9M10 13h4"/></symbol>
+  <symbol id="sparkle" viewBox="0 0 24 24"><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/></symbol>
+  <symbol id="split" viewBox="0 0 24 24"><path d="M12 3v7M12 10l-6 8M12 10l6 8"/></symbol>
+  <symbol id="pct" viewBox="0 0 24 24"><path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></symbol>
+  <symbol id="tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8" r="1.5"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+  <symbol id="phone" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+</svg>
+
+<div class="doc">
+  <h1>Web ↔ app parity, round 2</h1>
+  <p class="lede">For each screen: the <b>app today</b> (simulator, current build), the <b>web today</b> (split-evenly.app, same group, viewed as Blair), and the <b>proposed web</b> (live HTML at 393px, the iPhone base width). The proposed phones scroll. Behaviour the web can't have (accounts, push, offline) stays out.</p>
+  <div class="finding"><b>The biggest single cause of "it looks different": text size.</b> The web copied the Kotlin numbers literally (a 15sp row title became 15px), but on iOS the app draws that same title at about 17.5pt. The app's text comes out about 1.17× bigger than the web's on the same phone, while the boxes (tiles, cards, avatars) are the same size. Every proposed screen below uses the sizes the app actually <i>shows</i>, measured off the simulator. I'll fix this once in <code>app.css</code>, so it reaches every web screen, including the claim flow.</div>
+
+  <!-- ================= 1. GROUP EXPENSES ================= -->
+  <section class="scr">
+    <h2>1 · Group expenses</h2>
+    <p class="what">Close already. The gaps: the header (one line, cut off, with a "Viewing as" pill the app doesn't have), no members strip, no filter button, and the smaller text.</p>
+    <div class="row">
+      <div class="col"><span class="cap">App today</span><img class="shot" src="web-app-parity-v2/app-group.jpg" alt=""></div>
+      <div class="col"><span class="cap">Web today</span><img class="shot" src="web-app-parity-v2/web-group.jpg" alt=""></div>
+      <div class="col"><span class="cap new">Proposed web</span>
+        <div class="phone"><div class="sb">9:41<i>●●● ▮</i></div><div class="ph-scroll">
+          <div class="tb"><span class="nav" style="width:10px"></span><span class="emo">🎉</span><span class="t2">CLAUDE AUDIT 2026-12-01</span>
+            <span class="nav"><svg class="ic"><use href="#search"/></svg></span><span class="nav"><svg class="ic"><use href="#share"/></svg></span></div>
+          <div class="body" style="padding-bottom:200px">
+            <div class="card mem"><span class="stack"><span class="av">C</span><span class="av">A</span><span class="av me">B</span></span><b>3 members</b><span class="pill-t"><svg class="ic xs"><use href="#plus"/></svg>Add</span></div>
+            <div class="who"><span class="av xs me">B</span>Viewing as <b>Blair</b><a href="#">Not you?</a></div>
+            <div class="segrow"><div class="seg"><span class="on">Active</span><span>All</span><span>Settled</span></div><span class="filt"><svg class="ic"><use href="#filter"/></svg></span></div>
+            <div class="day">Tue, Dec 1</div>
+            <div class="x in"><span class="tile" style="background:#f1f3f6;color:#7a8597"><svg class="ic"><use href="#card"/></svg></span><span class="mid"><div class="tt">Gr</div><div class="ss"><span class="av xs">C</span>Claude paid · $96.00</div></span><span class="end"><div class="lbl">you owe</div><div class="xamt mono">$32.00</div></span><svg class="ic s chev"><use href="#chev"/></svg></div>
+            <div class="x in"><span class="tile" style="background:#e6f6fb;color:#1aa3c8"><svg class="ic"><use href="#food"/></svg></span><span class="mid"><div class="tt">Alex snacks</div><div class="ss"><span class="av xs">A</span>Alex paid · $12.00</div></span><span class="end"><div class="lbl">you owe</div><div class="xamt mono">$4.00</div></span><svg class="ic s chev"><use href="#chev"/></svg></div>
+            <div class="x in"><span class="tile" style="background:#f1f3f6;color:#7a8597"><svg class="ic"><use href="#card"/></svg></span><span class="mid"><div class="tt">Items lunch</div><div class="ss"><span class="av xs">C</span>Claude paid · $45.83</div></span><span class="end"><div class="xamt mono" style="color:var(--ink-2);font-weight:400">$45.83</div></span><svg class="ic s chev"><use href="#chev"/></svg></div>
+            <div class="x in"><span class="tile" style="background:#e6f6fb;color:#1aa3c8"><svg class="ic"><use href="#food"/></svg></span><span class="mid"><div class="tt">Even dinner</div><div class="ss"><span class="av xs">C</span>Claude paid · $90.00</div></span><span class="end"><div class="lbl">you owe</div><div class="xamt mono">$30.00</div></span><svg class="ic s chev"><use href="#chev"/></svg></div>
+          </div>
+          <div class="fab" style="position:sticky;margin:-176px 16px 0 auto;width:max-content;bottom:104px"><svg class="ic s"><use href="#plus"/></svg>Add expense</div>
+          <div class="bnav" style="position:sticky;margin:12px 12px 18px"><span class="on"><svg class="ic"><use href="#receipt"/></svg>Expenses</span><span><svg class="ic"><use href="#swap"/></svg>Balances</span></div>
+        </div></div>
+      </div>
+      <div class="notes"><h3>Changes</h3><ul>
+        <li>Top bar like the app's: emoji and the group name in bold, wrapping to two lines instead of being cut off. Search and Share icons on the right. No settings (that needs an account).</li>
+        <li>The app's <b>members strip</b> ("3 members" + Add). Add here means "add someone by name", which the web can already do inside an expense.</li>
+        <li>"Viewing as Blair · Not you?" moves out of the top bar into a quiet line under the members strip.</li>
+        <li><b>Filter button</b> next to Active / All / Settled, as the app has it (filter by person and category).</li>
+        <li>Text at the app's sizes. Rows, tiles, Add expense button and the bottom bar stay as they are.</li>
+      </ul>
+      <div class="q"><b>Q1.</b> Should guests get Search and Share (share = send the group's invite link)? And the app's "Invite your friends" card? I'd leave the card out, because a guest got here through that same link.</div></div>
+    </div>
+  </section>
+
+  <!-- ================= 2. EXPENSE DETAIL ================= -->
+  <section class="scr">
+    <h2>2 · An expense in a group</h2>
+    <p class="what">Same skeleton. The differences are in the details: the status band, the order of the split rows, an extra "Pay Alex back" button, and no History.</p>
+    <div class="row">
+      <div class="col"><span class="cap">App today</span><img class="shot" src="web-app-parity-v2/app-detail.jpg" alt=""></div>
+      <div class="col"><span class="cap">Web today</span><img class="shot" src="web-app-parity-v2/web-detail.jpg" alt=""></div>
+      <div class="col"><span class="cap new">Proposed web</span>
+        <div class="phone"><div class="sb">9:41<i>●●● ▮</i></div><div class="ph-scroll">
+          <div class="tb"><span class="nav"><svg class="ic"><use href="#back"/></svg></span><span class="t">Alex snacks</span></div>
+          <div class="body">
+            <div class="card hero">
+              <div class="big">$12.00</div><div class="k">total expense</div>
+              <div class="band"><div class="r"><span>You still owe</span><span class="mono">$4.00</span></div><div class="bar"></div><div class="c">Paid $0.00 of your $4.00 share</div></div>
+              <div class="hr"></div>
+              <div class="payer"><span class="av sm">A</span><span><b>Alex</b> paid</span><span class="d">Dec 1</span></div>
+              <div class="btn o" style="margin-top:16px"><svg class="ic s"><use href="#edit"/></svg>Edit expense</div>
+            </div>
+            <div class="sec">Split between 3 · even</div>
+            <div class="card">
+              <div class="sr me"><span class="av sm me">B</span><div class="g"><div class="n">You<span class="chip">$4.00 left<svg class="ic xs"><use href="#chev"/></svg></span></div><div class="bar"></div><div class="pk">Paid $0.00 of $4.00</div></div></div>
+              <div class="sr"><span class="av sm">A</span><div class="g"><div class="n">Alex<span class="mono">$4.00</span></div><div class="k" style="display:flex;justify-content:space-between"><span>Paid the bill</span><span>share</span></div></div></div>
+              <div class="sr"><span class="av sm">C</span><div class="g"><div class="n">Claude<span class="mono">$4.00 left</span></div><div class="bar"></div><div class="pk">Paid $0.00 of $4.00</div></div></div>
+            </div>
+            <div class="card coll"><svg class="ic" style="color:var(--ink-2)"><use href="#hist"/></svg>History<span class="m">1 event</span><svg class="ic s chev"><use href="#chevD"/></svg></div>
+            <div style="height:30px"></div>
+          </div>
+        </div></div>
+      </div>
+      <div class="notes"><h3>Changes</h3><ul>
+        <li><b>Status band</b> like the app's: "You still owe" and the amount on one line, a progress bar, then "Paid $0.00 of your $4.00 share". When you paid, it turns green: "You're owed back", "Collected … of …".</li>
+        <li>Section title <b>"Split between 3 · even"</b> instead of "Split".</li>
+        <li><b>Your row first</b>, with the blue edge. Paying happens from the "$4.00 left ›" chip on your row, as in the app, so the separate <b>"Pay Alex back" button goes away</b>.</li>
+        <li>The category badge in the corner of the hero goes (the app doesn't have it).</li>
+        <li>Edits, payments and comments move into one <b>History</b> card that opens on tap, as in the app. Undo stays on each edit inside it.</li>
+        <li>Back arrow, not a chevron.</li>
+      </ul>
+      <div class="q"><b>Q2.</b> Is it OK to drop "Pay Alex back"? It's the one big obvious button for a confused guest. The app's answer is the chip on your row. I'd follow the app and make the chip say "$4.00 left · Pay".</div></div>
+    </div>
+  </section>
+
+  <!-- ================= 3. ONE-TIME EXPENSE ================= -->
+  <section class="scr">
+    <h2>3 · A one-time expense (the <code>/s/</code> link)</h2>
+    <p class="what">The web already shows the group detail screen for these. It differs from the app in the same ways as screen 2. On top of that: the app shows the payer a "Share the link" button, and the web adds a "Not you?" line and the install footnote.</p>
+    <div class="row">
+      <div class="col"><span class="cap">App today (payer)</span><img class="shot" src="web-app-parity-v2/app-onetime.jpg" alt=""></div>
+      <div class="col"><span class="cap new">Proposed web (guest Ann)</span>
+        <div class="phone"><div class="sb">9:41<i>●●● ▮</i></div><div class="ph-scroll">
+          <div class="tb"><span class="nav" style="width:10px"></span><span class="t">Tacos</span></div>
+          <div class="body">
+            <div class="card hero">
+              <div class="big">$48.00</div><div class="k">total expense</div>
+              <div class="band"><div class="r"><span>You still owe</span><span class="mono">$12.00</span></div><div class="bar"></div><div class="c">Paid $0.00 of your $12.00 share</div></div>
+              <div class="hr"></div>
+              <div class="payer"><span class="av sm">C</span><span><b>Claude</b> paid</span><span class="d">Nov 28</span></div>
+              <div class="btn o" style="margin-top:16px"><svg class="ic s"><use href="#edit"/></svg>Edit expense</div>
+            </div>
+            <div class="btn t"><svg class="ic s"><use href="#share"/></svg>Share the link</div>
+            <div class="sec">Split between 4 · even</div>
+            <div class="card">
+              <div class="sr me"><span class="av sm me">A</span><div class="g"><div class="n">You<span class="chip">$12.00 left<svg class="ic xs"><use href="#chev"/></svg></span></div><div class="bar"></div><div class="pk">Paid $0.00 of $12.00</div></div></div>
+              <div class="sr"><span class="av sm">C</span><div class="g"><div class="n">Claude<span class="mono">$12.00</span></div><div class="k" style="display:flex;justify-content:space-between"><span>Paid the bill</span><span>share</span></div></div></div>
+              <div class="sr"><span class="av sm">B</span><div class="g"><div class="n">Ben<span class="mono">$12.00 left</span></div><div class="bar"></div><div class="pk">Paid $0.00 of $12.00</div></div></div>
+              <div class="sr"><span class="av sm">P</span><div class="g"><div class="n">Pat<span class="mono">$12.00 left</span></div><div class="bar"></div><div class="pk">Paid $0.00 of $12.00</div></div></div>
+            </div>
+            <div class="card coll"><svg class="ic" style="color:var(--ink-2)"><use href="#hist"/></svg>History<span class="m">1 event</span><svg class="ic s chev"><use href="#chevD"/></svg></div>
+            <div class="foot"><a href="#">Not Ann? Use a different name</a><span>Keep every bill you've split, in one place. Get the Evenly app.</span></div>
+            <div style="height:30px"></div>
+          </div>
+        </div></div>
+      </div>
+      <div class="notes"><h3>Changes</h3><ul>
+        <li>All of screen 2's changes (status band, row order, History, no extra pay button).</li>
+        <li><b>"Share the link"</b> as a light-blue button under the hero, like the app's. On a phone it opens the share sheet; on a computer it copies the link. A guest who passes the bill on to the next friend saves the payer a text.</li>
+        <li>No back arrow (there's nowhere to go back to). The top bar shows only the title.</li>
+        <li>"Not Ann?" and the install line stay as a quiet footer.</li>
+      </ul>
+      <div class="q"><b>Q3.</b> Should guests be able to share a one-time bill's link, or only the payer? I lean towards yes: it's the same link they opened.</div></div>
+    </div>
+  </section>
+
+  <!-- ================= 4. ADD EXPENSE — EVENLY ================= -->
+  <section class="scr">
+    <h2>4 · Add expense: the same flow as the app</h2>
+    <p class="what">This is where the web differs most. The order of the fields, the split options, the scan card and the Save button all differ from the app's.</p>
+    <div class="row">
+      <div class="col"><span class="cap">App today</span><img class="shot" src="web-app-parity-v2/app-add-1.jpg" alt=""><img class="shot" src="web-app-parity-v2/app-add-2.jpg" alt=""></div>
+      <div class="col"><span class="cap">Web today</span><img class="shot" src="web-app-parity-v2/web-add.jpg" alt=""></div>
+      <div class="col"><span class="cap new">Proposed web · Evenly</span>
+        <div class="phone"><div class="sb">9:41<i>●●● ▮</i></div><div class="ph-scroll">
+          <div class="tb"><span class="nav"><svg class="ic"><use href="#back"/></svg></span><span class="t">New expense</span><span class="save">Save</span></div>
+          <div class="body">
+            <div class="scan"><div class="top"><span class="bi"><svg class="ic"><use href="#receipt"/></svg></span><div><div class="st">Scan a receipt</div><span class="spark"><svg class="ic xs"><use href="#sparkle"/></svg>Fills this in for you</span></div></div>
+              <div class="srcs"><span><svg class="ic"><use href="#camera"/></svg>Camera</span><span><svg class="ic"><use href="#image"/></svg>Photos</span><span><svg class="ic"><use href="#file"/></svg>File</span></div></div>
+            <div class="td"><div style="flex:1"><div class="lab">Title</div><div class="inp">What was it for?</div></div><div><div class="lab">Date</div><div class="today">Today</div></div></div>
+            <div><div class="lab">Amount</div><div class="amt"><span class="sym">$</span><span class="val">60.00</span><span class="cur"><svg class="ic s"><use href="#globe"/></svg>USD</span></div></div>
+            <div><div class="lab">How to split</div><div class="tiles"><span class="on"><svg class="ic"><use href="#split"/></svg>Evenly</span><span><svg class="ic"><use href="#pct"/></svg>Percentage</span><span><svg class="ic"><use href="#food"/></svg>By items</span></div></div>
+            <div><div class="lab">Who's splitting this?</div><div class="pc"><span class="pp on"><span class="av xs">B</span>You<svg class="ic s"><use href="#check"/></svg></span><span class="pp on"><span class="av xs">C</span>Claude<svg class="ic s"><use href="#check"/></svg></span><span class="pp on"><span class="av xs">A</span>Alex<svg class="ic s"><use href="#check"/></svg></span><span class="pp add"><svg class="ic s" style="color:var(--blue)"><use href="#plus"/></svg>Add</span></div></div>
+            <div class="two"><div><div class="lab">Category</div><div class="dd"><span class="av" style="background:var(--blue-tint);border:none;color:var(--blue)"><svg class="ic xs"><use href="#tag"/></svg></span><span class="ph">Add category</span><svg class="ic s x2"><use href="#chevD"/></svg></div></div>
+              <div><div class="lab">Paid by</div><div class="dd"><span class="av me">B</span><span>You</span><svg class="ic s x2"><use href="#chevD"/></svg></div></div></div>
+            <div class="card"><div class="prow"><span class="av sm me">B</span>You<span class="v">$20.00</span></div><div class="prow"><span class="av sm">C</span>Claude<span class="v">$20.00</span></div><div class="prow"><span class="av sm">A</span>Alex<span class="v">$20.00</span></div></div>
+            <div class="btn p">Save</div>
+            <div style="height:30px"></div>
+          </div>
+        </div></div>
+      </div>
+      <div class="notes"><h3>Changes (the app's order, top to bottom)</h3><ul>
+        <li><b>Save in the top bar</b> and at the bottom of the form, with a back arrow, as in the app. It replaces the docked "Add expense" bar.</li>
+        <li><b>"Scan a receipt"</b> card with Camera / Photos / File. Each opens the right picker in the browser (camera capture, photo library, PDF). The scan backend is already live for guests.</li>
+        <li><b>Title + Date</b> side by side. The date is new on the web: "Today" opens a date picker. The server already accepts a date.</li>
+        <li><b>Amount</b> as the app's field: a label, then "$ 60.00" on the left and a currency chip on the right. No more big centred card.</li>
+        <li><b>How to split</b> as the app's three tiles: <b>Evenly · Percentage · By items</b>. This replaces the Even / Exact / By items toggle.</li>
+        <li><b>Who's splitting this?</b> chips, solid blue when on, with "+ Add" for a new name.</li>
+        <li><b>Category + Paid by</b> as two dropdowns side by side. Category is new on the web; the server already takes it.</li>
+        <li>Each person's amount below, then Save. Save never greys out: it says what's missing ("Give it a title"), as now.</li>
+      </ul>
+      <div class="q"><b>Q4.</b> Should the web offer the currency chip? Guests can't convert, so I'd show the group's currency as a chip they can't change, unless you want guests to log a bill in another currency.</div></div>
+    </div>
+  </section>
+
+  <!-- ================= 5. PERCENTAGE ================= -->
+  <section class="scr">
+    <h2>5 · Add expense: Percentage <span class="badge">needs a server change</span></h2>
+    <p class="what">The app's new expenses split Evenly, by Percentage or By items. Exact amounts is only kept for old expenses. The web's add endpoint today only takes Even, Exact or Items, so Percentage needs a small change to the <code>web-claim</code> function and its database write.</p>
+    <div class="row">
+      <div class="col"><span class="cap new">Proposed web · Percentage</span>
+        <div class="phone"><div class="sb">9:41<i>●●● ▮</i></div><div class="ph-scroll" style="top:47px">
+          <div class="tb"><span class="nav"><svg class="ic"><use href="#back"/></svg></span><span class="t">New expense</span><span class="save">Save</span></div>
+          <div class="body">
+            <div><div class="lab">Amount</div><div class="amt"><span class="sym">$</span><span class="val">60.00</span><span class="cur"><svg class="ic s"><use href="#globe"/></svg>USD</span></div></div>
+            <div><div class="lab">How to split</div><div class="tiles"><span><svg class="ic"><use href="#split"/></svg>Evenly</span><span class="on"><svg class="ic"><use href="#pct"/></svg>Percentage</span><span><svg class="ic"><use href="#food"/></svg>By items</span></div></div>
+            <div><div class="lab">Who's splitting this?</div><div class="pc"><span class="pp on"><span class="av xs">B</span>You<svg class="ic s"><use href="#check"/></svg></span><span class="pp on"><span class="av xs">C</span>Claude<svg class="ic s"><use href="#check"/></svg></span><span class="pp on"><span class="av xs">A</span>Alex<svg class="ic s"><use href="#check"/></svg></span><span class="pp add"><svg class="ic s" style="color:var(--blue)"><use href="#plus"/></svg>Add</span></div></div>
+            <div class="card">
+              <div class="prow"><span class="av sm me">B</span><span style="flex:1">You<div style="font-family:var(--mono);font-size:13.5px;color:var(--ink-3);font-weight:400">$30.00</div></span><span class="pin">50<span style="color:var(--ink-3)">%</span></span></div>
+              <div class="prow"><span class="av sm">C</span><span style="flex:1">Claude<div style="font-family:var(--mono);font-size:13.5px;color:var(--ink-3);font-weight:400">$15.00</div></span><span class="pin">25<span style="color:var(--ink-3)">%</span></span></div>
+              <div class="prow"><span class="av sm">A</span><span style="flex:1">Alex<div style="font-family:var(--mono);font-size:13.5px;color:var(--ink-3);font-weight:400">$15.00</div></span><span class="pin">25<span style="color:var(--ink-3)">%</span></span></div>
+              <div class="mathok"><span>Adds up to 100%</span><svg class="ic s"><use href="#check"/></svg></div>
+            </div>
+            <div class="btn p">Save</div>
+          </div>
+        </div></div>
+      </div>
+      <div class="notes"><h3>What this needs</h3><ul>
+        <li>A whole-number % per person and the amount it works out to, with the app's live line: "Adds up to 100%", "15% left to assign" or "10% over".</li>
+        <li>The money math is ported from the app's Kotlin (the remainder goes the same way, pinned by the shared test vectors), so a guest's percentage expense comes out to the same cents as the app's.</li>
+        <li>Server: let the add and edit actions accept <code>PERCENT</code> and store each person's %. That's one more part of the change, deployed together with the web.</li>
+        <li><b>Editing an old Exact expense</b> on the web keeps an "Exact" tile, as the app does for old splits.</li>
+      </ul>
+      <div class="q"><b>Q5.</b> Is Percentage in scope for this round (it needs the server change), or should the web ship Evenly + By items first and add Percentage after?</div></div>
+    </div>
+  </section>
+
+  <!-- ================= 6. BY ITEMS ================= -->
+  <section class="scr">
+    <h2>6 · Add expense: By items</h2>
+    <p class="what">The amount field folds away, as in the app. Each item becomes the app's item card: a name and a bin, a quantity stepper, then "each" and "total" prices. The web today puts all three in one cramped row.</p>
+    <div class="row">
+      <div class="col"><span class="cap">App today</span><img class="shot" src="web-app-parity-v2/app-add-items.jpg" alt=""></div>
+      <div class="col"><span class="cap new">Proposed web · By items</span>
+        <div class="phone"><div class="sb">9:41<i>●●● ▮</i></div><div class="ph-scroll">
+          <div class="tb"><span class="nav"><svg class="ic"><use href="#back"/></svg></span><span class="t">New expense</span><span class="save">Save</span></div>
+          <div class="body">
+            <div class="td"><div style="flex:1"><div class="lab">Title</div><div class="inp v">Friday dinner</div></div><div><div class="lab">Date</div><div class="today">Today</div></div></div>
+            <div><div class="lab">How to split</div><div class="tiles"><span><svg class="ic"><use href="#split"/></svg>Evenly</span><span><svg class="ic"><use href="#pct"/></svg>Percentage</span><span class="on"><svg class="ic"><use href="#food"/></svg>By items</span></div></div>
+            <div><div class="lab">Who's splitting this?</div><div class="pc"><span class="pp on"><span class="av xs">B</span>You<svg class="ic s"><use href="#check"/></svg></span><span class="pp on"><span class="av xs">C</span>Claude<svg class="ic s"><use href="#check"/></svg></span><span class="pp on"><span class="av xs">A</span>Alex<svg class="ic s"><use href="#check"/></svg></span><span class="pp add"><svg class="ic s" style="color:var(--blue)"><use href="#plus"/></svg>Add</span></div></div>
+            <div><div class="lab">Paid by</div><div class="dd"><span class="av me">B</span><span>You</span><svg class="ic s x2"><use href="#chevD"/></svg></div></div>
+            <div><div class="lab">Items</div>
+              <div class="card">
+                <div class="item"><div class="r1"><div class="inp v">Margherita pizza</div><svg class="ic" style="color:var(--ink-3)"><use href="#trash"/></svg></div>
+                  <div class="qty"><div class="pr" style="align-items:flex-start">Qty<div class="stp"><span>−</span><span class="n">2</span><span>+</span></div></div><span style="flex:1"></span><div class="pr">each<div class="f"><span>$</span>14.00</div></div><div class="pr" style="color:var(--ink);font-weight:600">total<div class="f on" style="color:var(--ink)"><span>$</span>28.00</div></div></div></div>
+                <div class="item" style="border-top:1px solid var(--border)"><div class="r1"><div class="inp v">Garlic bread</div><svg class="ic" style="color:var(--ink-3)"><use href="#trash"/></svg></div>
+                  <div class="qty"><div class="pr" style="align-items:flex-start">Qty<div class="stp"><span>−</span><span class="n">1</span><span>+</span></div></div><span style="flex:1"></span><div class="pr">each<div class="f"><span>$</span>7.50</div></div><div class="pr" style="color:var(--ink);font-weight:600">total<div class="f on" style="color:var(--ink)"><span>$</span>7.50</div></div></div></div>
+                <div class="tot"><span>Total</span><span class="mono">$35.50</span></div>
+              </div>
+              <div class="addi" style="margin-top:8px"><svg class="ic s"><use href="#plus"/></svg>Add item</div>
+            </div>
+            <div class="btn p">Save &amp; continue</div>
+            <div style="height:30px"></div>
+          </div>
+        </div></div>
+      </div>
+      <div class="notes"><h3>Changes</h3><ul>
+        <li>The <b>amount field disappears</b> in By items: the total adds itself up under the items.</li>
+        <li><b>Item card</b> like the app's: a name field and a bin, a Qty − / + stepper, then <b>each</b> and <b>total</b>. Type either price and the other fills in.</li>
+        <li>No Category in By items (the app hides it: a restaurant bill is always Food &amp; Drink).</li>
+        <li>The button says <b>"Save &amp; continue"</b>, because the next screen asks how people will pick their items (screen 7).</li>
+        <li>A scanned receipt fills the items in, plus tax and tip, as it does now.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <!-- ================= 7. FINISH SPLITTING ================= -->
+  <section class="scr">
+    <h2>7 · After "Save &amp; continue": Finish splitting</h2>
+    <p class="what">In the app, saving a By-items bill opens "Finish splitting", which asks how everyone will pick their items. The web today skips that step and drops the guest straight into the claim page. Proposed: the same choice, with the web's version of each option.</p>
+    <div class="row">
+      <div class="col"><span class="cap new">Proposed web</span>
+        <div class="phone"><div class="sb">9:41<i>●●● ▮</i></div><div class="ph-scroll">
+          <div class="tb"><span class="nav"><svg class="ic"><use href="#back"/></svg></span><span class="t">Finish splitting</span></div>
+          <div class="body">
+            <div class="saved"><b>Friday dinner is saved</b><span>People can pick their items now or later.</span></div>
+            <div style="font-size:19px;font-weight:700;margin-top:4px">How should everyone pick their items?</div>
+            <div class="card opt"><span class="ico"><svg class="ic"><use href="#phone"/></svg></span><h4>Assign on this phone</h4><p>Assign yours now, or choose for anyone. Others in this group can pick their items later.</p><div class="btn p">Assign on this phone</div></div>
+            <div class="card opt"><span class="ico"><svg class="ic"><use href="#share"/></svg></span><h4>Let friends pick on their phones</h4><p>Text them the link, or let them scan the QR code. No app needed.</p><div class="btn t"><svg class="ic s"><use href="#share"/></svg>Share the link</div></div>
+          </div>
+        </div></div>
+      </div>
+      <div class="notes"><h3>Changes</h3><ul>
+        <li>The app's <b>"Finish splitting"</b> screen, with the same words.</li>
+        <li><b>Assign on this phone</b> opens the bill's claim page, which the web already has (the app's assign cards).</li>
+        <li><b>Share the link</b> opens the phone's share sheet with the bill's <code>/b/</code> link. A QR code can come later.</li>
+        <li>Back, or either option, leaves the bill saved. It also stays under "Needs your pick" on the group page, as now.</li>
+      </ul>
+      <div class="q"><b>Q6.</b> Should a guest who adds a By-items bill see this choice, or go straight to picking their own items as today? The app's flow is the choice; this mockup follows it.</div></div>
+    </div>
+  </section>
+
+  <section class="scr">
+    <h2>Not changing</h2>
+    <p class="what">The Balances tab, Settle up, and the claim pages (<code>/b/</code>) keep their current layout. They pick up the text-size fix and nothing else. There is still no group settings, Overview tab, offline or dark mode on the web.</p>
+  </section>
+</div>
+</body>
+</html>

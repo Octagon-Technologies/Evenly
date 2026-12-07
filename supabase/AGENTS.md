@@ -197,14 +197,14 @@ Same shape as the bill-scoped guest RPCs below: all **service-role only**, all t
   Current web callers use `record_web_group_payment_once` with a stable request UUID. Its result and the ledger
   write commit together. A lost response replays the original result, and screenshot retries target its ID.
   Applied to the hosted project 2026-11-30; the web-claim function and web bundle that call it still deploy after it.
-- **`create_web_expense`** writes EVEN/EXACT shares (EVEN through `_web_even_split`, which matches Kotlin's
+- **`create_web_expense`** writes EVEN/EXACT/PERCENT shares (PERCENT stores `share_percentage` and splits like Kotlin's `splitOwed`; EVEN through `_web_even_split`, which matches Kotlin's
   `allocate`: leftover pennies to the lowest ids in `collate "C"` order). ITEMIZED writes lines and
   `bill_participants` and **no shares**: the app re-derives an itemized bill's shares on every pull. A scanned
   itemized bill passes `p_extras` (tax/tip/gratuity/discount/other) into the expense's own columns, so they
   split proportionally like an app-made bill.
 - **Guest receipt scans** log to `receipt_scan_log` with `web_session_id` and a null `user_id` (exactly one
   is set). `extract-receipt` trusts `webGuest` only from a service-role bearer, i.e. from `web-claim`.
-- **`apply_web_expense_edit` / `undo_web_expense_edit`**: EVEN/EXACT only. Money changes need the
+- **`apply_web_expense_edit` / `undo_web_expense_edit`**: EVEN/EXACT/PERCENT. Money changes need the
   `split_version` the page read (STALE otherwise) and always advance it; shares are merged so a person who
   stays keeps their share id and their payments. The log is `web_expense_edits` (RLS on, zero policies, not
   synced); the app sees an `EDITED` history row. Undo refuses once the money moved again (`CHANGED_SINCE`).
