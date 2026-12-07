@@ -21,6 +21,7 @@
  */
 
 import { ApiError, setTransport, type ApiErrorCode } from './api.ts';
+import { allocate } from './money/allocate.ts';
 
 interface MockItem {
   id: string;
@@ -183,11 +184,11 @@ function joinPortion(itemId: string, userId: string, portionId: string | null): 
 
 // ── The web group page fixture: a few bills with real share rows, so balances come from the real math. ──
 
-interface MockShare { id: string; userId: string; owedSubunits: number; exactSubunits: number | null; paid: number }
+interface MockShare { id: string; userId: string; owedSubunits: number; exactSubunits: number | null; percent?: number; paid: number }
 interface MockExpense {
   id: string; title: string; date: string; createdAt: number; amountSubunits: number; currency: string;
   payerUserId: string; splitMode: string; splitVersion: number; createdBy: string; shares: MockShare[];
-  participantIds: string[]; lineCount: number;
+  participantIds: string[]; lineCount: number; categoryId?: string | null;
 }
 
 function evenShares(amount: number, ids: string[]): MockShare[] {
@@ -267,12 +268,16 @@ function groupView(me: string) {
     header: { groupName: 'Tulum trip', emoji: '🏝️', baseCurrency: 'USD' },
     me: { userId: me, name: NAMES[me] ?? 'You' },
     readOnly: false,
-    billTokens: groupState.expenses.some((e) => e.id === 'gx-ramen' && e.participantIds.includes(me)) ? { 'gx-ramen': 'mockmockmockmock' } : {},
+    billTokens: Object.fromEntries(
+      groupState.expenses
+        .filter((e) => e.splitMode === 'ITEMIZED' && e.participantIds.includes(me))
+        .map((e) => [e.id, 'mockmockmockmock']),
+    ),
     members: Object.entries(NAMES).map(([userId, name]) => ({ userId, name, isPlaceholder: userId !== 'u-andrew' })),
     expenses: groupState.expenses.filter((e) => !QUICK || e.id === 'gx-uber').map((e) => ({
-      ...e, payerOutsideName: null, categoryId: null, iClaimed: false, iAmDone: false,
+      payerOutsideName: null, categoryId: null, ...e, iClaimed: false, iAmDone: false,
       receipts: groupState.receipts[e.id] ?? [], comments: groupState.comments[e.id] ?? [],
-      shares: e.shares.map((s) => ({ userId: s.userId, owedSubunits: s.owedSubunits, exactSubunits: s.exactSubunits,
+      shares: e.shares.map((s) => ({ userId: s.userId, owedSubunits: s.owedSubunits, exactSubunits: s.exactSubunits, percent: s.percent ?? null,
         remainingSubunits: s.userId === e.payerUserId ? 0 : s.owedSubunits - s.paid })),
     })),
     payments: [...groupState.payments].sort((a, b) => b.settledAt - a.settledAt),
@@ -280,18 +285,24 @@ function groupView(me: string) {
   };
 }
 
-function peopleIds(people: Array<{ userId?: string; newName?: string; exactSubunits?: number }>): Array<{ id: string; exact?: number }> {
+function peopleIds(
+  people: Array<{ userId?: string; newName?: string; exactSubunits?: number; percent?: number }>,
+): Array<{ id: string; exact?: number; percent?: number }> {
   return people.map((p) => {
     let id = p.userId;
     if (!id && p.newName) {
       id = `u-${p.newName.toLowerCase()}`;
       NAMES[id] = p.newName;
     }
-    return { id: id!, exact: p.exactSubunits };
+    return { id: id!, exact: p.exactSubunits, percent: p.percent };
   });
 }
 
-function sharesFor(mode: string, amount: number, people: Array<{ id: string; exact?: number }>): MockShare[] {
+function sharesFor(mode: string, amount: number, people: Array<{ id: string; exact?: number; percent?: number }>): MockShare[] {
+  if (mode === 'PERCENT') {
+    const owed = allocate(amount, people.map((p) => [p.id, Math.round((p.percent ?? 0) * 10_000)] as const));
+    return people.map((p) => ({ id: `sh-${Math.random().toString(36).slice(2)}`, userId: p.id, owedSubunits: owed[p.id], exactSubunits: null, percent: p.percent ?? 0, paid: 0 }));
+  }
   if (mode === 'EXACT') {
     return people.map((p) => ({ id: `sh-${Math.random().toString(36).slice(2)}`, userId: p.id, owedSubunits: p.exact ?? 0, exactSubunits: p.exact ?? 0, paid: 0 }));
   }
@@ -701,6 +712,7 @@ export function installMockTransport(): void {
         groupState.expenses.unshift({
           id, title: String(body.title), date: String(body.date), createdAt: Date.now(), amountSubunits: amount, currency: 'USD',
           payerUserId: String(body.payerUserId), splitMode: String(body.splitMode), splitVersion: 1, createdBy: me,
+          categoryId: (body.categoryId as string | null | undefined) ?? null,
           shares: body.splitMode === 'ITEMIZED' ? [] : sharesFor(String(body.splitMode), amount, people),
           participantIds: body.splitMode === 'ITEMIZED' ? people.map((p) => p.id) : [], lineCount: items.length,
         });
@@ -725,6 +737,15 @@ export function installMockTransport(): void {
         const editId = `ge-${Date.now()}`;
         groupState.edits.unshift({ id: editId, expenseId: e.id, actorUserId: state.me ?? 'u-purity', before, after: snapshotOf(e), createdAt: Date.now(), undone: false, snapshot });
         return { ok: true, reason: null, changed: true, editId };
+      }
+
+      case 'group-member-add': {
+        const name = String(body.name ?? '').trim().replace(/\s+/g, ' ');
+        const clash = Object.entries(NAMES).find(([, n]) => n.toLowerCase() === name.toLowerCase());
+        if (clash) return { ok: false, reason: 'NAME_TAKEN', name: clash[1], userId: clash[0] };
+        const id = `u-${name.toLowerCase().replace(/\W+/g, '-')}`;
+        NAMES[id] = name;
+        return { ok: true, userId: id, name };
       }
 
       case 'group-expense-undo': {

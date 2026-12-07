@@ -1522,10 +1522,10 @@ async function actionGroupReceiptScan(
   });
 }
 
-const SPLIT_MODES = new Set(["EVEN", "EXACT", "ITEMIZED"]);
+const SPLIT_MODES = new Set(["EVEN", "EXACT", "PERCENT", "ITEMIZED"]);
 const MAX_NEW_NAMES = 10;
 
-interface PersonIn { userId?: string; newName?: string; exactSubunits?: number }
+interface PersonIn { userId?: string; newName?: string; exactSubunits?: number; percent?: number }
 
 /** Validate names at the edge; the SQL write creates them in the expense transaction. */
 function expensePeople(people: PersonIn[]): Array<Record<string, string | number>> | Response {
@@ -1536,7 +1536,11 @@ function expensePeople(people: PersonIn[]): Array<Record<string, string | number
     const name = typeof person.newName === "string" ? normalizeName(person.newName) : "";
     if (!person.userId && !name) return err("BAD_REQUEST", 400, "person needs userId or newName");
     const identity: Record<string, string | number> = person.userId ? { user_id: person.userId } : { new_name: name };
-    out.push(person.exactSubunits === undefined ? identity : { ...identity, exact: person.exactSubunits });
+    if (person.percent !== undefined && (typeof person.percent !== "number" || !Number.isFinite(person.percent))) {
+      return err("BAD_REQUEST", 400, "percent must be a number");
+    }
+    const withExact = person.exactSubunits === undefined ? identity : { ...identity, exact: person.exactSubunits };
+    out.push(person.percent === undefined ? withExact : { ...withExact, percent: person.percent });
   }
   return out;
 }
@@ -1549,7 +1553,7 @@ function rpcRefusal(error: { message: string }): Response {
 }
 
 /** POST /web-claim/group-expense-create — a guest adds an expense. Body: `{ token, sessionToken, title,
- *  amountSubunits, currency, date, payerUserId, splitMode: EVEN|EXACT|ITEMIZED, people: PersonIn[],
+ *  amountSubunits, currency, date, payerUserId, splitMode: EVEN|EXACT|PERCENT|ITEMIZED, people: PersonIn[],
  *  items?: [{ label, quantity, lineTotalSubunits }], categoryId? }`. */
 async function actionGroupExpenseCreate(
   sb: SupabaseClient,
@@ -1648,6 +1652,31 @@ async function actionGroupExpenseUndo(
   });
 }
 
+/** POST /web-claim/group-member-add — `{ token, sessionToken, name }`. The members bar's "+ Add": a guest
+ *  adds someone by name, the same placeholder an expense's "+ Add" creates. A clash with someone already
+ *  in the group is `{ ok: false, reason: "NAME_TAKEN", name }`, so the page can say who it matched. */
+async function actionGroupMemberAdd(
+  sb: SupabaseClient,
+  body: { token?: string; sessionToken?: string; name?: string },
+): Promise<Response> {
+  return withGroupWriter(sb, body, async ({ ctx, session }) => {
+    const name = typeof body.name === "string" ? normalizeName(body.name) : "";
+    if (!name) return err("BAD_REQUEST", 400, "name required");
+    const { count } = await sb.from("users").select("id", { count: "exact", head: true })
+      .eq("placeholder_group_id", ctx.group.id).eq("is_placeholder", true);
+    if ((count ?? 0) >= MAX_PLACEHOLDERS_PER_GROUP) {
+      return json({ ok: false, reason: "INVALID", detail: "This group has too many added names" });
+    }
+    const { data, error } = await sb.rpc("add_web_group_name", {
+      p_group_id: ctx.group.id, p_name: name, p_user_id: newId(), p_member_id: newId(),
+      p_actor: session.user_id, p_now: Date.now(),
+    });
+    if (error) return err("BACKEND", 500, error.message);
+    if (!data.created) return json({ ok: false, reason: "NAME_TAKEN", name: data.name, userId: data.user_id });
+    return json({ ok: true, userId: data.user_id, name: data.name });
+  });
+}
+
 // deno-lint-ignore no-explicit-any
 const ACTIONS: Record<string, (sb: SupabaseClient, body: any, req: Request) => Promise<Response>> = {
   resolve: actionResolve,
@@ -1678,6 +1707,7 @@ const ACTIONS: Record<string, (sb: SupabaseClient, body: any, req: Request) => P
   "group-expense-create": actionGroupExpenseCreate,
   "group-expense-edit": actionGroupExpenseEdit,
   "group-expense-undo": actionGroupExpenseUndo,
+  "group-member-add": actionGroupMemberAdd,
 };
 
 Deno.serve(async (req) => {

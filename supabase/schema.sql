@@ -4383,12 +4383,16 @@ end;
 $$;
 revoke all on function public.add_web_group_name(text, text, text, text, text, bigint) from public, anon, authenticated;
 
--- Desired shares for an EVEN or EXACT split. [p_people] is `[{ "user_id": "...", "exact": 1234 }]`
--- (`exact` only for EXACT). Raises on anything the page should have refused, so a bad payload never
--- half-writes: everyone a member, nobody twice, EXACT summing to the amount.
+-- Desired shares for an EVEN, EXACT or PERCENT split. [p_people] is
+-- `[{ "user_id": "...", "exact": 1234 }]` (`exact` only for EXACT, `percent` only for PERCENT). Raises on
+-- anything the page should have refused, so a bad payload never half-writes: everyone a member, nobody
+-- twice, EXACT summing to the amount, PERCENT summing to 100.
+-- PERCENT is Kotlin's `splitOwed`: weight = round(percent x 10_000), then `allocate`'s largest remainder,
+-- ties to the lowest user id. The return type gained `percent` (2026-12-07), hence the drop.
+drop function if exists public._web_desired_shares(text, bigint, text, jsonb);
 create or replace function public._web_desired_shares(
   p_group_id text, p_amount bigint, p_split_mode text, p_people jsonb
-) returns table (user_id text, owed bigint, exact bigint)
+) returns table (user_id text, owed bigint, exact bigint, percent double precision)
 language plpgsql
 stable
 security definer
@@ -4405,13 +4409,34 @@ begin
     raise exception 'web expense: everyone in the split must be in the group';
   end if;
   if p_split_mode = 'EVEN' then
-    return query select s.user_id, s.owed, null::bigint from public._web_even_split(p_amount, v_ids) s;
+    return query select s.user_id, s.owed, null::bigint, null::double precision from public._web_even_split(p_amount, v_ids) s;
   elsif p_split_mode = 'EXACT' then
     select sum((p->>'exact')::bigint) into v_sum from jsonb_array_elements(p_people) p;
     if exists (select 1 from jsonb_array_elements(p_people) p where coalesce((p->>'exact')::bigint, -1) < 0) or v_sum <> p_amount then
       raise exception 'web expense: exact amounts must add up to the total';
     end if;
-    return query select p->>'user_id', (p->>'exact')::bigint, (p->>'exact')::bigint from jsonb_array_elements(p_people) p;
+    return query select p->>'user_id', (p->>'exact')::bigint, (p->>'exact')::bigint, null::double precision
+      from jsonb_array_elements(p_people) p;
+  elsif p_split_mode = 'PERCENT' then
+    if exists (select 1 from jsonb_array_elements(p_people) p
+               where jsonb_typeof(p->'percent') is distinct from 'number' or (p->>'percent')::numeric < 0) then
+      raise exception 'web expense: every person needs a percentage';
+    end if;
+    select sum(round((p->>'percent')::numeric * 10000)) into v_sum from jsonb_array_elements(p_people) p;
+    if v_sum <> 1000000 then raise exception 'web expense: the percentages must add up to 100'; end if;
+    return query
+      with w as (
+        select p->>'user_id' as uid, (p->>'percent')::double precision as pct,
+               round((p->>'percent')::numeric * 10000) as wt
+          from jsonb_array_elements(p_people) p
+      ), b as (
+        select uid, pct, div(p_amount::numeric * wt, 1000000) as base, mod(p_amount::numeric * wt, 1000000) as frac from w
+      ), r as (
+        select uid, pct, base, row_number() over (order by frac desc, uid collate "C") as rn,
+               p_amount - sum(base) over () as leftover
+          from b
+      )
+      select r.uid, (r.base + case when r.rn <= r.leftover then 1 else 0 end)::bigint, null::bigint, r.pct from r;
   else
     raise exception 'web expense: unsupported split mode %', p_split_mode;
   end if;
@@ -4511,8 +4536,8 @@ begin
      where public._web_active_member(p_group_id, u);
   else
     insert into public.shares (id, expense_id, user_id, share_owed_subunits, remaining_subunits,
-      share_exact_subunits, created_at, updated_at)
-    select gen_random_uuid()::text, p_expense_id, d.user_id, d.owed, d.owed, d.exact, p_now, p_now
+      share_exact_subunits, share_percentage, created_at, updated_at)
+    select gen_random_uuid()::text, p_expense_id, d.user_id, d.owed, d.owed, d.exact, d.percent, p_now, p_now
       from public._web_desired_shares(p_group_id, v_amount, p_split_mode, p_people) d;
   end if;
 
@@ -4551,7 +4576,7 @@ as $$
   select jsonb_build_object(
     'title', e.title, 'amount', e.amount_subunits, 'payer', e.payer_user_id, 'split_mode', e.split_mode,
     'shares', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'user_id', s.user_id,
-                 'owed', s.share_owed_subunits, 'exact', s.share_exact_subunits) order by s.user_id)
+                 'owed', s.share_owed_subunits, 'exact', s.share_exact_subunits, 'percent', s.share_percentage) order by s.user_id)
                from public.shares s where s.expense_id = e.id and s.deleted_at is null), '[]'::jsonb))
   from public.expenses e where e.id = p_expense_id;
 $$;
@@ -4575,7 +4600,8 @@ begin
    where expense_id = p_expense_id and deleted_at is null
      and user_id not in (select x->>'user_id' from jsonb_array_elements(p_shares) x);
   for d in select x->>'id' as id, x->>'user_id' as user_id, (x->>'owed')::bigint as owed,
-                  (x->>'exact')::bigint as exact from jsonb_array_elements(p_shares) x loop
+                  (x->>'exact')::bigint as exact, (x->>'percent')::double precision as percent
+             from jsonb_array_elements(p_shares) x loop
     select id into v_existing from public.shares
      where expense_id = p_expense_id and user_id = d.user_id and deleted_at is null;
     if v_existing is null and d.id is not null then
@@ -4583,20 +4609,20 @@ begin
     end if;
     if v_existing is not null then
       update public.shares set share_owed_subunits = d.owed, share_exact_subunits = d.exact,
-        share_units = null, share_percentage = null, deleted_at = null,
+        share_units = null, share_percentage = d.percent, deleted_at = null,
         updated_at = greatest(updated_at + 1, p_now), row_version = row_version + 1
        where id = v_existing;
     else
       insert into public.shares (id, expense_id, user_id, share_owed_subunits, remaining_subunits,
-        share_exact_subunits, created_at, updated_at)
-      values (gen_random_uuid()::text, p_expense_id, d.user_id, d.owed, d.owed, d.exact, p_now, p_now);
+        share_exact_subunits, share_percentage, created_at, updated_at)
+      values (gen_random_uuid()::text, p_expense_id, d.user_id, d.owed, d.owed, d.exact, d.percent, p_now, p_now);
     end if;
   end loop;
 end;
 $$;
 revoke all on function public._web_write_shares(text, jsonb, bigint) from public, anon, authenticated;
 
--- A guest edits an EVEN or EXACT expense: applies at once, logged, undoable by anyone, the payer told.
+-- A guest edits an EVEN, EXACT or PERCENT expense: applies at once, logged, undoable by anyone, the payer told.
 -- The title is Zone 1 and always lands. The money (amount, payer, split) is Zone 2 and needs the
 -- `split_version` the guest's page read: stale ⇒ refuse with STALE, the same causal rule as
 -- `merge_expense` and `set_web_bill_payer`, never a silent overwrite of an edit she did not see. Every
@@ -4634,7 +4660,7 @@ begin
   end if;
   select * into v_e from public.expenses where id = p_expense_id and group_id = p_group_id and deleted_at is null for update;
   if not found then return jsonb_build_object('ok', false, 'reason', 'GONE'); end if;
-  if v_e.split_mode not in ('EVEN', 'EXACT') or (p_split_mode is not null and p_split_mode not in ('EVEN', 'EXACT')) then
+  if v_e.split_mode not in ('EVEN', 'EXACT', 'PERCENT') or (p_split_mode is not null and p_split_mode not in ('EVEN', 'EXACT', 'PERCENT')) then
     return jsonb_build_object('ok', false, 'reason', 'UNSUPPORTED');
   end if;
   if v_money and p_base_split_version is distinct from v_e.split_version then
@@ -4664,11 +4690,12 @@ begin
   end if;
 
   if v_money then
-    select coalesce(jsonb_agg(jsonb_build_object('user_id', d.user_id, 'owed', d.owed, 'exact', d.exact)), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('user_id', d.user_id, 'owed', d.owed, 'exact', d.exact, 'percent', d.percent)), '[]'::jsonb)
       into v_desired
       from public._web_desired_shares(p_group_id, coalesce(p_amount, v_e.amount_subunits),
              coalesce(p_split_mode, v_e.split_mode),
-             coalesce(p_people, (select jsonb_agg(jsonb_build_object('user_id', s.user_id, 'exact', s.share_owed_subunits))
+             coalesce(p_people, (select jsonb_agg(jsonb_build_object('user_id', s.user_id, 'exact', s.share_owed_subunits,
+                                                                     'percent', s.share_percentage))
                                    from public.shares s where s.expense_id = p_expense_id and s.deleted_at is null))) d;
     perform public._web_write_shares(p_expense_id, v_desired, p_now);
     update public.expenses set
@@ -4882,7 +4909,7 @@ as $$
         'splitVersion', e.split_version, 'createdBy', e.created_by,
         'shares', coalesce((
           select jsonb_agg(jsonb_build_object('userId', s.user_id, 'owedSubunits', s.share_owed_subunits,
-                   'exactSubunits', s.share_exact_subunits,
+                   'exactSubunits', s.share_exact_subunits, 'percent', s.share_percentage,
                    'remainingSubunits', case when s.user_id = e.payer_user_id then 0
                                              else s.share_owed_subunits - coalesce(a.paid, 0) end))
             from public.shares s left join alloc a on a.share_id = s.id

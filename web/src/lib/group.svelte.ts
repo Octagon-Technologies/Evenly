@@ -208,6 +208,19 @@ export class GroupStore {
     });
   }
 
+  /** The members bar's "+ Add": someone by name, as a placeholder the app can later link to an account. */
+  async addMember(name: string): Promise<string | null> {
+    return this.#write(async () => {
+      const res = await groupApi.addMember(this.token, this.sessionToken, name);
+      if (res.ok) {
+        capture('group_web_member_added', {});
+        return null;
+      }
+      if (res.reason === 'NAME_TAKEN') return `${res.name ?? name} is already in the group. Add a last name or initial to tell them apart.`;
+      return capitalise(res.detail ?? "That didn't go through. Try again.");
+    });
+  }
+
   async undo(editId: string): Promise<string | null> {
     return this.#write(async () => {
       const res = await groupApi.undo(this.token, this.sessionToken, editId);
@@ -291,6 +304,8 @@ function refusal(res: GroupWriteResult): string {
       return "This can't be undone: it was changed again after that.";
     case 'UNSUPPORTED':
       return 'This one is split by items. Change the items on the bill itself.';
+    case 'NOT_A_MEMBER':
+      return "Someone on this expense isn't in the group anymore. Take them off and try again.";
     case 'NAME_TAKEN':
       return `${res.detail ?? 'That name'} is already in the group, and two people can't have the same name. Pick them from the list, or add a last name or initial.`;
     case 'INVALID':

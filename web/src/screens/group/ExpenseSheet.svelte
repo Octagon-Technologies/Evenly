@@ -30,9 +30,11 @@
     /** The bill is the whole page (a one-time bill's `/s/` link): no back button, and [footer] at the end. */
     standalone?: boolean;
     footer?: Snippet;
+    /** Under the hero card, like the app's one-time bill "Share the link". */
+    afterHero?: Snippet;
   }
 
-  const { store, expense, onclose, onsaved, standalone = false, footer }: Props = $props();
+  const { store, expense, onclose, onsaved, standalone = false, footer, afterHero }: Props = $props();
 
   let editing = $state(false);
   let paying = $state(false);
@@ -111,7 +113,7 @@
     receiving = { debtorUserId: userId, creditorUserId: store.me, currency: expense.currency, amountSubunits: remainingSubunits };
   }
 
-  const editable = $derived(!store.view?.readOnly && (expense.splitMode === 'EVEN' || expense.splitMode === 'EXACT'));
+  const editable = $derived(!store.view?.readOnly && (expense.splitMode === 'EVEN' || expense.splitMode === 'EXACT' || expense.splitMode === 'PERCENT'));
   const edits = $derived(store.editsFor(expense.id));
   const token = $derived(store.billToken(expense));
 
@@ -211,6 +213,7 @@
         </button>
       {/if}
     </div>
+    {#if afterHero}{@render afterHero()}{/if}
 
     {#if expense.splitMode === 'ITEMIZED'}
       {#if token}

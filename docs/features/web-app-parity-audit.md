@@ -85,7 +85,8 @@ branch is the reference wherever the Compose code forks on `isIOS()` (buttons, s
 
 ## Kept different on purpose
 
-- No bottom-nav Overview tab, settings, members sheet or profile: those need an account.
+- No bottom-nav Overview tab, settings or profile: those need an account. The members sheet has only
+  its "Add by name" page (no invite link or QR: the guest arrived through the link themselves).
 - "Not you? Use a different name" stays on every screen (no account to sign out of).
 - The install line stays a one-line footnote (§2.8).
 - Light only, until dark mode is done for both surfaces together.
@@ -106,3 +107,23 @@ Still open:
 - The invite landing (`marketing/Join.svelte`) is styled with the new tokens but is not modelled on
   `JoinGroupSheet.kt`.
 - Category tiles use the built-in categories; a group's custom categories fall back to Other.
+
+## Status after the 2026-12-07 pass
+
+The owner kept the group expenses list and the expense detail as they were. This pass added:
+
+- **Members strip** above Active/All/Settled (up to 4 avatars, "N members", "+ Add"; "Just you" /
+  "Add people" when solo). It opens `MembersSheet.svelte`, the app's add-by-name page. It goes through the
+  `group-member-add` action (placeholder member, claimable later, same per-group placeholder cap).
+- **Add flow in the app's order** (`ExpenseForm.svelte`): top-bar Save, scan card (Camera / Photos /
+  File), Title + Date chip, amount with the group's currency fixed, split tiles **Evenly / Percentage /
+  By items** (Exact only when editing an older Exact expense), people chips with inline "+ Add", Category +
+  Paid by, then the per-person card or the item card (name, Qty stepper, each/total, extras).
+- **Percentage split** end to end: whole percents re-spread evenly when people change, "Adds up to
+  100%" / "X% left to assign" / "X% over", stored in `shares.share_percentage`, with cents allocated like the app
+  (`_web_desired_shares` PERCENT branch, rollout `supabase/rollouts/20261207_web_percent_split.sql`).
+- **By items → Finish splitting** (`FinishSplitting.svelte`, the app's `BillChooserScreen`): "Assign on
+  this phone" opens the bill; "Share the link" uses the share sheet or copies the link.
+- **One-time bill** gets a "Share the link" button under the hero, so a guest can pass it on.
+
+C4 is closed by the item card's stepper in the add flow (the claim page's own add-item sheet is unchanged).

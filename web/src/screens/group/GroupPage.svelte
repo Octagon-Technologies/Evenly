@@ -23,6 +23,8 @@
   import SettleSheet from './SettleSheet.svelte';
   import ExpenseSheet from './ExpenseSheet.svelte';
   import ExpenseForm from './ExpenseForm.svelte';
+  import MembersSheet from './MembersSheet.svelte';
+  import FinishSplitting from './FinishSplitting.svelte';
 
   interface Props {
     store: GroupStore;
@@ -38,6 +40,9 @@
   let expanded = $state<Record<string, boolean>>({});
   let settling = $state<Debt | null | 'pick'>(null);
   let adding = $state(false);
+  let addingMember = $state(false);
+  /** A By-items bill just saved: the app's Finish splitting chooser comes next. */
+  let finishing = $state<{ title: string; billToken: string } | null>(null);
   let openId = $state<string | null>(null);
   let toast = $state<string | null>(null);
 
@@ -165,6 +170,30 @@
     </header>
 
     {#if tab === 'expenses'}
+      <!-- MembersStrip (GroupMembers.kt): who is here, and a one-tap way to add more. -->
+      {@const solo = view.members.length <= 1}
+      <button
+        type="button"
+        class="mstrip"
+        class:mstrip--solo={solo}
+        disabled={view.readOnly}
+        aria-label={view.readOnly ? undefined : `${view.members.length} members. Add someone`}
+        onclick={() => (addingMember = true)}
+      >
+        <span class="mstack">
+          {#each view.members.slice(0, 4) as m (m.userId)}
+            <Avatar name={m.name} me={m.userId === store.me} size="sm" />
+          {/each}
+          {#if view.members.length > 4}<span class="mmore">+{view.members.length - 4}</span>{/if}
+        </span>
+        <span class="grow mlabel">
+          <span class="mcount">{solo ? 'Just you' : `${view.members.length} members`}</span>
+          {#if solo && !view.readOnly}<span class="msub">Add the people you split with</span>{/if}
+        </span>
+        {#if !view.readOnly}
+          <span class="mpill"><Icon name="plus" size={14} />{solo ? 'Add people' : 'Add'}</span>
+        {/if}
+      </button>
       <div class="segwrap">
         <div class="seg" role="tablist" aria-label="Which expenses">
           {#each ['Active', 'All', 'Settled'] as const as opt (opt)}
@@ -352,16 +381,22 @@
   {#if opened}
     <ExpenseSheet {store} expense={opened} onclose={() => (openId = null)} onsaved={flash} />
   {/if}
+  {#if addingMember}
+    <MembersSheet {store} onclose={() => (addingMember = false)} />
+  {/if}
   {#if adding}
     <ExpenseForm
       {store}
       onclose={() => (adding = false)}
-      onsaved={(m, billToken) => {
+      onsaved={(m, billToken, title) => {
         adding = false;
         flash(m);
-        if (billToken) window.location.href = `/b/${billToken}`;
+        if (billToken) finishing = { title, billToken };
       }}
     />
+  {/if}
+  {#if finishing}
+    <FinishSplitting title={finishing.title} billToken={finishing.billToken} onclose={() => (finishing = null)} />
   {/if}
 {/if}
 {#if store.phase === 'ready' && !view}
@@ -417,6 +452,78 @@
     font-size: 22px;
     line-height: 1;
     flex: none;
+  }
+  .mstrip {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: calc(100% - 32px);
+    margin: 4px 16px 0;
+    padding: 10px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .mstrip:disabled {
+    cursor: default;
+  }
+  .mstrip--solo {
+    background: var(--blue-tint);
+    border-color: var(--blue-tint);
+  }
+  .mstack {
+    display: flex;
+  }
+  .mstack > :global(*) + :global(*) {
+    margin-left: -8px;
+  }
+  .mstack :global(.av) {
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+  .mmore {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--border);
+    color: var(--ink-2);
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .mlabel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .mcount {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .msub {
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+  .mpill {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 12px;
+    border-radius: 99px;
+    background: var(--blue-tint);
+    color: var(--blue);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .mstrip--solo .mpill {
+    background: var(--blue);
+    color: #fff;
   }
   .segwrap {
     flex: none;

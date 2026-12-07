@@ -36,3 +36,16 @@ export function dayLabel(date: string, today: string): string {
   if (Number.isNaN(d.getTime())) return date;
   return `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
 }
+
+/** The picker's order and names, as `ExpenseCategory.entries` and their labels. */
+export const CATEGORY_LIST: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'food', label: 'Food & Drink' },
+  { id: 'groceries', label: 'Groceries' },
+  { id: 'transport', label: 'Transport' },
+  { id: 'lodging', label: 'Lodging' },
+  { id: 'entertainment', label: 'Entertainment' },
+  { id: 'shopping', label: 'Shopping' },
+  { id: 'utilities', label: 'Utilities' },
+  { id: 'health', label: 'Health' },
+  { id: 'other', label: 'Other' },
+];

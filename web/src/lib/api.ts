@@ -343,6 +343,8 @@ export interface GroupShare {
   userId: string;
   owedSubunits: number;
   exactSubunits: number | null;
+  /** Set on a percentage split: this person's percentage (0 to 100). */
+  percent?: number | null;
   /** Owed minus live payments, 0 on the payer's own share: derived server-side the way the app does. */
   remainingSubunits: number;
 }
@@ -406,7 +408,7 @@ export interface ExpenseState {
   amount: number;
   payer: string | null;
   split_mode: string;
-  shares: Array<{ id: string; user_id: string; owed: number; exact: number | null }>;
+  shares: Array<{ id: string; user_id: string; owed: number; exact: number | null; percent?: number | null }>;
 }
 
 export interface GroupEdit {
@@ -437,6 +439,8 @@ export interface PersonIn {
   userId?: string;
   newName?: string;
   exactSubunits?: number;
+  /** A percentage split: whole numbers that add up to 100. */
+  percent?: number;
 }
 
 export interface GroupWriteResult {
@@ -464,8 +468,9 @@ export interface NewExpense {
   currency: string;
   date: string;
   payerUserId: string;
-  splitMode: 'EVEN' | 'EXACT' | 'ITEMIZED';
+  splitMode: 'EVEN' | 'EXACT' | 'PERCENT' | 'ITEMIZED';
   people: PersonIn[];
+  categoryId?: string | null;
   items?: Array<{ label: string; quantity: number; lineTotalSubunits: number }>;
   /** Itemized only, from a scanned receipt. */
   extras?: { tax: number; tip: number; gratuity: number; discount: number; other: number };
@@ -477,8 +482,17 @@ export interface ExpenseEdit {
   title?: string;
   amountSubunits?: number;
   payerUserId?: string;
-  splitMode?: 'EVEN' | 'EXACT';
+  splitMode?: 'EVEN' | 'EXACT' | 'PERCENT';
   people?: PersonIn[];
+}
+
+/** `group-member-add`: the members bar's "+ Add". On a clash, `name` and `userId` say who it matched. */
+export interface MemberAddResult {
+  ok: boolean;
+  reason?: 'NAME_TAKEN' | 'INVALID' | null;
+  detail?: string;
+  name?: string;
+  userId?: string;
 }
 
 /** One receipt page as the scan sends it: base64 bytes, no data-URL prefix. */
@@ -538,6 +552,8 @@ export const groupApi = {
     post<GroupWriteResult>('group-expense-edit', { token, sessionToken, ...edit }),
   undo: (token: string, sessionToken: string, editId: string) =>
     post<GroupWriteResult>('group-expense-undo', { token, sessionToken, editId }),
+  addMember: (token: string, sessionToken: string, name: string) =>
+    post<MemberAddResult>('group-member-add', { token, sessionToken, name }),
   /** Attach (or, with `file` null, take off) the screenshot on a payment the guest is in. */
   paymentProof: (token: string, sessionToken: string, settlementId: string, file: ProofFile | null) =>
     post<{ ok: boolean; proof: { id: string; url: string } | null }>('group-payment-proof', { token, sessionToken, settlementId, file }),

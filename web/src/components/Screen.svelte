@@ -16,9 +16,11 @@
     children: Snippet;
     /** A docked bar under the scroll area (a Save button), above the home indicator. */
     dock?: Snippet;
+    /** The top bar's trailing action, as the app's add-expense Save. */
+    action?: Snippet;
   }
 
-  const { title, subtitle, nav = 'back', onback, children, dock }: Props = $props();
+  const { title, subtitle, nav = 'back', onback, children, dock, action }: Props = $props();
 
   let panel = $state<HTMLDivElement | null>(null);
   $effect(() => {
@@ -46,6 +48,7 @@
       <div class="tb-title">{title}</div>
       {#if subtitle}<div class="tb-sub">{subtitle}</div>{/if}
     </div>
+    {#if action}<div class="tb-action">{@render action()}</div>{/if}
   </header>
   <div class="screen-scroll">
     {@render children()}
@@ -59,6 +62,10 @@
   /* No nav button: the title takes the 16px page inset the button would have filled. */
   .topbar--bare {
     padding-left: 16px;
+  }
+  .tb-action {
+    flex: none;
+    margin-left: auto;
   }
   .screen {
     position: fixed;

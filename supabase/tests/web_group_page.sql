@@ -14,6 +14,7 @@ declare
   e2 text := gen_random_uuid()::text;
   e3 text := gen_random_uuid()::text;
   e4 text := gen_random_uuid()::text;
+  e5 text := gen_random_uuid()::text;
   res jsonb;
   v bigint;
   v_ids text[];
@@ -192,6 +193,43 @@ begin
     raise exception 'snapshot: claimed flag';
   end if;
   if jsonb_array_length(res->'edits') <> 3 then raise exception 'snapshot edits: %', res->'edits'; end if;
+
+  -- 10. PERCENT matches Kotlin's splitOwed: weight = percent x 10_000, largest remainder, ties to the
+  -- lowest user id. 1002 at 50/25/25 is 501 / 250.5 / 250.5, so the leftover cent goes to bob (b- < c-).
+  res := public.create_web_expense(g, alice, e5, 'Cabin', 1002, 'USD', '2026-11-05', alice, 'PERCENT',
+    jsonb_build_array(jsonb_build_object('user_id', alice, 'percent', 50), jsonb_build_object('user_id', bob, 'percent', 25),
+                      jsonb_build_object('user_id', joe, 'percent', 25)), null, null, now_ms);
+  if not (res->>'ok')::boolean then raise exception 'percent create: %', res; end if;
+  if (select string_agg(share_owed_subunits::text || '@' || share_percentage::text, ',' order by user_id collate "C")
+        from public.shares where expense_id = e5 and deleted_at is null) <> '501@50,251@25,250@25' then
+    raise exception 'percent split: %', (select string_agg(share_owed_subunits::text, ',' order by user_id collate "C")
+        from public.shares where expense_id = e5);
+  end if;
+  begin
+    perform public.create_web_expense(g, alice, gen_random_uuid()::text, 'Bad', 1000, 'USD', '2026-11-05', alice, 'PERCENT',
+      jsonb_build_array(jsonb_build_object('user_id', alice, 'percent', 60), jsonb_build_object('user_id', bob, 'percent', 30)),
+      null, null, now_ms);
+    raise exception 'percent: 90 percent was accepted';
+  exception when others then
+    if sqlerrm not like 'web expense: the percentages must add up%' then raise; end if;
+  end;
+  -- A new amount on a percentage bill keeps everyone's percentage and re-splits by it.
+  res := public.apply_web_expense_edit(e5, g, bob, 1, null, 2000, null, null, null, now_ms + 20);
+  if not (res->>'ok')::boolean then raise exception 'percent edit: %', res; end if;
+  if (select string_agg(share_owed_subunits::text || '@' || share_percentage::text, ',' order by user_id collate "C")
+        from public.shares where expense_id = e5 and deleted_at is null) <> '1000@50,500@25,500@25' then
+    raise exception 'percent re-split on edit';
+  end if;
+  res := public.undo_web_expense_edit(res->>'edit_id', g, joe, now_ms + 21);
+  if (select string_agg(share_owed_subunits::text || '@' || share_percentage::text, ',' order by user_id collate "C")
+        from public.shares where expense_id = e5 and deleted_at is null) <> '501@50,251@25,250@25' then
+    raise exception 'percent undo: %', res;
+  end if;
+  res := public.web_group_snapshot(g, alice);
+  if (select (s->>'percent')::numeric from jsonb_array_elements(res->'expenses') x,
+        jsonb_array_elements(x->'shares') s where x->>'id' = e5 and s->>'userId' = alice) <> 50 then
+    raise exception 'snapshot: no percent';
+  end if;
 
   raise exception 'WEB GROUP PAGE: ALL PASSED';
 end $$;

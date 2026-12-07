@@ -25,7 +25,16 @@
     | 'bolt'
     | 'sparkle'
     | 'wallet'
-    | 'camera';
+    | 'camera'
+    | 'image'
+    | 'file'
+    | 'percent'
+    | 'split'
+    | 'globe'
+    | 'trash'
+    | 'phone'
+    | 'minus'
+    | 'users';
 
   interface Props {
     name: Name;
@@ -57,6 +66,15 @@
     sparkle: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z',
     camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 100-8 4 4 0 000 8z',
     wallet: 'M4 7a2 2 0 012-2h12v4M4 7v10a2 2 0 002 2h14V9H6a2 2 0 01-2-2zM16 14h.01',
+    image: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9.5h.01',
+    file: 'M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6',
+    percent: 'M19 5L5 19M7 9a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z',
+    split: 'M12 3v6M12 9l-6 6v6M12 9l6 6v6',
+    globe: 'M12 21a9 9 0 100-18 9 9 0 000 18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z',
+    trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+    phone: 'M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zM11 18h2',
+    minus: 'M5 12h14',
+    users: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21v-1a6 6 0 0112 0v1M16 3.5a4 4 0 010 7.5M22 21v-1a6 6 0 00-4-5.6',
   };
 </script>
 
