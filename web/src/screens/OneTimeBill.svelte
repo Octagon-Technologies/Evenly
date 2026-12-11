@@ -16,6 +16,7 @@
   import Gone from './Gone.svelte';
   import { GroupStore } from '../lib/group.svelte.ts';
   import type { ClaimStore } from '../lib/store.svelte.ts';
+  import { watchChanges } from '../lib/changePoll.ts';
 
   const { claim }: { claim: ClaimStore } = $props();
 
@@ -24,20 +25,15 @@
   let toast = $state<string | null>(null);
 
   onMount(() => {
-    // The claim store's own 5s poll reads a different endpoint; this page reads the group view instead.
+    // The claim store's own change check reads the bill; this page reads the group view instead.
     claim.stopPolling();
     void store.load();
-    const tick = () => {
-      if (!document.hidden && !store.busy && store.phase !== 'gone') void store.load();
-    };
-    const timer = setInterval(tick, 5_000);
-    document.addEventListener('visibilitychange', tick);
-    window.addEventListener('focus', tick);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', tick);
-      window.removeEventListener('focus', tick);
-    };
+    return watchChanges({
+      token: () => store.token,
+      known: () => store.view?.version,
+      reload: () => store.load(),
+      paused: () => store.busy || store.phase === 'gone',
+    });
   });
 
   const expense = $derived(store.view?.expenses[0] ?? null);

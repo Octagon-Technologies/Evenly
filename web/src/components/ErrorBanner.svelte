@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
-   * A failed write shows a retry, never an optimistic success (spec §6). Pretending a claim landed
-   * when it did not is worse than a spinner, because the guest walks away believing they are done.
+   * A failed write shows a retry, never a silent success (spec §6): a guest who walks away believing a
+   * claim landed is worse than a spinner. Serving taps show before the server answers, so when one is
+   * refused this is also what says the line was put back (store.svelte.ts `setServings`).
    */
   interface Props {
     message: string;

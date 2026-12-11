@@ -165,7 +165,7 @@ A quick split's link is `/s/<bill token>`: identical on the web, but the one pat
 link (AASA, Android manifest), because joining from it is right for a quick split and wrong for a normal
 group's claim-only `/b/` link. A bill with no items (`fixedShares` non-empty) skips the claim list and, once
 the guest has a session, is the app's bill screen (`screens/OneTimeBill.svelte` → the group page's
-`ExpenseSheet`): edit, pay any part, every payment, comments, polled every 5s. It runs the `group-*` actions on
+`ExpenseSheet`): edit, pay any part, every payment, comments, refreshed by the same change check as every page (below). It runs the `group-*` actions on
 the **bill** token, which `web-claim` confines to that one bill (`resolveGroupScope` / `outsideBillScope`), so
 the web bundle and the function must deploy together. `header.kind === 'quick'` names the payer instead of
 the group. Person names from the API are capitalized once in `api.ts`'s `post()` (`capitalizeNamesIn`).
@@ -203,8 +203,22 @@ section exists to prevent.
   someone typing in the dessert they ate has already told us they ate it.
 - **Exact duplicate names are blocked, not warned** (§2.4), with one-tap suffixes and an always-visible
   "Wait, I am that Purity" escape hatch.
-- **No optimistic writes** (§6). A failed write shows a retry, never a fake success — a guest who
-  walks away believing they claimed is worse than a spinner.
+- **Serving taps show at once; every other write waits for the server** (decided 2026-12-11, replacing §6's
+  blanket "no optimistic writes" for this one path). Testing showed friends re-tapping a chip that took 1–2s,
+  piling up saves. So `store.setServings` redraws immediately (`withPendingServings` lays the unsent taps over
+  the server's bill with the server's own row ids). Rapid taps on one line merge into one save of its latest
+  state, one save per line at a time, and a refused save puts the line back with a "Try again" in the dock.
+  The §6 promise still holds by other means: "Saving…" shows until the server has every tap, "I'm done" and
+  "Use a different name" wait for them, and leaving with taps unsent asks first. Don't widen this to money
+  edits or payments without the same four guards.
+- **Other people's changes arrive by asking, about every 3s** (`lib/changePoll.ts`, all three pages: claim,
+  one-time bill, group). The page asks `web-claim` `version` for the group's `group_activity.bumped_at`, the
+  app's doorbell, and re-reads in full only when it moved, plus a full read every 30s for what never rings it
+  (a rename, a revoked link). A write that returns the bill also returns its version, so the page's own save
+  never triggers a second read.
+- **Requests go as `text/plain`** (`api.ts` transport), which makes them CORS "simple requests" with no
+  OPTIONS preflight: that preflight was a whole extra round trip on most calls. Never add a custom header or
+  switch back to `application/json`, or the preflight comes back.
 - **The app prompt is a block on "Who are you?" only** (decided 2026-12-10, superseding §2.8's
   one-line footnote): `components/AppBlock.svelte`, an app icon, a line, and one button. It opens
   the app where a deep link exists (`splitevenly://j/<token>` on the invite page, `splitevenly://s/<token>`

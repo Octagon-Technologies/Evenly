@@ -233,3 +233,25 @@ export function claimProgress(lines: LineView[]): { claimedSubunits: number; tot
   }
   return { claimedSubunits, totalSubunits };
 }
+
+/**
+ * The bill as the guest sees it while serving taps are still on their way to the server: each pending
+ * line's claims and shares are swapped for the rows `set_web_item_servings` will write (one quantity-1
+ * portion `<item>__slotN` per non-empty serving, the same ids), so the split, the totals and the cards
+ * all read the tap before the server has answered, and match what it answers with.
+ */
+export function withPendingServings(bill: BillResponse, pending: Record<string, string[][]>): BillResponse {
+  const ids = Object.keys(pending).filter((id) => bill.items.some((i) => i.id === id));
+  if (ids.length === 0) return bill;
+  const touched = new Set(ids);
+  const shares = bill.shares.filter((s) => !touched.has(s.item_id));
+  for (const itemId of ids) {
+    pending[itemId].forEach((members, i) => {
+      const portion = `${itemId}__slot${i}`;
+      for (const userId of new Set(members)) {
+        shares.push({ id: `${itemId}__${userId}__${portion}`, item_id: itemId, user_id: userId, portion_id: portion, quantity: 1, added_by: null });
+      }
+    });
+  }
+  return { ...bill, claims: bill.claims.filter((c) => !touched.has(c.item_id)), shares };
+}

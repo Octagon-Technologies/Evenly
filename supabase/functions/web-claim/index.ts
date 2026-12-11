@@ -124,10 +124,12 @@ async function resolveLink(sb: SupabaseClient, token: string | undefined): Promi
   const { data: link } = await sb.from("web_bill_links").select("*").eq("token_hash", tokenHash).maybeSingle();
   if (!link || link.revoked_at) return err("GONE", 404, "link revoked or unknown");
 
-  const { data: expense } = await sb.from("expenses").select("*").eq("id", link.expense_id).maybeSingle();
+  // Both hang off the link alone, so they are read together: every guest call pays this lookup.
+  const [{ data: expense }, { data: group }] = await Promise.all([
+    sb.from("expenses").select("*").eq("id", link.expense_id).maybeSingle(),
+    sb.from("groups").select("*").eq("id", link.group_id).maybeSingle(),
+  ]);
   if (!expense || expense.deleted_at) return err("GONE", 404, "bill deleted");
-
-  const { data: group } = await sb.from("groups").select("*").eq("id", link.group_id).maybeSingle();
   if (!group || group.deleted_at) return err("GONE", 404, "group deleted");
 
   if (link.expires_at !== null && link.expires_at <= Date.now()) return err("EXPIRED", 410);
@@ -505,7 +507,21 @@ async function actionClaimPlaceholder(
 async function actionBill(sb: SupabaseClient, body: { token?: string }): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  return json(await buildBill(sb, ctx));
+}
 
+/** When the group last changed: `group_activity.bumped_at` in epoch ms, 0 if it never has. The app's
+ *  realtime doorbell, read instead of subscribed to, since a guest cannot pass its membership RLS. */
+async function activityVersion(sb: SupabaseClient, groupId: string): Promise<number> {
+  const { data } = await sb.from("group_activity").select("bumped_at").eq("group_id", groupId).maybeSingle();
+  return data?.bumped_at ? Date.parse(data.bumped_at as string) : 0;
+}
+
+/** The bill page's one read, also returned by a serving save so the page needs no second round trip.
+ *  `version` is read BEFORE the rows: a change landing in between then shows as a newer version on the
+ *  next `version` check and is re-read, where reading it after would hide that change until the next one. */
+async function buildBill(sb: SupabaseClient, ctx: LinkContext) {
+  const version = await activityVersion(sb, ctx.link.group_id);
   const expenseId = ctx.link.expense_id;
   const [{ data: items }, { data: claims }, { data: shares }, { data: participants }, { data: pendingEdits }] = await Promise.all([
     sb.from("expense_items").select("id, label, quantity, line_total_subunits, sort_order").eq("expense_id", expenseId).is("deleted_at", null).order("sort_order"),
@@ -558,7 +574,8 @@ async function actionBill(sb: SupabaseClient, body: { token?: string }): Promise
     fixedShares = (rows ?? []).map((r) => ({ userId: r.user_id as string, owedSubunits: Number(r.share_owed_subunits) }));
   }
 
-  return json({
+  return {
+    version,
     fixedShares,
     expense: {
       id: ctx.expense.id, title: ctx.expense.title, currency: ctx.expense.currency,
@@ -580,7 +597,30 @@ async function actionBill(sb: SupabaseClient, body: { token?: string }): Promise
     participants: (participants ?? []).map((p) => ({ userId: p.user_id, name: namesByUser[p.user_id as string] ?? "Someone", doneAt: p.done_at })),
     namesByUser,
     payer,
-  });
+  };
+}
+
+/** POST /web-claim/version — `{ token }`: when the bill's or group's rows last changed, nothing else.
+ *  The page asks this every few seconds and re-reads the bill or group only when the answer moves, so
+ *  another person's change shows in about 3s at the cost of two tiny reads. Takes a bill or invite
+ *  token; a revoked, expired or unknown one gets the same refusal as a full read. */
+async function actionVersion(sb: SupabaseClient, body: { token?: string }): Promise<Response> {
+  const token = body.token;
+  if (typeof token !== "string" || !token) return err("BAD_REQUEST", 400, "token required");
+  let groupId: string | null = null;
+  if (INVITE_TOKEN_SHAPE.test(token)) {
+    const { data: group } = await sb.from("groups").select("id").eq("invite_token", token).is("deleted_at", null).maybeSingle();
+    groupId = (group?.id as string | undefined) ?? null;
+  }
+  if (!groupId) {
+    const { data: link } = await sb
+      .from("web_bill_links").select("group_id, revoked_at, expires_at")
+      .eq("token_hash", await sha256Hex(token)).maybeSingle();
+    if (!link || link.revoked_at) return err("GONE", 404, "link revoked or unknown");
+    if (link.expires_at !== null && link.expires_at <= Date.now()) return err("EXPIRED", 410);
+    groupId = link.group_id as string;
+  }
+  return json({ version: await activityVersion(sb, groupId!) });
 }
 
 /** POST /web-claim/claim — solo claim / unclaim a line (spec §2.6 "+ I had this"). Writes ONLY the
@@ -708,7 +748,8 @@ async function actionServings(
       }
       return err("BACKEND", 500, error.message);
     }
-    return json({ ok: true });
+    // The fresh bill rides back with the save, so the page never spends a second round trip re-reading it.
+    return json({ ok: true, bill: await buildBill(sb, ctx) });
   });
 }
 
@@ -1357,6 +1398,8 @@ async function actionGroupView(sb: SupabaseClient, body: { token?: string; sessi
   const guest = await resolveGroupGuest(sb, body);
   if (guest instanceof Response) return guest;
   const { ctx, session } = guest;
+  // Before the snapshot, for the same reason as buildBill's.
+  const version = await activityVersion(sb, ctx.group.id);
   const { data: snap, error } = await sb.rpc("web_group_snapshot", { p_group_id: ctx.group.id, p_user_id: session.user_id });
   if (error) return err("BACKEND", 500, error.message);
   const { data: g } = await sb.from("groups").select("base_currency").eq("id", ctx.group.id).maybeSingle();
@@ -1384,6 +1427,7 @@ async function actionGroupView(sb: SupabaseClient, body: { token?: string; sessi
     billTokens: only ? {} : billTokens,
     onlyExpenseId: only ?? null,
     ...view,
+    version,
   });
 }
 
@@ -1718,6 +1762,7 @@ const ACTIONS: Record<string, (sb: SupabaseClient, body: any, req: Request) => P
   name: actionName,
   "claim-placeholder": actionClaimPlaceholder,
   bill: actionBill,
+  version: actionVersion,
   claim: actionClaim,
   join: actionJoin,
   share: actionShare,

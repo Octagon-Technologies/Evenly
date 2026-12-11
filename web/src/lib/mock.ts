@@ -317,11 +317,25 @@ export function installMockTransport(): void {
     ensureParticipant('u-purity');
   }
 
+  // The doorbell's stand-in: every write moves it, and `bill` / `group-view` carry it, as on the server.
+  let version = 1;
+  const READS = new Set(['bill', 'group-view', 'payments', 'resolve', 'invite-resolve', 'invite-preview']);
   setTransport(async (action, body) => {
-    await new Promise((r) => setTimeout(r, 140)); // enough latency to see a spinner
+    // `?latency=1500` slows every call, to watch the page under a slow connection.
+    await new Promise((r) => setTimeout(r, Number(flag('latency') ?? 140)));
     if (forced === 'expired') fail('EXPIRED', 410);
     if (forced === 'gone') fail('GONE', 404);
+    if (action === 'version') return { version };
+    // `?failsave` refuses every serving save, to see the page put a tap back and say so.
+    if (action === 'servings' && flag('failsave') !== null) fail('NETWORK', 0);
+    if (!READS.has(action)) version++;
+    const res = await route(action, body);
+    if ((action === 'bill' || action === 'group-view') && res && typeof res === 'object') return { ...res, version };
+    if (action === 'servings') return { ok: true, bill: { ...((await route('bill', body)) as object), version } };
+    return res;
+  });
 
+  async function route(action: string, body: Record<string, unknown>): Promise<unknown> {
     switch (action) {
       case 'invite-preview':
         return { groupName: 'Tulum trip' };
@@ -785,5 +799,5 @@ export function installMockTransport(): void {
       default:
         fail('NOT_FOUND', 404);
     }
-  });
+  }
 }
