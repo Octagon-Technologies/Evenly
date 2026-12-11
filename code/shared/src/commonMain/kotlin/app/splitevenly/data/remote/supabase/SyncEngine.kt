@@ -99,6 +99,40 @@ private data class MergeResult(
     val shares: List<ShareEntity> = emptyList(),
 )
 
+/** `save_bill`'s arguments: one bill's unsent rows. Empty lists and a null expense send nothing for that part. */
+@Serializable
+private data class SaveBillParams(
+    @SerialName("p_actor") val actor: String,
+    @SerialName("p_expense_id") val expenseId: String,
+    @SerialName("p_now") val now: Long,
+    @SerialName("p_mint_link") val mintLink: Boolean,
+    @SerialName("p_users") val users: List<UserEntity>,
+    @SerialName("p_groups") val groups: List<GroupEntity>,
+    @SerialName("p_members") val members: List<MemberEntity>,
+    @SerialName("p_expense") val expense: ExpenseEntity?,
+    @SerialName("p_shares") val shares: List<ShareEntity>,
+    @SerialName("p_base_split_version") val baseSplitVersion: Long,
+    @SerialName("p_items") val items: List<ExpenseItemEntity>,
+    @SerialName("p_claims") val claims: List<ItemClaimEntity>,
+    @SerialName("p_item_shares") val itemShares: List<ItemShareEntity>,
+    @SerialName("p_participants") val participants: List<BillParticipantEntity>,
+)
+
+@Serializable
+private data class SaveBillResult(
+    val expense: MergeResult? = null,
+    val link: SavedBillLink? = null,
+)
+
+/** The bill's link as `save_bill` returns it: a live [token], or no token and the [revokedAt] of a link someone turned off. */
+@Serializable
+data class SavedBillLink(
+    val token: String? = null,
+    @SerialName("created_at") val createdAt: Long? = null,
+    @SerialName("expires_at") val expiresAt: Long? = null,
+    @SerialName("revoked_at") val revokedAt: Long? = null,
+)
+
 @OptIn(ExperimentalTime::class)
 class SyncEngine(
     private val client: SupabaseClient,
@@ -169,7 +203,7 @@ class SyncEngine(
         private val bootstrap: ((T, String) -> Boolean)? = null,
     ) {
         /** Rows whose content differs from the fingerprint recorded at their last successful sync. */
-        private suspend fun dirty(states: RowSyncStateDao): List<T> {
+        suspend fun dirty(states: RowSyncStateDao): List<T> {
             val all = rows()
             if (all.isEmpty()) return emptyList()
             val synced = states.forTable(name).associate { it.rowId to it.syncedHash }
@@ -183,7 +217,15 @@ class SyncEngine(
             val outgoing = dirty(states)
             if (outgoing.isEmpty()) return
             upsert(outgoing)
-            states.upsertAll(outgoing.map { RowSyncStateEntity(name, id(it), rowFingerprint(it)) })
+            markSynced(states, outgoing)
+        }
+
+        /** Record [sent] as the server's copy. A row edited since it was read keeps a different fingerprint, so it stays dirty. */
+        suspend fun markSynced(
+            states: RowSyncStateDao,
+            sent: List<T>,
+        ) {
+            if (sent.isNotEmpty()) states.upsertAll(sent.map { RowSyncStateEntity(name, id(it), rowFingerprint(it)) })
         }
 
         val hasBootstrap: Boolean get() = bootstrap != null
@@ -197,7 +239,7 @@ class SyncEngine(
             val outgoing = dirty(states).filter { pick(it, actorUserId) }
             if (outgoing.isEmpty()) return
             upsert(outgoing)
-            states.upsertAll(outgoing.map { RowSyncStateEntity(name, id(it), rowFingerprint(it)) })
+            markSynced(states, outgoing)
         }
     }
 
@@ -747,79 +789,174 @@ class SyncEngine(
         for (e in db.expenseDao().allForSync()) {
             val st = states[e.id]
             if (st?.syncedVersion == e.rowVersion) continue // not dirty — already confirmed at this version
-            // The causal base is our last server-confirmed split version. With a sync-state row that's just
-            // its syncedSplitVersion. WITHOUT one (st == null) it's usually a clean create, so the local
-            // split_version is the base. But st == null WITH a local split edit already applied
-            // (split_version > 1) can also be a lost create-response: the server DID insert on an earlier
-            // push whose confirmation never landed, then a later split edit advanced our split_version.
-            // Using the local split_version as base would then compute client_changed=false and silently
-            // DROP that split edit (#7). Pre-flight the server row: if it exists, seed sync state from it and
-            // use ITS split_version as the base; only a genuinely absent row is a clean create.
-            val baseSplit: Long =
-                when {
-                    st != null -> {
-                        st.syncedSplitVersion
-                    }
-
-                    e.splitVersion > 1 -> {
-                        val serverRow =
-                            client
-                                .from("expenses")
-                                .select(Columns.ALL) { filter { eq("id", e.id) } }
-                                .decodeList<ExpenseEntity>()
-                                .firstOrNull()
-                        if (serverRow != null) {
-                            db.expenseSyncStateDao().upsert(ExpenseSyncStateEntity(e.id, serverRow.rowVersion, serverRow.splitVersion))
-                            serverRow.splitVersion
-                        } else {
-                            e.splitVersion // genuinely absent → clean create with a pre-push split edit
-                        }
-                    }
-
-                    else -> {
-                        e.splitVersion
-                    }
-                }
+            val baseSplit = baseSplitFor(e, st)
             val sentRowVersion = e.rowVersion // snapshot for the in-flight-edit guard (#8)
             val shares = if (e.deletedAt != null) emptyList() else db.shareDao().getByExpense(e.id)
             val result =
                 client.postgrest
                     .rpc("merge_expense", MergeExpenseParams(e, shares, baseSplit, actorUserId))
                     .decodeAs<MergeResult>()
-            val canonical = result.expense
-            if (canonical != null) {
-                // Adopt the canonical ONLY if the local expense didn't change while the RPC was in flight
-                // (#8): a user edit during the round-trip bumped row_version, and blindly adopting would
-                // silently clobber it (and never re-dirty). When skipped, we leave the expense dirty (no
-                // sync-state stamp, no notice) so the next push carries that newer edit.
-                val adopted =
-                    if (canonical.splitMode == SPLIT_MODE_ITEMIZED) {
-                        // A bill's shares are a LOCAL derived materialization, not server truth. A Zone-1-only
-                        // (title fix) or superseded merge returns the server's frozen/stale shares, so adopt
-                        // ONLY the canonical expense row and re-derive shares from the local items/claims —
-                        // never the server share set, which would tombstone the correct derived rows (P0 #3).
-                        db
-                            .expenseDao()
-                            .upsertFromServerIfUnchanged(sentRowVersion, canonical)
-                            .also { if (it) billMaterializer.materialize(canonical, now = canonical.updatedAt) }
-                    } else {
-                        db.expenseDao().overwriteFromServerIfUnchanged(sentRowVersion, canonical, result.shares, now = canonical.updatedAt)
-                    }
-                if (adopted) {
-                    db.expenseSyncStateDao().upsert(ExpenseSyncStateEntity(e.id, canonical.rowVersion, canonical.splitVersion))
-                    if (result.status == "superseded") {
-                        db.supersededNoticeDao().upsert(
-                            SupersededNoticeEntity(e.id, e.groupId, createdAt = canonical.updatedAt),
-                        )
-                    }
+            adoptMerge(e, sentRowVersion, baseSplit, result)
+        }
+    }
+
+    /** The causal base [e]'s split edit is sent against. */
+    private suspend fun baseSplitFor(
+        e: ExpenseEntity,
+        st: ExpenseSyncStateEntity?,
+    ): Long {
+        // The causal base is our last server-confirmed split version. With a sync-state row that's just
+        // its syncedSplitVersion. WITHOUT one (st == null) it's usually a clean create, so the local
+        // split_version is the base. But st == null WITH a local split edit already applied
+        // (split_version > 1) can also be a lost create-response: the server DID insert on an earlier
+        // push whose confirmation never landed, then a later split edit advanced our split_version.
+        // Using the local split_version as base would then compute client_changed=false and silently
+        // DROP that split edit (#7). Pre-flight the server row: if it exists, seed sync state from it and
+        // use ITS split_version as the base; only a genuinely absent row is a clean create.
+        return when {
+            st != null -> {
+                st.syncedSplitVersion
+            }
+
+            e.splitVersion > 1 -> {
+                val serverRow =
+                    client
+                        .from("expenses")
+                        .select(Columns.ALL) { filter { eq("id", e.id) } }
+                        .decodeList<ExpenseEntity>()
+                        .firstOrNull()
+                if (serverRow != null) {
+                    db.expenseSyncStateDao().upsert(ExpenseSyncStateEntity(e.id, serverRow.rowVersion, serverRow.splitVersion))
+                    serverRow.splitVersion
+                } else {
+                    e.splitVersion // genuinely absent → clean create with a pre-push split edit
                 }
-            } else {
-                // Defensive: the RPC returned no canonical row. Mark synced at the base we sent so this
-                // expense doesn't hot-loop; the next real change re-dirties it.
-                db.expenseSyncStateDao().upsert(ExpenseSyncStateEntity(e.id, e.rowVersion, baseSplit))
+            }
+
+            else -> {
+                e.splitVersion
             }
         }
     }
+
+    /** Adopt `merge_expense`'s canonical answer for [e], unless [e] changed while the call was in flight. */
+    private suspend fun adoptMerge(
+        e: ExpenseEntity,
+        sentRowVersion: Long,
+        baseSplit: Long,
+        result: MergeResult,
+    ) {
+        val canonical = result.expense
+        if (canonical != null) {
+            // Adopt the canonical ONLY if the local expense didn't change while the RPC was in flight
+            // (#8): a user edit during the round-trip bumped row_version, and blindly adopting would
+            // silently clobber it (and never re-dirty). When skipped, we leave the expense dirty (no
+            // sync-state stamp, no notice) so the next push carries that newer edit.
+            val adopted =
+                if (canonical.splitMode == SPLIT_MODE_ITEMIZED) {
+                    // A bill's shares are a LOCAL derived materialization, not server truth. A Zone-1-only
+                    // (title fix) or superseded merge returns the server's frozen/stale shares, so adopt
+                    // ONLY the canonical expense row and re-derive shares from the local items/claims —
+                    // never the server share set, which would tombstone the correct derived rows (P0 #3).
+                    db
+                        .expenseDao()
+                        .upsertFromServerIfUnchanged(sentRowVersion, canonical)
+                        .also { if (it) billMaterializer.materialize(canonical, now = canonical.updatedAt) }
+                } else {
+                    db.expenseDao().overwriteFromServerIfUnchanged(sentRowVersion, canonical, result.shares, now = canonical.updatedAt)
+                }
+            if (adopted) {
+                db.expenseSyncStateDao().upsert(ExpenseSyncStateEntity(e.id, canonical.rowVersion, canonical.splitVersion))
+                if (result.status == "superseded") {
+                    db.supersededNoticeDao().upsert(
+                        SupersededNoticeEntity(e.id, e.groupId, createdAt = canonical.updatedAt),
+                    )
+                }
+            }
+        } else {
+            // Defensive: the RPC returned no canonical row. Mark synced at the base we sent so this
+            // expense doesn't hot-loop; the next real change re-dirties it.
+            db.expenseSyncStateDao().upsert(ExpenseSyncStateEntity(e.id, e.rowVersion, baseSplit))
+        }
+    }
+
+    /**
+     * Sends one bill (its group's roster, the expense and its item rows) in a single `save_bill` call and,
+     * with [mintLink], gets the bill's link back in the same answer.
+     *
+     * The share screen opens the moment a one-time split is saved, while [push] is still debounced and
+     * sends each table as its own request, so the link RPCs kept answering "expense not found". Only rows
+     * this device hasn't sent go up, and they are stamped synced exactly as [push] stamps them, so the
+     * next push finds them clean. Returns null when sync is closed for [actorUserId]. Throws when the
+     * server refuses anything; the call is one transaction, so nothing was written then.
+     */
+    suspend fun saveBill(
+        expenseId: String,
+        actorUserId: String,
+        mintLink: Boolean,
+        now: Long,
+    ): SavedBillLink? =
+        gate.withSync(actorUserId) {
+            val e = db.expenseDao().getById(expenseId) ?: error("save_bill: no local expense $expenseId")
+            val gid = e.groupId
+            val states = db.rowSyncStateDao()
+            val membersTable = table<MemberEntity>("members")
+            val usersTable = table<UserEntity>("users")
+            val groupsTable = table<GroupEntity>("groups")
+            val itemsTable = table<ExpenseItemEntity>("expense_items")
+            val claimsTable = table<ItemClaimEntity>("item_claims")
+            val itemSharesTable = table<ItemShareEntity>("item_shares")
+            val participantsTable = table<BillParticipantEntity>("bill_participants")
+
+            val rosterIds = db.memberDao().allForSync().filter { it.groupId == gid }.mapTo(HashSet()) { it.userId }
+            val members = membersTable.dirty(states).filter { it.groupId == gid }
+            val users = usersTable.dirty(states).filter { it.id in rosterIds }
+            val groups = groupsTable.dirty(states).filter { it.id == gid }
+            val items = itemsTable.dirty(states).filter { it.expenseId == expenseId }
+            val claims = claimsTable.dirty(states).filter { it.expenseId == expenseId }
+            val itemShares = itemSharesTable.dirty(states).filter { it.expenseId == expenseId }
+            val participants = participantsTable.dirty(states).filter { it.expenseId == expenseId }
+
+            val st = db.expenseSyncStateDao().all().firstOrNull { it.expenseId == expenseId }
+            val sendExpense = st?.syncedVersion != e.rowVersion
+            val baseSplit = if (sendExpense) baseSplitFor(e, st) else 0L
+            val shares = if (!sendExpense || e.deletedAt != null) emptyList() else db.shareDao().getByExpense(e.id)
+
+            val result =
+                client.postgrest
+                    .rpc(
+                        "save_bill",
+                        SaveBillParams(
+                            actor = actorUserId,
+                            expenseId = expenseId,
+                            now = now,
+                            mintLink = mintLink,
+                            users = users,
+                            groups = groups,
+                            members = members,
+                            expense = e.takeIf { sendExpense },
+                            shares = shares,
+                            baseSplitVersion = baseSplit,
+                            items = items,
+                            claims = claims,
+                            itemShares = itemShares,
+                            participants = participants,
+                        ),
+                    ).decodeAs<SaveBillResult>()
+
+            membersTable.markSynced(states, members)
+            usersTable.markSynced(states, users)
+            groupsTable.markSynced(states, groups)
+            itemsTable.markSynced(states, items)
+            claimsTable.markSynced(states, claims)
+            itemSharesTable.markSynced(states, itemShares)
+            participantsTable.markSynced(states, participants)
+            result.expense?.let { if (sendExpense) adoptMerge(e, e.rowVersion, baseSplit, it) }
+            result.link ?: SavedBillLink()
+        }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Any> table(name: String): SyncTable<T> = upsertTables.first { it.name == name } as SyncTable<T>
 
     /**
      * A full round trip: push local mutations, then pull the latest.

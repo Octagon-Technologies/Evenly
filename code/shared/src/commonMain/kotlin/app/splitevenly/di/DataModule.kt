@@ -143,7 +143,7 @@ val dataModule: Module =
         }
         // The payer's web claim link (WEB_CLAIM_SPEC.md §3.9.3). Not local-first on purpose: a link is a
         // server-side authorisation, so the gateway is required and its absence is reported, never faked.
-        single<WebBillLinkRepository> { WebBillLinkRepositoryImpl(getOrNull<WebBillLinkGateway>(), get()) }
+        single<WebBillLinkRepository> { WebBillLinkRepositoryImpl(getOrNull<WebBillLinkGateway>(), get(), sync = getOrNull<SyncEngine>()) }
         single<PeopleRepository> {
             PeopleRepositoryImpl(get<EvenlyDatabase>().peopleDao(), get<EvenlyDatabase>().personLinkDao(), get(), get())
         }

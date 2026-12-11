@@ -74,7 +74,6 @@ data class BillClaimProgressState(
     val doneCount: Int get() = people.count { it.done }
 
     /** People with nothing on the bill yet: the ones a leftover split would go to. */
-    val holdingNothing: List<ClaimProgressPersonUi> get() = people.filter { it.itemCount == 0 }
 }
 
 /**
@@ -84,20 +83,15 @@ data class BillClaimProgressState(
  * someone went home stays finishable. People done and items assigned are separate counts on purpose.
  *
  * **Polled in the app only, never on web**: the realtime doorbell is membership-RLS-scoped and a guest
- * browser cannot subscribe to it. The leftover choices name both resolutions instead of splitting
- * silently, because an unclaimed line is somebody's dinner. DI-free.
+ * browser cannot subscribe to it. An unclaimed line is closed out one item at a time through "Assign it",
+ * never split silently, because it is somebody's dinner. DI-free.
  */
 @Composable
 fun BillClaimProgressScreen(
     state: BillClaimProgressState,
     onBack: () -> Unit = {},
     onAssignItem: (itemId: String) -> Unit = {},
-    onShowQr: () -> Unit = {},
     onReview: () -> Unit = {},
-    /** Give the leftover to the people who hold nothing yet. */
-    onSplitBetweenOutstanding: () -> Unit = {},
-    /** Give the leftover to everyone on the bill. */
-    onSplitAcrossEveryone: () -> Unit = {},
     notice: String? = null,
     onDismissNotice: () -> Unit = {},
 ) {
@@ -161,22 +155,7 @@ fun BillClaimProgressScreen(
                         }
                     }
                 }
-                LeftoverChoices(state.holdingNothing.size, onSplitBetweenOutstanding, onSplitAcrossEveryone)
             }
-
-            Text(
-                "Show the QR code again",
-                color = c.blueText,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onShowQr)
-                        .padding(vertical = 10.dp),
-            )
         }
         Box(Modifier.fillMaxWidth().topHairline(c.border).padding(16.dp)) {
             EvButton("Review assignments", onReview)
@@ -291,54 +270,6 @@ private fun RemainingRow(
                     .padding(horizontal = 12.dp, vertical = 6.dp),
         )
     }
-}
-
-/** The two ways to close out what nobody picked (spec E17). Offered, never applied automatically. */
-@Composable
-private fun LeftoverChoices(
-    holdingNothing: Int,
-    onSplitBetweenOutstanding: () -> Unit,
-    onSplitAcrossEveryone: () -> Unit,
-) {
-    val c = EvenlyTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("If no one picks these, you can split what's left:", color = c.ink2, fontSize = 12.5.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (holdingNothing > 0) {
-                LeftoverChip(
-                    if (holdingNothing ==
-                        1
-                    ) {
-                        "Give it to the one left"
-                    } else {
-                        "Split between the $holdingNothing left"
-                    },
-                    onSplitBetweenOutstanding,
-                )
-            }
-            LeftoverChip("Split across everyone", onSplitAcrossEveryone)
-        }
-    }
-}
-
-@Composable
-private fun LeftoverChip(
-    label: String,
-    onClick: () -> Unit,
-) {
-    val c = EvenlyTheme.colors
-    Text(
-        label,
-        color = c.ink,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier =
-            Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .border(1.dp, c.border, RoundedCornerShape(10.dp))
-                .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-    )
 }
 
 @Preview

@@ -59,6 +59,19 @@ Any new client-supplied `*_updated_at` goes through it too.
 The older `commit_expense` RPC and the `expense_edit_conflicts` parking table are **inert** — nothing
 populates them, and they are slated for removal once the current branch settles. Don't build on them.
 
+## `save_bill` — one bill, one round trip
+
+`save_bill` sends one bill's unsent rows (its group's members, people and group row, the expense through
+`merge_expense`, then its items, claims, item shares and participants) in one transaction, and with
+`p_mint_link` returns the bill's link in the same answer. The share screen calls it the moment a one-time
+split is saved, so it is not left waiting on the debounced push. It is **`security invoker` on purpose**:
+every row goes through the same RLS and triggers as `SyncEngine`'s PostgREST upserts, in the same order (the
+actor's own member rows first). It checks `p_actor = auth.uid()`, which `merge_expense` does not. A link
+someone turned off is never minted again here; the answer carries its `revoked_at` and no token.
+`_save_bill_upsert` is the PostgREST upsert for a fixed list of the bill's tables; a new column on one of them
+needs nothing here. A new table a bill needs on the server before it can be claimed goes in both that list and
+`SyncEngine.saveBill`. Test: `tests/save_bill.sql`.
+
 ## `claim_placeholder` — first claim wins
 
 `claim_placeholder(p_group_id, p_placeholder_user_id, p_claimer_user_id, p_now)` stamps
