@@ -104,7 +104,8 @@ fun BillChooserScreen(
                     } else {
                         "Text them the link, or let them scan the QR code. No app needed."
                     },
-                action = if (state.returning) "Show the QR code" else "Share the link",
+                // Both states open the screen with the QR and the link, so the label names both.
+                action = "Share link or QR code",
                 primary = false,
                 onClick = onShowQr,
             )

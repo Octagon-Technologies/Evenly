@@ -139,7 +139,7 @@ tax 6.00, tip 12.00, total **78.00**.
 | --- | --- | --- |
 | 3.1 | Ava: add expense, **By items**, **scan** the receipt | Items pre-filled and editable; any wrong line can be fixed in place; a low-confidence scan says so instead of guessing silently |
 | 3.2 | Add tax and tip as extras, save | Bill total 78.00; "How should everyone pick their items?" appears |
-| 3.3 | Choose **Everyone picks their own** → **Share this bill** / **Show the QR code** | Link and QR shown |
+| 3.3 | Choose **Everyone picks their own** → **Share this bill** / **Share link or QR code** | Link and QR shown |
 | 3.4 | Ben: open the link on Android, take Pepperoni and one Drinks serving | Claim saved; Ava's progress screen updates |
 | 3.5 | Cam: scan the QR with a phone camera (browser, no app), take Salad and one Drinks serving | Web claim works with no account; Ava sees it |
 | 3.6 | Ava: take Margherita on her phone | All items claimed; review shows 23.40 / 32.50 / 22.10 ✅ |
