@@ -1,5 +1,8 @@
 package app.splitevenly.ui.screen.bill
 
+import app.splitevenly.domain.expense.BillExtrasInput
+import app.splitevenly.domain.expense.BillTotalProblem
+import app.splitevenly.domain.expense.billTotalProblem
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -71,6 +74,23 @@ class ItemizedBillState {
     /** Save is gated on this: a bill needs at least one named line. */
     val hasItem: Boolean get() = items.any { it.label.trim().isNotEmpty() }
 
+    /**
+     * The repository's own total check, run on what Save would send. Without it a $0 bill passed the
+     * screen and came back as "Couldn't save", which no retry could ever fix.
+     */
+    val totalProblem: BillTotalProblem?
+        get() =
+            billTotalProblem(
+                namedItems().map { priceToSubunits(it.totalText) },
+                BillExtrasInput(
+                    taxSubunits = priceToSubunits(taxText),
+                    gratuitySubunits = priceToSubunits(gratuityText),
+                    tipSubunits = priceToSubunits(tipText),
+                    discountSubunits = priceToSubunits(discountText),
+                    otherChargesSubunits = priceToSubunits(otherChargesText),
+                ),
+            )
+
     /** A completed scan replaces the items + extras (never the shared name/participants). */
     fun applyScan(scanned: EditBillState) {
         items = scanned.items
@@ -128,6 +148,7 @@ fun ItemizedExpenseBody(
     saving: Boolean,
     saveLabel: String,
     onSave: () -> Unit,
+    errorModifier: Modifier = Modifier,
     // Add expense shows its receipt in the card at the top, so it leaves the strip out.
     showReceipts: Boolean = true,
     // A receipt read is running: the lines it finds replace the list when it finishes, so placeholder rows
@@ -180,8 +201,16 @@ fun ItemizedExpenseBody(
         EvIcon(EvIcons.Plus, size = 15.dp, tint = c.blueText)
         Text("Add an item by hand", color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
-    if (showErrors && !state.hasItem) {
-        Text("Add at least one item with a name", color = c.danger, fontSize = 12.sp)
+    val itemsHint =
+        when {
+            !showErrors -> null
+            !state.hasItem -> "Add at least one item with a name"
+            state.totalProblem == BillTotalProblem.NonPositiveTotal -> "Add a price so the bill comes to more than 0"
+            state.totalProblem == BillTotalProblem.DiscountExceedsItems -> "The discount is more than the items add up to"
+            else -> null
+        }
+    if (itemsHint != null) {
+        Text(itemsHint, errorModifier, color = c.danger, fontSize = 12.sp)
     }
     ExtrasCard(
         symbol = symbol,

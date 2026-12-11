@@ -14,6 +14,7 @@
    * collision is that it genuinely is her and she missed the evidence list.
    */
   import BillHeader from '../components/BillHeader.svelte';
+  import AppBlock from '../components/AppBlock.svelte';
   import ErrorBanner from '../components/ErrorBanner.svelte';
   import { money, shortDate } from '../lib/format.ts';
   import type { Candidate } from '../lib/api.ts';
@@ -144,6 +145,9 @@
       </button>
     {/if}
 
-    <p class="sub center" style="margin-top:16px">Have Evenly? Open the bill there instead.</p>
+    <AppBlock
+      benefit="Keep this bill with all your others."
+      openHref={store.isQuickSplit ? `splitevenly://s/${store.billToken}` : undefined}
+    />
   </div>
 </div>

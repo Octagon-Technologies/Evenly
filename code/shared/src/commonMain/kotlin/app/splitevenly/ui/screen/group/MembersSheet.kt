@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -85,7 +86,7 @@ import kotlinx.coroutines.launch
 /** How long the add-member bar and the new row's tint stay up. */
 private const val ADD_FEEDBACK_MS = 3_000L
 
-/** Room kept under the roster for the bar, so it never covers the row that was just added. */
+/** Room opened under the roster while the bar shows, so it never covers the row that was just added. */
 private val BarSlot = 56.dp
 
 /** The pages inside the Members sheet. Kept as screen state, not routes, so Back stays inside the sheet. */
@@ -448,7 +449,10 @@ private fun AddByNamePage(
                     }
                 }
             }
-            Spacer(Modifier.height(BarSlot))
+            // Room for the bar only while it is up: a slot held open all the time left an empty strip
+            // between the sheet and the keyboard.
+            val slot by animateDpAsState(if (bar != null) BarSlot else 0.dp, EvMotion.standard())
+            Spacer(Modifier.height(slot))
         }
         AnimatedVisibility(
             visible = bar != null,

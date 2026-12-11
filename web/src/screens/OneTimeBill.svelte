@@ -10,7 +10,8 @@
    */
   import { onMount } from 'svelte';
   import ExpenseSheet from './group/ExpenseSheet.svelte';
-  import InstallLine from '../components/InstallLine.svelte';
+  import ViewAs from '../components/ViewAs.svelte';
+  import FeatherLoader from '../components/FeatherLoader.svelte';
   import Icon from '../components/Icon.svelte';
   import Gone from './Gone.svelte';
   import { GroupStore } from '../lib/group.svelte.ts';
@@ -18,7 +19,7 @@
 
   const { claim }: { claim: ClaimStore } = $props();
 
-  // The session is fixed for the life of this screen: "Not you?" tears it down and re-resolves.
+  // The session is fixed for the life of this screen: "Viewing as" tears it down and re-resolves.
   const store = new GroupStore(claim.billToken, claim.sessionToken ?? '');
   let toast = $state<string | null>(null);
 
@@ -76,13 +77,8 @@
         <Icon name="share" size={18} />Share the link
       </button>
     {/snippet}
-    {#snippet footer()}
-      <div class="otb-foot">
-        <button type="button" class="btn btn--ghost btn--sm" onclick={() => claim.release()}>
-          Not {claim.identity?.name ?? 'you'}? Use a different name
-        </button>
-        <InstallLine benefit="Keep every bill you've split, in one place." />
-      </div>
+    {#snippet topAction()}
+      <ViewAs name={claim.identity?.name ?? 'you'} onclick={() => claim.release()} />
     {/snippet}
   </ExpenseSheet>
   {#if toast}<div class="otb-toast" role="status">{toast}</div>{/if}
@@ -94,21 +90,10 @@
     </div>
   </div>
 {:else}
-  <div class="page">
-    <div class="scroll center" style="padding-top:80px">
-      <div class="spin" style="margin:0 auto 14px"></div>
-      <p class="sub">Opening the bill…</p>
-    </div>
-  </div>
+  <FeatherLoader label="Opening the bill…" />
 {/if}
 
 <style>
-  .otb-foot {
-    margin-top: 24px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
   .otb-toast {
     position: fixed;
     left: 50%;

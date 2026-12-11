@@ -206,8 +206,9 @@ section exists to prevent.
 - **No optimistic writes** (§6). A failed write shows a retry, never a fake success — a guest who
   walks away believing they claimed is worse than a spinner.
 - **The app prompt is a block on "Who are you?" only** (decided 2026-12-10, superseding §2.8's
-  one-line footnote): `components/AppBlock.svelte`, an app icon, "Have Evenly?", and one button. It opens
-  the app where a deep link exists (`splitevenly://j/<token>`, invite page), else goes to the store picked
+  one-line footnote): `components/AppBlock.svelte`, an app icon, a line, and one button. It opens
+  the app where a deep link exists (`splitevenly://j/<token>` on the invite page, `splitevenly://s/<token>`
+  on a quick split), else goes to the store picked
   by user agent (`storeUrl()`, the waitlist while `PRE_LAUNCH`). It sits under the names, never above
   them, with nothing to dismiss. Everywhere else the old rule still holds: `InstallLine` is a one-line
   footnote (summary, welcome back, gone, expired), never a card. The one-time bill page (`OneTimeBill`)

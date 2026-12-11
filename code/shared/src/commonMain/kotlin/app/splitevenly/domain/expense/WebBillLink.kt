@@ -76,11 +76,15 @@ fun billClaimUrl(token: String): String {
  */
 fun quickSplitUrl(billUrl: String): String = billUrl.replaceFirst("/b/", "/s/")
 
-/** The bill token in a quick-split link, or null when [raw] is not one. */
+/**
+ * The bill token in a quick-split link, or null when [raw] is not one. Also accepts `splitevenly://s/<token>`:
+ * the web page's "Open in Evenly" button needs the custom scheme, because a browser already on
+ * split-evenly.app never hands a same-site link to the app.
+ */
 fun quickSplitTokenFrom(raw: String): String? = QUICK_SPLIT_LINK.find(raw.trim())?.groupValues?.get(1)
 
 private val QUICK_SPLIT_LINK =
-    Regex("""(?:https?://)?(?:www\.)?split-evenly\.app/s/([0-9A-Za-z]{16,64})""", RegexOption.IGNORE_CASE)
+    Regex("""(?:splitevenly://|(?:https?://)?(?:www\.)?split-evenly\.app/)s/([0-9A-Za-z]{16,64})""", RegexOption.IGNORE_CASE)
 
 /** How far along a person is on a shared bill, for the payer's "who's still to claim" screen (§3.9.2). */
 enum class ClaimProgressState {

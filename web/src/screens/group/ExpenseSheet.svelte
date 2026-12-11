@@ -32,9 +32,11 @@
     footer?: Snippet;
     /** Under the hero card, like the app's one-time bill "Share the link". */
     afterHero?: Snippet;
+    /** The top bar's trailing slot: a one-time bill's "Viewing as" pill. */
+    topAction?: Snippet;
   }
 
-  const { store, expense, onclose, onsaved, standalone = false, footer, afterHero }: Props = $props();
+  const { store, expense, onclose, onsaved, standalone = false, footer, afterHero, topAction }: Props = $props();
 
   let editing = $state(false);
   let paying = $state(false);
@@ -180,7 +182,7 @@
   {@const iPaid = expense.payerUserId === store.me}
   {@const payerName = iPaid ? (store.view?.me.name ?? 'You') : store.name(expense.payerUserId)}
   {@const cat = category(expense.categoryId)}
-  <Screen title={expense.title} onback={onclose} nav={standalone ? 'none' : 'back'}>
+  <Screen title={expense.title} onback={onclose} nav={standalone ? 'none' : 'back'} action={topAction}>
     <div class="evcard evcard--pad">
       <div class="hero-top">
         <div>

@@ -6,6 +6,7 @@
    * never lands on the marketing home page believing it's a fresh visit.
    */
   import PickName from './screens/PickName.svelte';
+  import FeatherLoader from './components/FeatherLoader.svelte';
   import NameEntry from './screens/NameEntry.svelte';
   import WelcomeBack from './screens/WelcomeBack.svelte';
   import ClaimList from './screens/ClaimList.svelte';
@@ -60,12 +61,7 @@
 {:else}
   <div class="claim-shell">
     {#if store.phase === 'loading'}
-      <div class="page">
-        <div class="scroll center" style="padding-top:80px">
-          <div class="spin" style="margin:0 auto 14px"></div>
-          <p class="sub">Opening the bill…</p>
-        </div>
-      </div>
+      <FeatherLoader label="Opening the bill…" />
     {:else if store.phase === 'pick_name'}
       <PickName {store} />
     {:else if store.phase === 'name_entry'}
