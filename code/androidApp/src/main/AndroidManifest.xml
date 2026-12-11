@@ -54,14 +54,18 @@
                 <data android:pathPrefix="/s/" />
             </intent-filter>
 
-            <!-- Legacy join deep link (splitevenly://j/<token>), still used by the web page's "Open in Evenly". -->
+            <!-- Custom-scheme links for the web page's "Open in Evenly": a browser already on split-evenly.app
+                 never hands a same-site link to the app, so the page links here instead.
+                 splitevenly://j/<token> is an invite, splitevenly://s/<bill token> a quick split. -->
             <intent-filter android:autoVerify="false">
                 <action android:name="android.intent.action.VIEW" />
 
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
 
-                <data android:scheme="splitevenly" android:host="j" />
+                <data android:scheme="splitevenly" />
+                <data android:host="j" />
+                <data android:host="s" />
             </intent-filter>
         </activity>
 

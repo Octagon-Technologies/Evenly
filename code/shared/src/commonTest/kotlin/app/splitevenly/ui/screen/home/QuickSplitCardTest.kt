@@ -118,4 +118,12 @@ class QuickSplitCardTest {
         assertNull(quickSplitTokenFrom("https://split-evenly.app/b/AbCdEf0123456789"))
         assertNull(quickSplitTokenFrom("https://split-evenly.app/j/0190a1b2-c3d4"))
     }
+
+    @Test
+    fun quickSplitDeepLinkOpensTheSameBill() {
+        assertEquals("AbCdEf0123456789", quickSplitTokenFrom("splitevenly://s/AbCdEf0123456789"))
+        assertNull(quickSplitTokenFrom("splitevenly://j/AbCdEf0123456789"))
+        assertNull(quickSplitTokenFrom("splitevenly://login-callback#access_token=AbCdEf0123456789"))
+        assertNull(quickSplitTokenFrom("splitevenly://s/short"))
+    }
 }

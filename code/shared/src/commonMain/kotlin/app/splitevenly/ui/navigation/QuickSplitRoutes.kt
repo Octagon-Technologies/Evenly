@@ -268,6 +268,9 @@ internal fun OpenPendingQuickSplit(
     val token by PendingInvite.quickSplitToken.collectAsStateWithLifecycle()
     val entry by navController.currentBackStackEntryAsState()
     val destination = entry?.destination
+    // The lookup runs outside the effect: consuming the token changes this effect's key, which cancels
+    // it, so a lookup inside it was cancelled mid-request and the link did nothing.
+    val scope = rememberCoroutineScope()
     LaunchedEffect(token, destination) {
         val t = token ?: return@LaunchedEffect
         val d = destination ?: return@LaunchedEffect
@@ -276,7 +279,9 @@ internal fun OpenPendingQuickSplit(
                 d.hasRoute<Route.MagicLink>() || d.hasRoute<Route.Onboarding>()
         if (inAuth) return@LaunchedEffect
         PendingInvite.consumeQuickSplit()
-        val group = groups.findQuickSplitByBillToken(t)
-        if (group == null) onFallbackToWeb(t) else navController.navigate(Route.Join(group.inviteToken))
+        scope.launch {
+            val group = groups.findQuickSplitByBillToken(t)
+            if (group == null) onFallbackToWeb(t) else navController.navigate(Route.Join(group.inviteToken))
+        }
     }
 }
