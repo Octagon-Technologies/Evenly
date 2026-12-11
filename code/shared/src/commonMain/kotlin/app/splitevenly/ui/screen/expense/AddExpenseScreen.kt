@@ -322,7 +322,7 @@ fun AddExpenseScreen(
     }
 
     val divideValid = divide.amountSubunits > 0 && title.isNotBlank() && selected.isNotEmpty() && divide.splitValid(ids)
-    val itemizedValid = title.isNotBlank() && selected.isNotEmpty() && itemized.hasItem
+    val itemizedValid = title.isNotBlank() && selected.isNotEmpty() && itemized.hasItem && itemized.totalProblem == null
     val isValid = if (isItemized) itemizedValid else divideValid
 
     // The Save action, shared by the top bar and the button under the totals (A4). Stays live so we can
@@ -330,7 +330,9 @@ fun AddExpenseScreen(
     val submit = fun(next: BillNext) {
         if (!isValid) {
             showErrors = true
-            scope.launch { scrollState.animateScrollTo(0) }
+            // By items with only the items wrong: their hint scrolls itself into view instead.
+            val problemAtTop = !isItemized || title.isBlank() || selected.isEmpty()
+            if (problemAtTop) scope.launch { scrollState.animateScrollTo(0) }
             return
         }
         if (isItemized) {
