@@ -236,12 +236,13 @@ fun AddExpenseRoute(
                                 }
                             analytics?.capture(
                                 AnalyticsEvents.SCAN_FAILED,
-                                mapOf(
-                                    "kind" to kind.analyticsKind(),
-                                    "page_count" to files.size,
-                                    "duration_ms" to durationMs,
-                                    "group_id" to gid.value,
-                                ),
+                                buildMap {
+                                    put("kind", kind.analyticsKind())
+                                    put("page_count", files.size)
+                                    put("duration_ms", durationMs)
+                                    put("group_id", gid.value)
+                                    if (outcome is ScanOutcome.Failed) put("reason", outcome.reason)
+                                },
                             )
                             ScanUiState.Failed(kind)
                         }

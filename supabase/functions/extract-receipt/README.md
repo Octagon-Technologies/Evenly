@@ -186,12 +186,33 @@ Both suites carry the receipt that regressed as a regression vector: `amount.tes
 | `contract.ts`      | The tool schema and prompt (transcription only), printed digits → subunits   |
 | `amount.ts`        | `parseAmountSubunits` — printed money text → integer minor units             |
 | `billMath.ts`      | **All arithmetic**: sums, the reconciliation, the verify-turn message        |
+| `timing.ts`        | Per-attempt latency → PostHog props on `scan_model_completed`               |
 | `*.test.ts`        | Regression vectors for both                                                  |
 | the scan ledger    | `receipt_scan_log` also stores `raw_draft`, `residual_subunits`, `verified` |
 
 `tools/receipt-ocr-lab` **imports `contract.ts` and `billMath.ts` directly** rather than keeping a copy, so
 what you test there is what the deployed function sends. It used to keep a copy, and by the time it
 mattered the copy was three changes stale.
+
+## Latency in PostHog
+
+Every scan's `scan_model_completed` event carries how long each model call took, so slow escalations
+are a PostHog insight rather than a log dig:
+
+| Property                       | Meaning                                                                    |
+| ------------------------------ | -------------------------------------------------------------------------- |
+| `primary_latency_ms`           | The first model's first read                                               |
+| `primary_verify_latency_ms`    | Its re-read, present only when its sum missed the printed total            |
+| `escalation_started_after_ms`  | Scan start → the second model's call starting (the wait before it began)   |
+| `escalation_latency_ms`        | The second model's read                                                    |
+| `escalation_reason`            | Why the first tier handed off: `unreconciled`, `truncated`, `no_output`, `error` |
+| `escalated`, `model_time_ms`   | Whether a second model ran; the sum of every call's latency                |
+| `summary_latency_ms`           | The quick read (`mode: "summary"`)                                         |
+| `attempts`                     | The full sequence: tier, model, phase, start offset, latency, ok           |
+
+The app's `scan_failed` carries `reason` (`timeout`, `network`, `server_<status>`). A `timeout` there
+next to an `ok` `scan_model_completed` for the same person is a scan the server finished but the phone
+never received.
 
 ## Cost guardrails
 

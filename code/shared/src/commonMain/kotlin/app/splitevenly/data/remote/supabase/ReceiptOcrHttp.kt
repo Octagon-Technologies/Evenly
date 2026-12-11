@@ -13,6 +13,10 @@ import app.splitevenly.platform.ConnectivityObserver
 import app.splitevenly.platform.ImageProcessor
 import app.splitevenly.platform.NetworkStatus
 import io.ktor.client.HttpClient
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.network.sockets.SocketTimeoutException
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -70,7 +74,7 @@ class ReceiptOcrHttp(
             if (!response.status.isSuccess()) {
                 if (response.status == HttpStatusCode.TooManyRequests) return ScanOutcome.Blocked(reason = "rate_limited")
                 val message = runCatching { json.decodeFromString<ErrorResp>(raw).error }.getOrNull()
-                return ScanOutcome.Failed(message)
+                return ScanOutcome.Failed(message, reason = "server_${response.status.value}")
             }
             val resp = json.decodeFromString<ExtractResp>(raw)
             when {
@@ -92,7 +96,12 @@ class ReceiptOcrHttp(
             // not cause, and counting every cancellation as a scan failure in the OCR funnel.
             throw e
         } catch (t: Throwable) {
-            ScanOutcome.Failed(t.message)
+            val reason =
+                when (t) {
+                    is HttpRequestTimeoutException, is SocketTimeoutException, is ConnectTimeoutException -> "timeout"
+                    else -> "network"
+                }
+            ScanOutcome.Failed(t.message, reason = reason)
         }
     }
 
@@ -135,12 +144,22 @@ class ReceiptOcrHttp(
         req: ExtractReq,
         userToken: String,
     ) = http.post("${SupabaseConfig.URL}/functions/v1/extract-receipt") {
+        // The function sends nothing until the model is done, and a receipt that fails to reconcile gets a
+        // re-read and then a stronger model: 15 s is normal, longer is possible. OkHttp's default 10 s read
+        // timeout dropped those scans on Android after the server had already produced a verified draft.
+        timeout {
+            requestTimeoutMillis = OCR_TIMEOUT_MS
+            socketTimeoutMillis = OCR_TIMEOUT_MS
+        }
         header("Authorization", "Bearer $userToken")
         header("apikey", SupabaseConfig.ANON_KEY)
         contentType(ContentType.Application.Json)
         setBody(json.encodeToString(req))
     }
 }
+
+/** The edge function's own wall-clock ceiling; waiting longer than the server can run gains nothing. */
+private const val OCR_TIMEOUT_MS = 150_000L
 
 /** One receipt page sent to the edge function: base64 bytes + its MIME type (an image type or application/pdf). */
 @Serializable

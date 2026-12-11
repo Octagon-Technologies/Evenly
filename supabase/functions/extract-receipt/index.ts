@@ -81,6 +81,7 @@ import {
   SUMMARY_PROMPT,
   SUMMARY_TOOL,
 } from "./summary.ts";
+import { ScanTiming } from "./timing.ts";
 import { captureServerEvent } from "../_shared/posthogServer.ts";
 
 interface ReceiptPart {
@@ -427,6 +428,7 @@ Deno.serve(async (req) => {
   if (logError || !insertedRow) return json({ error: "rate log unavailable — try again shortly." }, 503);
   const scanId = insertedRow.id as string;
   const scanStartedAt = Date.now();
+  const timing = new ScanTiming(scanStartedAt);
 
   const tiersUsed: string[] = [];
   let totalInputTokens = 0;
@@ -480,6 +482,7 @@ Deno.serve(async (req) => {
       output_tokens: totalOutputTokens,
       cost_micros: totalCostMicros,
       duration_ms: Date.now() - scanStartedAt,
+      ...timing.properties(),
     });
     return json({ ...(body as Record<string, unknown>), scanId }, status);
   }
@@ -489,7 +492,7 @@ Deno.serve(async (req) => {
   if (payload.mode === "summary") {
     tiersUsed.push(SUMMARY_TIER.name);
     try {
-      const pass = await summarizeWithModel(apiKey, pages);
+      const pass = await timing.time(SUMMARY_TIER.name, SUMMARY_TIER.model, "first", () => summarizeWithModel(apiKey, pages));
       totalInputTokens += pass.usage.inputTokens;
       totalOutputTokens += pass.usage.outputTokens;
       totalCostMicros += tokenCostMicros(SUMMARY_TIER.model, pass.usage.inputTokens, pass.usage.outputTokens);
@@ -549,8 +552,9 @@ Deno.serve(async (req) => {
     // surface it if every tier fails.
     let pass: Pass;
     try {
-      pass = await extractWithModel(apiKey, pages, tier);
+      pass = await timing.time(tier.name, tier.model, "first", () => extractWithModel(apiKey, pages, tier));
     } catch (e) {
+      timing.handoff("error");
       lastError = (e as Error).message ?? "extraction failed";
       console.error(`extract-receipt: ${tier.name} (${tier.model}) failed: ${lastError}`);
       if (e instanceof AnthropicCallError && !e.retryable) {
@@ -567,7 +571,10 @@ Deno.serve(async (req) => {
     totalOutputTokens += pass.usage.outputTokens;
     totalCostMicros += tokenCostMicros(tier.model, pass.usage.inputTokens, pass.usage.outputTokens);
 
-    if (pass.receipt === null) continue; // no tool_use block at all, so try the next tier
+    if (pass.receipt === null) {
+      timing.handoff("no_output");
+      continue; // no tool_use block at all, so try the next tier
+    }
 
     if (pass.receipt.is_receipt === false) {
       return finish("not_receipt", { configured: true, noReceipt: true }, 200);
@@ -586,6 +593,7 @@ Deno.serve(async (req) => {
     // would rather return nothing usable than a confidently wrong bill.
     if (pass.truncated) {
       console.warn(`extract-receipt: ${tier.name} (${tier.model}) stopped on max_tokens; draft discarded`);
+      timing.handoff("truncated");
       continue;
     }
 
@@ -609,11 +617,13 @@ Deno.serve(async (req) => {
           `residual=${fmt(math.residual)}); asking it to re-read`,
       );
       try {
-        const retry = await extractWithModel(apiKey, pages, tier, {
-          toolUseId: pass.toolUseId,
-          toolInput: pass.rawInput,
-          feedback: describeDiscrepancy(receipt, math),
-        });
+        const retry = await timing.time(tier.name, tier.model, "verify", () =>
+          extractWithModel(apiKey, pages, tier, {
+            toolUseId: pass.toolUseId,
+            toolInput: pass.rawInput,
+            feedback: describeDiscrepancy(receipt, math),
+          })
+        );
         tiersUsed.push(`${tier.name}:verify`);
         totalInputTokens += retry.usage.inputTokens;
         totalOutputTokens += retry.usage.outputTokens;
@@ -655,6 +665,7 @@ Deno.serve(async (req) => {
         { rawDraft, residual: math.residual, verified: true },
       );
     }
+    timing.handoff("unreconciled");
     console.warn(
       `extract-receipt: ${tier.name} draft not verified ` +
         `(items=${receipt.items?.length ?? 0}, priced=${hasAmounts(receipt)}, ` +
