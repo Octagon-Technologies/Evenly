@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { openBackLayer } from '../lib/back.ts';
   /**
    * A receipt or payment screenshot full screen, the web twin of the app's `ReceiptViewerScreen`. A
    * payment screenshot is captioned with its payment, so the image never floats free of its amount.
@@ -15,6 +16,8 @@
 
   const { url, title, caption = null, detail = null, onclose, onremove = null }: Props = $props();
   let confirming = $state(false);
+
+  $effect(() => openBackLayer(() => onclose()));
 
   function onkeydown(event: KeyboardEvent) {
     // Capture phase + stopImmediatePropagation: the sheet underneath also closes on Escape, and one key

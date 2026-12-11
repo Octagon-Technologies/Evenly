@@ -6,6 +6,7 @@
    */
   import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';
+  import { openBackLayer } from '../lib/back.ts';
 
   interface Props {
     title: string;
@@ -26,6 +27,9 @@
   $effect(() => {
     panel?.focus();
   });
+
+  // The phone's Back goes back a screen, as in the app. A whole-page screen has nothing to go back to.
+  $effect(() => (nav === 'none' ? undefined : openBackLayer(() => onback())));
 
   function onkeydown(event: KeyboardEvent) {
     if (event.key === 'Escape' && nav !== 'none') {

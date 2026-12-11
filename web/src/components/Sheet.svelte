@@ -9,6 +9,7 @@
    * out must never be harder than getting in.
    */
   import type { Snippet } from 'svelte';
+  import { openBackLayer } from '../lib/back.ts';
 
   interface Props {
     title: string;
@@ -32,6 +33,9 @@
       document.body.style.overflow = previous;
     };
   });
+
+  // The phone's Back closes the sheet, as in the app, instead of leaving the site.
+  $effect(() => openBackLayer(() => onclose()));
 
   function onkeydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
