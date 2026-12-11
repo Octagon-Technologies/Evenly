@@ -1,77 +1,43 @@
 <script lang="ts">
   /**
-   * "Are any of these you?" on the invite page: the bill flow's recognition list (spec §2.3), for a group.
+   * "Who are you?" on the invite page: the bill flow's recognition grid (spec §2.3), for a group.
    *
    * Someone may already have added this friend by name. Picking that name keeps their expenses with them;
    * typing it again would make a duplicate person. Only unclaimed placeholders are listed, never account
    * holders (spec §4.4), so nobody can join as Andrew.
    */
   import ErrorBanner from '../../components/ErrorBanner.svelte';
-  import Avatar from '../../components/Avatar.svelte';
-  import { money, shortDate } from '../../lib/format.ts';
+  import WhoHeader from '../../components/WhoHeader.svelte';
+  import NamePicker from '../../components/NamePicker.svelte';
+  import AppBlock from '../../components/AppBlock.svelte';
   import type { JoinStore } from '../../lib/join.svelte.ts';
 
   const { store }: { store: JoinStore } = $props();
-
-  let picking = $state<string | null>(null);
-
-  async function pick(userId: string) {
-    picking = userId;
-    await store.claim(userId);
-    picking = null;
-  }
 </script>
 
 <div class="page">
   <div class="scroll">
-    <div class="hdr">
-      <div class="eyebrow">{store.header?.groupName}</div>
-      <div class="h1">Are any of these you?</div>
-    </div>
-
-    <div class="note note--blue">
-      Someone may have added you already. Tap your name so your expenses stay with you.
-    </div>
+    {#if store.header}
+      {@const h = store.header}
+      <WhoHeader
+        title={h.groupName}
+        sub={`${h.memberCount} ${h.memberCount === 1 ? 'person' : 'people'}`}
+        emoji={h.emoji}
+        hint="Tap your name to join"
+      />
+    {/if}
 
     {#if store.error}
       <ErrorBanner message={store.error} />
     {/if}
 
-    <div class="card">
-      {#each store.candidates as candidate (candidate.userId)}
-        <div class="row">
-          <Avatar name={candidate.name} size="md" />
-          <div class="grow">
-            <div class="lbl">{candidate.name}</div>
-            {#if candidate.evidence.length > 0}
-              <div class="ev">
-                {#each candidate.evidence as e (e.title + e.date)}
-                  <div class="evi">
-                    <div class="t">{e.title}</div>
-                    <div class="d">
-                      {shortDate(e.date)}{e.currency ? ` · ${money(e.amountSubunits, e.currency)}` : ''}
-                    </div>
-                  </div>
-                {/each}
-              </div>
-            {:else}
-              <div class="meta">Added to the group, no expenses yet</div>
-            {/if}
-          </div>
-          <button
-            type="button"
-            class="act"
-            aria-busy={picking === candidate.userId}
-            onclick={() => pick(candidate.userId)}
-          >
-            {picking === candidate.userId ? 'Just a sec…' : "That's me"}
-          </button>
-        </div>
-      {/each}
-    </div>
+    <NamePicker
+      candidates={store.candidates}
+      withEvidence
+      onpick={(userId) => store.claim(userId)}
+      onnew={() => (store.phase = 'name_entry')}
+    />
 
-    <button type="button" class="btn btn--ghost btn--sm" onclick={() => (store.phase = 'name_entry')}>
-      I'm not on the list
-    </button>
+    <AppBlock benefit="Keep this group with all your others." openHref={`splitevenly://j/${store.token}`} />
   </div>
 </div>

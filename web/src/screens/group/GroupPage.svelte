@@ -14,6 +14,7 @@
   import { onMount } from 'svelte';
   import ErrorBanner from '../../components/ErrorBanner.svelte';
   import Avatar from '../../components/Avatar.svelte';
+  import ViewAs from '../../components/ViewAs.svelte';
   import Icon from '../../components/Icon.svelte';
   import { money, shortDate } from '../../lib/format.ts';
   import { category, dayLabel, tint } from '../../lib/category.ts';
@@ -163,15 +164,7 @@
       <div class="tb-titles">
         <div class="tb-title">{tab === 'expenses' ? view.header.groupName : 'Balances'}</div>
       </div>
-      <!-- Who this page thinks you are. A chevron says it can change; tapping reopens "who are you?". -->
-      <button type="button" class="viewas" aria-label={`Viewing as ${view.me.name}. Change who you are`} onclick={onNotMe}>
-        <Avatar name={view.me.name} me size="sm" />
-        <span class="viewas-t">
-          <span class="viewas-k">Viewing as</span>
-          <span class="viewas-n">{view.me.name}</span>
-        </span>
-        <Icon name="chevD" size={16} />
-      </button>
+      <ViewAs name={view.me.name} onclick={onNotMe} />
     </header>
 
     {#if tab === 'expenses'}
@@ -413,45 +406,6 @@
     padding-left: 12px;
     gap: 10px;
     border-bottom: none;
-  }
-  /* "Viewing as" pill: avatar, two-line label, chevron. 44px tall so it is a real tap target. */
-  .viewas {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    max-width: 48%;
-    min-height: 44px;
-    padding: 4px 10px 4px 5px;
-    border: 1px solid var(--border-strong);
-    border-radius: 99px;
-    background: var(--surface);
-    color: var(--ink-2);
-    font: inherit;
-    cursor: pointer;
-  }
-  .viewas:active {
-    background: var(--blue-tint);
-  }
-  .viewas-t {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    min-width: 0;
-    line-height: 1.15;
-  }
-  .viewas-k {
-    font-size: 11px;
-    color: var(--ink-2);
-  }
-  .viewas-n {
-    max-width: 100%;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--ink);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .gemoji {
     font-size: 22px;

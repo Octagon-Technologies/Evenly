@@ -12,6 +12,7 @@
    * (`screens/group/GroupPage.svelte`): balances, every expense, settling, editing and adding.
    */
   import { onMount, untrack } from 'svelte';
+  import FeatherLoader from '../components/FeatherLoader.svelte';
   import ErrorBanner from '../components/ErrorBanner.svelte';
   import InstallLine from '../components/InstallLine.svelte';
   import JoinPick from '../screens/join/JoinPick.svelte';
@@ -68,12 +69,7 @@
 
 <div class="claim-shell">
   {#if store.phase === 'loading'}
-    <div class="page">
-      <div class="scroll center" style="padding-top:80px">
-        <div class="spin" style="margin:0 auto 14px"></div>
-        <p class="sub">Opening the invite…</p>
-      </div>
-    </div>
+    <FeatherLoader label="Opening the invite…" />
   {:else if store.phase === 'landing' && store.header}
     <div class="page">
       <div class="scroll">

@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evenly web: "Who are you?" redesign, three directions</title>
+<style>
+@font-face{font-family:'IBM Plex Sans';src:url('../web/public/fonts/ibm-plex-sans-regular.woff2') format('woff2');font-weight:400}
+@font-face{font-family:'IBM Plex Sans';src:url('../web/public/fonts/ibm-plex-sans-medium.woff2') format('woff2');font-weight:500}
+@font-face{font-family:'IBM Plex Sans';src:url('../web/public/fonts/ibm-plex-sans-semibold.woff2') format('woff2');font-weight:600}
+@font-face{font-family:'IBM Plex Sans';src:url('../web/public/fonts/ibm-plex-sans-bold.woff2') format('woff2');font-weight:700}
+@font-face{font-family:'IBM Plex Mono';src:url('../web/public/fonts/ibm-plex-mono-medium.woff2') format('woff2');font-weight:500}
+@font-face{font-family:'IBM Plex Mono';src:url('../web/public/fonts/ibm-plex-mono-semibold.woff2') format('woff2');font-weight:600}
+:root{
+  --blue:#2563eb;--brand:#3762E3;--blue-tint:#eff4ff;--blue-tint-2:#dbe6ff;
+  --page:#fff;--surface:#f6f8fb;--border:#e6eaf0;--border-strong:#d6dce6;
+  --ink:#0b1220;--ink-2:#5b6577;--ink-3:#9aa3b2;--green:#16a34a;
+  --font:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font);color:var(--ink);background:#e9edf3;-webkit-font-smoothing:antialiased}
+.doc{max-width:1360px;margin:0 auto;padding:40px 28px 80px}
+.doc h1{font-size:30px;letter-spacing:-.02em}
+.doc>p.lead{color:var(--ink-2);max-width:820px;margin-top:8px;line-height:1.5}
+.sec{margin-top:52px}
+.sec h2{font-size:22px;letter-spacing:-.01em}
+.sec .why{color:var(--ink-2);max-width:900px;margin-top:6px;line-height:1.5;font-size:15px}
+.sec .why b{color:var(--ink)}
+.row{display:flex;gap:28px;flex-wrap:wrap;margin-top:22px;align-items:flex-start}
+.cap{font-size:13px;color:var(--ink-2);margin-bottom:8px;font-weight:600;letter-spacing:.02em;text-transform:uppercase}
+.cap span{font-weight:400;text-transform:none;letter-spacing:0}
+.shared{background:#fff;border:1px solid var(--border);border-radius:16px;padding:18px 22px;margin-top:22px;max-width:960px}
+.shared li{margin:6px 0 6px 18px;line-height:1.45;font-size:15px;color:var(--ink-2)}
+.shared li b{color:var(--ink)}
+
+/* phone */
+.phone{width:393px;height:820px;background:#fff;border-radius:44px;border:10px solid #10151f;overflow:hidden;position:relative;box-shadow:0 20px 50px rgba(15,23,42,.18)}
+.phone .chrome{height:58px;background:#1b1f27;color:#c9ced8;display:flex;align-items:flex-end;padding:0 14px 8px}
+.phone .url{flex:1;background:#2b303a;border-radius:999px;padding:7px 14px;font-size:13px;color:#d9dde5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.screen{position:absolute;top:58px;left:0;right:0;bottom:0;overflow-y:auto;scrollbar-width:none}
+.screen::-webkit-scrollbar{display:none}
+.pad{padding:18px 18px 28px}
+
+/* shared atoms */
+.av{flex:none;border-radius:50%;display:grid;place-items:center;font-weight:600;color:#fff;position:relative}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.wm{display:flex;align-items:center;gap:7px;font-weight:700;font-size:15px;color:var(--ink);letter-spacing:-.01em}
+.wm .ic{width:24px;height:24px;border-radius:7px;background:var(--brand);display:grid;place-items:center}
+.wm .ic svg{width:15px;height:15px}
+.h1{font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+.sub{color:var(--ink-2);font-size:15px;line-height:1.4}
+.busy .av::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2.5px solid var(--blue);border-right-color:transparent;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.tap{cursor:pointer;transition:transform .12s,background .12s,border-color .12s}
+.tap:active{transform:scale(.98)}
+
+/* app block, shared by all directions */
+.appblk{margin-top:26px;border:1px solid var(--border);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--surface)}
+.appblk .top{display:flex;gap:12px;align-items:center}
+.appblk .appic{width:44px;height:44px;border-radius:11px;background:var(--brand);display:grid;place-items:center;flex:none}
+.appblk .appic svg{width:26px;height:26px}
+.appblk .t{font-weight:600;font-size:15px}
+.appblk .s{font-size:13px;color:var(--ink-2);margin-top:1px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;height:48px;border-radius:999px;font:600 16px var(--font);border:0;cursor:pointer;width:100%}
+.btn--blue{background:var(--blue);color:#fff}
+.btn--line{background:#fff;color:var(--blue);border:1.5px solid var(--border-strong)}
+.storeline{text-align:center;font-size:13px;color:var(--ink-2)}
+.storeline a{color:var(--blue);font-weight:600;text-decoration:none}
+
+/* group "show what they paid for" toggle */
+.evtoggle{display:flex;align-items:center;justify-content:center;gap:6px;margin:12px auto 0;font:500 14px var(--font);color:var(--blue);background:none;border:0;cursor:pointer;padding:8px}
+.evtoggle svg{transition:transform .2s}
+.evtoggle .h{display:none}.showev .evtoggle .h{display:inline}.showev .evtoggle .s{display:none}
+.showev .evtoggle svg{transform:rotate(180deg)}
+.evline{display:none;font-size:13px;color:var(--ink-2);margin-top:2px}
+.showev .evline{display:block}
+.evline .mono{font-size:12px}
+
+/* ── Direction A: bill hero + roomy list ───────────────────────── */
+.A .hero{margin-top:14px;border-radius:22px;padding:18px 18px 16px;color:#fff;background:linear-gradient(150deg,#3f6cf0 0%,#2552d9 60%,#1f45c4 100%);position:relative;overflow:hidden}
+.A .hero::after{content:"";position:absolute;right:-30px;top:-30px;width:150px;height:150px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='white' fill-opacity='.08' d='M96.32 0.05C85.02 1.19 73.68 3.79 63 7.66C55.8 10.28 48.59 13.69 42.62 18.58C37.62 22.67 33.67 27.64 30.77 33.43C29.69 35.6 28.63 37.83 27.86 40.13C27.74 40.49 27.17 42.43 26.82 42.42C26.12 42.39 25.48 40.76 25.2 40.24C23.93 37.92 23.09 35.3 22.97 32.65C22.93 31.71 23.11 30.79 23.25 29.87C23.26 29.84 23.5 28.73 23.1 28.9C22.23 29.27 21.49 30.36 20.8 30.97C18.75 32.8 16.92 34.83 15.04 36.83C8.72 43.58 3.18 51.87 2.1 61.25C1.38 67.42 2.76 73.79 3.7 79.85C4.18 82.87 4.22 85.95 4.15 89C4.13 89.76 3.64 92.38 3.93 92.78C4.22 93.18 5.11 91.6 5.24 91.37C6.29 89.58 7.74 88 8.92 86.29C11.9 81.96 15.46 77.93 18.89 73.94C29.54 61.56 40.83 49.91 53.79 39.9C57.68 36.9 61.67 34.02 65.76 31.3C67.3 30.28 68.84 29.28 70.42 28.32C70.63 28.2 71.88 27.21 71.96 27.79C72.04 28.39 70.47 30.57 70.12 31.24C68.18 35.03 65.78 38.57 63.58 42.2C54.73 56.78 43.2 69.52 31.17 81.52C26.87 85.81 22.44 89.94 17.85 93.92C16.34 95.23 14.83 96.52 13.26 97.76C11.7 98.99 10.81 99.81 11.09 99.87C12.09 100.09 13.46 99.43 14.48 99.35C17.27 99.11 20.04 98.93 22.86 99.02C28.43 99.18 33.9 100.24 39.5 100C39.98 99.98 40.5 99.8 40.98 99.74C50.47 98.62 57.03 93.73 63.94 87.54C66.56 85.2 68.85 82.47 71.13 79.81C71.66 79.19 73.66 77.21 73.78 76.52C73.85 76.12 71.2 76.71 70.26 76.72C69.41 76.73 68.48 76.78 67.65 76.72C65.76 76.58 63.68 75.77 61.98 74.94C61.63 74.77 60.25 74.21 60.34 73.68C60.42 73.29 61.46 72.99 61.77 72.88C63.19 72.38 64.54 71.63 65.88 70.95C70.83 68.42 75.57 65.18 79.3 61.04C90.28 48.84 94.33 32 96.65 16.15C97.23 12.17 97.71 8.11 97.85 4.09C97.96 1 98.92 -0.08 96.32 0.05Z'/%3E%3C/svg%3E") no-repeat center/contain}
+.A .hero .k{font-size:13px;opacity:.85;font-weight:500}
+.A .hero .ttl{font-size:22px;font-weight:700;margin-top:2px;letter-spacing:-.01em}
+.A .hero .amt{font-size:34px;font-weight:600;margin-top:10px;letter-spacing:-.02em}
+.A .hero .meta{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
+.A .hero .meta .d{font-size:13px;opacity:.85}
+.A .stack{display:flex}
+.A .stack .av{width:28px;height:28px;font-size:12px;border:2px solid #2a55d6;margin-left:-8px}
+.A .q{margin-top:24px}
+.A .list{margin-top:14px;display:flex;flex-direction:column;gap:10px}
+.A .person{display:flex;align-items:center;gap:14px;padding:12px 14px;border:1px solid var(--border);border-radius:16px;background:#fff}
+.A .person:hover{border-color:var(--blue-tint-2);background:#fbfcff}
+.A .person .av{width:44px;height:44px;font-size:17px}
+.A .person .n{font-weight:600;font-size:17px}
+.A .person .grow{flex:1;min-width:0}
+.A .person .chev{color:var(--ink-3)}
+.A .person.new{border-style:dashed;border-color:var(--border-strong);background:transparent}
+.A .person.new .av{background:var(--blue-tint);color:var(--blue)}
+.A .person.new .n{color:var(--blue);font-size:16px}
+
+/* ── Direction B: name tiles ─────────────────────────────────── */
+.B .head{margin-top:22px;text-align:center}
+.B .head .h1{font-size:30px}
+.B .billchip{margin:14px auto 0;display:flex;align-items:center;gap:12px;padding:10px 14px 10px 10px;border-radius:16px;background:var(--surface);border:1px solid var(--border);text-align:left}
+.B .billchip .em{width:40px;height:40px;border-radius:12px;background:#fff;border:1px solid var(--border);display:grid;place-items:center;font-size:20px;flex:none}
+.B .billchip .t{font-weight:600;font-size:15px}
+.B .billchip .s{font-size:13px;color:var(--ink-2)}
+.B .billchip .amt{margin-left:auto;font-weight:600;font-size:16px}
+.B .hint{margin-top:22px;text-align:center;font-size:14px;color:var(--ink-2)}
+.B .grid{margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.B .tile{border:1px solid var(--border);border-radius:20px;padding:18px 10px 16px;display:flex;flex-direction:column;align-items:center;gap:10px;background:#fff;text-align:center}
+.B .tile:hover{border-color:var(--blue-tint-2);background:#fbfcff}
+.B .tile .av{width:56px;height:56px;font-size:22px}
+.B .tile .n{font-weight:600;font-size:17px}
+.B .tile .evline{margin-top:-6px;font-size:12px;line-height:1.35}
+.B .tile.new{border:1.5px dashed var(--border-strong);background:transparent}
+.B .tile.new .av{background:var(--blue-tint);color:var(--blue);font-size:28px;font-weight:400}
+.B .tile.new .n{color:var(--blue);font-size:15px}
+
+/* ── Direction C: receipt ticket + name chips ───────────────── */
+.C{background:linear-gradient(180deg,#eef3ff 0%,#fff 46%)}
+.C .ticket{margin-top:18px;background:#fff;border-radius:18px 18px 0 0;padding:18px 18px 22px;box-shadow:0 6px 24px rgba(37,99,235,.10);position:relative}
+.C .ticket::after{content:"";position:absolute;left:0;right:0;bottom:-10px;height:10px;background:radial-gradient(circle at 8px -2px,transparent 8px,#fff 8.5px) repeat-x;background-size:16px 10px}
+.C .ticket .payer{display:flex;align-items:center;gap:10px}
+.C .ticket .payer .av{width:34px;height:34px;font-size:14px}
+.C .ticket .payer .t{font-size:14px;color:var(--ink-2)}
+.C .ticket .payer .t b{color:var(--ink)}
+.C .ticket .ttl{font-size:21px;font-weight:700;margin-top:14px;letter-spacing:-.01em}
+.C .ticket .ln{display:flex;justify-content:space-between;font-size:14px;color:var(--ink-2);margin-top:8px}
+.C .ticket .rule{border-top:1.5px dashed var(--border-strong);margin:14px 0 12px}
+.C .ticket .tot{display:flex;justify-content:space-between;align-items:baseline}
+.C .ticket .tot span{font-size:14px;color:var(--ink-2);font-weight:500}
+.C .ticket .tot b{font-size:24px;font-weight:600}
+.C .q{margin-top:34px}
+.C .q .sub{margin-top:4px}
+.C .chips{margin-top:16px;display:flex;flex-wrap:wrap;gap:10px}
+.C .chip{display:flex;align-items:center;gap:10px;padding:6px 18px 6px 6px;border-radius:999px;border:1.5px solid var(--border-strong);background:#fff;font-weight:600;font-size:17px;min-height:52px}
+.C .chip:hover{border-color:var(--blue);background:var(--blue-tint)}
+.C .chip .av{width:40px;height:40px;font-size:16px}
+.C .chip.new{border-style:dashed;color:var(--blue);font-weight:600;font-size:15px;padding:6px 18px}
+.C.showev .chips{flex-direction:column;flex-wrap:nowrap}
+.C.showev .chip{border-radius:18px;padding:8px 14px 8px 8px;width:100%}
+.C .chip .evline{font-weight:400}
+
+/* ── bill page (after picking) ─────────────────────────────── */
+.bill .tb{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border);position:sticky;top:0;background:#fff;z-index:2}
+.bill .tb .ttl{flex:1;font-size:18px;font-weight:700;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.viewas{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 10px 4px 5px;border:1px solid var(--border-strong);border-radius:99px;background:var(--surface);cursor:pointer;flex:none;max-width:50%}
+.viewas .av{width:32px;height:32px;font-size:13px}
+.viewas .k{font-size:11px;color:var(--ink-2);display:block;line-height:1.1}
+.viewas .n{font-size:14px;font-weight:600;display:block;line-height:1.2}
+.viewas svg{color:var(--ink-2)}
+.bill .you{margin:16px;padding:16px;border-radius:18px;background:var(--blue-tint)}
+.bill .you .k{font-size:13px;color:var(--ink-2);font-weight:500}
+.bill .you .amt{font-size:32px;font-weight:600;margin-top:2px}
+.bill .you .s{font-size:13px;color:var(--ink-2);margin-top:4px}
+.bill .ppl{margin:0 16px;border:1px solid var(--border);border-radius:16px}
+.bill .pp{display:flex;gap:12px;align-items:center;padding:12px 14px;border-top:1px solid var(--border)}
+.bill .pp:first-child{border-top:0}
+.bill .pp .av{width:34px;height:34px;font-size:14px}
+.bill .pp .n{flex:1;font-weight:600;font-size:15px}
+.bill .pp .n small{display:block;font-weight:400;font-size:12px;color:var(--ink-2)}
+.bill .pp .v{font-size:14px;font-weight:500}
+.bill .paybtn{margin:16px;width:calc(100% - 32px)}
+.bill .rc{margin:0 16px 30px;border:1px solid var(--border);border-radius:16px;padding:14px}
+.bill .rc .t{font-weight:600}
+.bill .rc .img{margin-top:10px;width:86px;height:110px;border-radius:10px;background:linear-gradient(160deg,#d9d3c9,#b8afa2)}
+.bill .gone{margin:0 16px 30px;padding:12px;border:1.5px dashed #f0b4b4;border-radius:12px;font-size:13px;color:#b45353;text-align:center}
+
+/* ── loading ────────────────────────────────────────────────── */
+.load{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
+.load .t{font-size:15px;color:var(--ink-2)}
+/* L1: the feather writes itself in, then fills */
+.l1 .badge{width:88px;height:88px;border-radius:24px;background:var(--brand);display:grid;place-items:center;animation:breathe 2.4s ease-in-out infinite}
+.l1 svg{width:54px;height:54px}
+.l1 path{fill:#fff;fill-opacity:0;stroke:#fff;stroke-width:1.6;stroke-dasharray:520;stroke-dashoffset:520;animation:draw 2.4s ease-in-out infinite}
+@keyframes draw{0%{stroke-dashoffset:520;fill-opacity:0}50%{stroke-dashoffset:0;fill-opacity:0}70%{fill-opacity:1}88%{fill-opacity:1;stroke-dashoffset:0}100%{fill-opacity:0;stroke-dashoffset:-520}}
+@keyframes breathe{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(55,98,227,.35)}50%{transform:scale(1.04);box-shadow:0 0 0 16px rgba(55,98,227,0)}}
+/* L2: the feather drifts down like a real one, onto the wordmark */
+.l2 .stage{width:140px;height:130px;position:relative}
+.l2 .f{position:absolute;left:44px;top:0;width:50px;height:50px;animation:drift 2.8s ease-in-out infinite}
+.l2 .f svg{width:100%;height:100%}
+.l2 .shadow{position:absolute;left:44px;bottom:4px;width:50px;height:8px;border-radius:50%;background:rgba(55,98,227,.18);animation:shadow 2.8s ease-in-out infinite}
+@keyframes drift{0%{transform:translate(-26px,-10px) rotate(-28deg);opacity:0}12%{opacity:1}35%{transform:translate(22px,26px) rotate(18deg)}60%{transform:translate(-14px,52px) rotate(-14deg)}82%{transform:translate(0,70px) rotate(0deg);opacity:1}100%{transform:translate(0,70px) rotate(0deg);opacity:0}}
+@keyframes shadow{0%,40%{transform:scaleX(.4);opacity:.2}82%{transform:scaleX(1);opacity:1}100%{opacity:0}}
+/* L3: wordmark with a sweeping even-split bar */
+.l3 .wm{font-size:26px;gap:10px}
+.l3 .wm .ic{width:42px;height:42px;border-radius:12px}
+.l3 .wm .ic svg{width:26px;height:26px}
+.l3 .bars{display:flex;gap:6px;width:150px}
+.l3 .bars i{flex:1;height:6px;border-radius:3px;background:var(--blue-tint-2);animation:fillbar 1.6s ease-in-out infinite}
+.l3 .bars i:nth-child(2){animation-delay:.15s}.l3 .bars i:nth-child(3){animation-delay:.3s}.l3 .bars i:nth-child(4){animation-delay:.45s}
+@keyframes fillbar{0%,100%{background:var(--blue-tint-2)}40%{background:var(--brand)}}
+.reset{font-size:12px;color:var(--ink-2);margin-top:8px;text-align:center}
+</style>
+</head>
+<body>
+<div class="doc">
+  <h1>"Who are you?" redesign: three directions</h1>
+  <p class="lead">The first screen a friend without Evenly ever sees. Each direction is shown on a one-time split (<code>/s/</code>, everyone shares the same bill) and on a group bill (<code>/b/</code>, past expenses collapsed by default). <b>Tap any name</b> to see the next step: the card spins, then the bill opens with "Viewing as" at the top. Tap the pill to come back.</p>
+
+  <div class="shared">
+    <b>Same in all three directions</b>
+    <ul>
+      <li><b>Tap your name, you're in.</b> No "That's me", no "Just a sec". The card itself shows the brief wait. A wrong tap is undone from the "Viewing as" pill on the next screen.</li>
+      <li><b>One-time split: no per-person expense.</b> It was the same bill repeated five times. The bill is shown once, above the names.</li>
+      <li><b>Group: expenses hidden behind one toggle</b> ("Not sure? Show what each person paid for"), for the rare duplicate or look-alike name.</li>
+      <li><b>"Who are you?"</b> everywhere, instead of "Which one are you?" / "Are any of these you?".</li>
+      <li><b>"I'm not on this list" becomes the last card</b> in the list, so it reads as one more option, not an escape hatch.</li>
+      <li><b>The app line becomes a block with a button:</b> "Open in Evenly" (opens the app when installed), with an App Store / Play Store link under it picked by device. Shown post-launch; until then it points at the waitlist.</li>
+      <li><b>Avatars get colour.</b> The grey initials made every row look identical. Colour is per name, so Purity is the same colour on every screen.</li>
+    </ul>
+  </div>
+
+  <div class="sec">
+    <h2>Direction A: the bill up front</h2>
+    <p class="why">A brand-blue card shows the bill first (who paid, what, how much, who's on it), so the page proves it's real before it asks anything. Then big, roomy name rows. <b>Most familiar, closest to the app's style</b>, and the safest to build. The blue card is where the Evenly feel comes from.</p>
+    <div class="row">
+      <div><div class="cap">One-time split <span>· /s/</span></div><div class="phone" id="pA1"></div></div>
+      <div><div class="cap">Group bill <span>· /b/, expenses collapsed</span></div><div class="phone" id="pA2"></div></div>
+      <div><div class="cap">Group bill <span>· toggle opened</span></div><div class="phone" id="pA3"></div></div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>Direction B: name tiles</h2>
+    <p class="why">The question is the headline and the names are big tiles, two per row. The bill shrinks to one compact chip. <b>Fastest to scan</b> (five names fit without scrolling) and feels the most like an app, less like a form. Weakest at long names and big groups (12+ people means a lot of tiles).</p>
+    <div class="row">
+      <div><div class="cap">One-time split <span>· /s/</span></div><div class="phone" id="pB1"></div></div>
+      <div><div class="cap">Group bill <span>· /b/, expenses collapsed</span></div><div class="phone" id="pB2"></div></div>
+      <div><div class="cap">Group bill <span>· toggle opened</span></div><div class="phone" id="pB3"></div></div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>Direction C: the receipt</h2>
+    <p class="why">The bill is drawn as a receipt with a torn edge, from the person who paid, and the names are big chips underneath, as if picking yourself off the table. <b>The most personality</b> and the most "this is Evenly". The chips turn into a list when the group toggle opens. Riskiest: it's the furthest from the app's own screens, which goes against the "web is the app in a browser" rule.</p>
+    <div class="row">
+      <div><div class="cap">One-time split <span>· /s/</span></div><div class="phone" id="pC1"></div></div>
+      <div><div class="cap">Group bill <span>· /b/, expenses collapsed</span></div><div class="phone" id="pC2"></div></div>
+      <div><div class="cap">Group bill <span>· toggle opened</span></div><div class="phone" id="pC3"></div></div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>Opening the link: three loading animations</h2>
+    <p class="why">Replaces the spinner and "Opening the bill…". All three use the feather from the app icon. <b>L1</b> draws the feather in and fills it, inside the app icon. <b>L2</b> lets the feather drift down like a real one (light, a bit playful). <b>L3</b> is the wordmark over four bars filling in turn, a nod to splitting evenly. Text stays short: "Opening Andrew's bill…" when the name is already known.</p>
+    <div class="row">
+      <div><div class="cap">L1 <span>· feather draws in</span></div><div class="phone"><div class="chrome"><div class="url">split-evenly.app/s/2lSc6qeFfvbX</div></div><div class="screen"><div class="load l1"><div class="badge"><svg viewBox="0 0 100 100"><path d="M96.32 0.05C85.02 1.19 73.68 3.79 63 7.66C55.8 10.28 48.59 13.69 42.62 18.58C37.62 22.67 33.67 27.64 30.77 33.43C29.69 35.6 28.63 37.83 27.86 40.13C27.74 40.49 27.17 42.43 26.82 42.42C26.12 42.39 25.48 40.76 25.2 40.24C23.93 37.92 23.09 35.3 22.97 32.65C22.93 31.71 23.11 30.79 23.25 29.87C23.26 29.84 23.5 28.73 23.1 28.9C22.23 29.27 21.49 30.36 20.8 30.97C18.75 32.8 16.92 34.83 15.04 36.83C8.72 43.58 3.18 51.87 2.1 61.25C1.38 67.42 2.76 73.79 3.7 79.85C4.18 82.87 4.22 85.95 4.15 89C4.13 89.76 3.64 92.38 3.93 92.78C4.22 93.18 5.11 91.6 5.24 91.37C6.29 89.58 7.74 88 8.92 86.29C11.9 81.96 15.46 77.93 18.89 73.94C29.54 61.56 40.83 49.91 53.79 39.9C57.68 36.9 61.67 34.02 65.76 31.3C67.3 30.28 68.84 29.28 70.42 28.32C70.63 28.2 71.88 27.21 71.96 27.79C72.04 28.39 70.47 30.57 70.12 31.24C68.18 35.03 65.78 38.57 63.58 42.2C54.73 56.78 43.2 69.52 31.17 81.52C26.87 85.81 22.44 89.94 17.85 93.92C16.34 95.23 14.83 96.52 13.26 97.76C11.7 98.99 10.81 99.81 11.09 99.87C12.09 100.09 13.46 99.43 14.48 99.35C17.27 99.11 20.04 98.93 22.86 99.02C28.43 99.18 33.9 100.24 39.5 100C39.98 99.98 40.5 99.8 40.98 99.74C50.47 98.62 57.03 93.73 63.94 87.54C66.56 85.2 68.85 82.47 71.13 79.81C71.66 79.19 73.66 77.21 73.78 76.52C73.85 76.12 71.2 76.71 70.26 76.72C69.41 76.73 68.48 76.78 67.65 76.72C65.76 76.58 63.68 75.77 61.98 74.94C61.63 74.77 60.25 74.21 60.34 73.68C60.42 73.29 61.46 72.99 61.77 72.88C63.19 72.38 64.54 71.63 65.88 70.95C70.83 68.42 75.57 65.18 79.3 61.04C90.28 48.84 94.33 32 96.65 16.15C97.23 12.17 97.71 8.11 97.85 4.09C97.96 1 98.92 -0.08 96.32 0.05Z"/></svg></div><div class="t">Opening the bill…</div></div></div></div></div>
+      <div><div class="cap">L2 <span>· feather drifts down</span></div><div class="phone"><div class="chrome"><div class="url">split-evenly.app/s/2lSc6qeFfvbX</div></div><div class="screen"><div class="load l2"><div class="stage"><div class="f"><svg viewBox="0 0 100 100"><path fill="#3762E3" d="M96.32 0.05C85.02 1.19 73.68 3.79 63 7.66C55.8 10.28 48.59 13.69 42.62 18.58C37.62 22.67 33.67 27.64 30.77 33.43C29.69 35.6 28.63 37.83 27.86 40.13C27.74 40.49 27.17 42.43 26.82 42.42C26.12 42.39 25.48 40.76 25.2 40.24C23.93 37.92 23.09 35.3 22.97 32.65C22.93 31.71 23.11 30.79 23.25 29.87C23.26 29.84 23.5 28.73 23.1 28.9C22.23 29.27 21.49 30.36 20.8 30.97C18.75 32.8 16.92 34.83 15.04 36.83C8.72 43.58 3.18 51.87 2.1 61.25C1.38 67.42 2.76 73.79 3.7 79.85C4.18 82.87 4.22 85.95 4.15 89C4.13 89.76 3.64 92.38 3.93 92.78C4.22 93.18 5.11 91.6 5.24 91.37C6.29 89.58 7.74 88 8.92 86.29C11.9 81.96 15.46 77.93 18.89 73.94C29.54 61.56 40.83 49.91 53.79 39.9C57.68 36.9 61.67 34.02 65.76 31.3C67.3 30.28 68.84 29.28 70.42 28.32C70.63 28.2 71.88 27.21 71.96 27.79C72.04 28.39 70.47 30.57 70.12 31.24C68.18 35.03 65.78 38.57 63.58 42.2C54.73 56.78 43.2 69.52 31.17 81.52C26.87 85.81 22.44 89.94 17.85 93.92C16.34 95.23 14.83 96.52 13.26 97.76C11.7 98.99 10.81 99.81 11.09 99.87C12.09 100.09 13.46 99.43 14.48 99.35C17.27 99.11 20.04 98.93 22.86 99.02C28.43 99.18 33.9 100.24 39.5 100C39.98 99.98 40.5 99.8 40.98 99.74C50.47 98.62 57.03 93.73 63.94 87.54C66.56 85.2 68.85 82.47 71.13 79.81C71.66 79.19 73.66 77.21 73.78 76.52C73.85 76.12 71.2 76.71 70.26 76.72C69.41 76.73 68.48 76.78 67.65 76.72C65.76 76.58 63.68 75.77 61.98 74.94C61.63 74.77 60.25 74.21 60.34 73.68C60.42 73.29 61.46 72.99 61.77 72.88C63.19 72.38 64.54 71.63 65.88 70.95C70.83 68.42 75.57 65.18 79.3 61.04C90.28 48.84 94.33 32 96.65 16.15C97.23 12.17 97.71 8.11 97.85 4.09C97.96 1 98.92 -0.08 96.32 0.05Z"/></svg></div><div class="shadow"></div></div><div class="wm"><span>Evenly</span></div><div class="t" style="margin-top:-6px">Opening the bill…</div></div></div></div></div>
+      <div><div class="cap">L3 <span>· wordmark + split bars</span></div><div class="phone"><div class="chrome"><div class="url">split-evenly.app/s/2lSc6qeFfvbX</div></div><div class="screen"><div class="load l3"><div class="wm"><span class="ic"><svg viewBox="0 0 100 100"><path fill="#fff" d="M96.32 0.05C85.02 1.19 73.68 3.79 63 7.66C55.8 10.28 48.59 13.69 42.62 18.58C37.62 22.67 33.67 27.64 30.77 33.43C29.69 35.6 28.63 37.83 27.86 40.13C27.74 40.49 27.17 42.43 26.82 42.42C26.12 42.39 25.48 40.76 25.2 40.24C23.93 37.92 23.09 35.3 22.97 32.65C22.93 31.71 23.11 30.79 23.25 29.87C23.26 29.84 23.5 28.73 23.1 28.9C22.23 29.27 21.49 30.36 20.8 30.97C18.75 32.8 16.92 34.83 15.04 36.83C8.72 43.58 3.18 51.87 2.1 61.25C1.38 67.42 2.76 73.79 3.7 79.85C4.18 82.87 4.22 85.95 4.15 89C4.13 89.76 3.64 92.38 3.93 92.78C4.22 93.18 5.11 91.6 5.24 91.37C6.29 89.58 7.74 88 8.92 86.29C11.9 81.96 15.46 77.93 18.89 73.94C29.54 61.56 40.83 49.91 53.79 39.9C57.68 36.9 61.67 34.02 65.76 31.3C67.3 30.28 68.84 29.28 70.42 28.32C70.63 28.2 71.88 27.21 71.96 27.79C72.04 28.39 70.47 30.57 70.12 31.24C68.18 35.03 65.78 38.57 63.58 42.2C54.73 56.78 43.2 69.52 31.17 81.52C26.87 85.81 22.44 89.94 17.85 93.92C16.34 95.23 14.83 96.52 13.26 97.76C11.7 98.99 10.81 99.81 11.09 99.87C12.09 100.09 13.46 99.43 14.48 99.35C17.27 99.11 20.04 98.93 22.86 99.02C28.43 99.18 33.9 100.24 39.5 100C39.98 99.98 40.5 99.8 40.98 99.74C50.47 98.62 57.03 93.73 63.94 87.54C66.56 85.2 68.85 82.47 71.13 79.81C71.66 79.19 73.66 77.21 73.78 76.52C73.85 76.12 71.2 76.71 70.26 76.72C69.41 76.73 68.48 76.78 67.65 76.72C65.76 76.58 63.68 75.77 61.98 74.94C61.63 74.77 60.25 74.21 60.34 73.68C60.42 73.29 61.46 72.99 61.77 72.88C63.19 72.38 64.54 71.63 65.88 70.95C70.83 68.42 75.57 65.18 79.3 61.04C90.28 48.84 94.33 32 96.65 16.15C97.23 12.17 97.71 8.11 97.85 4.09C97.96 1 98.92 -0.08 96.32 0.05Z"/></svg></span>Evenly</div><div class="bars"><i></i><i></i><i></i><i></i></div><div class="t">Opening the bill…</div></div></div></div></div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>After picking: the bill page</h2>
+    <p class="why">The group page's "Viewing as" pill moves to the top bar, replacing the "Not Purity? Use a different name" button at the bottom. Tapping it goes back to "Who are you?". The "Keep every bill you've split… Get early access" footer is gone. (The rest of the bill page is simplified here; only the top bar and footer change.)</p>
+    <div class="row">
+      <div><div class="cap">Bill page <span>· one-time split, viewing as Purity</span></div><div class="phone" id="pBill"></div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const FEATHER = 'M96.32 0.05C85.02 1.19 73.68 3.79 63 7.66C55.8 10.28 48.59 13.69 42.62 18.58C37.62 22.67 33.67 27.64 30.77 33.43C29.69 35.6 28.63 37.83 27.86 40.13C27.74 40.49 27.17 42.43 26.82 42.42C26.12 42.39 25.48 40.76 25.2 40.24C23.93 37.92 23.09 35.3 22.97 32.65C22.93 31.71 23.11 30.79 23.25 29.87C23.26 29.84 23.5 28.73 23.1 28.9C22.23 29.27 21.49 30.36 20.8 30.97C18.75 32.8 16.92 34.83 15.04 36.83C8.72 43.58 3.18 51.87 2.1 61.25C1.38 67.42 2.76 73.79 3.7 79.85C4.18 82.87 4.22 85.95 4.15 89C4.13 89.76 3.64 92.38 3.93 92.78C4.22 93.18 5.11 91.6 5.24 91.37C6.29 89.58 7.74 88 8.92 86.29C11.9 81.96 15.46 77.93 18.89 73.94C29.54 61.56 40.83 49.91 53.79 39.9C57.68 36.9 61.67 34.02 65.76 31.3C67.3 30.28 68.84 29.28 70.42 28.32C70.63 28.2 71.88 27.21 71.96 27.79C72.04 28.39 70.47 30.57 70.12 31.24C68.18 35.03 65.78 38.57 63.58 42.2C54.73 56.78 43.2 69.52 31.17 81.52C26.87 85.81 22.44 89.94 17.85 93.92C16.34 95.23 14.83 96.52 13.26 97.76C11.7 98.99 10.81 99.81 11.09 99.87C12.09 100.09 13.46 99.43 14.48 99.35C17.27 99.11 20.04 98.93 22.86 99.02C28.43 99.18 33.9 100.24 39.5 100C39.98 99.98 40.5 99.8 40.98 99.74C50.47 98.62 57.03 93.73 63.94 87.54C66.56 85.2 68.85 82.47 71.13 79.81C71.66 79.19 73.66 77.21 73.78 76.52C73.85 76.12 71.2 76.71 70.26 76.72C69.41 76.73 68.48 76.78 67.65 76.72C65.76 76.58 63.68 75.77 61.98 74.94C61.63 74.77 60.25 74.21 60.34 73.68C60.42 73.29 61.46 72.99 61.77 72.88C63.19 72.38 64.54 71.63 65.88 70.95C70.83 68.42 75.57 65.18 79.3 61.04C90.28 48.84 94.33 32 96.65 16.15C97.23 12.17 97.71 8.11 97.85 4.09C97.96 1 98.92 -0.08 96.32 0.05Z';
+const feather = (fill='#fff') => `<svg viewBox="0 0 100 100"><path fill="${fill}" d="${FEATHER}"/></svg>`;
+const chevR = '<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+const chevD = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+
+const COLORS = ['#e8774a','#2f9e8f','#7c5cd6','#d0567f','#3b82c4','#c99a2e','#4f9d4a'];
+const colorOf = n => COLORS[[...n].reduce((a,c)=>a+c.charCodeAt(0),0) % COLORS.length];
+const av = n => `<span class="av" style="background:${colorOf(n)}">${n[0]}</span>`;
+
+const PEOPLE = ['Purity','Joy','Nyibol','Eisha','Grace'];
+const EV = {
+  Purity:'Uber to 30th St · Oct 9 · <span class="mono">$18.40</span>',
+  Joy:'Wawa run · Oct 7 · <span class="mono">$12.85</span>',
+  Nyibol:'Groceries · Oct 4 · <span class="mono">$64.20</span>',
+  Eisha:'No expenses yet',
+  Grace:'Movie tickets · Oct 1 · <span class="mono">$45.00</span>',
+};
+const SHARE = {Purity:'28.04',Joy:'28.04',Nyibol:'28.04',Eisha:'28.03',Grace:'28.03'};
+
+function chrome(path){return `<div class="chrome"><div class="url">split-evenly.app/${path}</div></div>`}
+
+function appBlock(){
+  return `<div class="appblk">
+    <div class="top"><div class="appic">${feather()}</div><div><div class="t">Have Evenly?</div><div class="s">See this bill with all your others.</div></div></div>
+    <button class="btn btn--line">Open in Evenly</button>
+    <div class="storeline">New here? <a href="#">Get it on the App Store</a></div>
+  </div>`;
+}
+const evToggle = () => `<button class="evtoggle" data-toggle><span class="s">Not sure? Show what each person paid for</span><span class="h">Hide what each person paid for</span> ${chevD}</button>`;
+
+/* ── A ── */
+function renderA(group){
+  const hero = group
+    ? `<div class="k">🍛 Philly Crew · Andrew paid</div><div class="ttl">Dinner at New Delhi</div>`
+    : `<div class="k">Andrew Chelimo paid for</div><div class="ttl">Dinner at New Delhi</div>`;
+  const people = PEOPLE.map(p=>`<div class="person tap" data-pick="${p}">${av(p)}<div class="grow"><div class="n">${p}</div>${group?`<div class="evline">${EV[p]}</div>`:''}</div>${chevR}</div>`).join('');
+  return `<div class="pad">
+    <div class="wm"><span class="ic">${feather()}</span>Evenly</div>
+    <div class="hero">${hero}
+      <div class="amt mono">$168.21</div>
+      <div class="meta"><span class="d">Oct 12 · split 6 ways</span><span class="stack">${['Andrew',...PEOPLE].map(av).join('')}</span></div>
+    </div>
+    <div class="q"><div class="h1">Who are you?</div><div class="sub" style="margin-top:4px">Tap your name to see your share.</div></div>
+    <div class="list">${people}
+      <div class="person new tap"><span class="av">+</span><div class="grow"><div class="n">I'm not on the list</div></div></div>
+    </div>
+    ${group?evToggle():''}
+    ${appBlock()}
+  </div>`;
+}
+
+/* ── B ── */
+function renderB(group){
+  const tiles = PEOPLE.map(p=>`<div class="tile tap" data-pick="${p}">${av(p)}<div class="n">${p}</div>${group?`<div class="evline">${EV[p]}</div>`:''}</div>`).join('');
+  return `<div class="pad">
+    <div class="wm"><span class="ic">${feather()}</span>Evenly</div>
+    <div class="head">
+      <div class="h1">Who are you?</div>
+      <div class="billchip"><span class="em">${group?'🍛':'🧾'}</span><div><div class="t">Dinner at New Delhi</div><div class="s">${group?'Philly Crew · Andrew paid':'Andrew Chelimo paid · Oct 12'}</div></div><span class="amt mono">$168.21</span></div>
+    </div>
+    <div class="hint">Tap your name to see your share</div>
+    <div class="grid">${tiles}
+      <div class="tile new tap"><span class="av">+</span><div class="n">Not on the list</div></div>
+    </div>
+    ${group?evToggle():''}
+    ${appBlock()}
+  </div>`;
+}
+
+/* ── C ── */
+function renderC(group){
+  const chips = PEOPLE.map(p=>`<div class="chip tap" data-pick="${p}">${av(p)}<div><div>${p}</div>${group?`<div class="evline">${EV[p]}</div>`:''}</div></div>`).join('');
+  return `<div class="pad">
+    <div class="wm"><span class="ic">${feather()}</span>Evenly</div>
+    <div class="ticket">
+      <div class="payer">${av('Andrew')}<div class="t"><b>Andrew Chelimo</b> paid${group?' · 🍛 Philly Crew':''}</div></div>
+      <div class="ttl">Dinner at New Delhi</div>
+      <div class="ln"><span>Oct 12</span><span>6 people</span></div>
+      <div class="rule"></div>
+      <div class="tot"><span>Total</span><b class="mono">$168.21</b></div>
+    </div>
+    <div class="q"><div class="h1">Who are you?</div><div class="sub">Tap your name to see your share.</div></div>
+    <div class="chips">${chips}<div class="chip new tap">+ I'm not on the list</div></div>
+    ${group?evToggle():''}
+    ${appBlock()}
+  </div>`;
+}
+
+function renderBill(name){
+  const others = PEOPLE.filter(p=>p!==name);
+  return `<div class="bill">
+    <div class="tb"><div class="ttl">Dinner at New Delhi</div>
+      <button class="viewas" data-back>${av(name)}<span><span class="k">Viewing as</span><span class="n">${name}</span></span>${chevD}</button>
+    </div>
+    <div class="you"><div class="k">Your share</div><div class="amt mono">$${SHARE[name]}</div><div class="s">Andrew Chelimo paid $168.21 · Oct 12</div></div>
+    <div class="ppl">${others.map(p=>`<div class="pp">${av(p)}<div class="n">${p}<small>Paid $0.00 of $${SHARE[p]}</small></div><div class="v mono">$${SHARE[p]} left</div></div>`).join('')}</div>
+    <button class="btn btn--blue paybtn">Pay Andrew back</button>
+    <div class="rc"><div class="t">Receipt</div><div class="img"></div></div>
+  </div>`;
+}
+
+function mount(id, render, group, opened, path){
+  const el = document.getElementById(id);
+  const cls = render===renderA?'A':render===renderB?'B':'C';
+  el.innerHTML = chrome(path) + `<div class="screen ${cls}"></div>`;
+  const sc = el.querySelector('.screen');
+  const showPicker = () => {
+    sc.className = 'screen ' + cls + (opened?' showev':'');
+    sc.innerHTML = render(group); sc.scrollTop = 0;
+  };
+  sc.addEventListener('click', e => {
+    const t = e.target.closest('[data-toggle]');
+    if (t){ sc.classList.toggle('showev'); return; }
+    if (e.target.closest('[data-back]')) { showPicker(); return; }
+    const p = e.target.closest('[data-pick]');
+    if (p && !sc.querySelector('.busy')){
+      p.classList.add('busy');
+      setTimeout(()=>{ sc.className='screen'; sc.innerHTML = renderBill(p.dataset.pick); sc.scrollTop=0; }, 800);
+    }
+  });
+  showPicker();
+}
+mount('pA1', renderA, false, false, 's/2lSc6qeFfvbX');
+mount('pA2', renderA, true, false, 'b/Hq81xP0aLmZt');
+mount('pA3', renderA, true, true, 'b/Hq81xP0aLmZt');
+mount('pB1', renderB, false, false, 's/2lSc6qeFfvbX');
+mount('pB2', renderB, true, false, 'b/Hq81xP0aLmZt');
+mount('pB3', renderB, true, true, 'b/Hq81xP0aLmZt');
+mount('pC1', renderC, false, false, 's/2lSc6qeFfvbX');
+mount('pC2', renderC, true, false, 'b/Hq81xP0aLmZt');
+mount('pC3', renderC, true, true, 'b/Hq81xP0aLmZt');
+document.getElementById('pBill').innerHTML = chrome('s/2lSc6qeFfvbX') + `<div class="screen">${renderBill('Purity')}</div>`;
+</script>
+</body>
+</html>
