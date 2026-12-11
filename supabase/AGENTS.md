@@ -281,6 +281,11 @@ rate-limit log, mirroring `receipt_scan_log`), landed with step 3.
   also retires the **joiner's own** live solo claim on that line, in every path and before units are
   counted: the app compensated for that half client-side, so the web path (no client mirror)
   double-counted anyone who claimed a line and then joined a portion of it.
+- **`set_web_item_servings(expense_id, item_id, servings, actor, now)`** (2026-12-10) — the web claim
+  screen's per-serving sheet: tombstones a line's live claims and shares, then writes one quantity-1
+  portion `<item>__slotN` per non-empty serving, with the app's own `setServings` row ids so both sides
+  converge. Any guest may assign anyone on the bill (owner's decision, matching the app); every member is
+  checked against `bill_participants`. Service-role only. Proof: `tests/web_item_servings.sql`.
 - **`create_web_bill_link` / `extend_web_bill_link` / `revoke_web_bill_link` / `web_bill_link_status`
   (`expense_id, actor[, now, ttl_ms]`)** — step 6's payer-side link lifecycle. All four share
   `web_bill_link_guard`, which re-derives ACTIVE membership of the expense's group and refuses to act

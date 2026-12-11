@@ -677,6 +677,41 @@ async function actionShare(
   });
 }
 
+/** POST /web-claim/servings — set who had each serving of a line, the app's "Assign each serving" sheet
+ *  (decided 2026-12-10). The guest may assign any serving to anyone on the bill, as the app's phone
+ *  holder can. `servings[i]` is the member list of serving i; an empty list leaves it unassigned. The
+ *  whole line is rebuilt in one transaction by `set_web_item_servings`, which also checks membership. */
+async function actionServings(
+  sb: SupabaseClient,
+  body: { token?: string; sessionToken?: string; itemId?: string; servings?: unknown },
+): Promise<Response> {
+  const ctx = await resolveLink(sb, body.token);
+  if (ctx instanceof Response) return ctx;
+  return withWriteGuard(sb, ctx, async () => {
+    const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
+    if (session instanceof Response) return session;
+    if (!body.itemId) return err("BAD_REQUEST", 400, "itemId required");
+    const servings = body.servings;
+    if (!Array.isArray(servings) || !servings.every((s) => Array.isArray(s) && s.every((u) => typeof u === "string"))) {
+      return err("BAD_REQUEST", 400, "servings must be a list of member lists");
+    }
+    const { error } = await sb.rpc("set_web_item_servings", {
+      p_expense_id: ctx.link.expense_id,
+      p_item_id: body.itemId,
+      p_servings: servings,
+      p_actor: session.user_id,
+      p_now: Date.now(),
+    });
+    if (error) {
+      if (error.message?.includes("not a participant") || error.message?.includes("not on this bill") || error.message?.includes("more servings")) {
+        return err("BAD_REQUEST", 400, error.message);
+      }
+      return err("BACKEND", 500, error.message);
+    }
+    return json({ ok: true });
+  });
+}
+
 /** POST /web-claim/leave — take myself off a line (spec §2.7 "the person affected can remove you",
  *  E12). The mirror of `join`, and deliberately NOT an RPC: leaving touches only the caller's OWN
  *  `item_claims` / `item_shares` rows, so the partition invariant `join_item_portion` exists to
@@ -1686,6 +1721,7 @@ const ACTIONS: Record<string, (sb: SupabaseClient, body: any, req: Request) => P
   claim: actionClaim,
   join: actionJoin,
   share: actionShare,
+  servings: actionServings,
   leave: actionLeave,
   edit: actionEdit,
   undo: actionUndoEdit,

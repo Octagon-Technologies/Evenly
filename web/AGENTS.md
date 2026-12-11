@@ -186,10 +186,12 @@ section exists to prevent.
 - **A claimed line is never hidden** (§2.5). Every line is always visible whatever its state; a
   claimed line changes what it *offers* you, never whether it exists. Filtering to "what's left"
   makes a shared plate unjoinable and silently wrong.
-- **The claim list is the app's assign cards** (decided 2026-11-24, superseding §2.6's chip rows): a
-  numbered mark, name, "who has it" line, a blue `×N` chip, price, chevron; one card open at a time with
-  "I had this" or a servings stepper. Guests and app users should recognise the same screen. Keep the
-  price column fixed and never move the claim action into it.
+- **The claim list is the app's `AccordionCard` and `ServingsSheet`** (copied 2026-12-10): a numbered
+  mark, name, "who has it" line, price, chevron; one card open at a time. A one-serving line shows "Who
+  shared this?" chips for everyone on the bill; a multi-serving line opens the per-serving sheet. **A guest
+  may assign anyone to any serving**, as the app's phone holder can; every tap rebuilds the line through
+  `web-claim` `servings` → `set_web_item_servings` (portions `<item>__slotN`, the app's ids). Not logged
+  as a change, like a join. Keep the price column fixed and never move the claim action into it.
 - **An item edit is announced; joining a claim is not** (§2.7). Both apply instantly. An edit moves
   the bill total and therefore everyone's money, so it lands in the change log under the item card and
   the payer is told in the app; joining moves two people's with both at the table, so nothing is said.
@@ -203,8 +205,13 @@ section exists to prevent.
   "Wait, I am that Purity" escape hatch.
 - **No optimistic writes** (§6). A failed write shows a retry, never a fake success — a guest who
   walks away believing they claimed is worse than a spinner.
-- **The install prompt is a one-line footnote** (§2.8). Never a card, never a button, nothing to
-  dismiss.
+- **The app prompt is a block on "Who are you?" only** (decided 2026-12-10, superseding §2.8's
+  one-line footnote): `components/AppBlock.svelte`, an app icon, "Have Evenly?", and one button. It opens
+  the app where a deep link exists (`splitevenly://j/<token>`, invite page), else goes to the store picked
+  by user agent (`storeUrl()`, the waitlist while `PRE_LAUNCH`). It sits under the names, never above
+  them, with nothing to dismiss. Everywhere else the old rule still holds: `InstallLine` is a one-line
+  footnote (summary, welcome back, gone, expired), never a card. The one-time bill page (`OneTimeBill`)
+  has no app prompt at all; its footnote was removed with the same decision.
 
 ## Toolchain
 

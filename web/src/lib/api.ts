@@ -288,6 +288,10 @@ export const api = {
       overClaimAck,
     }),
 
+  /** Who had each serving of a line (the app's servings sheet). Rebuilds the whole line; anyone on the bill. */
+  servings: (token: string, sessionToken: string, itemId: string, servings: string[][]) =>
+    post<{ ok: true }>('servings', { token, sessionToken, itemId, servings }),
+
   /** Take myself off a line — the mirror of `join`, writing only my own rows (§2.7, E12). */
   leave: (token: string, sessionToken: string, itemId: string) =>
     post<{ ok: true }>('leave', { token, sessionToken, itemId }),
