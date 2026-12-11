@@ -7,28 +7,32 @@
    * here than in the app, because this screen is claim-first — and giving in to it means Jane can
    * never find the chicken Mary already claimed, can never join it, and the split is silently wrong.
    *
-   * **The lines are the app's assign cards** (decided 2026-11-24, replacing §2.6's chip rows): a
-   * numbered mark, the name, who has it ("2 of 4 servings", "You + Purity"), the price, and a chevron.
-   * Tapping a card opens it in place, one at a time, with the line's actions. Guests and app users
-   * should recognise the same screen. The amount column still never moves.
+   * **The lines are the app's `AccordionCard`** (ui/screen/bill/BillAssignCard.kt, copied 2026-12-10): a
+   * numbered mark (a check once the line is fully assigned), the name, who has it, the price, and a
+   * chevron. Open, a one-serving line shows "Who shared this?" chips for everyone on the bill; a
+   * multi-serving line shows "Assign each serving", which opens the app's servings sheet. A guest may put
+   * anyone on any serving, as the app's phone holder can (decided 2026-12-10).
    */
   import BillHeader from '../components/BillHeader.svelte';
   import ErrorBanner from '../components/ErrorBanner.svelte';
   import Progress from '../components/Progress.svelte';
   import Avatar from '../components/Avatar.svelte';
-  import JoinSheet from './JoinSheet.svelte';
-  import ShareSheet from './ShareSheet.svelte';
+  import Icon from '../components/Icon.svelte';
   import AddItemSheet from './AddItemSheet.svelte';
+  import ServingsSheet from './ServingsSheet.svelte';
   import { amount, money } from '../lib/format.ts';
   import type { LineView } from '../lib/lines.ts';
   import type { ClaimStore } from '../lib/store.svelte.ts';
 
   const { store }: { store: ClaimStore } = $props();
 
-  let joining = $state<LineView | null>(null);
-  let sharing = $state<LineView | null>(null);
+  let servingsId = $state<string | null>(null);
   let adding = $state(false);
   let hint = $state<string | null>(null);
+  // "Add person" on an open card: the name being typed, and a hint for a taken name.
+  let typingFor = $state<string | null>(null);
+  let draftName = $state('');
+  let nameHint = $state<string | null>(null);
   // One card open at a time, like the app. Opens on the first line nobody holds yet.
   let openId = $state<string | null>(null);
   let opened = false;
@@ -38,41 +42,79 @@
     openId = (store.lines.find((l) => l.assigned === 0) ?? store.lines[0]).itemId;
   });
 
-  /** The card's second line, the same wording as the app's `assigneeLine`. */
+  const meId = $derived(store.identity?.userId ?? '');
+  const people = $derived(store.peopleOnBill);
+
+  function nameOf(userId: string): string {
+    if (userId === meId) return 'You';
+    return people.find((p) => p.userId === userId)?.name ?? 'Someone';
+  }
+
+  /** Everyone on a one-serving line. */
+  function membersOf(line: LineView): string[] {
+    return [...new Set(line.slots.flat())];
+  }
+
+  /** The card's second line, the app's `assigneeLine`. */
   function assigneeLine(line: LineView): string {
     const names = [...new Set(line.chips.map((c) => (c.isMe ? 'You' : c.name)))];
-    if (line.status === 'OVERCLAIMED') return 'More claimed than ordered';
-    if (line.quantity > 1 && line.left > 0) return `${line.assigned} of ${line.quantity} servings`;
-    if (names.length === 0) return 'No one yet';
+    if (line.status === 'OVERCLAIMED') return 'Too many servings assigned';
+    if (line.quantity > 1 && line.status !== 'RESOLVED') return `${line.assigned} of ${line.quantity} servings`;
+    if (names.length === 0) return 'Needs someone';
     if (names.length <= 3) return names.join(' + ');
     return `${names[0]} + ${names.length - 1} others`;
   }
 
+  /** The app's `resultLine` under the chips. */
+  function resultLine(line: LineView): string {
+    const ids = membersOf(line);
+    const total = money(line.lineTotalSubunits, store.currency);
+    if (ids.length === 0) return 'No one selected yet';
+    if (ids.length === 1) return ids[0] === meId ? `${total} assigned to you` : `${total} assigned to ${nameOf(ids[0])}`;
+    return `Split ${ids.length} ways · ${money(Math.round(line.lineTotalSubunits / ids.length), store.currency)} each`;
+  }
+
+  function servingsRow(line: LineView): string {
+    if (line.status === 'OVERCLAIMED') return 'Too many servings assigned. Tap to fix';
+    if (line.left === 0) return `All ${line.quantity} servings assigned`;
+    return `${line.assigned} of ${line.quantity} servings assigned`;
+  }
+
   function toggle(line: LineView) {
     openId = openId === line.itemId ? null : line.itemId;
+    typingFor = null;
   }
 
-  /** The most servings I can hold solo: what I have plus what nobody has yet. */
-  function maxMine(line: LineView): number {
-    return line.myUnits + line.left;
-  }
-
-  async function setMine(line: LineView, n: number) {
+  async function setMembers(line: LineView, ids: string[]) {
     hint = null;
-    await store.setClaim(line.itemId, Math.max(0, Math.min(n, maxMine(line))));
+    await store.setServings(line.itemId, ids.length > 0 ? [ids] : []);
   }
 
-  /** "I had this" on a single plate moves on to the next line nobody holds, as the app's cards do. */
-  async function claimAndAdvance(line: LineView) {
-    await setMine(line, 1);
-    if (store.error) return;
-    const at = store.lines.findIndex((l) => l.itemId === line.itemId);
-    const next = store.lines.slice(at + 1).find((l) => l.assigned === 0);
-    if (next) openId = next.itemId;
+  function toggleMember(line: LineView, userId: string) {
+    const now = membersOf(line);
+    void setMembers(line, now.includes(userId) ? now.filter((u) => u !== userId) : [...now, userId]);
+  }
+
+  async function addPerson(line: LineView) {
+    const name = draftName.trim();
+    if (!name) {
+      nameHint = 'Type their name first.';
+      return;
+    }
+    const id = await store.addPerson(name);
+    if (id === 'blocked') {
+      nameHint = 'Someone here already has that name. Add a surname or an initial so plates can be told apart.';
+      return;
+    }
+    if (id === null) return;
+    nameHint = null;
+    draftName = '';
+    typingFor = null;
+    if (!membersOf(line).includes(id)) await setMembers(line, [...membersOf(line), id]);
   }
 
   /** A sheet is a real modal: the page behind it must not be tabbable or readable underneath. */
-  const sheetOpen = $derived(joining !== null || sharing !== null || adding);
+  const sheetOpen = $derived(servingsId !== null || adding);
 
   /**
    * People who have actually put themselves on something — not people who tapped "I'm done". The
@@ -86,10 +128,6 @@
     ]).size,
   );
 
-  async function claimOne(line: LineView) {
-    await store.setClaim(line.itemId, 1);
-  }
-
   /** "Purity added Mango sticky rice". Past tense, because it already happened. */
   function verb(kind: string): string {
     if (kind === 'ADD') return 'added';
@@ -101,7 +139,7 @@
   function finish() {
     if (store.myTotalSubunits === 0) {
       // Never a silent dead end (root AGENTS.md §7): the button stays live and says what's missing.
-      hint = "You haven't claimed anything yet. Tap an item you had, then I had this.";
+      hint = "You're not on anything yet. Open an item you had and tap You.";
       return;
     }
     void store.setDone(true);
@@ -136,7 +174,8 @@
     <div class="cards">
       {#each store.lines as line, i (line.itemId)}
         {@const open = openId === line.itemId}
-        <div class="acard" class:acard--open={open} class:acard--mine={line.mine}>
+        {@const complete = line.status === 'RESOLVED'}
+        <div class="acard" class:acard--open={open} class:acard--done={complete && !open}>
           <button
             type="button"
             class="ahead"
@@ -144,8 +183,8 @@
             aria-label="{line.label}, {assigneeLine(line)}"
             onclick={() => toggle(line)}
           >
-            <span class="mark" class:mark--on={line.mine}>
-              {#if line.mine}
+            <span class="mark" class:mark--on={complete}>
+              {#if complete}
                 <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"
                   ><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg
                 >
@@ -157,9 +196,8 @@
               <span class="albl">{line.label}</span>
               <span class="asub" class:asub--warn={line.status === 'OVERCLAIMED'}>{assigneeLine(line)}</span>
             </span>
-            {#if line.quantity > 1}<span class="qchip">×{line.quantity}</span>{/if}
             <span class="aamt mono">{money(line.lineTotalSubunits, store.currency)}</span>
-            <svg class="chev" class:chev--up={open} viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"
+            <svg class="chev" class:chev--up={open} viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"
               ><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg
             >
           </button>
@@ -167,58 +205,62 @@
           {#if open}
             <div class="abody">
               {#if line.quantity > 1}
-                <div class="k">How many did you have?</div>
-                <div class="stepper">
-                  <button
-                    type="button"
-                    class="stp"
-                    aria-label="One fewer"
-                    disabled={store.busy || line.myUnits === 0}
-                    onclick={() => setMine(line, line.myUnits - 1)}>−</button
+                <div class="k">Assign each serving</div>
+                <button type="button" class="srow" onclick={() => (servingsId = line.itemId)}>
+                  <span class="srow-t" class:srow-t--warn={!complete}>{servingsRow(line)}</span>
+                  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"
+                    ><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg
                   >
-                  <span class="stv"
-                    ><span><b class="mono">{line.myUnits}</b> of {line.quantity}</span>
-                    <small>{money(Math.round(line.lineTotalSubunits / line.quantity), store.currency)} each</small></span
-                  >
-                  <button
-                    type="button"
-                    class="stp stp--plus"
-                    aria-label="One more"
-                    disabled={store.busy}
-                    onclick={() =>
-                      line.myUnits < maxMine(line)
-                        ? setMine(line, line.myUnits + 1)
-                        : (hint = `All ${line.quantity} ${line.label} are taken. If you shared one, tap Shared one.`)}
-                    >＋</button
-                  >
-                </div>
-              {:else if line.action === 'claim'}
-                <button type="button" class="btn" aria-busy={store.busy} onclick={() => claimAndAdvance(line)}>I had this</button>
-              {:else if line.action === 'add-me'}
-                <button type="button" class="btn" onclick={() => (joining = line)}>I shared this too</button>
-              {/if}
-
-              {#if line.chips.length > 0}
-                <div class="k">Who has it</div>
-                <div class="chips">
-                  {#each line.chips as chip (chip.userId + (chip.portionId ?? ''))}
-                    <span class="chip" class:chip--me={chip.isMe}
-                      ><Avatar name={chip.isMe ? (store.identity?.name ?? 'You') : chip.name} />{chip.isMe ? 'You' : chip.name}</span
-                    >
-                  {/each}
-                </div>
-              {/if}
-
-              <div class="arow">
-                {#if line.myShareSubunits > 0}
-                  <span class="k">Your part <b class="mono">{money(line.myShareSubunits, store.currency)}</b></span>
-                {:else}
-                  <span></span>
-                {/if}
-                <button type="button" class="link" onclick={() => (sharing = line)}>
-                  {line.quantity > 1 ? 'Shared one' : line.mine ? 'Shared it? Change' : 'Shared it with someone'}
                 </button>
-              </div>
+              {:else}
+                {@const members = membersOf(line)}
+                <div class="k">Who shared this?</div>
+                <div class="chips">
+                  {#each people as p (p.userId)}
+                    {@const on = members.includes(p.userId)}
+                    <button
+                      type="button"
+                      class="chip chip--pick"
+                      class:chip--picked={on}
+                      aria-pressed={on}
+                      disabled={store.busy}
+                      onclick={() => toggleMember(line, p.userId)}
+                    >
+                      <Avatar name={p.name} me={p.userId === meId} />{p.userId === meId ? 'You' : p.name}
+                    </button>
+                  {/each}
+                  {#if typingFor !== line.itemId}
+                    <button type="button" class="chip chip--pick chip--addp" onclick={() => ((typingFor = line.itemId), (nameHint = null))}>
+                      <Icon name="plus" size={14} />Add person
+                    </button>
+                  {/if}
+                </div>
+                {#if typingFor === line.itemId}
+                  <div class="field">
+                    <label class="flbl" for="add-person-{line.itemId}">Their name</label>
+                    <input
+                      id="add-person-{line.itemId}"
+                      class="inp"
+                      type="text"
+                      maxlength="40"
+                      enterkeyhint="done"
+                      bind:value={draftName}
+                      onkeydown={(e) => e.key === 'Enter' && addPerson(line)}
+                    />
+                    <div class="chips">
+                      <button type="button" class="chip chip--pick" aria-busy={store.busy} onclick={() => addPerson(line)}>Add them</button>
+                      <button type="button" class="chip chip--pick" onclick={() => ((typingFor = null), (draftName = ''), (nameHint = null))}>Cancel</button>
+                    </div>
+                    {#if nameHint}<div class="note note--amber" role="alert">{nameHint}</div>{/if}
+                  </div>
+                {/if}
+                <div class="arow">
+                  <span class="res">{resultLine(line)}</span>
+                  {#if members.length < people.length}
+                    <button type="button" class="link link--sm" onclick={() => setMembers(line, people.map((p) => p.userId))}>Everyone</button>
+                  {/if}
+                </div>
+              {/if}
             </div>
           {/if}
         </div>
@@ -288,11 +330,8 @@
   </div>
 </div>
 
-{#if joining}
-  <JoinSheet {store} line={joining} onclose={() => (joining = null)} />
-{/if}
-{#if sharing}
-  <ShareSheet {store} line={sharing} onclose={() => (sharing = null)} />
+{#if servingsId}
+  <ServingsSheet {store} itemId={servingsId} onclose={() => (servingsId = null)} />
 {/if}
 {#if adding}
   <AddItemSheet {store} onclose={() => (adding = false)} />
@@ -315,7 +354,7 @@
     gap: 10px;
     margin-bottom: 12px;
   }
-  /* The app's AccordionCard: 13px radius, hairline border, blue 1.5px border while open. */
+  /* The app's AccordionCard: 13px radius, hairline border, blue 1.5px border while open, surface once done. */
   .acard {
     border: 1px solid var(--border);
     border-radius: 13px;
@@ -324,12 +363,16 @@
   .acard--open {
     border: 1.5px solid var(--blue);
   }
+  .acard--done {
+    background: var(--surface);
+  }
   .ahead {
     display: flex;
     align-items: center;
     gap: 10px;
     width: 100%;
-    padding: 16px 14px;
+    min-height: 48px;
+    padding: 11px;
     background: none;
     border: none;
     font: inherit;
@@ -342,57 +385,50 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+  }
+  .albl,
+  .asub {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   .albl {
-    font-size: 15.5px;
+    font-size: 14.5px;
     font-weight: 600;
     color: var(--ink);
   }
   .asub {
-    font-size: 13px;
-    color: var(--ink-2);
+    font-size: 12px;
+    color: var(--ink-3);
   }
   .asub--warn {
     color: var(--amber);
   }
   .mark {
     flex: none;
-    width: 28px;
-    height: 28px;
+    width: 26px;
+    height: 26px;
     border-radius: 50%;
-    border: 1.5px solid var(--border-strong);
+    border: 1.5px solid var(--border);
+    background: var(--page);
     display: grid;
     place-items: center;
-    font: 600 12px var(--mono);
-    color: var(--ink-2);
+    font: 600 11px var(--mono);
+    color: var(--ink-3);
   }
   .mark--on {
     background: var(--blue);
     border-color: var(--blue);
     color: #fff;
   }
-  /* Same chip as the app's receipt review: quantity in white on blue so it never reads as small print. */
-  .qchip {
-    flex: none;
-    min-width: 28px;
-    padding: 3px 8px;
-    border-radius: var(--r-pill);
-    background: var(--blue);
-    color: #fff;
-    font-size: 13px;
-    font-weight: 600;
-    text-align: center;
-  }
   .aamt {
     flex: none;
-    font-size: 15px;
+    font-size: 14px;
     color: var(--ink);
   }
   .chev {
     flex: none;
-    color: var(--ink);
-    transition: transform 0.15s;
+    color: var(--ink-3);
   }
   .chev--up {
     transform: rotate(180deg);
@@ -400,58 +436,67 @@
   .abody {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 0 14px 14px;
+    gap: 9px;
+    padding: 0 12px 12px;
   }
   .abody .k {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+  .abody .chips {
+    margin: 0;
+    gap: 7px;
+  }
+  .abody .field {
+    margin: 0;
+  }
+  /* "2 of 4 servings assigned ›": the entry into the servings sheet. */
+  .srow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    padding: 11px 12px;
+    border: none;
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--ink-3);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .srow-t {
+    flex: 1;
     font-size: 13px;
     font-weight: 600;
     color: var(--ink-2);
   }
-  .abody .btn {
-    margin: 0;
+  .srow-t--warn {
+    color: var(--amber);
   }
-  .stepper {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+  .chip--addp {
     background: var(--surface);
-    border-radius: var(--r-sm);
-    padding: 8px;
-  }
-  .stp {
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    border: 1px solid var(--border-strong);
-    background: var(--page);
-    font-size: 20px;
-    color: var(--ink);
-    cursor: pointer;
-  }
-  .stp--plus {
-    background: var(--blue);
-    border-color: var(--blue);
-    color: #fff;
-  }
-  .stp:disabled {
-    opacity: 0.4;
-  }
-  .stv {
-    flex: 1;
-    text-align: center;
-    font-size: 15px;
-    display: flex;
-    flex-direction: column;
-  }
-  .stv small {
-    font-size: 12px;
-    color: var(--ink-3);
+    color: var(--ink-2);
+    font-weight: 500;
+    padding: 0 12px;
+    gap: 6px;
   }
   .arow {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 8px;
+  }
+  .res {
+    flex: 1;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+  .link--sm {
+    font-size: 12.5px;
+    padding: 4px 6px;
+    min-height: 32px;
   }
 
   .changes {

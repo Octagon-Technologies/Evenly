@@ -18,7 +18,7 @@ branch is the reference wherever the Compose code forks on `isIOS()` (buttons, s
 | `screens/group/ExpenseSheet.svelte` | `screen/expense/ExpenseDetailScreen.kt` | App: full screen |
 | `screens/group/ExpenseForm.svelte` | `screen/expense/AddExpenseScreen.kt`, `DivideSplitBody.kt` | |
 | `screens/group/SettleSheet.svelte` | `screen/settle/SettleSingleSheet.kt` | |
-| `screens/ClaimList.svelte` | `screen/bill/BillAssignScreen.kt`, `BillAssignCard.kt` | Rebuilt 2026-11-24 |
+| `screens/ClaimList.svelte`, `screens/ServingsSheet.svelte` | `screen/bill/BillAssignCard.kt`, `BillServingsSheet.kt` | Rebuilt 2026-11-24; card + servings sheet copied 2026-12-10 |
 | `screens/ShareSheet.svelte`, `JoinSheet.svelte` | `screen/bill/BillServingsSheet.kt`, `PeoplePickerSheet.kt` | |
 | `screens/AddItemSheet.svelte` | `screen/bill/ItemizedExpenseBody.kt` (item editor sheet) | |
 | `screens/Summary.svelte`, `MyPayment.svelte`, `PayerSheet.svelte` | `screen/bill/BillReviewScreen.kt`, `screen/expense/BillPaymentSheets.kt` | |
@@ -76,7 +76,7 @@ branch is the reference wherever the Compose code forks on `isIOS()` (buttons, s
 
 | # | Gap | Web today | App | Severity |
 | --- | --- | --- | --- | --- |
-| C1 | Claim list | — | — | ✓ rebuilt as the app's assign cards |
+| C1 | Claim list | — | — | ✓ the app's assign cards and servings sheet (2026-12-10) |
 | C2 | "Who had it" sheet | Small 34px chips, ✕ to remove a typed name | Participant chips 38px + "Add person"; summary line under them | P1 |
 | C3 | "Add me" sheet | Prose + chips | Same sheet pattern as C2 | P1 |
 | C4 | Add item sheet | Stacked fields | App item editor: name, quantity stepper, price | P2 |

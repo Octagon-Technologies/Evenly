@@ -2838,6 +2838,78 @@ $$;
 revoke all on function public.apply_web_bill_edit(text, text, text, text, text, integer, bigint, text, bigint)
   from public, anon, authenticated;
 
+-- A guest's per-serving assignment for one line, the web twin of the app's `BillRepository.setServings`
+-- (decided 2026-12-10: the web claim screen copies the app's "Assign each serving" sheet, and a guest
+-- may assign any serving to anyone on the bill, exactly as the phone holder can). One transaction:
+-- every live claim and share on the line is tombstoned, then each non-empty serving becomes a
+-- quantity-1 portion `<item>__slot<N>`. The ids are the app's (`shareId` + slot portion), so the app
+-- and the web converge on the same rows and `ClaimItemUi.servingSlots()` reads the order back.
+-- Members are checked against `bill_participants`: the bill token authorises this bill, never
+-- arbitrary user ids. Service role only (the web-claim edge function authorises the caller).
+create or replace function public.set_web_item_servings(
+  p_expense_id text,
+  p_item_id text,
+  p_servings jsonb,
+  p_actor text,
+  p_now bigint
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_group_id text;
+  v_quantity int;
+  v_slot jsonb;
+  v_index int := 0;
+  v_uid text;
+  v_portion_id text;
+begin
+  select ei.group_id, ei.quantity into v_group_id, v_quantity
+    from public.expense_items ei
+    where ei.id = p_item_id and ei.expense_id = p_expense_id and ei.deleted_at is null
+    for update;
+  if not found then
+    raise exception 'set_web_item_servings: item not on this bill';
+  end if;
+  if jsonb_typeof(p_servings) <> 'array' or jsonb_array_length(p_servings) > greatest(v_quantity, 1) then
+    raise exception 'set_web_item_servings: more servings than the line has';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(p_servings) s, jsonb_array_elements_text(s) m(uid)
+    where not exists (
+      select 1 from public.bill_participants bp
+      where bp.expense_id = p_expense_id and bp.user_id = m.uid and bp.deleted_at is null)
+  ) then
+    raise exception 'set_web_item_servings: not a participant of this bill';
+  end if;
+
+  update public.item_claims set deleted_at = p_now, updated_at = p_now, row_version = row_version + 1
+    where item_id = p_item_id and deleted_at is null;
+  update public.item_shares set deleted_at = p_now, updated_at = p_now, row_version = row_version + 1
+    where item_id = p_item_id and deleted_at is null;
+
+  for v_slot in select value from jsonb_array_elements(p_servings) loop
+    v_portion_id := p_item_id || '__slot' || v_index;
+    for v_uid in select distinct value from jsonb_array_elements_text(v_slot) loop
+      insert into public.item_shares
+        (id, item_id, expense_id, group_id, user_id, portion_id, quantity, added_by, created_at, updated_at)
+      values
+        (p_item_id || '__' || v_uid || '__' || v_portion_id, p_item_id, p_expense_id, v_group_id, v_uid,
+         v_portion_id, 1, p_actor, p_now, p_now)
+      on conflict (id) do update set
+        deleted_at = null, quantity = 1, added_by = p_actor, updated_at = p_now,
+        row_version = item_shares.row_version + 1;
+    end loop;
+    v_index := v_index + 1;
+  end loop;
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
+revoke all on function public.set_web_item_servings(text, text, jsonb, text, bigint)
+  from public, anon, authenticated;
+
 -- Undo. **Anyone on the bill may call it** (spec §2.7) — there is deliberately no rights hierarchy and
 -- no arbitration. An undo is itself an attributed entry in the log, so the worst case is A edits,
 -- B undoes, A edits again, with every step visible and a name against it. The log is the tiebreak.

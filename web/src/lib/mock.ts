@@ -470,6 +470,27 @@ export function installMockTransport(): void {
         return { ok: true, portionId: pid, members: ids };
       }
 
+      case 'servings': {
+        // `set_web_item_servings`: tombstone the line, then one quantity-1 portion per non-empty serving.
+        const itemId = String(body.itemId);
+        const servings = body.servings as string[][];
+        state.claims = state.claims.filter((c) => c.item_id !== itemId);
+        state.shares = state.shares.filter((s) => s.item_id !== itemId);
+        servings.forEach((members, i) => {
+          for (const uid of new Set(members)) {
+            state.shares.push({
+              id: nextId('s'),
+              item_id: itemId,
+              user_id: uid,
+              portion_id: `${itemId}__slot${i}`,
+              quantity: 1,
+              added_by: state.me,
+            });
+          }
+        });
+        return { ok: true };
+      }
+
       case 'leave': {
         const itemId = String(body.itemId);
         state.claims = state.claims.filter((c) => !(c.item_id === itemId && c.user_id === state.me));

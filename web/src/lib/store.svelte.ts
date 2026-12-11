@@ -330,70 +330,34 @@ export class ClaimStore {
 
   // ── claiming ─────────────────────────────────────────────────────────────────────────────
 
-  /** Solo claim (`quantity` units) or unclaim (`0`). Writes only my own row. */
-  async setClaim(itemId: string, quantity: number): Promise<void> {
-    await this.#write(async () => {
-      await api.claim(this.billToken, this.sessionToken!, itemId, quantity);
-      if (quantity > 0) capture('claim_item_selected', { expense_id: this.bill?.expense.id, item_id: itemId });
-      await this.refresh();
-    }, undefined);
-  }
-
-  /** Join a line someone else claimed. Applies instantly, is attributed, and is reversible (§2.7). */
-  async join(itemId: string, portionId: string | null, overClaimAck = false): Promise<'ok' | 'overclaimed'> {
+  /**
+   * Who had each serving of a line: the app's servings sheet and "Who shared this?" chips (2026-12-10).
+   * Rebuilds the whole line at once, so a guest may put anyone on any serving, as the app's phone holder can.
+   */
+  async setServings(itemId: string, servings: string[][]): Promise<boolean> {
     return this.#write(async () => {
-      try {
-        await api.join(this.billToken, this.sessionToken!, itemId, portionId, overClaimAck);
-      } catch (e) {
-        // E14: the last unit went while the sheet was open. Not an error — an offer to add anyway.
-        if (e instanceof ApiError && e.code === 'OVERCLAIMED') return 'overclaimed' as const;
-        throw e;
+      await api.servings(this.billToken, this.sessionToken!, itemId, servings);
+      if (servings.some((s) => s.includes(this.identity?.userId ?? ''))) {
+        capture('claim_item_selected', { expense_id: this.bill?.expense.id, item_id: itemId });
       }
       await this.refresh();
-      return 'ok' as const;
-    }, 'overclaimed' as const);
+      return true;
+    }, false);
   }
 
   /**
-   * The share sheet's commit (§3.4): me plus everyone I named, all on one portion.
-   *
-   * `newNames` mints a placeholder for someone who isn't here — subject to the same §2.4 uniqueness
-   * block, which is why it goes through the `name` endpoint. **Wart:** that endpoint also mints a
-   * session for the new person, and this browser throws it away, so each name added this way leaves
-   * one unusable `web_sessions` row behind. Harmless (the token is random and never leaves this
-   * response) but not clean; the fix is a placeholder-creation endpoint that does not open a session.
+   * Put someone new on the bill by name, for the "Add person" chip. Same §2.4 uniqueness rules as the
+   * share sheet had: a near-match takes the existing person rather than minting a second "Purty".
+   * Returns their user id, or `'blocked'` when the name is already taken exactly.
    */
-  async shareLine(itemId: string, memberUserIds: string[], newNames: string[] = []): Promise<'ok' | 'overclaimed' | 'blocked'> {
+  async addPerson(raw: string): Promise<string | 'blocked' | null> {
     return this.#write(async () => {
-      const ids = [...memberUserIds];
-      for (const raw of newNames) {
-        const res = await api.name(this.billToken, raw);
-        if ('blocked' in res) return 'blocked' as const;
-        if ('suggestion' in res) {
-          // A fuzzy near-match on someone else's name: take the existing person rather than mint a
-          // near-duplicate. Blocking is never right here (§3.2), but neither is a second "Purty".
-          ids.push(res.suggestion.userId);
-          continue;
-        }
-        ids.push(res.userId);
-      }
-      try {
-        await api.share(this.billToken, this.sessionToken!, itemId, ids);
-      } catch (e) {
-        if (e instanceof ApiError && e.code === 'OVERCLAIMED') return 'overclaimed' as const;
-        throw e;
-      }
+      const res = await api.name(this.billToken, raw.trim().replace(/\s+/g, ' '));
+      if ('blocked' in res) return 'blocked' as const;
+      const id = 'suggestion' in res ? res.suggestion.userId : res.userId;
       await this.refresh();
-      return 'ok' as const;
-    }, 'overclaimed' as const);
-  }
-
-  /** Take myself off a line, whether I got there by claiming or by joining (§2.7, E12). */
-  async leave(itemId: string): Promise<void> {
-    await this.#write(async () => {
-      await api.leave(this.billToken, this.sessionToken!, itemId);
-      await this.refresh();
-    }, undefined);
+      return id;
+    }, null);
   }
 
   /**

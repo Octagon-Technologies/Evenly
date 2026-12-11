@@ -96,6 +96,12 @@ export interface LineView {
   action: LineAction;
   /** What I owe for this line right now, straight from the money engine. */
   myShareSubunits: number;
+  /**
+   * Who is on each serving, one entry per unit of the line (empty = nobody yet). The app's
+   * `ClaimItemUi.servingSlots()`: a solo claim of n fills n servings, a portion fills its quantity, and
+   * `__slotN` portions keep their order so a serving does not jump after a save.
+   */
+  slots: string[][];
 }
 
 export interface BuildLinesInput {
@@ -169,8 +175,46 @@ export function buildLines({ bill, myUserId, perItemByUser, itemStatus }: BuildL
       // join them. An empty line always has units left, so it lands on `claim` too.
       action: mine ? 'none' : left > 0 ? 'claim' : 'add-me',
       myShareSubunits: (myUserId && perItemByUser[item.id]?.[myUserId]) || 0,
+      slots: servingSlots(item.quantity, claims, shares, soloUnits, portionUnits),
     };
   });
+}
+
+const SLOT_SUFFIX = /__slot(\d+)$/;
+
+function servingSlots(
+  quantity: number,
+  claims: Array<{ user_id: string; quantity: number }>,
+  shares: Array<{ user_id: string; portion_id: string | null; quantity: number }>,
+  soloUnits: number,
+  portionUnits: number,
+): string[][] {
+  const rows: Array<{ members: string[]; quantity: number; order: number }> = claims.map((c) => ({
+    members: [c.user_id],
+    quantity: c.quantity,
+    order: Number.MAX_SAFE_INTEGER,
+  }));
+  const portions = new Map<string, { members: string[]; quantity: number }>();
+  for (const s of shares) {
+    if (s.portion_id === null) continue;
+    const p = portions.get(s.portion_id) ?? { members: [], quantity: s.quantity };
+    if (!p.members.includes(s.user_id)) p.members.push(s.user_id);
+    portions.set(s.portion_id, p);
+  }
+  for (const [id, p] of portions) {
+    const m = SLOT_SUFFIX.exec(id);
+    rows.push({ ...p, order: m ? Number(m[1]) : Number.MAX_SAFE_INTEGER });
+  }
+  // Legacy all-leftover set: only when there are no portions, and it absorbs what solo claims left.
+  const legacy = [...new Set(shares.filter((s) => s.portion_id === null).map((s) => s.user_id))];
+  if (portions.size === 0 && legacy.length > 0) {
+    rows.push({ members: legacy, quantity: Math.max(quantity - soloUnits - portionUnits, 0), order: Number.MAX_SAFE_INTEGER });
+  }
+  rows.sort((a, b) => a.order - b.order);
+  const slots: string[][] = [];
+  for (const row of rows) for (let i = 0; i < row.quantity && slots.length < quantity; i++) slots.push([...row.members]);
+  while (slots.length < quantity) slots.push([]);
+  return slots;
 }
 
 /** The header's progress: claimed money against the bill, and people done against participants. */
