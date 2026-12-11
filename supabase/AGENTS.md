@@ -22,6 +22,9 @@ before, or in the same change as, the Room entity edit.
 The client ignores every realtime payload — an event only means "pull now". So the publication contains
 **only `group_activity`** (one row per group, bumped once per writing transaction by statement-level
 `AFTER INSERT/UPDATE` triggers). Its own membership RLS scopes delivery to that group's members.
+The web guest pages read the same row without realtime: `web-claim` `version` returns its `bumped_at` and the
+page re-reads only when it moved (`web/src/lib/changePoll.ts`), so a write that skips the doorbell is late on
+the web too, by up to 30s.
 
 **NEVER re-add app tables to the `supabase_realtime` publication.** Publishing all tables fanned out one
 message *per row per connected client* and burned **13.9M messages against a 5M quota**. Triggers skip

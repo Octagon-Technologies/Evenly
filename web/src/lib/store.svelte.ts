@@ -4,11 +4,15 @@
  * Three rules from the spec are enforced here rather than in the screens, because a screen is easy
  * to forget and this file is not:
  *
- * - **No optimistic writes** (§6). Every mutation awaits the server and then re-reads the bill.
- *   Pretending a claim landed when it did not is worse than a spinner: the guest walks away believing
- *   they are done.
+ * - **Serving taps show at once; nothing else does** (decided 2026-12-11, replacing §6's "no optimistic
+ *   writes" for this one path). A friend at the table taps again when a tap seems to do nothing, so a
+ *   tap redraws before the server answers, rapid taps on one line merge into one save of its latest
+ *   state, and a refused save puts the line back and says so. "Saving…" shows until the server has every
+ *   tap, "I'm done" waits for them, and leaving the page with taps unsent asks first: the guest still never
+ *   walks away believing a claim landed that did not. Every other write still awaits the server.
  * - **Poll, never subscribe** (§6). The realtime doorbell is membership-RLS-scoped and an anonymous
- *   browser cannot subscribe to it. 5s while the tab is visible, immediately on focus, never hidden.
+ *   browser cannot subscribe to it, so `watchChanges` asks for its version every 3s while the tab is
+ *   visible and re-reads the bill only when it moved; immediately on focus, never hidden.
  * - **Money is computed here, from rows** (§2.10). The server never returns a total.
  */
 
@@ -25,7 +29,8 @@ import {
 import { capitalizeName, money } from './format.ts';
 import { clearSessionToken, saveSessionToken, tokenForBill, tokenForGroup } from './session.ts';
 import { splitBill, toSplitInput, type BillResult, type ItemStatus } from './money/index.ts';
-import { buildChanges, buildLines, claimProgress, type ChangeView, type LineView } from './lines.ts';
+import { buildChanges, buildLines, claimProgress, withPendingServings, type ChangeView, type LineView } from './lines.ts';
+import { watchChanges } from './changePoll.ts';
 import { capture } from './analytics.ts';
 
 export type Phase =
@@ -40,15 +45,27 @@ export type Phase =
   | 'claimed_elsewhere'
   | 'no_token';
 
-const POLL_MS = 5_000;
-
 export class ClaimStore {
   billToken = $state('');
   phase = $state<Phase>('loading');
   header = $state<BillHeader | null>(null);
   candidates = $state<Candidate[]>([]);
   identity = $state<{ userId: string; name: string } | null>(null);
-  bill = $state<BillResponse | null>(null);
+  /** The bill as the server last answered. */
+  #serverBill = $state.raw<BillResponse | null>(null);
+  /** Serving taps the server has not confirmed yet, the latest per line. Replaced, never mutated, so a
+   *  save can tell whether a newer tap arrived while it was in flight by comparing references. */
+  #pending = $state.raw<Record<string, string[][]>>({});
+  /** The bill everything on screen reads: the server's, with unsent taps on top. */
+  bill = $derived<BillResponse | null>(this.#serverBill ? withPendingServings(this.#serverBill, this.#pending) : null);
+  /** True while any tap is on its way; drives "Saving…". */
+  saving = $derived(Object.keys(this.#pending).length > 0);
+  /** Lines with a save in flight, and the promise of each, so "I'm done" can wait for them. */
+  #inflight = new Map<string, Promise<void>>();
+  /** Moves on every save that lands, so a read that started before it cannot put older rows back. */
+  #writeSeq = 0;
+  /** The last refused serving save, so the error can offer to send it again. */
+  failedSave = $state<{ itemId: string; servings: string[][] } | null>(null);
 
   /** A failed write or read the guest can retry. Never a silent failure, never a fake success. */
   error = $state<string | null>(null);
@@ -59,8 +76,10 @@ export class ClaimStore {
 
   sessionToken = $state<string | null>(null);
 
-  #pollTimer: ReturnType<typeof setInterval> | null = null;
-  #onVisibility: (() => void) | null = null;
+  #stopWatching: (() => void) | null = null;
+  #onLeave = (e: BeforeUnloadEvent) => {
+    if (this.saving) e.preventDefault();
+  };
 
   /** The money engine's verdict on the current rows. Recomputed whenever the bill changes.
    *
@@ -227,36 +246,42 @@ export class ClaimStore {
     // has loaded them, every poll re-reads them alongside the bill.
     if (this.myPayments) void this.loadPayments();
     try {
-      const bill = await api.bill(this.billToken);
-      this.bill = bill;
-      const me = this.identity?.userId;
-      this.doneAt = me ? (bill.participants.find((p) => p.userId === me)?.doneAt ?? null) : null;
-      this.error = null;
+      // A save that lands while this read is out carries newer rows than it; read again rather than
+      // put the older ones back (one retry, then the next check picks it up).
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const seq = this.#writeSeq;
+        const bill = await api.bill(this.billToken);
+        if (seq !== this.#writeSeq) continue;
+        this.#applyBill(bill);
+        // A refused save's message stays until the guest acts on it; this read is what put the line back.
+        if (!this.failedSave) this.error = null;
+        return;
+      }
     } catch (e) {
       this.#handle(e);
     }
   }
 
+  #applyBill(bill: BillResponse): void {
+    this.#serverBill = bill;
+    const me = this.identity?.userId;
+    this.doneAt = me ? (bill.participants.find((p) => p.userId === me)?.doneAt ?? null) : null;
+  }
+
   startPolling(): void {
     this.stopPolling();
-    this.#pollTimer = setInterval(() => {
-      if (document.visibilityState === 'visible') void this.refresh();
-    }, POLL_MS);
-    this.#onVisibility = () => {
-      if (document.visibilityState === 'visible') void this.refresh();
-    };
-    document.addEventListener('visibilitychange', this.#onVisibility);
-    window.addEventListener('focus', this.#onVisibility);
+    this.#stopWatching = watchChanges({
+      token: () => this.billToken,
+      known: () => this.#serverBill?.version,
+      reload: () => this.refresh(),
+    });
+    window.addEventListener('beforeunload', this.#onLeave);
   }
 
   stopPolling(): void {
-    if (this.#pollTimer) clearInterval(this.#pollTimer);
-    this.#pollTimer = null;
-    if (this.#onVisibility) {
-      document.removeEventListener('visibilitychange', this.#onVisibility);
-      window.removeEventListener('focus', this.#onVisibility);
-      this.#onVisibility = null;
-    }
+    this.#stopWatching?.();
+    this.#stopWatching = null;
+    window.removeEventListener('beforeunload', this.#onLeave);
   }
 
   // ── identity ─────────────────────────────────────────────────────────────────────────────
@@ -307,6 +332,8 @@ export class ClaimStore {
 
   /** Releases this browser's binding, never the placeholder — her claims stay hers (E4). */
   async release(): Promise<void> {
+    // Taps made as this person go to the server as this person, before the browser stops being them.
+    await this.whenSaved();
     const groupName = this.header?.groupName ?? '';
     if (this.sessionToken) {
       try {
@@ -319,7 +346,9 @@ export class ClaimStore {
     clearSessionToken(this.billToken, groupName);
     this.sessionToken = null;
     this.identity = null;
-    this.bill = null;
+    this.#serverBill = null;
+    this.#pending = {};
+    this.failedSave = null;
     // Someone else may pick a name next; never show them the last person's payments.
     ++this.#paymentsSeq;
     this.myPayments = null;
@@ -334,15 +363,56 @@ export class ClaimStore {
    * Who had each serving of a line: the app's servings sheet and "Who shared this?" chips (2026-12-10).
    * Rebuilds the whole line at once, so a guest may put anyone on any serving, as the app's phone holder can.
    */
-  async setServings(itemId: string, servings: string[][]): Promise<boolean> {
-    return this.#write(async () => {
-      await api.servings(this.billToken, this.sessionToken!, itemId, servings);
-      if (servings.some((s) => s.includes(this.identity?.userId ?? ''))) {
-        capture('claim_item_selected', { expense_id: this.bill?.expense.id, item_id: itemId });
+  setServings(itemId: string, servings: string[][]): void {
+    this.failedSave = null;
+    this.error = null;
+    this.#pending = { ...this.#pending, [itemId]: servings };
+    if (servings.some((s) => s.includes(this.identity?.userId ?? ''))) {
+      capture('claim_item_selected', { expense_id: this.bill?.expense.id, item_id: itemId });
+    }
+    if (!this.#inflight.has(itemId)) this.#inflight.set(itemId, this.#sendServings(itemId));
+  }
+
+  /** Sends a line's latest taps, one save at a time per line, until the server has the newest. */
+  async #sendServings(itemId: string): Promise<void> {
+    try {
+      for (;;) {
+        const sent = this.#pending[itemId];
+        if (!sent) return;
+        let bill: BillResponse;
+        try {
+          ({ bill } = await api.servings(this.billToken, this.sessionToken!, itemId, sent));
+        } catch (e) {
+          // Put the line back as the server has it and say so; the guest can send it again.
+          this.#writeSeq++;
+          this.#pending = without(this.#pending, itemId);
+          if (e instanceof ApiError && e.isTerminal) return this.#handle(e);
+          const label = this.#serverBill?.items.find((i) => i.id === itemId)?.label ?? 'that line';
+          this.failedSave = { itemId, servings: sent };
+          this.error = e instanceof ApiError && e.code === 'NETWORK'
+            ? `"${label}" didn't save, so it's back how it was. Check your connection and try again.`
+            : `"${label}" didn't save, so it's back how it was. Try again.`;
+          void this.refresh();
+          return;
+        }
+        this.#writeSeq++;
+        // Both in one step, so the line never flashes back between the two.
+        if (this.#pending[itemId] === sent) this.#pending = without(this.#pending, itemId);
+        this.#applyBill(bill);
       }
-      await this.refresh();
-      return true;
-    }, false);
+    } finally {
+      this.#inflight.delete(itemId);
+    }
+  }
+
+  /** Sends the refused save again. */
+  retrySave(): void {
+    if (this.failedSave) this.setServings(this.failedSave.itemId, this.failedSave.servings);
+  }
+
+  /** Resolves once every tap so far has reached the server (or been refused). */
+  async whenSaved(): Promise<void> {
+    while (this.#inflight.size > 0) await Promise.all(this.#inflight.values());
   }
 
   /**
@@ -453,6 +523,9 @@ export class ClaimStore {
   /** A nudge-silencer, not a lock: the guest can come back and change anything (§3.3, E31). */
   async setDone(done: boolean): Promise<void> {
     await this.#write(async () => {
+      // "I'm done" is a statement about what is claimed, so the taps it covers land first.
+      await this.whenSaved();
+      if (done && this.failedSave) return;
       await api.done(this.billToken, this.sessionToken!, done);
       if (done) {
         const me = this.identity?.userId;
@@ -502,3 +575,8 @@ export class ClaimStore {
 }
 
 export const store = new ClaimStore();
+
+function without<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const { [key]: _, ...rest } = record;
+  return rest;
+}

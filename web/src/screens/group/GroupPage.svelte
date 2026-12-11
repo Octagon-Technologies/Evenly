@@ -27,6 +27,7 @@
   import MembersSheet from './MembersSheet.svelte';
   import FinishSplitting from './FinishSplitting.svelte';
   import { openBackLayer } from '../../lib/back.ts';
+  import { watchChanges } from '../../lib/changePoll.ts';
 
   interface Props {
     store: GroupStore;
@@ -54,11 +55,14 @@
 
   onMount(() => {
     void store.load();
-    // A light poll so a bill the app user just added shows up without a manual refresh.
-    const timer = setInterval(() => {
-      if (!document.hidden && !store.busy && store.phase !== 'gone') void store.load();
-    }, 30_000);
-    return () => clearInterval(timer);
+    // Another person's change shows in about 3s: a tiny "anything new?" check, then a full read only
+    // when the group's doorbell moved (lib/changePoll.ts).
+    return watchChanges({
+      token: () => store.token,
+      known: () => store.view?.version,
+      reload: () => store.load(),
+      paused: () => store.busy || store.phase === 'gone',
+    });
   });
 
   const view = $derived(store.view);

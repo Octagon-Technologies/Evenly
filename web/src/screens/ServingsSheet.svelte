@@ -2,11 +2,14 @@
   /**
    * `ServingsSheet` (ui/screen/bill/BillServingsSheet.kt): one card per serving of a multi-serving line,
    * each assignable to anyone on the bill. Every tap writes the whole line at once
-   * (`set_web_item_servings`), the app's live-commit pattern, so there is no separate confirm step.
+   * (`set_web_item_servings`), the app's live-commit pattern, so there is no separate confirm step. A tap
+   * redraws at once and saves behind it (store.svelte.ts `setServings`).
    * Leads with servings, cost each and the line total, so opening an item is also how you inspect it.
    */
   import Sheet from '../components/Sheet.svelte';
   import Avatar from '../components/Avatar.svelte';
+  import ErrorBanner from '../components/ErrorBanner.svelte';
+  import SaveStatus from '../components/SaveStatus.svelte';
   import { money } from '../lib/format.ts';
   import type { LineView } from '../lib/lines.ts';
   import type { ClaimStore } from '../lib/store.svelte.ts';
@@ -33,11 +36,11 @@
     return people.find((p) => p.userId === userId)?.name ?? 'Someone';
   }
 
-  async function toggle(index: number, userId: string) {
+  function toggle(index: number, userId: string) {
     if (!line) return;
     const slots = line.slots.map((s) => [...s]);
     slots[index] = slots[index].includes(userId) ? slots[index].filter((u) => u !== userId) : [...slots[index], userId];
-    await store.setServings(line.itemId, slots);
+    store.setServings(line.itemId, slots);
   }
 </script>
 
@@ -52,7 +55,9 @@
     <div class="head">
       <div class="h">Tap a name for each serving</div>
       <div class="s" class:s--warn={assignedCount < line.quantity}>
-        {assignedCount < line.quantity ? `${assignedCount} of ${line.quantity} assigned` : `All ${line.quantity} assigned`}
+        {assignedCount < line.quantity ? `${assignedCount} of ${line.quantity} assigned` : `All ${line.quantity} assigned`}<SaveStatus
+          saving={store.saving}
+        />
       </div>
     </div>
 
@@ -77,7 +82,6 @@
                   class="chip chip--pick"
                   class:chip--picked={on}
                   aria-pressed={on}
-                  disabled={store.busy}
                   onclick={() => toggle(i, p.userId)}
                 >
                   <Avatar name={p.name} me={p.userId === meId} />{p.userId === meId ? 'You' : p.name}
@@ -90,7 +94,7 @@
     </div>
 
     {#if store.error}
-      <div class="note note--red" role="alert">{store.error}</div>
+      <ErrorBanner message={store.error} onretry={store.failedSave ? () => store.retrySave() : null} />
     {/if}
 
     <button type="button" class="btn" onclick={onclose}>Done</button>

@@ -113,6 +113,8 @@ export type ClaimPlaceholderResponse =
   | { won: true; sessionToken: string; userId: string; name: string; header: BillHeader };
 
 export interface BillResponse extends BillPayload {
+  /** When the group last changed, as `version` returns it; the page re-reads only when that moves. */
+  version?: number;
   /** Each person's decided share on an even or by-amount bill; empty on an itemized one. */
   fixedShares?: Array<{ userId: string; owedSubunits: number }>;
   /** `splitVersion` is the causal base a payer write is decided against (spec §5.5, E25). */
@@ -178,11 +180,14 @@ let transport: Transport = async (action, body) => {
   try {
     res = await fetch(`${BASE}/${action}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      // text/plain, not application/json: it makes this a CORS "simple request", so the browser sends
+      // it straight away instead of first asking the server's permission with an OPTIONS round trip.
+      // The body is still JSON and the function reads it as JSON whatever this header says.
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
       body: JSON.stringify(body),
     });
   } catch {
-    // No optimistic anything (spec §6): a write that never landed is a retry, never a fake success.
+    // A write that never landed is reported, never treated as saved.
     throw new ApiError('NETWORK', 0, 'no connection');
   }
   const payload = (await res.json().catch(() => ({}))) as { error?: string; detail?: string };
@@ -264,6 +269,9 @@ export const api = {
   /** The claim list's raw rows. Money is computed here in the browser, never returned by the server. */
   bill: (token: string) => post<BillResponse>('bill', { token }),
 
+  /** When the bill's group last changed (epoch ms). Takes a bill or invite token. */
+  version: (token: string) => post<{ version: number }>('version', { token }),
+
   /** Solo claim / unclaim. `quantity: 0` removes. */
   claim: (token: string, sessionToken: string, itemId: string, quantity: number) =>
     post<{ ok: true }>('claim', { token, sessionToken, itemId, quantity }),
@@ -290,7 +298,7 @@ export const api = {
 
   /** Who had each serving of a line (the app's servings sheet). Rebuilds the whole line; anyone on the bill. */
   servings: (token: string, sessionToken: string, itemId: string, servings: string[][]) =>
-    post<{ ok: true }>('servings', { token, sessionToken, itemId, servings }),
+    post<{ ok: true; bill: BillResponse }>('servings', { token, sessionToken, itemId, servings }),
 
   /** Take myself off a line — the mirror of `join`, writing only my own rows (§2.7, E12). */
   leave: (token: string, sessionToken: string, itemId: string) =>
@@ -426,6 +434,8 @@ export interface GroupEdit {
 }
 
 export interface GroupView {
+  /** When the group last changed, as `version` returns it. */
+  version?: number;
   header: { groupName: string; emoji: string; baseCurrency: string };
   me: { userId: string; name: string };
   /** The name was merged into an Evenly account: the group lives in the app now, and this page only reads. */

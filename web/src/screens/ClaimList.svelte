@@ -15,6 +15,7 @@
    */
   import BillHeader from '../components/BillHeader.svelte';
   import ErrorBanner from '../components/ErrorBanner.svelte';
+  import SaveStatus from '../components/SaveStatus.svelte';
   import Progress from '../components/Progress.svelte';
   import Avatar from '../components/Avatar.svelte';
   import Icon from '../components/Icon.svelte';
@@ -85,14 +86,14 @@
     typingFor = null;
   }
 
-  async function setMembers(line: LineView, ids: string[]) {
+  function setMembers(line: LineView, ids: string[]) {
     hint = null;
-    await store.setServings(line.itemId, ids.length > 0 ? [ids] : []);
+    store.setServings(line.itemId, ids.length > 0 ? [ids] : []);
   }
 
   function toggleMember(line: LineView, userId: string) {
     const now = membersOf(line);
-    void setMembers(line, now.includes(userId) ? now.filter((u) => u !== userId) : [...now, userId]);
+    setMembers(line, now.includes(userId) ? now.filter((u) => u !== userId) : [...now, userId]);
   }
 
   async function addPerson(line: LineView) {
@@ -110,7 +111,7 @@
     nameHint = null;
     draftName = '';
     typingFor = null;
-    if (!membersOf(line).includes(id)) await setMembers(line, [...membersOf(line), id]);
+    if (!membersOf(line).includes(id)) setMembers(line, [...membersOf(line), id]);
   }
 
   /** A sheet is a real modal: the page behind it must not be tabbable or readable underneath. */
@@ -163,7 +164,7 @@
       />
     {/if}
 
-    {#if store.error}
+    {#if store.error && !store.failedSave}
       <ErrorBanner message={store.error} onretry={() => store.refresh()} />
     {/if}
 
@@ -223,7 +224,6 @@
                       class="chip chip--pick"
                       class:chip--picked={on}
                       aria-pressed={on}
-                      disabled={store.busy}
                       onclick={() => toggleMember(line, p.userId)}
                     >
                       <Avatar name={p.name} me={p.userId === meId} />{p.userId === meId ? 'You' : p.name}
@@ -322,8 +322,12 @@
   </div>
 
   <div class="dock">
+    <!-- In the dock, not at the top: the guest is wherever the tap was, usually scrolled down. -->
+    {#if store.error && store.failedSave && !sheetOpen}
+      <div class="dock-err"><ErrorBanner message={store.error} onretry={() => store.retrySave()} /></div>
+    {/if}
     <div class="dockrow">
-      <span class="k">Your total so far</span>
+      <span class="k">Your total so far<SaveStatus saving={store.saving} /></span>
       <span class="v mono">{money(store.myTotalSubunits, store.currency)}</span>
     </div>
     <button type="button" class="btn" aria-busy={store.busy} onclick={finish}>I'm done</button>
@@ -526,5 +530,8 @@
   .chg .meta {
     font-size: 11.5px;
     color: var(--ink-3);
+  }
+  .dock-err {
+    margin-bottom: 11px;
   }
 </style>
