@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { normalizeReceipt, type RawReceipt } from "./contract.ts";
-import { computeBill, describeDiscrepancy } from "./billMath.ts";
+import { computeBill, relabelDoubleCountedSubtotals } from "./billMath.ts";
 
 // The Tom's Watch Bar receipt from the 2026-08-08 report, printed exactly as it appears:
 //
@@ -131,7 +131,7 @@ test("the comp printed among the items is not double-counted with its Discount T
   assert.equal(doubled.extras.discount_subunits, 2848);
   assert.equal(doubled.computedTotal, 8926);
   assert.equal(doubled.residual, -1424);
-  assert.equal(doubled.reconciles, false, "a double-counted comp must reach the verify turn, not the user");
+  assert.equal(doubled.reconciles, false, "a double-counted comp must escalate, not reach the user as verified");
 });
 
 test("a negative line among the items is never recorded as an item", () => {
@@ -153,22 +153,86 @@ test("a blank read does not reconcile via 0 = 0", () => {
   assert.equal(blank.reconciles, false);
 });
 
-test("the verify message shows the working and never names the missing amount", () => {
+// New Delhi, 2026-12-11: six items that add up to the printed SUBTOTAL, and section totals the model
+// filed under a kind of its own invention, which normalizeReceipt turns into "other".
+const NEW_DELHI = {
+  is_receipt: true,
+  currency: "USD",
+  items: [
+    { label: "DINNER BUFFET", quantity: 4, line_total: "91.80" },
+    { label: "BUTTER CHICKEN", quantity: 1, line_total: "17.50" },
+    { label: "CHICKEN BIRYANI", quantity: 1, line_total: "17.95" },
+    { label: "GARLIC NAAN", quantity: 1, line_total: "4.50" },
+    { label: "MANGO LASSI", quantity: 3, line_total: "15.00" },
+    { label: "LEMONADE", quantity: 3, line_total: "9.00" },
+  ],
+  summary: [
+    { label: "FOOD:", kind: "section_total", amount: "131.75" },
+    { label: "BEVERAGES:", kind: "section_total", amount: "24.00" },
+    { label: "DISCOUNT:", kind: "discount", amount: "0.00" },
+    { label: "SUBTOTAL:", kind: "subtotal", amount: "155.75" },
+    { label: "TAX:", kind: "tax", amount: "12.46" },
+    { label: "TOTAL:", kind: "total", amount: "168.21" },
+  ],
+};
+
+test("section totals filed as charges are relabeled, and the bill then reconciles", () => {
+  const receipt = normalizeReceipt(NEW_DELHI);
+  const math = computeBill(receipt);
+  assert.equal(math.computedTotal, 32396); // the 323.96 the primary reported
+  assert.equal(math.reconciles, false);
+
+  const repaired = relabelDoubleCountedSubtotals(receipt, math);
+  assert.ok(repaired);
+  const fixed = computeBill(repaired);
+  assert.equal(fixed.reconciles, true);
+  assert.equal(fixed.computedTotal, 16821);
+  assert.equal(fixed.extras.other_subunits, 0);
+  assert.equal(fixed.extras.tax_subunits, 1246, "tax is never relabeled");
+  assert.deepEqual(repaired.items, receipt.items, "items are never touched");
+});
+
+test("a SUBTOTAL line filed as a charge is relabeled on its own", () => {
   const receipt = normalizeReceipt({
-    ...TOMS,
-    items: TOMS.items.map((it) => ({ ...it, line_total: it.line_total.split(".")[0] })),
+    ...NEW_DELHI,
     summary: [
-      { label: "Wise Free App (100%)", kind: "discount", amount: "14" },
-      { label: "Srv Fee (4.00%)", kind: "gratuity", amount: "3" },
-      { label: "Tax", kind: "tax", amount: "0" },
-      { label: "Total", kind: "total", amount: "103.50" },
+      { label: "SUBTOTAL:", kind: "other", amount: "155.75" },
+      { label: "TAX:", kind: "tax", amount: "12.46" },
+      { label: "TOTAL:", kind: "total", amount: "168.21" },
     ],
   });
-  const msg = describeDiscrepancy(receipt, computeBill(receipt));
-  assert.match(msg, /Bacon Avocado Burger/);
-  assert.match(msg, /sum of the 5 item lines/);
-  assert.match(msg, /103\.50/);          // the printed total it must reconcile against
-  assert.match(msg, /off by 9\.50/);     // the size of the gap
-  assert.match(msg, /I did the arithmetic, not you/);
-  assert.match(msg, /do NOT put the difference somewhere/);
+  const repaired = relabelDoubleCountedSubtotals(receipt, computeBill(receipt));
+  assert.ok(repaired);
+  assert.equal(repaired.summary.find((l) => l.label === "SUBTOTAL:")?.kind, "subtotal");
+});
+
+test("a real fee is kept when the gap is not the item sum", () => {
+  // A delivery fee plus a misread item: the gap is not the item sum, so nothing here proves a subtotal.
+  const receipt = normalizeReceipt({
+    ...NEW_DELHI,
+    summary: [
+      { label: "DELIVERY", kind: "other", amount: "5.00" },
+      { label: "TAX:", kind: "tax", amount: "12.46" },
+      { label: "TOTAL:", kind: "total", amount: "160.00" },
+    ],
+  });
+  assert.equal(relabelDoubleCountedSubtotals(receipt, computeBill(receipt)), null);
+});
+
+test("a gap equal to the item sum with no matching lines is left to escalate", () => {
+  // Items doubled some other way (e.g. a line read twice): no summary lines add up to the item sum.
+  const receipt = normalizeReceipt({
+    ...NEW_DELHI,
+    summary: [
+      { label: "TAX:", kind: "tax", amount: "12.46" },
+      { label: "TOTAL:", kind: "total", amount: "12.46" },
+    ],
+  });
+  assert.equal(relabelDoubleCountedSubtotals(receipt, computeBill(receipt)), null);
+});
+
+test("a clean read is returned as-is (null, nothing to repair)", () => {
+  const receipt = normalizeReceipt({ ...NEW_DELHI, summary: NEW_DELHI.summary.slice(2) });
+  assert.equal(computeBill(receipt).reconciles, true);
+  assert.equal(relabelDoubleCountedSubtotals(receipt, computeBill(receipt)), null);
 });
