@@ -15,12 +15,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -325,14 +328,22 @@ fun AddExpenseScreen(
     val itemizedValid = title.isNotBlank() && selected.isNotEmpty() && itemized.hasItem && itemized.totalProblem == null
     val isValid = if (isItemized) itemizedValid else divideValid
 
+    val itemError = remember { BringIntoViewRequester() }
+    var itemErrorReveal by remember { mutableIntStateOf(0) }
+    LaunchedEffect(itemErrorReveal) {
+        if (itemErrorReveal > 0) itemError.bringIntoView()
+    }
+
     // The Save action, shared by the top bar and the button under the totals (A4). Stays live so we can
     // validate on tap and reveal the gaps instead of leaving a dead, greyed button.
     val submit = fun(next: BillNext) {
         if (!isValid) {
             showErrors = true
-            // By items with only the items wrong: their hint scrolls itself into view instead.
-            val problemAtTop = !isItemized || title.isBlank() || selected.isEmpty()
-            if (problemAtTop) scope.launch { scrollState.animateScrollTo(0) }
+            if (!isItemized || title.isBlank() || selected.isEmpty()) {
+                scope.launch { scrollState.animateScrollTo(0) }
+            } else {
+                itemErrorReveal++
+            }
             return
         }
         if (isItemized) {
@@ -526,6 +537,7 @@ fun AddExpenseScreen(
                             saving = saving,
                             saveLabel = "Save & continue",
                             onSave = { submit(BillNext.Choose) },
+                            errorModifier = Modifier.bringIntoViewRequester(itemError),
                             showReceipts = false,
                             reading = scanState is ScanUiState.Working,
                         )

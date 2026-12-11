@@ -20,10 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -151,6 +148,7 @@ fun ItemizedExpenseBody(
     saving: Boolean,
     saveLabel: String,
     onSave: () -> Unit,
+    errorModifier: Modifier = Modifier,
     // Add expense shows its receipt in the card at the top, so it leaves the strip out.
     showReceipts: Boolean = true,
     // A receipt read is running: the lines it finds replace the list when it finishes, so placeholder rows
@@ -212,10 +210,7 @@ fun ItemizedExpenseBody(
             else -> null
         }
     if (itemsHint != null) {
-        // Save leaves the scroll alone when only the items are wrong, so the hint brings itself into view.
-        val hintInView = remember { BringIntoViewRequester() }
-        LaunchedEffect(itemsHint) { hintInView.bringIntoView() }
-        Text(itemsHint, Modifier.bringIntoViewRequester(hintInView), color = c.danger, fontSize = 12.sp)
+        Text(itemsHint, errorModifier, color = c.danger, fontSize = 12.sp)
     }
     ExtrasCard(
         symbol = symbol,
