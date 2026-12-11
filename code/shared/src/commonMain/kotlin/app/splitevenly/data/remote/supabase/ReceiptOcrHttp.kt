@@ -13,6 +13,9 @@ import app.splitevenly.platform.ConnectivityObserver
 import app.splitevenly.platform.ImageProcessor
 import app.splitevenly.platform.NetworkStatus
 import io.ktor.client.HttpClient
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.network.sockets.SocketTimeoutException
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -71,7 +74,7 @@ class ReceiptOcrHttp(
             if (!response.status.isSuccess()) {
                 if (response.status == HttpStatusCode.TooManyRequests) return ScanOutcome.Blocked(reason = "rate_limited")
                 val message = runCatching { json.decodeFromString<ErrorResp>(raw).error }.getOrNull()
-                return ScanOutcome.Failed(message)
+                return ScanOutcome.Failed(message, reason = "server_${response.status.value}")
             }
             val resp = json.decodeFromString<ExtractResp>(raw)
             when {
@@ -93,7 +96,12 @@ class ReceiptOcrHttp(
             // not cause, and counting every cancellation as a scan failure in the OCR funnel.
             throw e
         } catch (t: Throwable) {
-            ScanOutcome.Failed(t.message)
+            val reason =
+                when (t) {
+                    is HttpRequestTimeoutException, is SocketTimeoutException, is ConnectTimeoutException -> "timeout"
+                    else -> "network"
+                }
+            ScanOutcome.Failed(t.message, reason = reason)
         }
     }
 

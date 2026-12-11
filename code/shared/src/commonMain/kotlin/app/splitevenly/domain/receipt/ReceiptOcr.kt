@@ -60,8 +60,9 @@ sealed interface ScanOutcome {
     /** OCR isn't wired up (Supabase / the extract function isn't configured). */
     data object Unavailable : ScanOutcome
 
-    /** A network or server error while extracting — a retry may succeed. */
-    data class Failed(val message: String? = null) : ScanOutcome
+    /** A network or server error while extracting — a retry may succeed. [reason] is the analytics bucket:
+     *  `timeout`, `network`, or `server_<status>`. A timeout usually means the server was still working. */
+    data class Failed(val message: String? = null, val reason: String = "network") : ScanOutcome
 
     /** The server turned the request away without attempting the vision call — the per-user rate limit
      *  (429) today, any other explicit refusal later. Distinct from [Failed]: nothing went wrong, the
