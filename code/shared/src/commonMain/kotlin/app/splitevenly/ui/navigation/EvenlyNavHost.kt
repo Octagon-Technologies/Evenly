@@ -352,7 +352,6 @@ fun EvenlyNavHost(
                 groupId = r.groupId,
                 expenseId = r.expenseId,
                 onBack = { navController.popBackStack() },
-                onShareLink = { navController.navigate(Route.ShareBillLink(r.groupId, r.expenseId)) },
                 onAssignItem = { itemId -> navController.openAssign(r.groupId, r.expenseId, itemId) },
                 onReview = { navController.navigate(Route.BillReview(r.groupId, r.expenseId)) },
             )

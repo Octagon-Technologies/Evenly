@@ -25,6 +25,7 @@
   import ExpenseForm from './ExpenseForm.svelte';
   import MembersSheet from './MembersSheet.svelte';
   import FinishSplitting from './FinishSplitting.svelte';
+  import { openBackLayer } from '../../lib/back.ts';
 
   interface Props {
     store: GroupStore;
@@ -45,6 +46,10 @@
   let finishing = $state<{ title: string; billToken: string } | null>(null);
   let openId = $state<string | null>(null);
   let toast = $state<string | null>(null);
+
+  // Switching tabs is not a Back step, but Back from Balances lands on Expenses before leaving the site,
+  // as Android's back does on the app's bottom bar.
+  $effect(() => (tab === 'balances' ? openBackLayer(() => (tab = 'expenses')) : undefined));
 
   onMount(() => {
     void store.load();

@@ -28,6 +28,16 @@ interface WebBillLinkRepository {
      */
     suspend fun cachedUrl(expenseId: ExpenseId): String?
 
+    /**
+     * What the share screen opens with: the bill's live link, minted if it has none, but never minted
+     * again after someone turned it off (the answer is then the revoked state). Sends the bill itself in
+     * the same call when this device hasn't yet, so it works the moment the bill is saved.
+     */
+    suspend fun open(
+        expenseId: ExpenseId,
+        actor: UserId,
+    ): AppResult<WebBillLinkState>
+
     /** Return the existing permanent token, or mint one if this bill has no active link. */
     suspend fun create(
         expenseId: ExpenseId,

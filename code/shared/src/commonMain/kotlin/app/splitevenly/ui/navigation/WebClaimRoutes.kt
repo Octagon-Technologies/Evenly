@@ -23,6 +23,7 @@ import app.splitevenly.domain.expense.PendingEditDecision
 import app.splitevenly.domain.expense.WebBillLinkState
 import app.splitevenly.domain.expense.quickSplitUrl
 import app.splitevenly.domain.expense.unresolvedLines
+import app.splitevenly.domain.group.InviteLink
 import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.repository.BillRepository
 import app.splitevenly.domain.repository.GroupRepository
@@ -191,7 +192,6 @@ fun BillClaimProgressRoute(
     groupId: String,
     expenseId: String,
     onBack: () -> Unit,
-    onShareLink: () -> Unit,
     onAssignItem: (itemId: String) -> Unit,
     onReview: () -> Unit,
 ) {
@@ -206,12 +206,10 @@ fun BillClaimProgressRoute(
     val bill by remember(eid) { bills.observeBill(eid) }.collectAsStateWithLifecycle(null)
     val members by remember(gid) { groups.observeMembers(gid) }.collectAsStateWithLifecycle(emptyList())
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
 
     var linkState by remember { mutableStateOf(WebBillLinkState.None) }
     var lastUpdatedAt by remember { mutableStateOf<Long?>(null) }
     var nowMs by remember { mutableStateOf(Clock.System.nowEpochMillis()) }
-    var notice by remember { mutableStateOf<String?>(null) }
 
     val me = userId
     LaunchedEffect(eid, me) {
@@ -289,36 +287,15 @@ fun BillClaimProgressRoute(
             lastUpdatedAgoMs = lastUpdatedAt?.let { (nowMs - it).coerceAtLeast(0L) },
         )
 
-    fun assign(memberIds: List<UserId>) {
-        val actor = me ?: return
-        if (memberIds.isEmpty()) {
-            notice = "There's nobody left to give it to."
-            return
-        }
-        scope.launch {
-            if (bills.assignRemainder(eid, memberIds, actor) is AppResult.Err) {
-                notice = "Couldn't save that. Check your connection and tap again."
-            }
-        }
-    }
-
     BillClaimProgressScreen(
         state = state,
         onBack = onBack,
         onAssignItem = onAssignItem,
-        onShowQr = onShareLink,
         onReview = onReview,
-        onSplitBetweenOutstanding = { assign(state.holdingNothing.map { UserId(it.userId) }) },
-        onSplitAcrossEveryone = { assign(view.participants.map { it.userId }) },
-        notice = notice,
-        onDismissNotice = { notice = null },
     )
 }
 
 // ── 3. Share the link ────────────────────────────────────────────────────────────────────────────
-
-/** Back-off between link-status retries while a fresh bill is still being pushed (about 10s total). */
-private val STATUS_RETRY_DELAYS_MS = listOf(800L, 1_500L, 2_500L, 5_000L)
 
 /**
  * "Let everyone claim" — the QR, the link, and the link's lifecycle (§3.9.3, E26–E30).
@@ -342,6 +319,16 @@ fun ShareBillLinkRoute(
     val groupRepo = koinInject<GroupRepository>()
     val group by remember(groupId) { groupRepo.observeGroup(GroupId(groupId)) }.collectAsStateWithLifecycle(null)
     val quick = group?.isQuick == true
+
+    // A group bill is shared as the group's invite link, not the bill's own `/b/` link: friends land on the
+    // web group page and find the bill under "Needs your pick", next to everything else they owe. Only a
+    // one-time split, which has no group page, keeps the bill link (`/s/`) that opens straight onto it.
+    val groupLink =
+        group
+            ?.takeUnless { it.isQuick }
+            ?.inviteToken
+            ?.takeIf { it.isNotBlank() }
+            ?.let { InviteLink.url(it) }
     val links = koinInject<WebBillLinkRepository>()
     val auth = koinInject<AuthSession>()
     val share = koinInject<PlatformShare>()
@@ -362,7 +349,13 @@ fun ShareBillLinkRoute(
     var confirmed by remember(eid) { mutableStateOf(false) }
 
     val me = userId
-    LaunchedEffect(eid, me) {
+    LaunchedEffect(eid, me, group != null, quick) {
+        // Wait for the group before minting anything: a group bill never needs a bill link.
+        if (group == null) return@LaunchedEffect
+        if (!quick) {
+            busy = false
+            return@LaunchedEffect
+        }
         val actor =
             me ?: run {
                 busy = false
@@ -373,32 +366,16 @@ fun ShareBillLinkRoute(
         confirmed = false
         notice = null
         cachedUrl = links.cachedUrl(eid)
-        // A bill created a moment ago (every quick split lands here straight from creation) is usually
-        // still in the push queue, and the server answers "expense not found" until it arrives. Retry
-        // through that window rather than reporting a connection problem the payer doesn't have.
-        var status = links.status(eid, actor)
-        for (waitMs in STATUS_RETRY_DELAYS_MS) {
-            if (status is AppResult.Ok) break
-            delay(waitMs)
-            status = links.status(eid, actor)
-        }
-        when (val result = status) {
+        // One call: it sends the bill if this device hasn't yet (every quick split lands here the moment it
+        // is saved) and returns the live link, or the revoked state if someone turned it off.
+        when (val result = links.open(eid, actor)) {
             is AppResult.Ok -> {
                 linkState = result.value
-                val shouldCreateOrRecover =
-                    result.value.revokedAt == null &&
-                        (!result.value.isLive(Clock.System.nowEpochMillis()) || result.value.url == null)
-                if (shouldCreateOrRecover) {
-                    when (val created = links.create(eid, actor)) {
-                        is AppResult.Ok -> linkState = created.value
-                        is AppResult.Err -> notice = "Couldn't create the QR. Check your connection and try again."
-                    }
-                }
                 confirmed = linkState.url != null && linkState.revokedAt == null
             }
 
             is AppResult.Err -> {
-                notice = "Couldn't check the link. Check your connection."
+                notice = "Couldn't create the QR. Check your connection and try again."
             }
         }
         busy = false
@@ -411,7 +388,7 @@ fun ShareBillLinkRoute(
     // answered, its verdict wins, including a revoke made on another device.
     val serverUrl = linkState.url?.takeIf { linkState.isLive(Clock.System.nowEpochMillis()) }
     val url =
-        (if (busy && !confirmed) serverUrl ?: cachedUrl else serverUrl)
+        groupLink ?: (if (busy && !confirmed) serverUrl ?: cachedUrl else serverUrl)
             ?.let { if (quick) quickSplitUrl(it) else it }
             ?.let { if (it.startsWith("http://") || it.startsWith("https://")) it else "https://$it" }
     val shareMessage =
@@ -426,15 +403,27 @@ fun ShareBillLinkRoute(
         }
     }
     val state =
-        ShareBillLinkState(
-            billTitle = view.expense.title,
-            url = url,
-            qrReady = confirmed,
-            exists = linkState.exists || (busy && cachedUrl != null),
-            revoked = linkState.revokedAt != null,
-            busy = busy,
-            itemCount = view.items.size,
-        )
+        if (groupLink != null) {
+            // The invite link is the group's own and always live; there is nothing to mint, confirm or revoke.
+            ShareBillLinkState(
+                billTitle = view.expense.title,
+                url = url,
+                exists = true,
+                revoked = false,
+                itemCount = view.items.size,
+                groupLink = true,
+            )
+        } else {
+            ShareBillLinkState(
+                billTitle = view.expense.title,
+                url = url,
+                qrReady = confirmed,
+                exists = linkState.exists || (busy && cachedUrl != null),
+                revoked = linkState.revokedAt != null,
+                busy = busy,
+                itemCount = view.items.size,
+            )
+        }
 
     /** Every lifecycle action is the same shape: try it, adopt the returned state, or say it failed. */
     fun act(

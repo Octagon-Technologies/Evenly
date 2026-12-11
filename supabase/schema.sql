@@ -2518,6 +2518,128 @@ $$;
 revoke all on function public.web_bill_link_status(text, text) from public, anon;
 grant execute on function public.web_bill_link_status(text, text) to authenticated;
 
+-- ── save_bill: one bill, one round trip ───────────────────────────────────────────────────────────
+-- A one-time split opens its share screen the instant it is saved. The ordinary push is debounced and
+-- sends every table as its own request, so the link RPCs above kept answering "expense not found" for
+-- seconds. save_bill sends one bill (its group's roster, the expense, its item rows) and can return the
+-- bill's link in the same answer.
+--
+-- SECURITY INVOKER on purpose: every row goes through the same RLS and triggers as SyncEngine's
+-- PostgREST upserts, in the same order (the actor's own member rows first, see SyncEngine.push). It is
+-- one transaction, so a refusal anywhere writes nothing and the client falls back to the ordinary push.
+
+-- The PostgREST upsert (`resolution=merge-duplicates` on the primary key) for one of the bill's tables.
+-- Only columns the payload carries are written, so a column an older client doesn't send keeps its
+-- default on insert and its value on update, exactly as PostgREST behaves.
+create or replace function public._save_bill_upsert(p_table text, p_rows jsonb) returns void
+language plpgsql
+set search_path = public
+as $$
+declare
+  v_cols text;
+  v_sets text;
+begin
+  if p_table not in ('users', 'groups', 'members', 'expense_items', 'item_claims', 'item_shares', 'bill_participants') then
+    raise exception 'save_bill: % is not a bill table', p_table using errcode = '22023';
+  end if;
+  if p_rows is null or jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) = 0 then
+    return;
+  end if;
+  select string_agg(format('%I', a.attname), ', ' order by a.attnum),
+         string_agg(format('%1$I = excluded.%1$I', a.attname), ', ' order by a.attnum)
+    into v_cols, v_sets
+    from pg_attribute a
+   where a.attrelid = format('public.%I', p_table)::regclass
+     and a.attnum > 0
+     and not a.attisdropped
+     and exists (select 1 from jsonb_array_elements(p_rows) r where r ? a.attname);
+  execute format(
+    'insert into public.%1$I (%2$s) select %2$s from jsonb_populate_recordset(null::public.%1$I, $1) '
+    'on conflict (id) do update set %3$s',
+    p_table, v_cols, v_sets) using p_rows;
+end;
+$$;
+revoke all on function public._save_bill_upsert(text, jsonb) from public, anon;
+grant execute on function public._save_bill_upsert(text, jsonb) to authenticated;
+
+-- Returns {expense: merge_expense's answer or null, link: {token, created_at, expires_at, revoked_at} or null}.
+-- With p_mint_link the link is the live one, minted if the bill has none. A link someone turned off stays
+-- off: the answer then carries its revoked_at and no token, and the payer turns it back on by hand.
+create or replace function public.save_bill(
+  p_actor text,
+  p_expense_id text,
+  p_now bigint,
+  p_mint_link boolean default false,
+  p_users jsonb default '[]',
+  p_groups jsonb default '[]',
+  p_members jsonb default '[]',
+  p_expense jsonb default null,
+  p_shares jsonb default '[]',
+  p_base_split_version bigint default null,
+  p_items jsonb default '[]',
+  p_claims jsonb default '[]',
+  p_item_shares jsonb default '[]',
+  p_participants jsonb default '[]'
+) returns jsonb
+language plpgsql
+set search_path = public
+as $$
+declare
+  v_merge jsonb;
+  v_status jsonb;
+  v_created jsonb;
+  v_link jsonb;
+begin
+  -- merge_expense trusts p_actor for its audit trail; this entry point does not.
+  if auth.uid() is null or auth.uid()::text is distinct from p_actor then
+    raise exception 'save_bill: caller may only act as themselves';
+  end if;
+
+  perform public._save_bill_upsert('members', (
+    select coalesce(jsonb_agg(m), '[]'::jsonb) from jsonb_array_elements(coalesce(p_members, '[]'::jsonb)) m
+     where m->>'user_id' = p_actor));
+  perform public._save_bill_upsert('members', (
+    select coalesce(jsonb_agg(m), '[]'::jsonb) from jsonb_array_elements(coalesce(p_members, '[]'::jsonb)) m
+     where m->>'user_id' is distinct from p_actor));
+  perform public._save_bill_upsert('users', p_users);
+  perform public._save_bill_upsert('groups', p_groups);
+
+  if p_expense is not null and jsonb_typeof(p_expense) = 'object' then
+    if p_expense->>'id' is distinct from p_expense_id then
+      raise exception 'save_bill: expense id does not match' using errcode = '22023';
+    end if;
+    v_merge := public.merge_expense(p_expense, coalesce(p_shares, '[]'::jsonb), p_base_split_version, p_actor);
+  end if;
+
+  perform public._save_bill_upsert('expense_items', p_items);
+  perform public._save_bill_upsert('item_claims', p_claims);
+  perform public._save_bill_upsert('item_shares', p_item_shares);
+  perform public._save_bill_upsert('bill_participants', p_participants);
+
+  if p_mint_link then
+    v_status := public.web_bill_link_status(p_expense_id, p_actor);
+    if (v_status->>'exists')::boolean and v_status->>'revoked_at' is not null then
+      v_link := jsonb_build_object(
+        'token', null,
+        'created_at', v_status->'created_at',
+        'expires_at', v_status->'expires_at',
+        'revoked_at', v_status->'revoked_at');
+    else
+      v_created := public.create_web_bill_link(p_expense_id, p_actor, p_now, null);
+      v_link := jsonb_build_object(
+        'token', v_created->'token',
+        'created_at', case when (v_status->>'exists')::boolean then v_status->'created_at' else to_jsonb(p_now) end,
+        'expires_at', v_created->'expires_at',
+        'revoked_at', null);
+    end if;
+  end if;
+
+  return jsonb_build_object('expense', v_merge, 'link', v_link);
+end;
+$$;
+revoke all on function public.save_bill(text, text, bigint, boolean, jsonb, jsonb, jsonb, jsonb, jsonb, bigint, jsonb, jsonb, jsonb, jsonb) from public, anon;
+grant execute on function public.save_bill(text, text, bigint, boolean, jsonb, jsonb, jsonb, jsonb, jsonb, bigint, jsonb, jsonb, jsonb, jsonb) to authenticated;
+
 -- ── The guest's Zone-2 write path (WEB_CLAIM_SPEC.md §5.8) ────────────────────────────────────────
 --
 -- A web guest changing a bill's MONEY is the one thing the web-claim edge function cannot express as a

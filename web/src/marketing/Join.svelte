@@ -19,6 +19,7 @@
   import { JoinStore } from '../lib/join.svelte.ts';
   import { GroupStore } from '../lib/group.svelte.ts';
   import GroupPage from '../screens/group/GroupPage.svelte';
+  import { openBackLayer } from '../lib/back.ts';
 
   const { token }: { token: string } = $props();
   // The route is resolved once per page load, so the token never changes under this component.
@@ -36,6 +37,16 @@
       window.removeEventListener('focus', onFocus);
     };
   });
+
+  // "Who are you?" (pick or type) is one screen past the landing: Back returns to the landing, not off the site.
+  const naming = $derived(store.phase === 'pick_name' || store.phase === 'name_entry');
+  $effect(() =>
+    naming
+      ? openBackLayer(() => {
+          if (store.phase === 'pick_name' || store.phase === 'name_entry') store.phase = 'landing';
+        })
+      : undefined,
+  );
 
   // Once the page knows who this browser is, the invite page IS the group (docs/features/web-group-page.md).
   // Keyed on the name, so "Not you?" followed by a different name starts a fresh group store.

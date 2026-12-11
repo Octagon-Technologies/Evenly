@@ -29,6 +29,10 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
   8px, 32px corners, a 36×5 handle, a centred 17px title, content, then the full-width primary button. No
   close ✕ (the app dropped it). Where the app pushes a screen instead (expense detail, add/edit expense),
   the web uses `components/Screen.svelte` with the app's top bar.
+- **The phone's Back steps out of a layer, not off the site** (`lib/back.ts`, 2026-12-07). `Sheet`, `Screen`
+  and `ImageViewer` each own one history entry while mounted, so a new overlay gets this for free only if it
+  is built from them. Anything else that acts like a screen (the Balances tab, Join's "who are you?") calls
+  `openBackLayer` from an `$effect`. Never `pushState` directly: the stack and the entries must stay paired.
 
 **The bill page (`/b/`) is still one bill, one job.** Spec §9 holds for the claim screens: one bill's
 lines, its claims and its payments, until the link is revoked or the bill is deleted. If you are adding a
