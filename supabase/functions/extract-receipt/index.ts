@@ -54,9 +54,8 @@
 //      has real headroom, and a `max_tokens` stop is treated as a failed pass.
 //
 // THE MODEL DOES NO ARITHMETIC (2026-08-08). It transcribes the receipt; `billMath.ts` adds it up and
-// checks the sum against the PRINTED grand total. Where the two disagree the model gets one verify turn:
-// it is shown our working and asked to correct its READINGS, never to adjust a figure so the sum comes
-// out. Two defects came from ignoring this — a dollars->cents rescale the model did by truncation, and a
+// checks the sum against the PRINTED grand total. Where the two disagree there is no re-read: a subtotal
+// filed as a charge is relabeled in code, and any other gap goes straight to the escalation tier. Two defects came from ignoring this — a dollars->cents rescale the model did by truncation, and a
 // schema field defined as the sum of its own siblings, which turned the validation gate into a check of
 // the model against itself. See contract.ts and billMath.ts.
 
@@ -71,8 +70,8 @@ import {
 import {
   type BillMath,
   computeBill,
-  describeDiscrepancy,
   fmt,
+  relabelDoubleCountedSubtotals,
 } from "./billMath.ts";
 import {
   isUsableSummary,
@@ -120,16 +119,8 @@ interface Pass {
   receipt: Receipt | null;
   truncated: boolean;
   usage: { inputTokens: number; outputTokens: number };
-  /** The raw tool_use, replayed verbatim as the assistant turn when we ask the model to re-read. */
-  toolUseId: string | null;
+  /** The tool input verbatim, stored in the ledger for diagnosis. */
   rawInput: unknown;
-}
-
-/** The follow-up turn: the model's own draft handed back with our arithmetic over it. See billMath.ts. */
-interface VerifyTurn {
-  toolUseId: string | null;
-  toolInput: unknown;
-  feedback: string;
 }
 
 /**
@@ -431,6 +422,7 @@ Deno.serve(async (req) => {
   const timing = new ScanTiming(scanStartedAt);
 
   const tiersUsed: string[] = [];
+  let subtotalRelabeled = false;
   let totalInputTokens = 0;
   let totalOutputTokens = 0;
   let totalCostMicros = 0;
@@ -478,6 +470,7 @@ Deno.serve(async (req) => {
       outcome,
       tiers_used: tiersUsed,
       is_fallback: tiersUsed.length > 1,
+      subtotal_relabeled: subtotalRelabeled,
       input_tokens: totalInputTokens,
       output_tokens: totalOutputTokens,
       cost_micros: totalCostMicros,
@@ -527,9 +520,7 @@ Deno.serve(async (req) => {
   // additionally gated by the org-wide circuit breaker.
   let lastReceipt: Receipt | null = null;
   let lastMath: BillMath | null = null;
-  // The tool input, verbatim, behind whichever reading we ended up keeping — including a verify turn's
-  // correction. This is what gets stored for diagnosis, so it must track the KEPT draft, not the last one
-  // the model happened to produce.
+  // The tool input, verbatim, behind the reading we ended up keeping. Stored for diagnosis.
   let lastRawDraft: unknown = null;
   let lastError: string | null = null;
   // Set when a tier's call fails in a way retrying (the next tier, or the client hitting "try again")
@@ -597,61 +588,24 @@ Deno.serve(async (req) => {
       continue;
     }
 
-    // ── The verify turn ────────────────────────────────────────────────────────────────────────
+    // ── Reconcile, with no re-read ───────────────────────────────────────────────────────────────
     // We add the transcription up (billMath.ts) and compare it against the grand total PRINTED on the
-    // receipt. Those are two independent quantities: one is our arithmetic over the model's readings, the
-    // other is a number the model only copied. The model cannot bring them into agreement by computing
-    // differently, because it does not compute either of them.
-    //
-    // When they disagree, something was misread — so before paying for a stronger model, show this one our
-    // working and let it look again. It is being asked to fix a READING, which is its job, not to fix a
-    // sum, which is ours. One turn only: a model that has looked twice and still disagrees is not going to
-    // converge by looking a third time, and the escalation tier below is the better spend.
+    // receipt. Until 2026-12-11 a mismatch got one re-read by the same model before escalating. Of the 13
+    // scans that ever got one, 3 (one receipt, three scans) were rescued and 10 escalated anyway, so it
+    // mostly cost ~4s on every slow scan. The escalation tier's own re-read never rescued one at all. The
+    // commonest mismatch is now repaired in code instead: a printed subtotal filed as a charge.
     let receipt = pass.receipt;
     let math = computeBill(receipt);
-    let rawDraft: unknown = pass.rawInput;
-    if (!math.reconciles && hasAmounts(receipt)) {
-      console.warn(
-        `extract-receipt: ${tier.name} does not reconcile ` +
-          `(computed=${fmt(math.computedTotal)}, printed=${fmt(math.printedTotal)}, ` +
-          `residual=${fmt(math.residual)}); asking it to re-read`,
+    const rawDraft: unknown = pass.rawInput;
+    const repaired = relabelDoubleCountedSubtotals(receipt, math);
+    if (repaired) {
+      console.info(
+        `extract-receipt: ${tier.name} filed a subtotal as a charge; relabeled ` +
+          `(computed=${fmt(math.computedTotal)}, printed=${fmt(math.printedTotal)})`,
       );
-      try {
-        const retry = await timing.time(tier.name, tier.model, "verify", () =>
-          extractWithModel(apiKey, pages, tier, {
-            toolUseId: pass.toolUseId,
-            toolInput: pass.rawInput,
-            feedback: describeDiscrepancy(receipt, math),
-          })
-        );
-        tiersUsed.push(`${tier.name}:verify`);
-        totalInputTokens += retry.usage.inputTokens;
-        totalOutputTokens += retry.usage.outputTokens;
-        totalCostMicros += tokenCostMicros(tier.model, retry.usage.inputTokens, retry.usage.outputTokens);
-
-        if (retry.receipt && !retry.truncated) {
-          const retryMath = computeBill(retry.receipt);
-          // Keep the second reading ONLY if it is genuinely closer to the printed total. A model that
-          // "corrects" itself further away has started inventing, and the first reading is the honest one.
-          // An equal residual is not an improvement either — it means nothing was found, and the first
-          // reading is the one that was not made under pressure to change something.
-          if (Math.abs(retryMath.residual) < Math.abs(math.residual)) {
-            console.info(
-              `extract-receipt: ${tier.name} verify turn improved the read ` +
-                `(${fmt(math.residual)} -> ${fmt(retryMath.residual)})`,
-            );
-            receipt = retry.receipt;
-            math = retryMath;
-            rawDraft = retry.rawInput;
-          } else {
-            console.info(`extract-receipt: ${tier.name} verify turn did not improve; keeping the first read`);
-          }
-        }
-      } catch (e) {
-        // The verify turn is an improvement, never a dependency: a failure here leaves the first reading
-        // exactly as it was and the scan continues to the gates below.
-        console.error(`extract-receipt: ${tier.name} verify turn failed: ${(e as Error).message}`);
-      }
+      subtotalRelabeled = true;
+      receipt = repaired;
+      math = computeBill(repaired);
     }
 
     lastReceipt = receipt;
@@ -815,24 +769,10 @@ async function extractWithModel(
   apiKey: string,
   pages: ReceiptPart[],
   tier: (typeof TIERS)[number],
-  verify?: VerifyTurn,
 ): Promise<Pass> {
-  // The first turn is always the photo + the transcription prompt. A verify turn appends the model's own
-  // tool_use and a tool_result carrying our arithmetic, so it re-reads the receipt with its previous
-  // answer in front of it instead of starting cold — a cold re-read reproduces the same misreading.
   const messages: unknown[] = [
     { role: "user", content: [...pages.map(pageBlock), { type: "text", text: EXTRACT_PROMPT }] },
   ];
-  if (verify && verify.toolUseId) {
-    messages.push({
-      role: "assistant",
-      content: [{ type: "tool_use", id: verify.toolUseId, name: RECEIPT_TOOL.name, input: verify.toolInput }],
-    });
-    messages.push({
-      role: "user",
-      content: [{ type: "tool_result", tool_use_id: verify.toolUseId, content: verify.feedback }],
-    });
-  }
 
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -865,7 +805,6 @@ async function extractWithModel(
       inputTokens: body.usage?.input_tokens ?? 0,
       outputTokens: body.usage?.output_tokens ?? 0,
     },
-    toolUseId: toolUse?.id ?? null,
     rawInput: toolUse?.input ?? null,
   };
 }

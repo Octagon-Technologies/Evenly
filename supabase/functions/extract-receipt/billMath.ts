@@ -10,8 +10,8 @@
 //
 //   1. The model transcribes items and the totals block.               (contract.ts)
 //   2. `computeBill` adds it up and compares against the PRINTED grand total.   (here)
-//   3. If they disagree, the model is shown this arithmetic and asked to re-read the receipt and correct
-//      its READINGS — never to adjust a number so the sum comes out right.      (index.ts, verify turn)
+//   3. If they disagree by exactly the item sum, a printed subtotal was filed as a charge; it is relabeled
+//      here (`relabelDoubleCountedSubtotals`). Any other gap escalates to the stronger model. (index.ts)
 //
 // Step 2 is unconditional and deterministic. Exposing it as a tool the model may choose to call would put
 // "does the math happen at all" in the model's hands; running it in code every time does not.
@@ -41,7 +41,7 @@ export interface BillMath {
   printedTotal: number;
   /** computedTotal − printedTotal. 0 is a clean read; anything else is a misread we have not explained. */
   residual: number;
-  /** Every printed subtotal, kept for the verify turn's diagnostics — never used to validate. */
+  /** Every printed subtotal, kept for diagnostics — never used to validate. */
   printedSubtotals: number[];
   reconciles: boolean;
 }
@@ -103,46 +103,46 @@ export function fmt(subunits: number): string {
   return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
 }
 
+/** Summary kinds that add to the bill and that a printed subtotal can be mis-filed as. */
+const ADDITIVE_KINDS = new Set<SummaryKind>(["other", "gratuity", "tip"]);
+
+/** Subset search is 2^n; a real totals block has a handful of additive lines, so past this we don't guess. */
+const MAX_RELABEL_CANDIDATES = 12;
+
 /**
- * The verify turn's message: our arithmetic, written out line by line, and the gap it leaves.
+ * Repairs the one misread that is provable from the receipt's own printed numbers: a subtotal line (a
+ * "SUBTOTAL", or section totals like "FOOD" + "BEVERAGES") filed as an additive charge, which counts the
+ * items twice. Returns the receipt with the smallest set of such lines relabeled `subtotal`, or null.
  *
- * Deliberately shows the model the WORKING and not just the verdict — it has to be able to see which
- * reading to go back to, and a bare "these don't match" gives it nowhere to look. Equally deliberately, it
- * never suggests a number: the failure mode of a model told "you are 9.50 short" is to put 9.50 somewhere,
- * which is the fabrication that a self-consistent-but-wrong draft is made of.
+ * It fires only when two independent agreements hold: the gap to the printed grand total equals our sum of
+ * the item lines, and some additive summary lines add up to that same item sum. The items, the lines, and
+ * the printed total are three separately transcribed figures, so this is not a gate of the model against
+ * itself. It never changes an amount and never touches an item, tax, or discount. Before this existed the
+ * pipeline paid a re-read and an escalation (about 10s) to reach the same answer (New Delhi, 2026-12-11).
  */
-export function describeDiscrepancy(receipt: Receipt, math: BillMath): string {
-  const items = (receipt.items ?? [])
-    .map((it) => `  ${fmt(it.line_total_subunits)}  ${it.label}${it.quantity > 1 ? ` (qty ${it.quantity})` : ""}`)
-    .join("\n");
+export function relabelDoubleCountedSubtotals(receipt: Receipt, math: BillMath): Receipt | null {
+  if (math.reconciles || math.printedTotal <= 0 || math.itemSum <= 0) return null;
+  if (Math.abs(math.residual - math.itemSum) > RECONCILE_TOLERANCE_SUBUNITS) return null;
 
-  const extraLine = (label: string, v: number, sign = "+") => (v ? `  ${sign} ${fmt(v)}  ${label}\n` : "");
+  const summary = receipt.summary ?? [];
+  const candidates = summary
+    .map((l, i) => (ADDITIVE_KINDS.has(l.kind) && l.amount_subunits > 0 ? i : -1))
+    .filter((i) => i >= 0);
+  if (candidates.length === 0 || candidates.length > MAX_RELABEL_CANDIDATES) return null;
 
-  const printedTotalNote = math.printedTotal > 0
-    ? `You transcribed the printed grand total as ${fmt(math.printedTotal)}.`
-    : "You did not record a line of kind \"total\", so there is nothing to check this against.";
+  let best: number[] | null = null;
+  for (let mask = 1; mask < 1 << candidates.length; mask++) {
+    const picked = candidates.filter((_, bit) => mask & (1 << bit));
+    if (best && picked.length >= best.length) continue;
+    const sum = picked.reduce((s, i) => s + summary[i].amount_subunits, 0);
+    if (Math.abs(sum - math.itemSum) <= RECONCILE_TOLERANCE_SUBUNITS) best = picked;
+  }
+  if (!best) return null;
 
-  return (
-    "I added up what you transcribed. I did the arithmetic, not you — these are your figures, summed:\n\n" +
-    `${items}\n` +
-    `  ${"-".repeat(28)}\n` +
-    `  ${fmt(math.itemSum)}  sum of the ${(receipt.items ?? []).length} item lines\n` +
-    extraLine("tax", math.extras.tax_subunits) +
-    extraLine("service charge / gratuity", math.extras.gratuity_subunits) +
-    extraLine("tip", math.extras.tip_subunits) +
-    extraLine("other charges", math.extras.other_subunits) +
-    extraLine("discount", math.extras.discount_subunits, "-") +
-    `  ${"-".repeat(28)}\n` +
-    `  ${fmt(math.computedTotal)}  what your figures come to\n\n` +
-    `${printedTotalNote} That is off by ${fmt(Math.abs(math.residual))}.\n\n` +
-    "Something was read wrong. Look at the receipt again and call record_receipt with a corrected " +
-    "transcription.\n\n" +
-    "Correct only what the image actually says. Check the digits you were least sure of, look for a " +
-    "priced line you skipped or recorded twice, a total-block line you left out, and a quantity or a " +
-    "decimal point in the wrong place. Do NOT invent a line, do NOT change an amount you can clearly " +
-    "read, and do NOT put the difference somewhere to make the sum come out — a receipt that balances " +
-    "because you adjusted it is worse than one that does not balance, because nothing downstream can " +
-    "tell that you did. If you look again and every figure really is what is printed, transcribe it " +
-    "again unchanged; the receipt itself may not add up, and that is a legitimate answer."
-  );
+  const relabel = new Set(best);
+  const repaired: Receipt = {
+    ...receipt,
+    summary: summary.map((l, i) => (relabel.has(i) ? { ...l, kind: "subtotal" as SummaryKind } : l)),
+  };
+  return computeBill(repaired).reconciles ? repaired : null;
 }

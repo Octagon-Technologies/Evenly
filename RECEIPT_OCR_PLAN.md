@@ -109,6 +109,10 @@ no longer need an answer.
 
 ## The verify turn — the model checks our arithmetic, not its own
 
+> **Removed 2026-12-11.** It rescued 3 of 13 scans (one receipt) and cost ~4s on the rest. A mismatch now
+> either relabels a subtotal filed as a charge (`relabelDoubleCountedSubtotals`) or escalates. See
+> `supabase/functions/extract-receipt/README.md`.
+
 `billMath.computeBill` runs on every scan, unconditionally. When our sum disagrees with the printed total,
 the model gets **one** follow-up turn: its own draft replayed as the assistant message, and a tool_result
 containing our working, line by line, and the size of the gap. It is asked to correct a **reading**, which
