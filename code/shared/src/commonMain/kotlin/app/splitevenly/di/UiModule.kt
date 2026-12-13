@@ -38,7 +38,6 @@ import app.splitevenly.ui.screen.home.HomeViewModel
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.ktor.client.HttpClient
-import kotlinx.coroutines.flow.map
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
@@ -75,7 +74,12 @@ val authModule =
             single<ReceiptStorage> { SupabaseReceiptStorage(get<SupabaseClient>()) }
             // Resilient receipt upload (D-22): token for the Storage REST PUT + the durable outbox manager.
             // Eager so leftover uploads from a prior session start draining on launch (the manager self-binds).
-            single<AccessTokenProvider> { AccessTokenProvider { get<SupabaseClient>().auth.currentSessionOrNull()?.accessToken } }
+            single<AccessTokenProvider> {
+                val client = get<SupabaseClient>()
+                AccessTokenProvider { owner ->
+                    client.auth.currentSessionOrNull()?.takeIf { owner == null || it.user?.id == owner }?.accessToken
+                }
+            }
             single(createdAtStart = true) {
                 ReceiptUploadManager(
                     uploadDao = get(),
@@ -100,7 +104,7 @@ val authModule =
                     dao = get<EvenlyDatabase>().feedbackOutboxDao(),
                     http = FeedbackHttp(get<HttpClient>(), accessTokenProvider = get()),
                     connectivity = get<ConnectivityObserver>().status,
-                    signedIn = get<AuthSession>().currentUserId.map { it != null },
+                    currentUser = get<AuthSession>().currentUserId,
                 )
             }
             // Server-side invite-token resolution for cross-device join (F7).

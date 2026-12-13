@@ -2,6 +2,8 @@ package app.splitevenly.data.remote.supabase
 
 import app.splitevenly.core.error.AppError
 import app.splitevenly.core.error.AppResult
+import androidx.room.immediateTransaction
+import androidx.room.useWriterConnection
 import app.splitevenly.core.time.ServerClock
 import app.splitevenly.core.time.nowEpochMillis
 import app.splitevenly.data.db.EvenlyDatabase
@@ -752,7 +754,11 @@ class SyncEngine(
     suspend fun <T> closeForSignOut(
         userId: String,
         block: suspend () -> T,
-    ): T = gate.closeForSignOut(userId, block)
+    ): T = gate.closeForSignOut(userId) {
+        // Upload completion publishes a synced receipt before removing its queue row.
+        // Count and clear against one writer snapshot so neither side of that move can disappear.
+        db.useWriterConnection { writer -> writer.immediateTransaction { block() } }
+    }
 
     /** Reopen sync for [userId] — sign-out aborted, or the same account signed back in. */
     fun reopenSync(userId: String) = gate.reopen(userId)
@@ -768,11 +774,13 @@ class SyncEngine(
      * version check, so "clean" here means precisely "[push] would send nothing" — by construction now,
      * rather than because two hand-maintained lists happened to agree.
      */
-    suspend fun countPendingLocalWrites(): Int {
+    suspend fun countPendingLocalWrites(owner: String? = null): Int {
         val states = db.rowSyncStateDao()
         val expenseStates = db.expenseSyncStateDao().all().associateBy { it.expenseId }
         var pending = db.expenseDao().allForSync().count { expenseStates[it.id]?.syncedVersion != it.rowVersion }
         for (table in upsertTables) pending += table.countDirty(states)
+        pending += db.receiptUploadDao().all().count { owner == null || it.uploadedBy == owner }
+        pending += db.feedbackOutboxDao().pending().count { it.ownerUserId != null && (owner == null || it.ownerUserId == owner) }
         return pending
     }
 

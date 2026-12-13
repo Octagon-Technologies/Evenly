@@ -1,5 +1,6 @@
 package app.splitevenly.data.repository
 
+import app.splitevenly.core.id.UserId
 import app.splitevenly.core.time.nowEpochMillis
 import app.splitevenly.data.db.dao.FeedbackOutboxDao
 import app.splitevenly.data.db.entity.FeedbackOutboxEntity
@@ -15,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -48,7 +50,7 @@ class FeedbackOutbox(
      * coming to flush it. Without this the screen's "sign in again and this sends automatically" would
      * be false.
      */
-    signedIn: Flow<Boolean>,
+    private val currentUser: StateFlow<UserId?>,
     private val clock: Clock = Clock.System,
     private val versionLabel: () -> String = ::appVersionLabel,
     // App-lifetime by default, exactly like ReceiptUploadManager's. Injectable only so tests can put the
@@ -66,7 +68,7 @@ class FeedbackOutbox(
             }
         }
         scope.launch {
-            signedIn.distinctUntilChanged().collect { yes -> if (yes) drain() }
+            currentUser.collect { if (it != null) drain() }
         }
     }
 
@@ -85,6 +87,7 @@ class FeedbackOutbox(
         val row =
             FeedbackOutboxEntity(
                 id = newId(),
+                ownerUserId = currentUser.value?.value ?: return FeedbackOutcome.NeedsSignIn,
                 type = type.wire,
                 category = category.wire,
                 message = draft.message.trim(),
@@ -135,7 +138,10 @@ class FeedbackOutbox(
     }
 
     private suspend fun drainLocked() {
+        val owner = currentUser.value?.value ?: return
         for (row in dao.pending()) {
+            if (row.ownerUserId != owner) continue
+            if (currentUser.value?.value != owner) return
             when (send(row)) {
                 is FeedbackPostResult.Accepted -> {
                     dao.delete(row.id)
@@ -159,6 +165,7 @@ class FeedbackOutbox(
 
     private suspend fun send(row: FeedbackOutboxEntity): FeedbackPostResult =
         http.post(
+            owner = requireNotNull(row.ownerUserId),
             type = row.type,
             category = row.category,
             message = row.message,

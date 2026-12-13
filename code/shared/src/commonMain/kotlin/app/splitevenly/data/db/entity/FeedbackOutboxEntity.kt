@@ -14,10 +14,8 @@ import androidx.room.PrimaryKey
  * §4.4 asks for submission to be offline-tolerant by name. A row here survives process death and reboot;
  * a coroutine holding the text does not.
  *
- * **No `user_id` column, on purpose.** The server reads identity from the bearer token at send time, and
- * the sign-out wipe clears this table, so a queued ticket can never be flushed under a different
- * account's session. Storing the author here would create exactly that possibility and add a second
- * place for it to be wrong.
+ * The owner only selects which session may send a row. The server still derives the author from
+ * that session's token. Null marks an upgraded draft with no provable owner. Never send it.
  *
  * On success the row is deleted. The table therefore only ever holds work that is pending or failing.
  */
@@ -40,4 +38,6 @@ data class FeedbackOutboxEntity(
     /** Bounded by `FeedbackOutbox.MAX_ATTEMPTS` so a permanently failing row cannot retry forever. */
     @ColumnInfo(name = "attempts")
     val attempts: Int = 0,
+    @ColumnInfo(name = "owner_user_id")
+    val ownerUserId: String? = null,
 )

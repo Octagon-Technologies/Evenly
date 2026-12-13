@@ -48,7 +48,11 @@ class UpgradeTest {
                         if (version >= 9) assertEquals(1L, db.expenseSyncStateDao().all().single().syncedVersion)
                         if (version >= 11) assertEquals(2400L, db.expenseItemDao().getByExpense("expenses").single().lineTotalSubunits)
                         if (version >= 17) assertEquals(1234L, db.rowSyncStateDao().forTable("members").single().syncedHash)
-                        if (version >= 30) assertEquals("draft", db.feedbackOutboxDao().pending().single().message)
+                        if (version >= 30) {
+                            val draft = db.feedbackOutboxDao().pending().single()
+                            assertEquals("draft", draft.message)
+                            if (version < 39) assertEquals(null, draft.ownerUserId)
+                        }
                     } finally {
                         db.close()
                     }

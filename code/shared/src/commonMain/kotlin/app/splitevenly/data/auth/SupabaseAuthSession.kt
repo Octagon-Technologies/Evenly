@@ -333,21 +333,22 @@ class SupabaseAuthSession(
         val engine = syncEngine
         if (userId != null && engine != null) {
             val pushed = if (discardUnsynced) null else engine.push(userId)
-            val question =
+            val question = try {
                 engine.closeForSignOut(userId) {
-                    // Inside the fence: no push, pull or wipe can interleave with either statement.
-                    val pending =
-                        if (discardUnsynced) 0 else pendingWritesOrUnknown { engine.countPendingLocalWrites() }
-                    val question = unsyncedChangesFor(pending, saveBlockerOf(pushed))
-                    // Best-effort: a failure here must not strand the user signed-in-but-wiped. Room is a
-                    // cache of server truth, so the worst case is a stale row that the next account's pull
-                    // overwrites — whereas refusing to sign out because a DELETE failed is a dead end.
-                    if (question == null) {
-                        runCatching { signOutWipeDao?.wipeSignedOutAccount() }
+                    val pending = if (discardUnsynced) 0 else pendingWritesOrUnknown { engine.countPendingLocalWrites(userId) }
+                    val warning = unsyncedChangesFor(pending, saveBlockerOf(pushed))
+                    if (warning == null) {
+                        signOutWipeDao?.wipeSignedOutAccount(userId)
                         engine.hydration.forget(userId)
                     }
-                    question
+                    warning
                 }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                engine.reopenSync(userId)
+                throw cancelled
+            } catch (_: Exception) {
+                unsyncedChangesFor(PENDING_UNKNOWN, saveBlockerOf(pushed))
+            }
             if (question != null) {
                 // Nothing was touched and the user is still signed in, so sync has to resume — otherwise
                 // "Stay signed in" leaves them with a device that never syncs again.

@@ -10,7 +10,11 @@ internal val ledgerMigrations = (1 until 38).map { from ->
     object : Migration(from, 38) {
         override fun migrate(connection: SQLiteConnection) = connection.upgradeTo38(from)
     }
-}.toTypedArray()
+}.toTypedArray<Migration>() + object : Migration(38, 39) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE feedback_outbox ADD COLUMN owner_user_id TEXT")
+    }
+}
 
 private fun SQLiteConnection.upgradeTo38(from: Int) {
     if (from < 2) {

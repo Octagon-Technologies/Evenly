@@ -118,11 +118,10 @@ interesting case and is flagged here rather than left to be discovered: a row is
 **permanently refused** it. It is a work queue, not a record, and there is no tombstone for anyone to
 sync. Do not generalize the exemption to a table that is the only home of what it holds.
 
-**An unsent feedback ticket dies with the session.** `SignOutWipeDao` clears `feedback_outbox` with the
-rest of the account's cache. That is deliberate and asymmetric with the receipt outbox: keeping it would
-let the next account on the device flush a stranger's bug report under their own token, which is exactly
-what the edge function refuses to do server-side. `countPendingLocalWrites` does not see it either (it
-walks `SYNCED_TABLES`), so sign-out will not warn about one.
+**Outboxes are account-scoped.** Count all receipt and proof states plus owned feedback before
+sign-out. Hold the Room writer transaction across count and wipe. An explicit discard clears only the
+departing owner's jobs. Bind the token to that owner from a single auth session snapshot. Legacy
+feedback without an owner stays quarantined. Never assign it to the next person signing in.
 
 ## Making a group from one-time bills is a server move, not a Room write
 

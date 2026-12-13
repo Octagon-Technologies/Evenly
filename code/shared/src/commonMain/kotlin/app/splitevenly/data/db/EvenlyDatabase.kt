@@ -122,7 +122,7 @@ import kotlinx.coroutines.Dispatchers
         SupersededNoticeEntity::class,
         FeedbackOutboxEntity::class,
     ],
-    version = 38,
+    version = 39,
     exportSchema = true,
 )
 @ConstructedBy(EvenlyDatabaseConstructor::class)
