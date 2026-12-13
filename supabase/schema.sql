@@ -5307,7 +5307,7 @@ revoke all on function public.undo_web_expense_edit(text, text, text, bigint) fr
 -- Everything the web group page shows, in one read (the browser has no Supabase client, and an `in (...)`
 -- over hundreds of expense ids does not fit in a PostgREST query string). `remaining` is derived exactly
 -- as the client does it (`derivedRemainingForShare`): owed minus live allocations, and 0 for the payer's
--- own share. Newest 500 expenses; the page is a phone screen, not an export.
+-- own share. Include the same complete ledger as the oldest-first payment allocator.
 create or replace function public.web_group_snapshot(p_group_id text, p_user_id text)
 returns jsonb
 language sql
@@ -5318,7 +5318,7 @@ as $$
   with ex as (
     select * from public.expenses
      where group_id = p_group_id and deleted_at is null and status = 'ACTIVE'
-     order by expense_date desc, created_at desc limit 500
+     order by expense_date desc, created_at desc, id
   ), alloc as (
     select sa.share_id, sum(sa.applied_amount_subunits) as paid
       from public.settlement_allocations sa join public.settlements st on st.id = sa.settlement_id
@@ -5378,7 +5378,7 @@ as $$
                   order by pp.created_at desc limit 1))
                order by st.settled_at desc)
         from (select * from public.settlements where group_id = p_group_id and deleted_at is null
-               order by settled_at desc limit 300) st), '[]'::jsonb),
+               order by settled_at desc, id) st), '[]'::jsonb),
     'edits', coalesce((
       select jsonb_agg(jsonb_build_object('id', w.id, 'expenseId', w.expense_id, 'actorUserId', w.actor_user_id,
                'before', w.before, 'after', w.after, 'createdAt', w.created_at, 'undone', w.undone_at is not null)
