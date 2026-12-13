@@ -20,6 +20,7 @@
   import ExpenseForm from './ExpenseForm.svelte';
   import SettleSheet from './SettleSheet.svelte';
   import ImageViewer from '../../components/ImageViewer.svelte';
+  import { chooseProof } from '../../lib/proofAudience.ts';
   import { toProofFile, ProofImageError } from '../../lib/proofImage.ts';
 
   interface Props {
@@ -89,8 +90,10 @@
   }
 
   function addProof(p: GroupPayment) {
-    proofFor = p;
-    fileInput?.click();
+    chooseProof(() => {
+      proofFor = p;
+      fileInput?.click();
+    });
   }
 
   async function onProofPicked(file: File | undefined) {

@@ -10,11 +10,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import app.splitevenly.ui.components.ButtonVariant
+import app.splitevenly.ui.components.EvButton
+import app.splitevenly.ui.components.EvModalScaffold
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +45,34 @@ import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.theme.EvenlyTheme
 import coil3.compose.AsyncImage
 
+/** Both the inline picker and the history plus must explain the audience before picking a file. */
+@Composable
+internal fun proofPickerWithConsent(onChoose: () -> Unit): () -> Unit {
+    val show = remember { mutableStateOf(false) }
+    if (show.value) {
+        val c = EvenlyTheme.colors
+        val cancel = { show.value = false }
+        EvModalScaffold(onDismiss = cancel) {
+            Text("Share a screenshot?", color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Everyone in this group can see it, including people who join later. " +
+                    "Anyone with the image link can open it. Hide bank details before sharing.",
+                color = c.ink2,
+                fontSize = 15.sp,
+            )
+            Spacer(Modifier.height(20.dp))
+            EvButton("Choose screenshot", {
+                show.value = false
+                onChoose()
+            })
+            Spacer(Modifier.height(10.dp))
+            EvButton("Cancel", cancel, variant = ButtonVariant.Dismiss)
+        }
+    }
+    return { show.value = true }
+}
+
 /**
  * "Add a screenshot" on a payment sheet (docs/features/payment-proof.md). A big labelled tile rather than
  * an icon, so nobody misses it; optional, so the record button never waits on it. [imageModel] is the
@@ -53,6 +88,7 @@ fun PaymentProofTile(
 ) {
     val c = EvenlyTheme.colors
     val shape = RoundedCornerShape(14.dp)
+    val choose = proofPickerWithConsent(onPick)
     val has = imageModel != null
     val dash = c.border
     Row(
@@ -71,7 +107,7 @@ fun PaymentProofTile(
                         )
                     }
                 },
-            ).clickable(onClick = onPick)
+            ).clickable(onClick = choose)
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -99,7 +135,7 @@ fun PaymentProofTile(
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                if (has) "$otherName sees it with the payment. Tap to change it." else "So $otherName can see it went through",
+                if (has) "The whole group can see it. Tap to change it." else "Visible to $otherName and the whole group.",
                 color = c.ink2,
                 fontSize = 12.sp,
             )
@@ -154,6 +190,7 @@ fun PaymentProofThumb(
         }
 
         onAdd != null -> {
+            val choose = proofPickerWithConsent(onAdd)
             val dash = c.blueText
             Box(
                 box
@@ -166,7 +203,7 @@ fun PaymentProofThumb(
                     }.semantics {
                         contentDescription = "Add a screenshot"
                         role = Role.Button
-                    }.clickable(onClick = onAdd),
+                    }.clickable(onClick = choose),
                 contentAlignment = Alignment.Center,
             ) { EvIcon(EvIcons.Plus, size = 14.dp, tint = c.blueText) }
         }

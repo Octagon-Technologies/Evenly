@@ -92,3 +92,22 @@ test('prerendered help pages carry their text, canonical and parseable JSON-LD',
     assert.ok(body.includes(firstStep) || body.includes(plain(a.sections[0].steps[0]).slice(0, 30)), `${a.slug} step text`);
   }
 });
+
+test('a payment screenshot discloses the whole group and the image link before upload', () => {
+  const note = ARTICLES.find((a) => a.slug === 'add-a-payment-screenshot')!.notes![0].body.join(' ');
+  assert.match(note, /everyone in (this|the) group/i);
+  assert.match(note, /anyone with the image link/i);
+  assert.doesNotMatch(note, /only the other person/i);
+});
+
+test('cancelling the audience warning never opens the file picker', async () => {
+  const { chooseProof } = await import('../src/lib/proofAudience.ts');
+  let opens = 0;
+  chooseProof(() => opens++, (message) => {
+    assert.match(message, /including people who join later/);
+    return false;
+  });
+  assert.equal(opens, 0);
+  chooseProof(() => opens++, () => true);
+  assert.equal(opens, 1);
+});

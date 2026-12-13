@@ -69,10 +69,13 @@ data class ShareBillLinkState(
     val revoked: Boolean,
     val busy: Boolean = false,
     val itemCount: Int = 0,
-    /** [url] is the group's invite link (a group bill): friends land on the web group page, not this bill alone. */
-    val groupLink: Boolean = false,
 ) {
-    val live: Boolean get() = exists && !revoked
+    val live: Boolean
+        get() {
+            val path = url?.substringAfter("://")?.substringAfter('/', "") ?: return false
+            return exists && !revoked && qrReady && !busy &&
+                (path.startsWith("b/") || path.startsWith("s/")) && path.substringAfter('/').isNotBlank()
+        }
 
     /** An even or by-amount bill (a quick split's usual case): friends see their share, there is nothing to pick. */
     val sharesOnly: Boolean get() = itemCount == 0
@@ -82,9 +85,8 @@ data class ShareBillLinkState(
  * "Let everyone claim" — the QR the payer holds up at the table (WEB_CLAIM_SPEC.md §3.9.3).
  *
  * **The QR is primary.** Holding up a screen beats messaging eleven people who are standing up to leave.
- * A group bill's QR and link are the group's invite link (owner's call, 2026-12-07, superseding §2.9's
- * "two different links"): friends open the web group page and pick the bill under "Needs your pick". A
- * one-time split has no group page, so it keeps its own per-bill `/s/` link that opens straight onto it.
+ * A group bill uses its own confirmed /b/ link. A one-time split uses /s/. The /j/ invitation
+ * belongs in group settings because it also grants access to the rest of the ledger.
  *
  * The link sits under the QR as text with a copy button, for anyone who isn't at the table to scan it.
  * DI-free.
@@ -137,11 +139,7 @@ fun BillShareLinkScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    if (state.groupLink) {
-                        "Friends open the group in their browser, tap their name, and pick from Needs your pick. No app or account needed."
-                    } else {
-                        "Friends open the bill in their browser and tap their name. No app or account needed."
-                    },
+                    "Friends open this bill in their browser and tap their name. No app or account needed.",
                     color = c.ink2,
                     fontSize = 13.5.sp,
                 )
@@ -154,7 +152,7 @@ fun BillShareLinkScreen(
                     // The slot is reserved from the first frame and the QR animates into it, so nothing
                     // below it jumps. The link and Share never wait for the QR: they only need the URL.
                     QrSlot(if (qrShown) state.url else null)
-                    if (state.url != null) {
+                    if (linkUsable && state.url != null) {
                         LinkRow(state.url, onCopyLink)
                     } else {
                         QrLoadingCaption()

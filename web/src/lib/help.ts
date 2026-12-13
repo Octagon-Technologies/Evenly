@@ -1,3 +1,5 @@
+import { PROOF_AUDIENCE } from './proofAudience.ts';
+
 /**
  * The help center's articles, in one table: the pages under `/help`, their `seo.ts` rows, their
  * JSON-LD and the sitemap check in `test/help.test.ts` all read from here.
@@ -340,7 +342,7 @@ export const ARTICLES: HelpArticle[] = [
       {
         heading: 'Who sees it?',
         body: [
-          'Only the other person in the payment. They are told it was added. It is optional and uploads in the background.',
+          PROOF_AUDIENCE,
         ],
       },
     ],
