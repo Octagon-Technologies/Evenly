@@ -389,8 +389,11 @@ class SupabaseAuthSession(
                 // call the client is making anyway. A user who never linked Apple, or a flaky Apple
                 // endpoint, must never block or fail the deletion countdown.
                 runCatching { callAppleEdgeFunction("apple-revoke-token", "{}") }
-                runCatching { client.auth.signOut() }
+                val departing = _currentUserId.value
                 _currentUserId.value = null
+                departing?.let { runCatching { pushController?.unregisterCurrentToken(it.value) } }
+                runCatching { secureStorage?.clear() }
+                runCatching { client.auth.signOut() }
                 purgeAt.asOk()
             },
             onFailure = { AppError.Unexpected(it).asErr() },

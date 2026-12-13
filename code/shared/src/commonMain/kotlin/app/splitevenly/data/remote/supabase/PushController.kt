@@ -6,7 +6,14 @@ import app.splitevenly.core.time.nowEpochMillis
 import app.splitevenly.platform.PushService
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.exception.PostgrestRestException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -29,7 +36,7 @@ data class DeviceTokenRow(
  *    sender can target it,
  *  - on every delivered push, pulls fresh data (the payload is a nudge; the DB is authoritative).
  *
- * Token upserts are best-effort (offline / unconfigured FCM just no-ops). The actual *sending* of a
+ * Token registration retries while the account remains current. The actual *sending* of a
  * push is a server/edge-function concern, out of the client's scope.
  */
 @OptIn(ExperimentalTime::class)
@@ -39,17 +46,29 @@ class PushController(
     private val client: SupabaseClient,
     private val clock: Clock = Clock.System,
 ) {
+    private val registrations = Mutex()
+
     fun bind(
         scope: CoroutineScope,
         currentUserId: StateFlow<UserId?>,
     ) {
-        // Register the current token whenever a user becomes known (sign-in / restored session).
+        // A new session or token cancels the old retry loop.
         scope.launch {
-            currentUserId.collect { uid -> if (uid != null) registerCurrentToken(uid.value) }
-        }
-        // Token rotations from the OS.
-        scope.launch {
-            pushService.tokenRefreshes.collect { token -> currentUserId.value?.let { upsert(it.value, token) } }
+            currentUserId.collectLatest { uid ->
+                if (uid == null) return@collectLatest
+                pushService.tokenRefreshes.onStart { emit("") }.collectLatest {
+                    registerInstallation(
+                        active = { currentUserId.value == uid },
+                        token = { (pushService.currentToken() as? AppResult.Ok)?.value },
+                        register = { token ->
+                            registrations.withLock {
+                                if (currentUserId.value == uid) upsert(uid.value, token) else Registration.Retry
+                            }
+                        },
+                        rotate = { pushService.deleteToken() },
+                    )
+                }
+            }
         }
         // A delivered push → pull the authoritative data (and let the UI's flows update).
         scope.launch {
@@ -57,23 +76,20 @@ class PushController(
         }
     }
 
-    private suspend fun registerCurrentToken(userId: String) {
-        when (val token = pushService.currentToken()) {
-            is AppResult.Ok -> token.value?.let { upsert(userId, it) }
-            is AppResult.Err -> Unit // FCM not available right now; a later token refresh will retry.
-        }
-    }
-
-    private suspend fun upsert(
-        userId: String,
-        token: String,
-    ) {
-        runCatching {
+    private suspend fun upsert(userId: String, token: String): Registration =
+        try {
             client.from("device_tokens").upsert(
                 DeviceTokenRow(id = token, userId = userId, platform = PLATFORM, updatedAt = clock.nowEpochMillis()),
             )
+            Registration.Saved
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: PostgrestRestException) {
+            // Never relax ownership RLS or transfer another account's token by ID.
+            if (e.code == "42501") Registration.Rotate else Registration.Retry
+        } catch (_: Exception) {
+            Registration.Retry
         }
-    }
 
     /**
      * Drop this device's `device_tokens` row for [userId], so notifications for the account that just
@@ -86,26 +102,52 @@ class PushController(
      * `PushController.bind`'s pull, which is the vector the sign-out fence exists to close.
      *
      * Must run while A's session can still authenticate the delete, i.e. before `client.auth.signOut()`.
-     * Best-effort like the rest of sign-out: a failure here self-heals at the next registration, and
+     * Best-effort like the rest of sign-out: a denied rebind requests a fresh provider token, and
      * refusing to sign out because a DELETE failed is a dead end. A hard delete is correct and
      * deliberate here — `device_tokens` is the one table `data/AGENTS.md` names as ephemeral,
      * non-financial data that carries no tombstone.
      */
     suspend fun unregisterCurrentToken(userId: String) {
-        val token = (pushService.currentToken() as? AppResult.Ok)?.value ?: return
-        runCatching {
-            client.from("device_tokens").delete {
-                filter {
-                    eq("id", token)
-                    // Scoped to the departing account as well as the token: if the row has somehow already
-                    // been claimed by whoever signs in next, it is theirs and must not be deleted.
-                    eq("user_id", userId)
+        registrations.withLock {
+            val token = (pushService.currentToken() as? AppResult.Ok)?.value
+            if (token != null) {
+                runCatching {
+                    client.from("device_tokens").delete {
+                        filter {
+                            eq("id", token)
+                            eq("user_id", userId)
+                        }
+                    }
                 }
             }
+            // Also retire the provider route, even if the database is offline.
+            pushService.deleteToken()
         }
     }
 
     private companion object {
         const val PLATFORM = "fcm"
+    }
+}
+
+internal enum class Registration { Saved, Rotate, Retry }
+
+internal suspend fun registerInstallation(
+    active: () -> Boolean,
+    token: suspend () -> String?,
+    register: suspend (String) -> Registration,
+    rotate: suspend () -> Unit,
+) {
+    var wait = 5_000L
+    while (active()) {
+        val current = token()
+        if (!active()) return
+        when (current?.let { register(it) } ?: Registration.Retry) {
+            Registration.Saved -> return
+            Registration.Rotate -> if (active()) rotate()
+            Registration.Retry -> Unit
+        }
+        delay(wait)
+        wait = (wait * 2).coerceAtMost(300_000L)
     }
 }
