@@ -206,7 +206,8 @@ who-had-what in the synced `item_claims` / `item_shares` tables; bill-level extr
 claiming is conflict-free and needs no CAS, unlike an expense edit.
 
 `BillRepositoryImpl.materializeShares` runs the pure `splitBill` engine (see `../domain/AGENTS.md`) and
-writes the resulting `shares` with **deterministic ids** (`"<expenseId>__<userId>"`), so every device
+uses the active bill roster for even tips. Reuse the existing paid ID after a guest moves, including
+on fresh pulls. Server shares are identity hints only. New rows use `"<expenseId>__<userId>"` so every device
 converges on identical rows and editing the menu re-derives *in place* — a price fix never disturbs a
 recorded claim or its settlement allocations. Shares for an itemized expense are a **local derived
 materialization**, not independently pushed. `BillRepositoryImpl.setClaim` (solo) and `.setPortion(portionId,

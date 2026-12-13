@@ -85,6 +85,67 @@ class BillRepositoryTest {
             .id
 
     @Test
+    fun wholeLineAfterBrowserSlotReplacesTheOriginalServing() = runTest {
+        val bill = newBill()
+        val salad = itemId(bill, "Caesar salad")
+        bills.setServings(bill, salad, listOf(listOf(bob)), bob)
+        bills.setPortion(bill, salad, "${salad}__all", listOf(bob, cara), 1, me)
+        assertEquals(mapOf("b" to 600L, "c" to 600L), owed(bill))
+        val rows = db.itemShareDao().getByExpense(bill.value).filter { it.deletedAt == null }
+        assertEquals(setOf("${salad}__slot0"), rows.map { it.portionId }.toSet())
+        bills.setPortion(bill, salad, "${salad}__all", emptyList(), 0, me)
+        assertTrue(owed(bill).isEmpty())
+    }
+
+    @Test
+    fun rosterChangeRepricesEvenTipInStoredShares() = runTest {
+        val bill = newBill(BillExtrasInput(tipSubunits = 1000, tipSplitMode = TipSplitMode.EVEN))
+        bills.setParticipant(bill, me, false)
+        bills.setParticipant(bill, bob, true)
+        bills.setClaim(bill, itemId(bill, "Caesar salad"), bob, 1)
+        bills.setClaim(bill, itemId(bill, "Margherita pizza"), bob, 2)
+        bills.setParticipant(bill, cara, true)
+        assertEquals(mapOf("b" to 5300L, "c" to 500L), owed(bill))
+        bills.setParticipant(bill, cara, false)
+        assertEquals(mapOf("b" to 5800L), owed(bill))
+    }
+
+    @Test
+    fun freshMaterializationAfterClaimKeepsThePaidGuestIdentity() = runTest {
+        val bill = newBill()
+        val id = "${bill.value}__guest"
+        db.memberDao().upsert(
+            app.splitevenly.data.db.entity.MemberEntity(
+                id = "old", groupId = group.value, userId = "guest", joinedAt = 1, createdAt = 1, updatedAt = 2,
+                placeholderClaimedBy = bob.value, placeholderClaimCompletedAt = 2,
+            ),
+        )
+        db.settlementDao().upsert(
+            app.splitevenly.data.db.entity.SettlementEntity(
+                id = "st", groupId = group.value, fromUserId = bob.value, toUserId = me.value,
+                paymentCurrency = "USD", paymentAmountSubunits = 1500, settledAt = 2, createdBy = me.value,
+                createdAt = 2, updatedAt = 2,
+            ),
+        )
+        db.settlementDao().upsertAllocation(
+            app.splitevenly.data.db.entity.SettlementAllocationEntity(
+                id = "allocation", settlementId = "st", groupId = group.value, shareId = id,
+                appliedAmountSubunits = 1500, appliedCurrency = "USD", createdAt = 2,
+            ),
+        )
+        val pizza = itemId(bill, "Margherita pizza")
+        bills.setClaim(bill, pizza, bob, 2)
+        repeat(2) {
+            val stored = db.shareDao().getByExpense(bill.value).single()
+            assertEquals(id, stored.id)
+            assertEquals(bob.value, stored.userId)
+            assertEquals(2100L, db.settlementDao().derivedRemainingForShare(stored.id))
+            bills.setClaim(bill, pizza, bob, 0)
+            bills.setClaim(bill, pizza, bob, 2)
+        }
+    }
+
+    @Test
     fun newBill_hasNoSharesUntilClaimed() =
         runTest {
             val bill = newBill()
@@ -128,6 +189,7 @@ class BillRepositoryTest {
                 )
             val pizza = itemId(bill, "Margherita pizza")
             val salad = itemId(bill, "Caesar salad")
+            bills.setParticipant(bill, bob, true)
             // me: pizza ×1 (1800) + salad (1200) = 3000 ; bob: pizza ×1 = 1800 ; subtotal 4800
             bills.setClaim(bill, pizza, me, 1)
             bills.setClaim(bill, salad, me, 1)

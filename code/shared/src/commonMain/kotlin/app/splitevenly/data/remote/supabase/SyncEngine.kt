@@ -153,6 +153,7 @@ class SyncEngine(
             db.itemClaimDao(),
             db.itemShareDao(),
             db.shareDao(),
+            db.billParticipantDao(),
         )
 
     // Serialize sync ops (#6): three independent triggers (debounced push, realtime pull, the 60s
@@ -637,7 +638,9 @@ class SyncEngine(
                     val billSourcesChanged =
                         freshExpenses.isNotEmpty() || freshItems.isNotEmpty() ||
                             freshClaims.isNotEmpty() || freshItemShares.isNotEmpty() || freshParticipants.isNotEmpty()
-                    if (billSourcesChanged) billMaterializer.rematerializeGroups(groupIds, Clock.System.nowEpochMillis())
+                    if (billSourcesChanged || shares.any { it.expenseId in itemizedExpenseIds } || allocations.isNotEmpty()) {
+                        billMaterializer.rematerializeGroups(groupIds, Clock.System.nowEpochMillis(), shares)
+                    }
                 },
             ).also { hydration.pullFinished(userId, it) }
         } ?: AppResult.Ok(Unit)

@@ -100,7 +100,7 @@ class BillRepositoryImpl(
 ) : BillRepository {
     // The bill's shares are a derived materialization of its items + claims + extras. The same derivation
     // runs from SyncEngine on pull (P0 #3), so it lives in a shared collaborator, not inline here.
-    private val materializer = BillMaterializer(expenseDao, expenseItemDao, itemClaimDao, itemShareDao, shareDao)
+    private val materializer = BillMaterializer(expenseDao, expenseItemDao, itemClaimDao, itemShareDao, shareDao, billParticipantDao)
 
     // The payer's half of the web claim flow. Null DAO => no web guest has changed anything, which is
     // the correct reading of an empty history rather than a failure.
@@ -543,6 +543,12 @@ class BillRepositoryImpl(
         val activeForItem = itemShareDao.getByExpense(expenseId.value).filter { it.itemId == itemId && it.deletedAt == null }
         val activeClaimsForItem = itemClaimDao.getByExpense(expenseId.value).filter { it.itemId == itemId && it.deletedAt == null }
 
+        // The whole-line picker edits the one physical serving, including a web slot or an
+        // old __all row. Keep the join RPC below for someone else's outstanding solo claim.
+        if (portionId == "${itemId}__all" && isSingleUnit(expenseId, itemId) && activeClaimsForItem.isEmpty()) {
+            val serving = if (quantity > 0) memberIds.distinct() else emptyList()
+            return setServings(expenseId, itemId, listOf(serving), addedBy)
+        }
         // Empty set or non-positive quantity removes the whole slice.
         if (targets.isEmpty() || quantity <= 0) {
             val ids = activeForItem.filter { it.portionId == portionId }.map { it.id }
@@ -706,6 +712,7 @@ class BillRepositoryImpl(
                 )
             }
         }
+        materializeShares(expense, now)
         return AppResult.Ok(Unit)
     }
 
