@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claim list: compact versions of option B</title>
+<style>
+  @font-face { font-family: 'IBM Plex Sans'; src: url('../web/public/fonts/IBMPlexSans-Regular.woff2') format('woff2'); font-weight: 400; }
+  @font-face { font-family: 'IBM Plex Sans'; src: url('../web/public/fonts/IBMPlexSans-SemiBold.woff2') format('woff2'); font-weight: 600; }
+  @font-face { font-family: 'IBM Plex Mono'; src: url('../web/public/fonts/IBMPlexMono-Regular.woff2') format('woff2'); font-weight: 400; }
+  :root {
+    --ink: #0b1220; --ink-2: #5b6577; --ink-3: #9aa3b2; --blue: #2563eb; --blue-tint: #eaf0fe;
+    --page: #ffffff; --surface: #f5f7fb; --border: #e3e7ef; --border-strong: #cfd5e1; --amber: #b7791f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eceff4; font-family: 'IBM Plex Sans', system-ui, sans-serif; color: var(--ink); }
+  header.top { max-width: 1760px; margin: 32px auto 8px; padding: 0 24px; }
+  header.top h1 { font-size: 26px; margin: 0 0 6px; }
+  header.top p { font-size: 16px; color: var(--ink-2); margin: 0; max-width: 860px; line-height: 1.45; }
+  .row { display: flex; gap: 28px; flex-wrap: wrap; max-width: 1760px; margin: 24px auto 48px; padding: 0 24px; }
+  .col { width: 393px; }
+  .col h2 { font-size: 18px; margin: 0 0 4px; }
+  .col .why { font-size: 14px; color: var(--ink-2); margin: 0 0 12px; line-height: 1.4; min-height: 78px; }
+  .phone { background: var(--page); border-radius: 28px; padding: 20px 16px 24px; box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.06); }
+  .sec { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; letter-spacing: .08em; color: var(--ink-2); margin: 0 4px 10px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; margin-bottom: 10px; }
+  .head { display: flex; align-items: center; gap: 12px; padding: 14px; min-height: 56px; }
+  .mark { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--border-strong); background: var(--page); display: grid; place-items: center; font-size: 13px; color: var(--ink-2); }
+  .mark--on { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .body { flex: 1; min-width: 0; }
+  .name { font-size: 17px; font-weight: 600; }
+  .amt { font-family: 'IBM Plex Mono', monospace; font-size: 17px; flex: none; }
+  .chev { flex: none; width: 16px; color: var(--ink-2); font-size: 14px; }
+  .need { font-size: 15px; color: var(--amber); font-weight: 500; margin-top: 4px; }
+  .case { font-size: 12px; color: var(--ink-3); margin: 0 6px 4px; letter-spacing: .02em; }
+
+  .av { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--page); color: var(--ink-2); font-size: 11px; font-weight: 600; display: inline-grid; place-items: center; }
+  .av--me { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .me { color: var(--blue); }
+  .more { color: var(--ink-2); font-weight: 500; white-space: nowrap; }
+
+  /* B1: names only, one line, then a count */
+  .b1 { margin-top: 5px; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+  .b1 .sep { color: var(--ink-3); font-weight: 400; margin: 0 6px; }
+
+  /* B2: small faces, one line, then a count */
+  .b2 { display: flex; align-items: center; gap: 10px; margin-top: 6px; white-space: nowrap; overflow: hidden; font-size: 15px; font-weight: 600; }
+  .b2 .p { display: inline-flex; align-items: center; gap: 5px; }
+  .b2 .av { width: 18px; height: 18px; font-size: 10px; }
+
+  /* B3: names up to 3; past that, a face stack and a count */
+  .b3 { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+  .b3 .sep { color: var(--ink-3); font-weight: 400; margin: 0 6px; }
+  .stack { display: flex; flex: none; }
+  .stack .av { width: 22px; height: 22px; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border-strong); margin-left: -6px; }
+  .stack .av:first-child { margin-left: 0; }
+  .stack .av--me { box-shadow: none; }
+
+  .note { font-size: 13px; color: var(--ink-2); margin: 14px 4px 0; line-height: 1.4; }
+  .note b { color: var(--ink); }
+
+  /* Read-only chips: transparent, so they always take the card's own colour, and a quiet grey outline */
+  .rc { display: flex; align-items: center; gap: 6px; margin-top: 7px; white-space: nowrap; overflow: hidden; }
+  .rc .c { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border: 1px solid rgba(11,18,32,.13); border-radius: 999px; background: transparent; font-size: 15px; font-weight: 600; color: var(--ink); flex: none; }
+  .rc .c--face { padding-left: 3px; }
+  .rc .c .av { width: 20px; height: 20px; font-size: 10px; background: transparent; }
+  .rc .c .av--me { background: var(--blue); }
+  .rc .c--more { color: var(--ink-2); font-weight: 500; }
+  /* B4: a tight stack of up to 3 faces, plain names, then a "+N more" chip */
+  .fn { display: flex; align-items: center; gap: 8px; margin-top: 7px; white-space: nowrap; overflow: hidden; }
+  .fn .fs { display: flex; flex: none; }
+  .fn .fs .av { width: 26px; height: 26px; font-size: 12px; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border-strong); margin-left: -10px; }
+  .fn .fs .av:first-child { margin-left: 0; }
+  .fn .fs .av--me { box-shadow: none; }
+  .card--open .fn .fs .av { border-color: var(--page); }
+  .fn .names { flex: none; font-size: 15px; font-weight: 600; color: var(--ink); }
+  .fn .names .cm { color: var(--ink-2); font-weight: 400; }
+  .fn .mc { flex: none; display: inline-flex; align-items: center; height: 26px; padding: 0 9px; border: 1px solid rgba(11,18,32,.13); border-radius: 999px; font-size: 14px; font-weight: 500; color: var(--ink-2); }
+  .wide { padding: 0 14px 12px 56px; margin-top: -8px; }
+  .wide .fn { margin-top: 0; }
+  .card--open { background: var(--page); border-color: var(--border-strong); }
+  .card--open .stack .av { border-color: var(--page); }
+  /* The open card's editable picker, for contrast: white, 44px, check when picked */
+  .pick { padding: 0 14px 14px 56px; }
+  .pick .q { font-size: 15px; margin-bottom: 8px; }
+  .pick .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pick .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px 0 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--page); font-size: 15px; font-weight: 600; box-shadow: 0 1px 2px rgba(11,18,32,.06); }
+  .pick .chip--on { background: var(--blue-tint); border-color: var(--blue); color: var(--blue); }
+  .pick .chip--on::after { content: '✓'; font-size: 13px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Option B, compact: never more than one line</h1>
+  <p style="margin-bottom:8px"><b style="color:var(--ink)">New:</b> B4, the first two phones: three overlapping faces, plain names, and a "+N more" chip, beside the price and then under it. The two "B1 as chips" phones follow it.</p>
+  <p>B's open name tags, without the border or background, reworked so a dish shared by 15 people takes the same height as one eaten by one. All three cap the names at a single line and say how many are left. Tapping the card still opens the full "Who shared this?" list, so nobody is hidden for long. Each phone shows the same six dishes: one person, three people with you, six people, 15 people with you, the whole table, and an unclaimed dish.</p>
+</header>
+
+<div class="row" id="row"></div>
+
+<script>
+// Same six dishes in every phone, so the options compare line for line.
+const DISHES = [
+  { case: '1 person', name: 'Chicken', amt: '$18.00', people: ['Mary'] },
+  { case: '3 people, with you (opened)', name: 'Garlic naan', amt: '$9.00', people: ['You', 'Joy', 'Andrew'], open: true },
+  { case: '6 people', name: 'Samosa platter', amt: '$12.00', people: ['Joy', 'Andrew', 'Mary', 'Steve', 'Bob', 'Wilson'] },
+  { case: '15 people, with you', name: 'Biryani for the table', amt: '$45.00', people: ['You', 'Joy', 'Andrew', 'Mary', 'Steve', 'Bob', 'Wilson', 'Purity', 'Kim', 'Lee', 'Ann', 'Tom', 'Ivy', 'Max', 'Zoe'], everyone: false },
+  { case: 'everyone on the bill (15)', name: 'Water for the table', amt: '$15.00', people: ['You', 'Joy', 'Andrew', 'Mary', 'Steve', 'Bob', 'Wilson', 'Purity', 'Kim', 'Lee', 'Ann', 'Tom', 'Ivy', 'Max', 'Zoe'], everyone: true },
+  { case: 'unclaimed', name: 'Mango lassi', amt: '$6.00', people: [] },
+];
+
+const av = (n) => `<span class="av${n === 'You' ? ' av--me' : ''}">${n === 'You' ? 'P' : n[0]}</span>`;
+const nm = (n) => `<span${n === 'You' ? ' class="me"' : ''}>${n}</span>`;
+
+// How many names fit on the one line is measured in the real build; here it is fixed per option.
+const OPTIONS = [
+  {
+    id: 'B4', title: 'B4 · Faces, then names',
+    why: 'Up to 3 faces, big and tightly overlapped, then the names as plain text with no chips. Whoever does not fit goes into one quiet "+N more" chip at the end.',
+    render(d) {
+      const stack = `<span class="fs">${d.people.slice(0, 3).map(av).join('')}</span>`;
+      const names = d.people.map((n, i) => `<span class="nn">${i ? '<span class="cm">, </span>' : ''}${nm(n)}</span>`).join('');
+      return `<div class="fn">${stack}<span class="names">${names}</span><span class="mc"></span></div>`;
+    },
+    note: '<b>Faces show the group, names say who.</b> Beside a price there is room for about two names, so most shared dishes end in a "+N more" chip; opening the card shows everyone.',
+  },
+  {
+    id: 'B4w', title: 'B4 · full width',
+    wide: true,
+    why: 'B4 with the people line moved under the price, so it uses the whole card width instead of the gap beside the price. Same faces, names and chip.',
+    render(d) {
+      const stack = `<span class="fs">${d.people.slice(0, 3).map(av).join('')}</span>`;
+      const names = d.people.map((n, i) => `<span class="nn">${i ? '<span class="cm">, </span>' : ''}${nm(n)}</span>`).join('');
+      return `<div class="fn">${stack}<span class="names">${names}</span><span class="mc"></span></div>`;
+    },
+    note: '<b>Three or four names fit</b> before the chip, so most dishes show everyone. The price and chevron stay where they are.',
+  },
+  {
+    id: 'B1', title: 'B1 · Names only',
+    why: 'Drop the faces. Bold black names, a light dot between people, and "+12" once the line is full. The fewest pixels, and nothing about it looks like a button.',
+    render(d) {
+      const fit = 3;
+      const shown = d.people.slice(0, fit).map(nm).join('<span class="sep">·</span>');
+      const rest = d.people.length - fit;
+      return `<div class="b1">${shown}${rest > 0 ? `<span class="sep">·</span><span class="more">+${rest}</span>` : ''}</div>`;
+    },
+    note: '<b>Best for dense bills.</b> Loses the faces that help you spot yourself, so "You" stays blue.',
+  },
+  {
+    id: 'B1c', title: 'B1 as chips · names only',
+    why: 'B1 inside chips. No fill, so each chip is the card\'s own colour (white when the card is open), and a soft grey outline. "+12" is a chip too, in grey. One line, then the count.',
+    render(d) {
+      return `<div class="rc">${d.people.map((n) => `<span class="c">${nm(n)}</span>`).join('')}<span class="c c--more"></span></div>`;
+    },
+    note: '<b>Short and calm.</b> Two or three names fit beside a price, depending on length. The chips are 28px and flat; the ones you tap are 44px, white, shadowed and get a check, so the two never look alike.',
+  },
+  {
+    id: 'B1cf', title: 'B1 as chips · with faces',
+    why: 'The same chips with each person\'s initial, closest to the B you liked. Faces cost width, so one or two names fit before the count.',
+    render(d) {
+      return `<div class="rc">${d.people.map((n) => `<span class="c c--face">${av(n)}${nm(n)}</span>`).join('')}<span class="c c--more"></span></div>`;
+    },
+    note: '<b>Most like B.</b> Easier to spot yourself (the blue face), at the cost of one name per line.',
+  },
+  {
+    id: 'B2', title: 'B2 · Small faces, one line',
+    why: 'B as you liked it, with 18px faces and tighter gaps, cut off after what fits on one line with "+13 more". Keeps the look of B for the common 1 to 3 person dish.',
+    render(d) {
+      const fit = 2;
+      const shown = d.people.slice(0, fit).map((n) => `<span class="p">${av(n)}${nm(n)}</span>`).join('');
+      const rest = d.people.length - fit;
+      return `<div class="b2">${shown}${rest > 0 ? `<span class="more">+${rest} more</span>` : ''}</div>`;
+    },
+    note: '<b>Closest to B.</b> Faces cost room, so only two names fit beside a price; big dishes lean on the count.',
+  },
+  {
+    id: 'B3', title: 'B3 · Names, then a group',
+    why: 'Up to 3 people, plain names as in B1. Past that, it stops listing and says what the group is: a face stack plus "6 people", "You + 14 others", or "Everyone" when the whole table shared it.',
+    render(d) {
+      if (d.people.length <= 3) return `<div class="b3"><span>${d.people.map(nm).join('<span class="sep">·</span>')}</span></div>`;
+      const stack = `<span class="stack">${d.people.slice(0, 3).map(av).join('')}</span>`;
+      const me = d.people.includes('You');
+      let txt;
+      if (d.everyone) txt = `Everyone <span class="more">(${d.people.length})</span>`;
+      else if (me) txt = `<span class="me">You</span> <span class="more">+ ${d.people.length - 1} others</span>`;
+      else txt = `${d.people.length} people`;
+      return `<div class="b3">${stack}<span>${txt}</span></div>`;
+    },
+    note: '<b>Answers the real question</b> on big dishes ("am I on it?") instead of a list nobody reads. "Everyone" makes table-wide items obvious.',
+  },
+];
+
+const row = document.getElementById('row');
+for (const o of OPTIONS) {
+  const cards = DISHES.map((d) => {
+    const who = d.people.length ? o.render(d) : '<div class="need">No one yet</div>';
+    const wideWho = o.wide && d.people.length;
+    const pick = d.open ? `<div class="pick"><div class="q">Who shared this?</div><div class="chips">${['You', 'Joy', 'Andrew', 'Mary'].map((n) => `<span class="chip${d.people.includes(n) ? ' chip--on' : ''}">${av(n)}${n}</span>`).join('')}</div></div>` : '';
+    return `<div class="case">${d.case}</div><div class="card${d.open ? ' card--open' : ''}"><div class="head"><span class="mark${d.people.length ? ' mark--on' : ''}">${d.people.length ? '✓' : '6'}</span><div class="body"><div class="name">${d.name}</div>${wideWho ? '' : who}</div><span class="amt">${d.amt}</span><span class="chev">${d.open ? '⌃' : '⌄'}</span></div>${wideWho ? `<div class="wide">${who}</div>` : ''}${pick}</div>`;
+  }).join('');
+  row.insertAdjacentHTML('beforeend', `<div class="col"><h2>${o.title}</h2><p class="why">${o.why}</p><div class="phone"><div class="sec"><span>ITEMS</span><span>6</span></div>${cards}<p class="note">${o.note}</p></div></div>`);
+}
+
+// B4: drop names from the end until the line fits, counting them into the chip.
+for (const fn of document.querySelectorAll('.fn')) {
+  const mc = fn.querySelector('.mc');
+  const names = [...fn.querySelectorAll('.nn')];
+  mc.style.display = 'none';
+  let hidden = 0;
+  while (fn.scrollWidth > fn.clientWidth && names.length > 1) {
+    names.pop().remove(); hidden++;
+    mc.textContent = `+${hidden} more`; mc.style.display = '';
+  }
+}
+
+// Keep as many chips as fit on one line, then "+N" for the rest: what the real build does at any width.
+for (const rc of document.querySelectorAll('.rc')) {
+  const more = rc.querySelector('.c--more');
+  const chips = [...rc.querySelectorAll('.c:not(.c--more)')];
+  more.style.display = 'none';
+  let hidden = 0;
+  while (rc.scrollWidth > rc.clientWidth && chips.length > 1) {
+    chips.pop().remove(); hidden++;
+    more.textContent = '+' + hidden; more.style.display = '';
+  }
+}
+</script>
+</body>
+</html>
