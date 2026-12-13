@@ -1807,7 +1807,7 @@ async function actionGroupExpenseEdit(
       if (resolved instanceof Response) return resolved;
       people = resolved;
     }
-    const { data, error } = await sb.rpc("write_web_expense_with_people", { p_create: false, p_write: {
+    const { data, error } = await sb.rpc("edit_web_expense_checked", { p_write: {
       p_expense_id: body.expenseId,
       p_group_id: ctx.group.id,
       p_actor: session.user_id,
