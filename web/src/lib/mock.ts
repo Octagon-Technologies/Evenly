@@ -321,15 +321,12 @@ export function installMockTransport(): void {
     // A returning guest on the invite page has this browser's session stored, as after a real join.
     const invite = location.pathname.match(/^\/j\/([^/]+)/)?.[1];
     if (invite) saveInviteSession(invite, 'Tulum trip', 'mock-session');
-    state.me = 'u-purity';
-    ensureParticipant('u-purity');
-  }
     // And on a bill link, so "Viewing as" and Back can let go of the name as they do for a real guest.
     const bill = new URLSearchParams(location.search).get('b');
     if (bill) saveSessionToken(bill, 'Tuk Tuk Kitchen', 'mock-session');
-
-  // The doorbell's stand-in: every write moves it, and `bill` / `group-view` carry it, as on the server.
-  let version = 1;
+    state.me = 'u-purity';
+    ensureParticipant('u-purity');
+  }
   // `&home=many`: "Your groups" with more than this group on it: the mock bill, a one-time split, and a group
   // whose link was since revoked (its name remembered from an earlier visit).
   if (flag('home') === 'many') {
@@ -338,6 +335,9 @@ export function installMockTransport(): void {
     saveSessionToken('mockgonegonegone', 'Gone', 'mock-session');
     rememberLink('mockgonegonegone', { version: 1, name: "Dad's 60th", emoji: '🎂' });
   }
+
+  // The doorbell's stand-in: every write moves it, and `bill` / `group-view` carry it, as on the server.
+  let version = 1;
   const READS = new Set(['home', 'bill', 'group-view', 'payments', 'resolve', 'invite-resolve', 'invite-preview']);
   setTransport(async (action, body) => {
     // `?latency=1500` slows every call, to watch the page under a slow connection.
@@ -356,9 +356,6 @@ export function installMockTransport(): void {
 
   async function route(action: string, body: Record<string, unknown>): Promise<unknown> {
     switch (action) {
-      case 'invite-preview':
-        return { groupName: 'Tulum trip' };
-
       case 'home': {
         // Canned rows, one per link the page sent; the real numbers come from `web-claim` `home`.
         const rows: Record<string, unknown> = {
@@ -385,6 +382,9 @@ export function installMockTransport(): void {
         );
         return { entries };
       }
+
+      case 'invite-preview':
+        return { groupName: 'Tulum trip' };
 
       case 'invite-resolve': {
         const header = { groupName: 'Tulum trip', emoji: '🏝️', memberCount: 5, memberNames: ['Andrew', 'Mary', 'Bob', 'Steve'] };
