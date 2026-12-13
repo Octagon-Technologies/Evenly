@@ -22,6 +22,7 @@
 
 import { ApiError, setTransport, type ApiErrorCode } from './api.ts';
 import { allocate } from './money/allocate.ts';
+import { saveInviteSession } from './session.ts';
 
 interface MockItem {
   id: string;
@@ -313,6 +314,9 @@ export function installMockTransport(): void {
   const as = flag('as');
   const forced = flag('state');
   if (as === 'purity') {
+    // A returning guest on the invite page has this browser's session stored, as after a real join.
+    const invite = location.pathname.match(/^\/j\/([^/]+)/)?.[1];
+    if (invite) saveInviteSession(invite, 'Tulum trip', 'mock-session');
     state.me = 'u-purity';
     ensureParticipant('u-purity');
   }
@@ -342,7 +346,12 @@ export function installMockTransport(): void {
 
       case 'invite-resolve': {
         const header = { groupName: 'Tulum trip', emoji: '🏝️', memberCount: 5, memberNames: ['Andrew', 'Mary', 'Bob', 'Steve'] };
-        if (state.me) return { state: 'welcome_back', header, identity: { userId: state.me, name: NAMES[state.me] } };
+        // Like the server, welcome back needs this browser's session: "Viewing as" forgets it and must land on
+        // "Who are you?".
+        if (state.me && body.sessionToken) {
+          return { state: 'welcome_back', header, identity: { userId: state.me, name: NAMES[state.me] } };
+        }
+        state.me = null;
         if (as === 'new') return { state: 'name_entry', header };
         return {
           state: 'pick_name',

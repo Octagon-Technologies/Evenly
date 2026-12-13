@@ -37,7 +37,7 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
   the web uses `components/Screen.svelte` with the app's top bar.
 - **The phone's Back steps out of a layer, not off the site** (`lib/back.ts`, 2026-12-07). `Sheet`, `Screen`
   and `ImageViewer` each own one history entry while mounted, so a new overlay gets this for free only if it
-  is built from them. Anything else that acts like a screen (the Balances tab, Join's typed-name screen over the list) calls
+  is built from them. Anything else that acts like a screen (the Balances tab) calls
   `openBackLayer` from an `$effect`. Never `pushState` directly: the stack and the entries must stay paired.
 
 **The bill page (`/b/`) is still one bill, one job.** Spec §9 holds for the claim screens: one bill's
@@ -151,7 +151,7 @@ the ledger *records*. If they disagree, Kotlin wins and the web is stale by one 
 
 **`/j/:token` is the group invite page, and it joins you to the group** (`marketing/Join.svelte`, state in
 `lib/join.svelte.ts`, screens in `screens/join/`, mockup `design/web-group-join-mockup.html`). Client-only,
-served from the same noindex `app.html` shell as `/b/`, never prerendered. It opens straight on "Who are you?" (`JoinPick`), whose header carries the group's proof (emoji, name,
+served from the same noindex `app.html` shell as `/b/`, never prerendered. It opens straight on "Who are you?" (`JoinPick`); "Not on the list" opens the "Add your name" sheet (`JoinName`, opened on its own when no names are left; mockup `design/web-join-add-name-sheet.html`). The header carries the group's proof (emoji, name,
 who is in it, "no account or download needed"); the separate "You're invited" landing was removed 2026-12-12
 as a second screen asking the same thing. It is the bill flow's identity half and nothing more: "Are any of these you?" or a typed name makes the same placeholder member + group-scoped
 session as a bill does (`web-claim` actions `invite-resolve` / `invite-name` / `invite-claim`), filed under

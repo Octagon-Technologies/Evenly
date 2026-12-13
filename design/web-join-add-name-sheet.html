@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Invite: "Add your name" sheet</title>
+<style>
+  :root {
+    --blue: #2563eb; --blue-tint: #eff4ff; --blue-tint-2: #dbe6ff;
+    --page: #fff; --surface: #f6f8fb; --border: #e6eaf0; --border-strong: #d6dce6;
+    --ink: #0b1220; --ink-2: #5b6577; --ink-3: #9aa3b2;
+    --red: #e0686b; --red-tint: #fdeeed; --red-ink: #b4383c;
+    --font: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9ecf2; font-family: var(--font); color: var(--ink); padding: 32px 24px 48px; }
+  h1.doc { font-size: 22px; margin: 0 0 6px; }
+  p.doc { color: var(--ink-2); margin: 0 0 28px; max-width: 900px; line-height: 1.5; font-size: 15px; }
+  .row { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .frame { width: 393px; }
+  .cap { font-size: 14px; font-weight: 600; margin: 0 0 4px; }
+  .capsub { font-size: 13px; color: var(--ink-2); margin: 0 0 10px; line-height: 1.45; min-height: 38px; }
+  .phone { position: relative; width: 393px; height: 760px; background: var(--page); border-radius: 44px;
+    overflow: hidden; box-shadow: 0 0 0 10px #111, 0 20px 50px rgba(0,0,0,.25); }
+
+  /* page behind: "Who are you?" */
+  .pg { padding: 54px 18px 0; }
+  .wh { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .logo { width: 44px; height: 44px; border-radius: 12px; background: #3762e3; display: grid; place-items: center; color: #fff; font-size: 22px; }
+  .wh h2 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -.5px; }
+  .grp { display: flex; gap: 12px; align-items: center; border: 1px solid var(--border); background: var(--surface); border-radius: 16px; padding: 12px; }
+  .emoji { width: 44px; height: 44px; border-radius: 12px; background: #fff; border: 1px solid var(--border); display: grid; place-items: center; font-size: 22px; }
+  .grp b { font-size: 17px; display: block; } .grp span { font-size: 15px; color: var(--ink-2); }
+  .tap { font-size: 16px; font-weight: 600; margin: 20px 0 10px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tile { border: 1px solid var(--border); border-radius: 16px; height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-weight: 600; font-size: 17px; }
+  .av { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 20px; }
+  .tile.new { border-style: dashed; color: var(--blue); font-size: 15px; }
+  .tile.new .av { background: var(--blue-tint); color: var(--blue); font-size: 28px; font-weight: 400; }
+
+  /* sheet */
+  .scrim { position: absolute; inset: 0; background: rgba(11,18,32,.38); }
+  .sheet { position: absolute; left: 8px; right: 8px; bottom: 8px; background: #fff; border-radius: 32px; padding: 8px 20px 20px; }
+  .grab { width: 36px; height: 5px; border-radius: 3px; background: var(--border-strong); margin: 0 auto 14px; }
+  .st { text-align: center; font-size: 17px; font-weight: 600; margin-bottom: 18px; }
+  .inp { width: 100%; height: 52px; border: 1.5px solid var(--border-strong); border-radius: 12px; padding: 0 14px; font: inherit; font-size: 17px; display: flex; align-items: center; color: var(--ink); }
+  .inp.focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-tint-2); }
+  .inp.bad { border-color: var(--red); box-shadow: 0 0 0 3px var(--red-tint); }
+  .ph { color: var(--ink-3); }
+  .caret { display: inline-block; width: 1.5px; height: 22px; background: var(--blue); margin-left: 1px; vertical-align: middle; }
+  .slot { min-height: 22px; margin: 8px 2px 14px; font-size: 15px; line-height: 1.4; }
+  .err { color: var(--red-ink); }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .chip { border: 1px solid var(--border-strong); border-radius: 999px; padding: 9px 14px; font-size: 15px; font-weight: 500; background: #fff; color: var(--ink); }
+  .chip.pri { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .ask { background: var(--blue-tint); border-radius: 12px; padding: 12px; color: var(--ink); }
+  .btn { height: 52px; border-radius: 999px; background: var(--blue); color: #fff; font-size: 17px; font-weight: 600; display: grid; place-items: center; }
+  .kb { position: absolute; left: 0; right: 0; bottom: 0; height: 0; }
+
+  .notes { margin-top: 34px; max-width: 900px; font-size: 14px; color: var(--ink-2); line-height: 1.55; }
+  .notes h3 { color: var(--ink); font-size: 15px; margin: 0 0 6px; }
+  .notes ul { margin: 0; padding-left: 18px; }
+</style>
+</head>
+<body>
+<h1 class="doc">Invite link: typing a name becomes a sheet</h1>
+<p class="doc">The link opens on "Who are you?". Tapping <b>Not on the list</b> opens a short sheet over it instead of a whole page.
+The sheet has a title, the name field, one line for the error, and <b>Join group</b>. The old page's eyebrow, the "What should the group call you?" heading,
+the "You're invited…" line and the "Wait, I'm already in this group" link are all gone. Tapping outside the sheet or pressing Back returns to the names.</p>
+
+<div class="row">
+
+  <!-- 1. opened -->
+  <div class="frame">
+    <div class="cap">1 · Tap "Not on the list"</div>
+    <div class="capsub">The field is focused, so the keyboard comes up straight away. The error line is empty but keeps its space.</div>
+    <div class="phone">
+      <div class="pg">
+        <div class="wh"><div class="logo">🪶</div><h2>Who are you?</h2></div>
+        <div class="grp"><div class="emoji">🏝️</div><div><b>Tulum trip</b><span>Andrew, Mary and 3 others</span></div></div>
+        <div class="tap">Tap your name to join</div>
+        <div class="grid">
+          <div class="tile"><div class="av" style="background:#c0587a">P</div>Purity</div>
+          <div class="tile"><div class="av" style="background:#4f7fc4">M</div>Mo</div>
+          <div class="tile new"><div class="av">+</div>Not on the list</div>
+        </div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="st">Add your name</div>
+        <div class="inp focus"><span class="caret"></span><span class="ph">Your name</span></div>
+        <div class="slot"></div>
+        <div class="btn">Join group</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. empty tap -->
+  <div class="frame">
+    <div class="cap">2 · Join group with no name</div>
+    <div class="capsub">The button is never greyed out. Tapping it with an empty field shows what's missing on the error line.</div>
+    <div class="phone">
+      <div class="pg">
+        <div class="wh"><div class="logo">🪶</div><h2>Who are you?</h2></div>
+        <div class="grp"><div class="emoji">🏝️</div><div><b>Tulum trip</b><span>Andrew, Mary and 3 others</span></div></div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="st">Add your name</div>
+        <div class="inp bad"><span class="caret"></span><span class="ph">Your name</span></div>
+        <div class="slot err">Type your name first.</div>
+        <div class="btn">Join group</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. duplicate -->
+  <div class="frame">
+    <div class="cap">3 · A name that's already in the group</div>
+    <div class="capsub">The name is blocked. Tapping a suggestion fills in the field. "I'm Mary" appears only if Mary is one of the names on the page.</div>
+    <div class="phone">
+      <div class="pg">
+        <div class="wh"><div class="logo">🪶</div><h2>Who are you?</h2></div>
+        <div class="grp"><div class="emoji">🏝️</div><div><b>Tulum trip</b><span>Andrew, Mary and 3 others</span></div></div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="st">Add your name</div>
+        <div class="inp bad">Mary<span class="caret"></span></div>
+        <div class="slot err">There's already a Mary in this group. Add something so people can tell you apart.
+          <div class="chips"><span class="chip">Mary K</span><span class="chip">Mary 2</span></div>
+        </div>
+        <div class="btn">Join group</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. near match -->
+  <div class="frame">
+    <div class="cap">4 · A name close to someone's</div>
+    <div class="capsub">Not an error, so it shows in blue in the same space. "Yes, that's me" joins as Purity. "No" joins as the typed name.</div>
+    <div class="phone">
+      <div class="pg">
+        <div class="wh"><div class="logo">🪶</div><h2>Who are you?</h2></div>
+        <div class="grp"><div class="emoji">🏝️</div><div><b>Tulum trip</b><span>Andrew, Mary and 3 others</span></div></div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="st">Add your name</div>
+        <div class="inp focus">Purityy<span class="caret"></span></div>
+        <div class="slot"><div class="ask">There's already a <b>Purity</b> here. They were on Dinner at Hartwood on Dec 4. Is that you?
+          <div class="chips"><span class="chip pri">Yes, that's me</span><span class="chip">No, I'm someone else</span></div></div>
+        </div>
+        <div class="btn">Join group</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="notes">
+  <h3>Open question: a group with no names left to pick</h3>
+  <ul>
+    <li>Today that case skips the list and opens the typing page. With a sheet, the plan is to keep "Who are you?" with only the <b>Not on the list</b> tile, and open the sheet over it straight away, so the group card still shows what the link is.</li>
+  </ul>
+</div>
+</body>
+</html>
