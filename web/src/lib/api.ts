@@ -361,8 +361,9 @@ export const api = {
   payments: (token: string, sessionToken: string) => post<MyPayments>('payments', { token, sessionToken }),
 
   /** "I paid {payer}". Above what is owed comes back `ok: false` with the ceiling, not an error. */
-  pay: (token: string, sessionToken: string, amountSubunits: number, app: string | null) =>
-    post<PaymentWriteResult>('pay', { token, sessionToken, amountSubunits, app }),
+  pay: (token: string, sessionToken: string, amountSubunits: number, app: string | null,
+        requestId: string, payerUserId: string, currency: string) =>
+    post<PaymentWriteResult>('pay-once', { token, sessionToken, amountSubunits, app, requestId, payerUserId, currency }),
 
   /** Change your own payment on this bill; 0 removes it. Same `ok: false` + ceiling shape as `pay`. */
   changePayment: (token: string, sessionToken: string, settlementId: string, amountSubunits: number) =>

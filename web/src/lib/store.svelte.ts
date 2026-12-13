@@ -16,6 +16,7 @@
  * - **Money is computed here, from rows** (§2.10). The server never returns a total.
  */
 
+import { billIntent } from './billIntent.ts';
 import {
   api,
   ApiError,
@@ -515,7 +516,22 @@ export class ClaimStore {
 
   /** Records "I paid". Returns what to tell the guest when it was refused, or null once saved. */
   async pay(amountSubunits: number, app: string | null): Promise<string | null> {
-    return this.#paymentWrite(() => api.pay(this.billToken, this.sessionToken!, amountSubunits, app));
+    const payer = this.bill?.payer.userId;
+    const me = this.identity?.userId;
+    const currency = this.currency;
+    if (this.busy || !this.bill || !payer || !me || !this.sessionToken) return 'Check the bill and try again.';
+    let intent: ReturnType<typeof billIntent>;
+    try {
+      intent = billIntent('payment', [this.bill.expense.id, me, payer, currency, amountSubunits, app]);
+    } catch {
+      return 'Allow site storage in this browser before recording a payment.';
+    }
+    return this.#paymentWrite(async () => {
+      const result = await api.pay(this.billToken, this.sessionToken!, amountSubunits, app, intent.id, payer, currency);
+      if (typeof result.ok !== 'boolean') throw new ApiError('NETWORK', 0);
+      intent.complete();
+      return result;
+    });
   }
 
   /** Changes (or, with 0, removes) the guest's own payment. Same return as [pay]. */

@@ -1292,10 +1292,13 @@ async function actionPayments(sb: SupabaseClient, body: { token?: string; sessio
   return json(await myPaymentsOnBill(sb, ctx.link.expense_id, session.user_id));
 }
 
-/** POST /web-claim/pay — "I paid {payer}" for some or all of the guest's share of this bill. */
+/** POST /web-claim/pay-once — "I paid {payer}" for some or all of the guest's share of this bill. */
 async function actionPay(
   sb: SupabaseClient,
-  body: { token?: string; sessionToken?: string; amountSubunits?: number; app?: string | null },
+  body: {
+    token?: string; sessionToken?: string; amountSubunits?: number; app?: string | null;
+    requestId?: string; payerUserId?: string; currency?: string;
+  },
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
@@ -1303,13 +1306,18 @@ async function actionPay(
   return withWriteGuard(sb, ctx, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
-    if (!Number.isInteger(body.amountSubunits)) return err("BAD_REQUEST", 400, "amountSubunits required");
-    const { data, error } = await sb.rpc("record_web_payment", {
-      p_expense_id: ctx.link.expense_id,
-      p_from_user_id: session.user_id,
-      p_amount: body.amountSubunits,
-      p_payment_app: body.app ?? null,
-      p_now: Date.now(),
+    if (!Number.isSafeInteger(body.amountSubunits) || typeof body.requestId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId) ||
+        !body.payerUserId || !body.currency) {
+      return err("BAD_REQUEST", 409, "Reload the bill before recording a payment.");
+    }
+    // The request ledger outlives voids and corrections. On first use the allocator locks
+    // the expense and checks the displayed recipient and currency against its current split.
+    const { data, error } = await sb.rpc("record_web_group_payment_once", {
+      p_group_id: ctx.link.group_id, p_expense_id: ctx.link.expense_id,
+      p_actor: session.user_id, p_from: session.user_id,
+      p_to: body.payerUserId, p_currency: body.currency, p_request_id: body.requestId,
+      p_amount: body.amountSubunits, p_payment_app: body.app ?? null, p_now: Date.now(),
     });
     if (error) return err("BACKEND", 500, error.message);
     return json({ ok: data.ok, reason: data.reason ?? null, ceilingSubunits: data.ceiling ?? null,
@@ -1891,7 +1899,8 @@ const ACTIONS: Record<string, (sb: SupabaseClient, body: any, req: Request) => P
   undo: actionUndoEdit,
   payer: actionSetPayer,
   payments: actionPayments,
-  pay: actionPay,
+  pay: actionPay, // An old tab without a replay ID must refresh before writing.
+  "pay-once": actionPay,
   payment: actionPaymentEdit,
   done: actionDone,
   release: actionRelease,

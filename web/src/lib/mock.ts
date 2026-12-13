@@ -692,7 +692,7 @@ export function installMockTransport(): void {
       case 'payments':
         return paymentsView();
 
-      case 'pay': {
+      case 'pay-once': {
         const amount = Number(body.amountSubunits);
         const room = paymentsView().remainingSubunits;
         if (!(amount > 0) || amount > room) {

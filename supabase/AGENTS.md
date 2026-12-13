@@ -217,7 +217,9 @@ Same shape as the bill-scoped guest RPCs below: all **service-role only**, all t
   first, ceiling = what `from` owes `to` in that currency. An advisory lock per pair keeps two taps from
   both passing the ceiling. `p_actor` (default `from`) is `created_by`: a guest recording "Bob paid me" passes
   themselves as actor and `to`, so `notify_settlement_inserted` tells Bob. A guest is always one side.
-  Current web callers use `record_web_group_payment_once` with a stable request UUID. Its result and the ledger
+  Both group and bill callers use `record_web_group_payment_once` with a stable request UUID.
+  The bill action `pay-once` pins its expense to the link and payer to the displayed recipient. Retain
+  the request record after correction or void. Do not route an old, unkeyed retry to `record_web_payment`. Its result and the ledger
   write commit together. A lost response replays the original result, and screenshot retries target its ID.
   Applied to the hosted project 2026-11-30; the web-claim function and web bundle that call it still deploy after it.
 - **`create_web_expense`** writes EVEN/EXACT/PERCENT shares (PERCENT stores `share_percentage` and splits like Kotlin's `splitOwed`; EVEN through `_web_even_split`, which matches Kotlin's
