@@ -25,6 +25,8 @@ begin
       p_items=>jsonb_build_array(item||'{"line_total_subunits":3000,"unit_price_subunits":3000,"updated_at":4}'));
     if r#>>'{expense,status}' is distinct from 'superseded' then raise exception 'No rejection: %',r; end if;
   end loop;
+  if r#>>'{canonical,items,0,line_total_subunits}' is distinct from '4000' then
+    raise exception 'Missing winner after supersession'; end if;
   -- Same price, different dishes is still a conflict. Identical retries are safe.
   r := public.save_bill(actor,e,5,false,p_expense=>x,p_base_split_version=>1,
     p_items=>jsonb_build_array(item||'{"label":"Different"}'));

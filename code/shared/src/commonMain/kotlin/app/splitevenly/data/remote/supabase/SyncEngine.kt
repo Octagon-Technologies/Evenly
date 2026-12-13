@@ -44,6 +44,7 @@ import io.github.jan.supabase.exceptions.SupabaseEncodingException
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.rpc
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -124,6 +125,30 @@ private data class SaveBillParams(
 private data class SaveBillResult(
     val expense: MergeResult? = null,
     val link: SavedBillLink? = null,
+    val canonical: CanonicalBill? = null,
+)
+
+@Serializable
+private data class CanonicalBill(
+    val items: List<ExpenseItemEntity>,
+    val claims: List<ItemClaimEntity>,
+    val portions: List<ItemShareEntity>,
+    val participants: List<BillParticipantEntity>,
+)
+
+@Serializable
+private data class PaymentParams(
+    @SerialName("p_payment") val payment: SettlementEntity,
+    @SerialName("p_allocations") val allocations: List<SettlementAllocationEntity>,
+)
+
+@Serializable
+private data class LeaveParams(
+    @SerialName("p_group_id") val groupId: String,
+    @SerialName("p_joined_at") val joinedAt: Long,
+    @SerialName("p_groups") val groups: List<GroupEntity>,
+    @SerialName("p_members") val members: List<MemberEntity>,
+    @SerialName("p_now") val now: Long,
 )
 
 /** The bill's link as `save_bill` returns it: a live [token], or no token and the [revokedAt] of a link someone turned off. */
@@ -202,8 +227,6 @@ class SyncEngine(
         private val rows: suspend () -> List<T>,
         private val id: (T) -> String,
         private val upsert: suspend (List<T>) -> Unit,
-        /** Rows (given the actor's id) that must go up before every other roster table. See [push]. */
-        private val bootstrap: ((T, String) -> Boolean)? = null,
     ) {
         /** Rows whose content differs from the fingerprint recorded at their last successful sync. */
         suspend fun dirty(states: RowSyncStateDao): List<T> {
@@ -216,11 +239,25 @@ class SyncEngine(
         suspend fun countDirty(states: RowSyncStateDao): Int = dirty(states).size
 
         /** Upsert + re-fingerprint only the rows whose content actually changed since the last sync. */
-        suspend fun push(states: RowSyncStateDao) {
-            val outgoing = dirty(states)
+        suspend fun push(states: RowSyncStateDao) = send(states, dirty(states))
+
+        suspend fun send(states: RowSyncStateDao, outgoing: List<T>) {
             if (outgoing.isEmpty()) return
-            upsert(outgoing)
-            markSynced(states, outgoing)
+            try {
+                upsert(outgoing)
+                markSynced(states, outgoing)
+            } catch (e: RestException) {
+                if (outgoing.size <= 1 || e.statusCode !in listOf(400, 403, 409, 422)) throw e
+                var first: RestException? = null
+                for (part in outgoing.chunked((outgoing.size + 1) / 2)) {
+                    try {
+                        send(states, part)
+                    } catch (refused: RestException) {
+                        if (first == null) first = refused
+                    }
+                }
+                first?.let { throw it }
+            }
         }
 
         /** Record [sent] as the server's copy. A row edited since it was read keeps a different fingerprint, so it stays dirty. */
@@ -231,19 +268,6 @@ class SyncEngine(
             if (sent.isNotEmpty()) states.upsertAll(sent.map { RowSyncStateEntity(name, id(it), rowFingerprint(it)) })
         }
 
-        val hasBootstrap: Boolean get() = bootstrap != null
-
-        /** Push only this table's dirty [bootstrap] rows; a no-op for tables without one. */
-        suspend fun pushBootstrap(
-            states: RowSyncStateDao,
-            actorUserId: String,
-        ) {
-            val pick = bootstrap ?: return
-            val outgoing = dirty(states).filter { pick(it, actorUserId) }
-            if (outgoing.isEmpty()) return
-            upsert(outgoing)
-            markSynced(states, outgoing)
-        }
     }
 
     /**
@@ -263,7 +287,6 @@ class SyncEngine(
                 { db.memberDao().allForSync() },
                 { it.id },
                 { upsertAll("members", it) },
-                bootstrap = { row, actor -> row.userId == actor },
             ),
             SyncTable("settlements", { db.settlementDao().allForSync() }, { it.id }, { upsertAll("settlements", it) }),
             SyncTable("settlement_allocations", { db.settlementDao().allAllocationsForSync() }, {
@@ -342,18 +365,7 @@ class SyncEngine(
                     //    the other members' payment handles onto their phone forever, and kept offering
                     //    those rows back up on every push. Leaving a group has to end the relationship on
                     //    the device too, not just in the UI that hides it.
-                    val membershipsResponse =
-                        client
-                            .from("members")
-                            .select(Columns.ALL) {
-                                filter { eq("user_id", userId) }
-                            }
-                    // The cheapest clock we will ever get: sync's own first response already carries the
-                    // server's `Date`. Learning the offset here (rather than only off edge-function
-                    // traffic, which most devices never generate) is what keeps [trustHorizon] and the
-                    // write clamp in `nowEpochMillis` honest on the path that actually runs every minute.
-                    observeServerClock(membershipsResponse.headers)
-                    val myMemberships = membershipsResponse.decodeList<MemberEntity>()
+                    val myMemberships = selectIn<MemberEntity>("members", "user_id", listOf(userId))
                     val groupIds = activeGroupIds(myMemberships)
                     if (groupIds.isEmpty()) {
                         // Land our own membership rows (including the LEFT ones) through the same
@@ -523,13 +535,7 @@ class SyncEngine(
                         keepNewer(shares, db.shareDao().allForSync(), { it.id }, { it.updatedAt }, trustHorizon())
                             .filterNot { it.expenseId in itemizedExpenseIds }
                     if (freshShares.isNotEmpty()) db.shareDao().upsertAll(freshShares) // shares ride with expenses; no independent push to track
-                    land(
-                        "settlements",
-                        settlements,
-                        db.settlementDao().allForSync(),
-                        { it.id },
-                        { it.updatedAt },
-                    ) { db.settlementDao().upsertAll(it) }
+                    landPayments(settlements, allocations)
                     land("comments", comments, db.commentDao().allForSync(), { it.id }, { it.updatedAt }) { db.commentDao().upsertAll(it) }
                     land("expense_blocked_users", blockedUsers, db.expenseBlockedUserDao().allForSync(), {
                         it.id
@@ -594,11 +600,7 @@ class SyncEngine(
                     land("group_suggestion_dismissals", dismissals, dismissalDao.allForSync(), {
                         it.id
                     }, { it.updatedAt }) { dismissalDao.upsertAll(it) }
-                    // Allocations are append-only ground truth (no updated_at); blind upsert is correct.
-                    if (allocations.isNotEmpty()) {
-                        db.settlementDao().upsertAllocations(allocations)
-                        stampSynced("settlement_allocations", allocations) { it.id }
-                    }
+
                     // conflicts / edit-conflicts have no updated_at, but a blind upsert on pull can REVERT a just-made
                     // local resolution (#10): a racing pull (600ms debounce, ahead of the 1.2s push) overwrites our
                     // resolved row with the server's still-unresolved copy, then stampSynced marks it clean — so the
@@ -647,6 +649,32 @@ class SyncEngine(
             ).also { hydration.pullFinished(userId, it) }
         } ?: AppResult.Ok(Unit)
 
+    /** A void wins in either direction, even when an older device has the later clock. */
+    private suspend fun landPayments(
+        remote: List<SettlementEntity>,
+        allocations: List<SettlementAllocationEntity>,
+    ) {
+        db.useWriterConnection { writer ->
+            writer.immediateTransaction {
+                val dao = db.settlementDao()
+                val local = dao.allForSync()
+                val voided = local.filter { it.deletedAt != null }.mapTo(mutableSetOf()) { it.id }
+                val fresh = keepNewer(
+                    remote.filter { it.deletedAt == null && it.id !in voided }, local,
+                    { it.id }, { it.updatedAt }, trustHorizon(),
+                ) + remote.filter { it.deletedAt != null }
+                if (fresh.isNotEmpty()) {
+                    dao.upsertAll(fresh)
+                    stampSynced("settlements", fresh) { it.id }
+                }
+                if (allocations.isNotEmpty()) {
+                    dao.upsertAllocations(allocations)
+                    stampSynced("settlement_allocations", allocations) { it.id }
+                }
+            }
+        }
+    }
+
     /**
      * The newest `updated_at` this pull is willing to believe — see [keepNewer].
      *
@@ -692,11 +720,11 @@ class SyncEngine(
 
     /**
      * Push the device's local rows up (local → server). Only rows whose content actually changed
-     * since the last successful push or pull go out ([pushDirty] — see [RowSyncStateEntity]); this
+     * since the last successful push or pull go out (SyncTable.dirty — see [RowSyncStateEntity]); this
      * used to be a blind full-table re-upsert of every local row on every trigger (each local edit +
      * a 60s fallback tick, forever), which re-wrote unchanged rows over and over and was the actual
      * driver of Realtime-message-quota overage (every write, changed or not, fans out to every
-     * connected client). EXPENSES (and their shares) still go through the [pushExpenses]
+     * connected client). EXPENSES (and their shares) still go through the [pushExpense]
      * optimistic-concurrency RPC instead, so a stale edit is parked rather than silently clobbering.
      * [actorUserId] is the conflict's actor.
      */
@@ -719,32 +747,104 @@ class SyncEngine(
                 }
             }
 
-            val states = db.rowSyncStateDao()
-            val (roster, rest) = upsertTables.partition { it.name in ROSTER_TABLES }
-            // The roster goes first, and the order is not cosmetic: once RLS is membership-scoped (the P0
-            // gate in `data/AGENTS.md`) the server has to already know the group and who is in it before
-            // it will accept an expense underneath them.
-            //
-            // Within the roster the order is: the actor's OWN membership rows, then every other member row,
-            // then users and groups. RLS forces it. A new group cannot be upserted until its creator is a
-            // member (ON CONFLICT DO UPDATE checks the row against the `is_group_member` USING clause), a
-            // placeholder's member row needs that membership, and a placeholder's `users` row is only
-            // visible once its member row exists. A batch mixing "me" with a placeholder fails whole, so a
-            // group created with friends already in it (every quick split) never reached the server and
-            // its 403 blocked every later push. Members has no FK to groups, which makes this order legal.
-            val (bootstrapped, others) = roster.partition { it.hasBootstrap }
-            for (table in bootstrapped) step { table.pushBootstrap(states, actorUserId) }
-            for (table in bootstrapped) step { table.push(states) }
-            for (table in others) step { table.push(states) }
-            // Expenses + their shares move as one atomic, version-guarded unit through `merge_expense`
-            // rather than as a dirty-row upsert, which is why this one is sequenced by hand.
-            step { pushExpenses(actorUserId) }
-            for (table in rest) step { table.push(states) }
+            step { pushPending(actorUserId, ::step) { firstError == null } }
             recordHealth(
                 SyncChannel.Push,
                 firstError.let { if (it == null) AppResult.Ok(Unit) else AppResult.Err(classifySyncError(it)) },
             )
         } ?: AppResult.Ok(Unit)
+
+    private suspend fun pushPending(
+        actorUserId: String,
+        step: suspend (suspend () -> Unit) -> Unit,
+        healthy: () -> Boolean,
+    ) {
+        val states = db.rowSyncStateDao()
+        val members = table<MemberEntity>("members")
+        val dirtyMembers = members.dirty(states)
+        val (own, peers) = dirtyMembers.partition { it.userId == actorUserId }
+        val (departures, active) = own.partition { it.status == MemberEntity.STATUS_LEFT }
+        // Keep our membership active through the last write. A rejected write leaves the
+        // departure dirty, so the next sync can retry while access still exists.
+        val departing = departures.mapTo(mutableSetOf()) { it.groupId }
+        val groups = table<GroupEntity>("groups")
+        val (handoffs, regularGroups) = groups.dirty(states).partition { it.id in departing }
+        val (promotions, regularPeers) = peers.partition { it.groupId in departing && it.isAdmin }
+        step { members.send(states, active) }
+        step { members.send(states, regularPeers) }
+        step { table<UserEntity>("users").push(states) }
+        step { groups.send(states, regularGroups) }
+
+        val billIds = mutableSetOf<String>()
+        val expenseStates = db.expenseSyncStateDao().all().associateBy { it.expenseId }
+        for (e in db.expenseDao().allForSync()) {
+            val base = expenseStates[e.id]
+            if (base?.syncedVersion == e.rowVersion) continue
+            if (e.splitMode == SPLIT_MODE_ITEMIZED) billIds += e.id else step { pushExpense(e, base, actorUserId) }
+        }
+        table<ExpenseItemEntity>("expense_items").dirty(states).mapTo(billIds) { it.expenseId }
+        table<ItemClaimEntity>("item_claims").dirty(states).mapTo(billIds) { it.expenseId }
+        table<ItemShareEntity>("item_shares").dirty(states).mapTo(billIds) { it.expenseId }
+        table<BillParticipantEntity>("bill_participants").dirty(states).mapTo(billIds) { it.expenseId }
+        for (id in billIds) step { saveBillLocked(id, actorUserId, false, Clock.System.nowEpochMillis()) }
+
+        val headers = table<SettlementEntity>("settlements")
+        val credits = table<SettlementAllocationEntity>("settlement_allocations")
+        val payments = headers.dirty(states)
+        val dirtyCredits = credits.dirty(states).groupBy { it.settlementId }
+        val known = states.forTable("settlements").mapTo(mutableSetOf()) { it.rowId }
+        val submitted = payments.mapTo(mutableSetOf()) { it.id }
+        val failedChains = mutableSetOf<String>()
+        // A replacement voids its predecessor in the server transaction. Do not separately
+        // void the predecessor if the replacement could not be committed.
+        for (payment in payments.sortedBy { it.deletedAt != null }) {
+            val chain = payment.originalSettlementId ?: payment.id
+            if (chain in failedChains) continue
+            step {
+                failedChains += chain
+                val allocations = db.settlementDao().allocationsForSettlement(payment.id)
+                if (payment.deletedAt == null && (payment.id !in known || dirtyCredits.containsKey(payment.id))) {
+                    check(allocations.isNotEmpty()) { "Payment missing allocations" }
+                    client.postgrest.rpc("save_payment", PaymentParams(payment, allocations))
+                    credits.markSynced(states, allocations)
+                } else {
+                    // Existing history can be reassigned by a verified placeholder merge.
+                    headers.send(states, listOf(payment))
+                    credits.send(states, dirtyCredits[payment.id].orEmpty())
+                }
+                headers.markSynced(states, listOf(payment))
+                failedChains -= chain
+            }
+        }
+        for ((id, rows) in dirtyCredits) if (id !in submitted) step { credits.send(states, rows) }
+        val bundled = setOf("settlements", "settlement_allocations", "expense_items", "item_claims",
+            "item_shares", "bill_participants")
+        for (table in upsertTables) if (table.name !in ROSTER_TABLES && table.name !in bundled) step { table.push(states) }
+        if (healthy() && departures.isNotEmpty()) {
+            // Refuse a leave when another local edit arrived during this push.
+            val changed = db.expenseSyncStateDao().all().associateBy { it.expenseId }
+            if (db.expenseDao().allForSync().none { changed[it.id]?.syncedVersion != it.rowVersion } &&
+                groups.dirty(states).toSet() == handoffs.toSet() &&
+                members.dirty(states).toSet() == (departures + promotions).toSet() &&
+                upsertTables.filter { it !== members && it !== groups }.all { it.countDirty(states) == 0 }
+            ) {
+                for (row in departures) step {
+                    if (db.receiptUploadDao().all().none { it.groupId == row.groupId && it.uploadedBy == actorUserId }) {
+                        val group = handoffs.filter { it.id == row.groupId }
+                        val successors = promotions.filter { it.groupId == row.groupId }
+                        val args = LeaveParams(row.groupId, row.joinedAt, group, successors, row.leftAt ?: row.updatedAt)
+                        client.postgrest.rpc("leave_group", args)
+                        db.useWriterConnection { writer ->
+                            writer.immediateTransaction {
+                                groups.markSynced(states, group)
+                                members.markSynced(states, successors + row)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     /**
      * Close sync for [userId] and run [block] — sign-out's cache wipe, and the pending-writes count that
@@ -795,20 +895,13 @@ class SyncEngine(
      *    superseded — review?" notice for THIS user only. No two-sided conflict card is ever created.
      * Adopting from the RPC payload means no re-pull — the returned row already reflects the merge.
      */
-    private suspend fun pushExpenses(actorUserId: String) {
-        val states = db.expenseSyncStateDao().all().associateBy { it.expenseId }
-        for (e in db.expenseDao().allForSync()) {
-            val st = states[e.id]
-            if (st?.syncedVersion == e.rowVersion) continue // not dirty — already confirmed at this version
-            val baseSplit = baseSplitFor(e, st)
-            val sentRowVersion = e.rowVersion // snapshot for the in-flight-edit guard (#8)
-            val shares = if (e.deletedAt != null) emptyList() else db.shareDao().getByExpense(e.id)
-            val result =
-                client.postgrest
-                    .rpc("merge_expense", MergeExpenseParams(e, shares, baseSplit, actorUserId))
-                    .decodeAs<MergeResult>()
-            adoptMerge(e, sentRowVersion, baseSplit, result)
-        }
+    private suspend fun pushExpense(e: ExpenseEntity, st: ExpenseSyncStateEntity?, actorUserId: String) {
+        val baseSplit = baseSplitFor(e, st)
+        val shares = if (e.deletedAt != null) emptyList() else db.shareDao().getByExpense(e.id)
+        val result = client.postgrest
+            .rpc("merge_expense", MergeExpenseParams(e, shares, baseSplit, actorUserId))
+            .decodeAs<MergeResult>()
+        adoptMerge(e, e.rowVersion, baseSplit, result)
     }
 
     /** The causal base [e]'s split edit is sent against. */
@@ -907,64 +1000,130 @@ class SyncEngine(
         mintLink: Boolean,
         now: Long,
     ): SavedBillLink? =
-        gate.withSync(actorUserId) {
-            val e = db.expenseDao().getById(expenseId) ?: error("save_bill: no local expense $expenseId")
-            val gid = e.groupId
-            val states = db.rowSyncStateDao()
-            val membersTable = table<MemberEntity>("members")
-            val usersTable = table<UserEntity>("users")
-            val groupsTable = table<GroupEntity>("groups")
-            val itemsTable = table<ExpenseItemEntity>("expense_items")
-            val claimsTable = table<ItemClaimEntity>("item_claims")
-            val itemSharesTable = table<ItemShareEntity>("item_shares")
-            val participantsTable = table<BillParticipantEntity>("bill_participants")
+        gate.withSync(actorUserId) { saveBillLocked(expenseId, actorUserId, mintLink, now) }
 
-            val rosterIds = db.memberDao().allForSync().filter { it.groupId == gid }.mapTo(HashSet()) { it.userId }
-            val members = membersTable.dirty(states).filter { it.groupId == gid }
-            val users = usersTable.dirty(states).filter { it.id in rosterIds }
-            val groups = groupsTable.dirty(states).filter { it.id == gid }
-            val items = itemsTable.dirty(states).filter { it.expenseId == expenseId }
-            val claims = claimsTable.dirty(states).filter { it.expenseId == expenseId }
-            val itemShares = itemSharesTable.dirty(states).filter { it.expenseId == expenseId }
-            val participants = participantsTable.dirty(states).filter { it.expenseId == expenseId }
+    private suspend fun saveBillLocked(
+        expenseId: String,
+        actorUserId: String,
+        mintLink: Boolean,
+        now: Long,
+    ): SavedBillLink {
+        val e = db.expenseDao().getById(expenseId) ?: error("save_bill: no local expense $expenseId")
+        val gid = e.groupId
+        val states = db.rowSyncStateDao()
+        val membersTable = table<MemberEntity>("members")
+        val usersTable = table<UserEntity>("users")
+        val groupsTable = table<GroupEntity>("groups")
+        val itemsTable = table<ExpenseItemEntity>("expense_items")
+        val claimsTable = table<ItemClaimEntity>("item_claims")
+        val itemSharesTable = table<ItemShareEntity>("item_shares")
+        val participantsTable = table<BillParticipantEntity>("bill_participants")
 
-            val st = db.expenseSyncStateDao().all().firstOrNull { it.expenseId == expenseId }
-            val sendExpense = st?.syncedVersion != e.rowVersion
-            val baseSplit = if (sendExpense) baseSplitFor(e, st) else 0L
-            val shares = if (!sendExpense || e.deletedAt != null) emptyList() else db.shareDao().getByExpense(e.id)
+        val rosterIds = db.memberDao().allForSync().filter { it.groupId == gid }.mapTo(HashSet()) { it.userId }
+        val roster = membersTable.dirty(states).filter { it.groupId == gid }
+        val departing = roster.any { it.userId == actorUserId && it.status == MemberEntity.STATUS_LEFT }
+        val members = roster.filterNot { departing && (it.userId == actorUserId || it.isAdmin) }
+        val users = usersTable.dirty(states).filter { it.id in rosterIds }
+        val groups = groupsTable.dirty(states).filter { !departing && it.id == gid }
+        val items = itemsTable.dirty(states).filter { it.expenseId == expenseId }
+        val claims = claimsTable.dirty(states).filter { it.expenseId == expenseId }
+        val itemShares = itemSharesTable.dirty(states).filter { it.expenseId == expenseId }
+        val participants = participantsTable.dirty(states).filter { it.expenseId == expenseId }
 
-            val result =
-                client.postgrest
-                    .rpc(
-                        "save_bill",
-                        SaveBillParams(
-                            actor = actorUserId,
-                            expenseId = expenseId,
-                            now = now,
-                            mintLink = mintLink,
-                            users = users,
-                            groups = groups,
-                            members = members,
-                            expense = e.takeIf { sendExpense },
-                            shares = shares,
-                            baseSplitVersion = baseSplit,
-                            items = items,
-                            claims = claims,
-                            itemShares = itemShares,
-                            participants = participants,
-                        ),
-                    ).decodeAs<SaveBillResult>()
+        val st = db.expenseSyncStateDao().all().firstOrNull { it.expenseId == expenseId }
+        val sendExpense = st?.syncedVersion != e.rowVersion
+        val baseSplit = if (sendExpense) baseSplitFor(e, st) else 0L
+        val shares = if (!sendExpense || e.deletedAt != null) emptyList() else db.shareDao().getByExpense(e.id)
 
-            membersTable.markSynced(states, members)
-            usersTable.markSynced(states, users)
-            groupsTable.markSynced(states, groups)
-            itemsTable.markSynced(states, items)
-            claimsTable.markSynced(states, claims)
-            itemSharesTable.markSynced(states, itemShares)
-            participantsTable.markSynced(states, participants)
-            result.expense?.let { if (sendExpense) adoptMerge(e, e.rowVersion, baseSplit, it) }
-            result.link ?: SavedBillLink()
+        val result =
+            client.postgrest
+                .rpc(
+                    "save_bill",
+                    SaveBillParams(
+                        actor = actorUserId,
+                        expenseId = expenseId,
+                        now = now,
+                        mintLink = mintLink,
+                        users = users,
+                        groups = groups,
+                        members = members,
+                        expense = e.takeIf { sendExpense },
+                        shares = shares,
+                        baseSplitVersion = baseSplit,
+                        items = items,
+                        claims = claims,
+                        itemShares = itemShares,
+                        participants = participants,
+                    ),
+                ).decodeAs<SaveBillResult>()
+
+        db.useWriterConnection { writer ->
+            writer.immediateTransaction {
+                membersTable.markSynced(states, members)
+                usersTable.markSynced(states, users)
+                groupsTable.markSynced(states, groups)
+                val merge = result.expense
+                if (merge?.status == "superseded") {
+                    // The caller's menu lost. Discard only that exact attempted edit. A newer
+                    // local edit made in flight must stay dirty, including all of its children.
+                    val winner = checkNotNull(result.canonical) { "Awaiting server support for bill conflicts" }
+                    if (db.expenseDao().getById(expenseId) != e ||
+                        itemsTable.dirty(states).filter { it.expenseId == expenseId } != items ||
+                        claimsTable.dirty(states).filter { it.expenseId == expenseId } != claims ||
+                        itemSharesTable.dirty(states).filter { it.expenseId == expenseId } != itemShares ||
+                        participantsTable.dirty(states).filter { it.expenseId == expenseId } != participants
+                    ) return@immediateTransaction
+                    val stamp = checkNotNull(merge.expense).updatedAt
+                    restoreBillRows(
+                        itemsTable, winner.items, { it.id },
+                        { db.expenseItemDao().allForSync().filter { it.expenseId == expenseId } },
+                        { db.expenseItemDao().softDeleteByIds(it, stamp) },
+                        { db.expenseItemDao().upsertAll(it) },
+                    )
+                    restoreBillRows(
+                        claimsTable, winner.claims, { it.id },
+                        { db.itemClaimDao().allForSync().filter { it.expenseId == expenseId } },
+                        { db.itemClaimDao().softDeleteByIds(it, stamp) },
+                        { db.itemClaimDao().upsertAll(it) },
+                    )
+                    restoreBillRows(
+                        itemSharesTable, winner.portions, { it.id },
+                        { db.itemShareDao().allForSync().filter { it.expenseId == expenseId } },
+                        { db.itemShareDao().softDeleteByIds(it, stamp) },
+                        { db.itemShareDao().upsertAll(it) },
+                    )
+                    restoreBillRows(
+                        participantsTable, winner.participants, { it.id },
+                        { db.billParticipantDao().allForSync().filter { it.expenseId == expenseId } },
+                        { db.billParticipantDao().softDeleteByIds(it, stamp) },
+                        { db.billParticipantDao().upsertAll(it) },
+                    )
+                } else {
+                    itemsTable.markSynced(states, items)
+                    claimsTable.markSynced(states, claims)
+                    itemSharesTable.markSynced(states, itemShares)
+                    participantsTable.markSynced(states, participants)
+                }
+                if (sendExpense) adoptMerge(e, e.rowVersion, baseSplit, checkNotNull(merge))
+            }
         }
+        return result.link ?: SavedBillLink()
+    }
+
+    private suspend fun <T : Any> restoreBillRows(
+        table: SyncTable<T>,
+        canonical: List<T>,
+        key: (T) -> String,
+        local: suspend () -> List<T>,
+        retire: suspend (List<String>) -> Unit,
+        replace: suspend (List<T>) -> Unit,
+    ) {
+        val ids = canonical.mapTo(hashSetOf(), key)
+        val missing = local().map(key).filterNot { it in ids }
+        if (missing.isNotEmpty()) retire(missing)
+        if (canonical.isNotEmpty()) replace(canonical)
+        table.markSynced(db.rowSyncStateDao(), local())
+    }
 
     @Suppress("UNCHECKED_CAST")
     private fun <T : Any> table(name: String): SyncTable<T> = upsertTables.first { it.name == name } as SyncTable<T>
@@ -997,7 +1156,19 @@ class SyncEngine(
         values: List<String>,
     ): List<T> =
         chunkedSelect(values) { chunk ->
-            client.from(table).select(Columns.ALL) { filter { isIn(column, chunk) } }.decodeList<T>()
+            // Request size and response cap are independent. A short page may be a server cap.
+            val out = mutableListOf<T>()
+            do {
+                val response = client.from(table).select(Columns.ALL) {
+                    filter { isIn(column, chunk) }
+                    order("id", Order.ASCENDING)
+                    range(out.size.toLong(), out.size + 499L)
+                }
+                if (table == "members" && column == "user_id" && out.isEmpty()) observeServerClock(response.headers)
+                val page = response.decodeList<T>()
+                out.addAll(page)
+            } while (page.isNotEmpty())
+            out
         }
 
     private suspend inline fun <reified T : Any> upsertAll(

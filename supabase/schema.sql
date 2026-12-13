@@ -2653,7 +2653,13 @@ begin
   end if;
 
   if v_merge->>'status' = 'superseded' then
-    return jsonb_build_object('expense',v_merge,'link',null);
+    -- Give the loser a consistent replacement set, including the server's tombstones.
+    -- Ordinary edited expenses and stale clients ignore the extra response member.
+    return jsonb_build_object('expense',v_merge,'link',null,'canonical',jsonb_build_object(
+      'items',coalesce((select jsonb_agg(i) from public.expense_items i where i.expense_id=p_expense_id),'[]'::jsonb),
+      'claims',coalesce((select jsonb_agg(c) from public.item_claims c where c.expense_id=p_expense_id),'[]'::jsonb),
+      'portions',coalesce((select jsonb_agg(s) from public.item_shares s where s.expense_id=p_expense_id),'[]'::jsonb),
+      'participants',coalesce((select jsonb_agg(b) from public.bill_participants b where b.expense_id=p_expense_id),'[]'::jsonb)));
   end if;
   if not coalesce(v_advanced,false) and coalesce(v_merge->>'status','') <> 'deleted' then
     if exists (select from jsonb_array_elements(coalesce(p_items,'[]') || coalesce(p_claims,'[]')
@@ -7122,3 +7128,62 @@ begin
 end $$;
 revoke all on function public.edit_web_expense_checked(jsonb) from public,anon,authenticated;
 grant execute on function public.edit_web_expense_checked(jsonb) to service_role;
+
+-- Call only once the local ledger is acknowledged. Use the membership join time
+-- to distinguish a retry from a different, newer stay in the same group.
+create or replace function public.leave_group(p_group_id text,p_joined_at bigint,p_now bigint)
+returns void language plpgsql security definer set search_path=pg_catalog,public as $$
+declare
+  actor text := auth.uid()::text;
+  departing public.members%rowtype;
+  prior text;
+  successor text;
+begin
+  if actor is null then raise exception 'Sign in to leave' using errcode='42501'; end if;
+  select admin_user_id into prior from public.groups where id=p_group_id for update;
+  select * into departing from public.members where group_id=p_group_id and user_id=actor for update;
+  if not found or departing.joined_at is distinct from p_joined_at then
+    raise exception 'Membership changed' using errcode='42501';
+  end if;
+  if departing.status='LEFT' then return; end if;
+  if departing.status<>'ACTIVE' then raise exception 'No active membership' using errcode='42501'; end if;
+  if prior=actor or departing.is_admin then
+    select user_id into successor from public.members where group_id=p_group_id
+      and status='ACTIVE' and user_id<>actor order by joined_at,user_id collate "C" limit 1 for update;
+    update public.groups set admin_user_id=successor, updated_at=greatest(updated_at+1,p_now),
+      row_version=row_version+1 where id=p_group_id;
+    update public.members set is_admin=true,updated_at=greatest(updated_at+1,p_now),row_version=row_version+1
+      where group_id=p_group_id and user_id=successor and not is_admin;
+  end if;
+  update public.members set status='LEFT',is_admin=false,left_at=p_now,
+    updated_at=greatest(updated_at+1,p_now),row_version=row_version+1 where id=departing.id;
+end $$;
+revoke all on function public.leave_group(text,bigint,bigint) from public,anon;
+grant execute on function public.leave_group(text,bigint,bigint) to authenticated;
+-- The offline projection also changes the group and the successor. Keep their
+-- pending non-admin edits in the same transaction, using the caller's normal RLS.
+create or replace function public.leave_group(p_group_id text,p_joined_at bigint,p_now bigint,
+    p_groups jsonb,p_members jsonb)
+returns void language plpgsql security invoker set search_path=pg_catalog,public as $$
+declare
+  actor text := auth.uid()::text;
+  prior text;
+begin
+  if exists(select from public.members where group_id=p_group_id and user_id=actor
+            and joined_at=p_joined_at and status='LEFT') then return; end if;
+  select admin_user_id into prior from public.groups where id=p_group_id for update;
+  if exists(select from jsonb_array_elements(p_groups) r where r->>'id' is distinct from p_group_id)
+    or exists(select from jsonb_array_elements(p_members) r
+        where r->>'group_id' is distinct from p_group_id or r->>'user_id'=actor) then
+    raise exception 'Unrelated handoff rows' using errcode='22023';
+  end if;
+  -- Don't trust an offline choice of successor. Preserve the current roles until
+  -- the locked handoff below checks the server roster.
+  perform public._save_bill_upsert('groups', (select jsonb_agg(r||jsonb_build_object('admin_user_id',prior))
+    from jsonb_array_elements(p_groups) r));
+  perform public._save_bill_upsert('members', (select jsonb_agg(r||jsonb_build_object('is_admin',coalesce(m.is_admin,false)))
+    from jsonb_array_elements(p_members) r left join public.members m on m.id=r->>'id'));
+  perform public.leave_group(p_group_id,p_joined_at,p_now);
+end $$;
+revoke all on function public.leave_group(text,bigint,bigint,jsonb,jsonb) from public,anon;
+grant execute on function public.leave_group(text,bigint,bigint,jsonb,jsonb) to authenticated;

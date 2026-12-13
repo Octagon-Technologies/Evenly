@@ -75,6 +75,19 @@ someone turned off is never minted again here; the answer carries its `revoked_a
 needs nothing here. A new table a bill needs on the server before it can be claimed goes in both that list and
 `SyncEngine.saveBill`. Test: `tests/save_bill.sql`.
 
+When the server rejects a menu as superseded, return its item, claim, portion and participant rows
+including tombstones in `canonical`. Do not write the losing children. Older clients ignore this extra
+response member. Keep `tests/bill_conflicts.sql` and the mobile `SyncTransportTest` in step.
+
+## Payments and group departure
+
+New mobile payments use `save_payment` for the header and all allocations. Keep the per-row guards for
+older clients. Check the ledger for incomplete headers before retrying a legacy payment. The
+`leave_group` caller sends the pending handoff only after ledger sync. The five-argument function
+applies pending group and successor fields under caller RLS. The locked function checks the signed-in
+membership, its joining time and the server's current roster. Run `tests/leave_group.sql` for a stale
+request, rollback and replay. Ship both RPCs before upgrading mobile.
+
 ## `claim_placeholder` — first claim wins
 
 `claim_placeholder(p_group_id, p_placeholder_user_id, p_claimer_user_id, p_now)` stamps
