@@ -39,6 +39,15 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
   and `ImageViewer` each own one history entry while mounted, so a new overlay gets this for free only if it
   is built from them. Anything else that acts like a screen (the Balances tab) calls
   `openBackLayer` from an `$effect`. Never `pushState` directly: the stack and the entries must stay paired.
+  Flow steps are layers too (2026-12-13): on `/b/` "Who are you?" is the root, and summary → claim list →
+  welcome back (if that led in) → "Who are you?" (`release()`) each step back one (`App.svelte`,
+  `store.claimEntry`); on `/j/` a group joined this visit returns to "Who are you?" via `forget()` (`Join.svelte`).
+  A new step needs the same, and its effect is declared after the step it replaces so the entry is reused.
+  Entries carry the page load that made them; after a reload Back steps past the old load's entries rather
+  than spending presses on them. A returning guest on `/j/` lands on the group with "Your groups"
+  (`screens/home/WebHome.svelte`, mockup `design/web-home-mockup.html`) one Back beneath it; Back from there
+  leaves. It lists every link `session.ts` `joinedLinks()` holds a session on, read live in one `web-claim`
+  `home` call (deploy the function with the bundle), and carries the one other `AppBlock`.
 
 **The bill page (`/b/`) is still one bill, one job.** Spec §9 holds for the claim screens: one bill's
 lines, its claims and its payments, until the link is revoked or the bill is deleted. If you are adding a
@@ -231,7 +240,8 @@ section exists to prevent.
   the app where a deep link exists (`splitevenly://j/<token>` on the invite page, `splitevenly://s/<token>`
   on a quick split), else goes to the store picked
   by user agent (`storeUrl()`, the waitlist while `PRE_LAUNCH`). It sits under the names, never above
-  them, with nothing to dismiss. Everywhere else the old rule still holds: `InstallLine` is a one-line
+  them, with nothing to dismiss. The one other place is the foot of "Your groups" (owner 2026-12-13: "See your
+  groups on any phone, not just this one."). Everywhere else the old rule still holds: `InstallLine` is a one-line
   footnote (summary, gone, expired), never a card. Welcome back has no app prompt (removed 2026-12-12). The one-time bill page (`OneTimeBill`)
   has no app prompt at all; its footnote was removed with the same decision.
 

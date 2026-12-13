@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Web home: your groups on this phone</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet" />
+<style>
+  /* Light tokens are Color.kt / web app.css. Layout ports HomeScreen.kt's GroupRow and HomeFilter tabs. */
+  :root { --blue:#2563eb; --blue-tint:#eff4ff; --page:#fff; --surface:#f6f8fb; --border:#e6eaf0;
+    --ink:#0b1220; --ink-2:#5b6577; --ink-3:#9aa3b2; --green:#16a34a; --green-tint:#e7f4ec; --amber:#b45309; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'IBM Plex Sans',system-ui,sans-serif; background:#e9edf3; color:var(--ink); padding:32px 16px 60px; }
+  .mono { font-family:'IBM Plex Mono',ui-monospace,monospace; }
+  h1.title { font-size:22px; max-width:1240px; margin:0 auto 6px; }
+  h2.sec { font-size:16px; max-width:1240px; margin:36px auto 4px; }
+  p.lead { color:var(--ink-2); max-width:1240px; margin:0 auto 20px; font-size:14px; line-height:1.55; }
+  .row-frames { display:flex; gap:24px; flex-wrap:wrap; justify-content:center; max-width:1240px; margin:0 auto; }
+  .frame { width:375px; }
+  .cap { font-size:12px; font-weight:600; color:var(--ink-2); margin:0 0 8px 4px; text-transform:uppercase; letter-spacing:.04em; }
+  .note { font-size:12.5px; color:var(--ink-2); margin:10px 4px 0; line-height:1.5; }
+  .phone { background:var(--page); border-radius:28px; height:680px; overflow:hidden; box-shadow:0 8px 30px rgba(11,18,32,.12); display:flex; flex-direction:column; position:relative; }
+  .url { background:var(--surface); border-bottom:1px solid var(--border); font-size:11px; color:var(--ink-2); padding:10px 14px; text-align:center; }
+  .scroll { flex:1; overflow:hidden; display:flex; flex-direction:column; }
+
+  /* Header: the app's Home title row. */
+  .hdr { display:flex; align-items:center; gap:10px; padding:16px 16px 4px; }
+  .logo { width:34px; height:34px; border-radius:10px; background:#3762e3; color:#fff; display:grid; place-items:center; font-weight:700; }
+  .hdr h3 { font-size:26px; font-weight:700; letter-spacing:-.02em; flex:1; }
+  .sub { font-size:15px; color:var(--ink-2); padding:2px 16px 12px; }
+  .pill { display:flex; background:var(--surface); border-radius:999px; padding:3px; margin:0 16px 8px; font-size:14px; font-weight:600; }
+  .pill span { flex:1; text-align:center; padding:7px 0; border-radius:999px; color:var(--ink-2); }
+  .pill span.on { background:var(--page); color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.08); }
+
+  /* GroupRow: 46dp emoji tile, name over people count, balance stack on the right. */
+  .row { display:flex; align-items:center; gap:12px; padding:12px 16px; }
+  .row + .row { border-top:1px solid var(--border); }
+  .tile { width:46px; height:46px; border-radius:13px; background:var(--blue-tint); display:grid; place-items:center; font-size:24px; flex:none; }
+  .tile.bill { background:var(--surface); font-size:20px; }
+  .grow { flex:1; min-width:0; }
+  .t { font-weight:600; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .t .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--blue); margin-left:6px; vertical-align:middle; }
+  .s { font-size:15px; color:var(--ink-2); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bal { text-align:right; flex:none; }
+  .bal .l { font-size:13px; font-weight:600; }
+  .bal .a { font-size:16px; font-weight:600; }
+  .owe { color:var(--amber); }
+  .owed { color:var(--green); }
+  .settled { font-size:14px; font-weight:600; color:var(--green); flex:none; }
+
+  .foot { margin-top:auto; padding:14px 16px 18px; border-top:1px solid var(--border); background:var(--surface); }
+  .foot p { font-size:15px; color:var(--ink-2); line-height:1.45; }
+  .btn { display:block; text-align:center; margin-top:10px; padding:13px; border-radius:14px; background:var(--blue-tint); color:var(--blue); font-weight:600; font-size:16px; }
+  .hl { outline:2px dashed #f59e0b; outline-offset:2px; border-radius:10px; }
+
+  /* Flow strip */
+  .flow { max-width:1240px; margin:0 auto; display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:center; }
+  .step { background:#fff; border-radius:14px; padding:12px 14px; font-size:14px; box-shadow:0 2px 10px rgba(11,18,32,.06); }
+  .step b { display:block; font-size:12px; color:var(--ink-2); text-transform:uppercase; letter-spacing:.04em; margin-bottom:3px; }
+  .arrow { font-size:13px; color:var(--ink-2); }
+  .arrow em { font-style:normal; font-weight:600; color:var(--blue); }
+
+  .opts { max-width:1240px; margin:0 auto; display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:16px; }
+  .opt { background:#fff; border-radius:16px; padding:16px 18px; font-size:14px; line-height:1.55; }
+  .opt h4 { font-size:15px; margin-bottom:6px; }
+  .rec { font-size:11px; font-weight:700; color:#fff; background:var(--blue); padding:2px 8px; border-radius:999px; margin-left:6px; vertical-align:middle; }
+</style>
+</head>
+<body>
+
+<h1 class="title">Web home: your groups on this phone</h1>
+<p class="lead">
+  A new first screen for a guest who returns on an invite link. Back from their group page lands here instead of
+  leaving the site, and Back from here leaves. It copies the app's Home (<code>HomeScreen.kt</code>: the title row, the
+  All / Groups / One-time tabs, <code>GroupRow</code>) with only what a browser can know: the groups and one-time bills
+  <b>this phone</b> has joined. No "Create or Join Group" button, because the web can't make groups.
+</p>
+
+<h2 class="sec">Where it slots in</h2>
+<div class="flow">
+  <div class="step"><b>Opens</b>/j/… link, returning guest</div>
+  <div class="arrow">→ lands on</div>
+  <div class="step"><b>Group page</b>Tulum trip</div>
+  <div class="arrow"><em>Back</em> →</div>
+  <div class="step hl"><b>New</b>Your groups (this page)</div>
+  <div class="arrow"><em>Back</em> →</div>
+  <div class="step"><b>Leaves</b>the site</div>
+</div>
+<p class="lead" style="margin-top:14px;text-align:center">
+  Tapping this group's row goes back into it; tapping another opens its own link, and Back returns here.
+  A guest who joined on this visit still goes Group → "Who are you?" → leaves, as it works now.
+</p>
+
+<h2 class="sec">The screen</h2>
+<div class="row-frames">
+
+  <div class="frame">
+    <div class="cap">A · Several groups (All tab)</div>
+    <div class="phone">
+      <div class="url">split-evenly.app/j/…</div>
+      <div class="scroll">
+        <div class="hdr"><div class="logo">E</div><h3>Your groups</h3></div>
+        <div class="sub">Everything you've joined on this phone</div>
+        <div class="pill"><span class="on">All</span><span>Groups</span><span>One-time</span></div>
+        <div class="row">
+          <div class="tile">🏝️</div>
+          <div class="grow"><div class="t">Tulum trip<span class="dot"></span></div><div class="s">5 people</div></div>
+          <div class="bal"><div class="l owe">you owe</div><div class="a mono owe">$60.00</div></div>
+        </div>
+        <div class="row">
+          <div class="tile">🏠</div>
+          <div class="grow"><div class="t">The Mission Flat</div><div class="s">3 people</div></div>
+          <div class="bal"><div class="l owed">you're owed</div><div class="a mono owed">$128.40</div></div>
+        </div>
+        <div class="row">
+          <div class="tile bill">🧾</div>
+          <div class="grow"><div class="t">Ramen night</div><div class="s">One-time · Andrew paid</div></div>
+          <div class="bal"><div class="l owe">you owe</div><div class="a mono owe">$9.53</div></div>
+        </div>
+        <div class="row">
+          <div class="tile">💸</div>
+          <div class="grow"><div class="t">Weekend in Austin</div><div class="s">4 people</div></div>
+          <div class="settled">Settled</div>
+        </div>
+        <div class="foot">
+          <p>See your groups on any phone, not just this one.</p>
+          <div class="btn">Get early access</div>
+        </div>
+      </div>
+    </div>
+    <p class="note">Rows are the app's GroupRow at the claim pages' larger type (17px names, 15px lines). The blue dot
+      is the app's "unread": something changed since you last opened it. Tabs hide when there's only one kind.</p>
+  </div>
+
+  <div class="frame">
+    <div class="cap">B · Only one group (the common case)</div>
+    <div class="phone">
+      <div class="url">split-evenly.app/j/…</div>
+      <div class="scroll">
+        <div class="hdr"><div class="logo">E</div><h3>Your groups</h3></div>
+        <div class="sub">Everything you've joined on this phone</div>
+        <div class="row">
+          <div class="tile">🏝️</div>
+          <div class="grow"><div class="t">Tulum trip</div><div class="s">5 people</div></div>
+          <div class="bal"><div class="l owe">you owe</div><div class="a mono owe">$60.00</div></div>
+        </div>
+        <div class="foot">
+          <p>See your groups on any phone, not just this one.</p>
+          <div class="btn">Get early access</div>
+        </div>
+      </div>
+    </div>
+    <p class="note">Most guests have one group, so this is mostly what Back shows: a short, honest list with one way
+      back in. No tabs (nothing to filter).</p>
+  </div>
+
+  <div class="frame">
+    <div class="cap">C · A group whose link stopped working</div>
+    <div class="phone">
+      <div class="url">split-evenly.app/j/…</div>
+      <div class="scroll">
+        <div class="hdr"><div class="logo">E</div><h3>Your groups</h3></div>
+        <div class="sub">Everything you've joined on this phone</div>
+        <div class="row">
+          <div class="tile">🏝️</div>
+          <div class="grow"><div class="t">Tulum trip</div><div class="s">5 people</div></div>
+          <div class="bal"><div class="l owe">you owe</div><div class="a mono owe">$60.00</div></div>
+        </div>
+        <div class="row" style="opacity:.6">
+          <div class="tile">🎂</div>
+          <div class="grow"><div class="t">Dad's 60th</div><div class="s">Link no longer works</div></div>
+          <div class="settled" style="color:var(--ink-2)">Remove</div>
+        </div>
+        <div class="foot">
+          <p>See your groups on any phone, not just this one.</p>
+          <div class="btn">Get early access</div>
+        </div>
+      </div>
+    </div>
+    <p class="note">A group whose link was revoked or deleted stays in the list with a plain reason and a Remove,
+      rather than vanishing with no explanation (the app's same rule for deleted groups).</p>
+  </div>
+
+</div>
+
+<h2 class="sec">One decision before I build it: where the balances come from</h2>
+<div class="opts">
+  <div class="opt">
+    <h4>Option 1 · Live balances <span class="rec">Recommended</span></h4>
+    The page asks the server for every group this phone has a session for, in one call (a new
+    <code>web-claim</code> action that takes the stored session tokens and returns name, emoji, people count and your
+    balances for each). The numbers are always right, the deleted/revoked state is known, and it costs one request.
+    Needs an edge-function deploy with the web bundle.
+  </div>
+  <div class="opt">
+    <h4>Option 2 · Last-seen, no server change</h4>
+    The browser remembers each group's name, emoji and your balance the last time you opened it, and the home page
+    shows that. Ships with the web bundle alone, but a balance can be days old ("you owe $60" after you paid), and a
+    deleted group only shows as deleted once you tap it. A money number that may be stale is the thing this product
+    avoids elsewhere.
+  </div>
+</div>
+
+</body>
+</html>

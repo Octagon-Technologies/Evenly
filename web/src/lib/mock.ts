@@ -15,14 +15,15 @@
  *   `?mock&race=payer`    → every "I paid" loses the causal race (spec E25)
  *
  * The group invite page takes the same fixture: `/j/01a16973-8c78-7001-9dd8-3bdbc21b7339?mock`
- * (add `&as=new` for an empty list, `&as=purity` for a returning guest). Typing "Mary" hits the
+ * (add `&as=new` for an empty list, `&as=purity` for a returning guest, then Back for "Your groups";
+ * `&home=many` puts a bill, a one-time split and a revoked link on it too). Typing "Mary" hits the
  * exact-duplicate block; "Purityy" gets the "did you mean her?" suggestion. After picking a name the page
  * becomes the group page (docs/features/web-group-page.md), served by the `group-*` cases below.
  */
 
 import { ApiError, setTransport, type ApiErrorCode } from './api.ts';
 import { allocate } from './money/allocate.ts';
-import { saveInviteSession } from './session.ts';
+import { rememberLink, saveInviteSession, saveSessionToken } from './session.ts';
 
 interface MockItem {
   id: string;
@@ -320,10 +321,21 @@ export function installMockTransport(): void {
     state.me = 'u-purity';
     ensureParticipant('u-purity');
   }
+    // And on a bill link, so "Viewing as" and Back can let go of the name as they do for a real guest.
+    const bill = new URLSearchParams(location.search).get('b');
+    if (bill) saveSessionToken(bill, 'Tuk Tuk Kitchen', 'mock-session');
 
   // The doorbell's stand-in: every write moves it, and `bill` / `group-view` carry it, as on the server.
   let version = 1;
-  const READS = new Set(['bill', 'group-view', 'payments', 'resolve', 'invite-resolve', 'invite-preview']);
+  // `&home=many`: "Your groups" with more than this group on it: the mock bill, a one-time split, and a group
+  // whose link was since revoked (its name remembered from an earlier visit).
+  if (flag('home') === 'many') {
+    saveSessionToken('mockmockmockmock', 'Tuk Tuk Kitchen', 'mock-session');
+    saveSessionToken('mockquickquickqk', 'Quick', 'mock-session');
+    saveSessionToken('mockgonegonegone', 'Gone', 'mock-session');
+    rememberLink('mockgonegonegone', { version: 1, name: "Dad's 60th", emoji: '🎂' });
+  }
+  const READS = new Set(['home', 'bill', 'group-view', 'payments', 'resolve', 'invite-resolve', 'invite-preview']);
   setTransport(async (action, body) => {
     // `?latency=1500` slows every call, to watch the page under a slow connection.
     await new Promise((r) => setTimeout(r, Number(flag('latency') ?? 140)));
@@ -343,6 +355,33 @@ export function installMockTransport(): void {
     switch (action) {
       case 'invite-preview':
         return { groupName: 'Tulum trip' };
+
+      case 'home': {
+        // Canned rows, one per link the page sent; the real numbers come from `web-claim` `home`.
+        const rows: Record<string, unknown> = {
+          mockmockmockmock: {
+            ok: true, groupId: 'g-ramen', kind: 'bill', quick: false, groupName: 'Tuk Tuk Kitchen', emoji: '🍜',
+            memberCount: 6, expenseCount: 1, billTitle: 'Ramen night', payerName: 'Andrew',
+            iOwe: [{ currency: 'USD', subunits: 953 }], owedToMe: [], version: 3,
+          },
+          mockquickquickqk: {
+            ok: true, groupId: 'g-quick', kind: 'bill', quick: true, groupName: 'Quick', emoji: '',
+            memberCount: 3, expenseCount: 1, billTitle: 'Taxi to the airport', payerName: 'Mary',
+            iOwe: [], owedToMe: [], version: 2,
+          },
+          mockgonegonegone: { ok: false, reason: 'gone' },
+        };
+        const entries = ((body.entries ?? []) as Array<{ token: string }>).map((e) =>
+          rows[e.token]
+            ? { token: e.token, ...(rows[e.token] as object) }
+            : {
+                token: e.token, ok: true, groupId: 'g-tulum', kind: 'group', quick: false, groupName: 'Tulum trip',
+                emoji: '🏝️', memberCount: 5, expenseCount: 4, billTitle: null, payerName: null,
+                iOwe: [{ currency: 'USD', subunits: 6000 }], owedToMe: [{ currency: 'USD', subunits: 1240 }], version: 9,
+              },
+        );
+        return { entries };
+      }
 
       case 'invite-resolve': {
         const header = { groupName: 'Tulum trip', emoji: '🏝️', memberCount: 5, memberNames: ['Andrew', 'Mary', 'Bob', 'Steve'] };

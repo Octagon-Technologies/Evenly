@@ -20,6 +20,8 @@
   import { GroupStore } from '../lib/group.svelte.ts';
   import GroupPage from '../screens/group/GroupPage.svelte';
   import { openBackLayer } from '../lib/back.ts';
+  import WebHome from '../screens/home/WebHome.svelte';
+  import { rememberLink } from '../lib/session.ts';
 
   const { token }: { token: string } = $props();
   // The route is resolved once per page load, so the token never changes under this component.
@@ -44,12 +46,24 @@
   const joinedHere = $derived(store.phase === 'joined' && !store.returning);
   $effect(() => (joinedHere ? openBackLayer(() => void store.forget()) : undefined));
 
+  // A returning guest landed on the group itself; "Your groups" sits one Back beneath it (owner 2026-12-13,
+  // `design/web-home-mockup.html`), and Back from there leaves the site. Its row for this group comes back up.
+  let showHome = $state(false);
+  const homeBeneath = $derived(store.phase === 'joined' && store.returning && !showHome);
+  $effect(() => (homeBeneath ? openBackLayer(() => (showHome = true)) : undefined));
+
   // Once the page knows who this browser is, the invite page IS the group (docs/features/web-group-page.md).
   // Keyed on the name, so "Not you?" followed by a different name starts a fresh group store.
   const groupStore = $derived.by(() => {
     if (store.phase !== 'joined' || !store.me) return null;
     const session = store.sessionToken;
     return session ? new GroupStore(token, session) : null;
+  });
+
+  // What this browser last saw of the group, for "Your groups": the unread dot, and the name if it is deleted.
+  $effect(() => {
+    const view = groupStore?.view;
+    if (view?.version != null) rememberLink(token, { version: view.version, name: view.header.groupName, emoji: view.header.emoji });
   });
 </script>
 
@@ -62,6 +76,8 @@
     {#if store.phase === 'name_entry'}
       <JoinName {store} onclose={() => (store.phase = 'pick_name')} />
     {/if}
+  {:else if store.phase === 'joined' && showHome}
+    <WebHome currentToken={token} onopencurrent={() => (showHome = false)} />
   {:else if store.phase === 'joined' && groupStore}
     {#key groupStore}
       <GroupPage store={groupStore} onNotMe={() => store.forget()} />

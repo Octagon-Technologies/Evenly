@@ -12,6 +12,7 @@ branch is the reference wherever the Compose code forks on `isIOS()` (buttons, s
 | Web (`web/src/…`) | App (`ui/…`) | Notes |
 | --- | --- | --- |
 | `marketing/Join.svelte` (invite page; opens on "Who are you?", no landing since 2026-12-12) | `screen/home/JoinGroupSheet.kt` | App shows it as a sheet over Home |
+| `screens/home/WebHome.svelte` ("Your groups", under a returning guest's group on `/j/`, 2026-12-13) | `screen/home/HomeScreen.kt` (`GroupRow`, `HomeFilter`) | Only links this phone has a session on, live from `web-claim` `home`; no create/join, no archive or delete. Tabs show only when both kinds are present |
 | `screens/join/JoinPick.svelte`, `screens/PickName.svelte` | `screen/group/IdentityClaimCard.kt`, `IdentityChecklist.kt` | "Are any of these you?" |
 | `screens/join/JoinName.svelte` ("Add your name" sheet over "Who are you?", 2026-12-13), `screens/NameEntry.svelte` | none (app users have an account) | Styled with the app's sheet, field + button |
 | `screens/group/GroupPage.svelte` | `screen/group/GroupExpensesTab.kt` + `GroupBalancesTab.kt` | App splits these into tabs |
