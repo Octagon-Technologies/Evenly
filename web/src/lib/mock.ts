@@ -22,6 +22,8 @@
  */
 
 import { ApiError, setTransport, type ApiErrorCode } from './api.ts';
+import { splitBill, toSplitInput } from './money/index.ts';
+import type { BillResponse } from './api.ts';
 import { allocate } from './money/allocate.ts';
 import { rememberLink, saveInviteSession, saveSessionToken } from './session.ts';
 
@@ -90,9 +92,9 @@ const state = {
   doneAt: null as number | null,
   payerUserId: 'u-andrew',
   me: null as string | null,
-  /** The guest's payments back to the payer (one-time-splits B4). Owed is fixed: a walkthrough, not math. */
+  /** The guest's payments back to the payer (one-time-splits B4). The ceiling comes from the same bill as the summary. */
   myPayments: [] as Array<{ id: string; amountSubunits: number; hereSubunits: number; app: string | null; settledAt: number }>,
-  myOwedSubunits: 2105,
+  myOwedSubunits: 0,
   seq: 0,
 };
 
@@ -348,6 +350,11 @@ export function installMockTransport(): void {
     // `?failsave` refuses every serving save, to see the page put a tap back and say so.
     if (action === 'servings' && flag('failsave') !== null) fail('NETWORK', 0);
     if (!READS.has(action)) version++;
+    if (['payments', 'pay-once', 'payment'].includes(action) && state.me) {
+      const bill = await route('bill', body) as BillResponse;
+      state.myOwedSubunits = bill.fixedShares?.find((s) => s.userId === state.me)?.owedSubunits
+        ?? splitBill(toSplitInput(bill)).owedByUser[state.me] ?? 0;
+    }
     const res = await route(action, body);
     if ((action === 'bill' || action === 'group-view') && res && typeof res === 'object') return { ...res, version };
     if (action === 'servings') return { ok: true, bill: { ...((await route('bill', body)) as object), version } };

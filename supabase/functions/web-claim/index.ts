@@ -1255,33 +1255,13 @@ async function actionInviteClaim(
 
 /** What the session's person has paid back on this bill, and what they still owe on it. */
 async function myPaymentsOnBill(sb: SupabaseClient, expenseId: string, userId: string) {
-  const { data: share } = await sb.from("shares").select("id, share_owed_subunits")
-    .eq("expense_id", expenseId).eq("user_id", userId).is("deleted_at", null).maybeSingle();
-  if (!share) return { owedSubunits: 0, remainingSubunits: 0, payments: [] as unknown[] };
-  const { data: allocs } = await sb.from("settlement_allocations")
-    .select("settlement_id, applied_amount_subunits").eq("share_id", share.id);
-  const ids = Array.from(new Set((allocs ?? []).map((a) => a.settlement_id as string)));
-  const { data: rows } = ids.length
-    ? await sb.from("settlements").select("id, from_user_id, payment_amount_subunits, payment_app, settled_at, deleted_at")
-      .in("id", ids).is("deleted_at", null)
-    : { data: [] as Array<Record<string, unknown>> };
-  const live = new Set((rows ?? []).map((r) => r.id as string));
-  const hereBy: Record<string, number> = {};
-  for (const a of allocs ?? []) {
-    if (live.has(a.settlement_id as string)) {
-      hereBy[a.settlement_id as string] = (hereBy[a.settlement_id as string] ?? 0) + Number(a.applied_amount_subunits);
-    }
-  }
-  const paid = Object.values(hereBy).reduce((x, y) => x + y, 0);
-  const payments = (rows ?? [])
-    .filter((r) => r.from_user_id === userId)
-    .map((r) => ({
-      id: r.id, amountSubunits: Number(r.payment_amount_subunits), hereSubunits: hereBy[r.id as string] ?? 0,
-      app: r.payment_app ?? null, settledAt: Number(r.settled_at),
-    }))
-    .sort((a, b) => b.settledAt - a.settledAt);
-  const owed = Number(share.share_owed_subunits);
-  return { owedSubunits: owed, remainingSubunits: Math.max(owed - paid, 0), payments };
+  const { data, error } = await sb.rpc("web_bill_payments", {
+    p_expense_id: expenseId, p_user_id: userId,
+  });
+  // Never let an older summary interpret a missing row or failed read as a paid bill.
+  if (error || !data) throw new Error("Payment balance unavailable");
+  return data;
+
 }
 
 /** POST /web-claim/payments — the guest's own payments on this bill. A read, so no write guard. */

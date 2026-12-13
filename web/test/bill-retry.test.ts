@@ -3,7 +3,7 @@ import { test, type TestContext } from 'node:test';
 import { createServer } from 'vite';
 import type { Transport } from '../src/lib/api.ts';
 
-async function fixture(t: TestContext, transport: Transport) {
+async function fixture(t: TestContext, transport: Transport, fixed = false) {
   const vite = await createServer({ server: { middlewareMode: true, ws: false, watch: null } });
   t.after(() => vite.close());
   t.mock.method(globalThis, 'fetch', () => { throw new Error('No network in fixture'); });
@@ -18,7 +18,7 @@ async function fixture(t: TestContext, transport: Transport) {
   const { ClaimStore } = await vite.ssrLoadModule('/src/lib/store.svelte.ts') as typeof import('../src/lib/store.svelte.ts');
   api.setTransport(async (action, body) => action === 'bill' ? {
     expense: { id: 'bill', currency: 'USD', title: 'Dinner', splitVersion: 1 },
-    payer: { userId: 'alice' }, participants: [], items: [{ id: 'line', label: 'Soup' }],
+    payer: { userId: 'alice' }, participants: [], items: fixed ? [] : [{ id: 'line', label: 'Soup' }], fixedShares: fixed ? [{ userId: 'diego', owedSubunits: 2400 }] : [],
     shares: [], claims: [], pendingEdits: [], namesByUser: {},
   } : transport(action, body));
   return async () => {
@@ -102,4 +102,30 @@ test('lost add response reuses one claimed dish, including after a reload', asyn
   assert.equal(await (await reopen()).editLine(edit), true);
   assert.deepEqual([...added.values()], ['Rice']);
   assert.deepEqual([...claims], [...added.keys()]);
+});
+
+test('only the current matching credit can prove a bill paid, including after a failed refresh', async (t) => {
+  let answer: unknown;
+  const open = await fixture(t, async () => {
+    if (!answer) throw new Error('offline');
+    return answer;
+  }, true);
+  const store = await open();
+  answer = { owedSubunits: 2400, remainingSubunits: 0, payments: [{ hereSubunits: 2400 }] };
+  await store.loadPayments();
+  assert.equal(store.myPayments?.remainingSubunits, 0);
+  answer = null;
+  await store.loadPayments();
+  assert.equal(store.myPayments, null, 'read failure cannot retain a paid badge');
+  for (answer of [
+    { owedSubunits: 0, remainingSubunits: 0, payments: [] },
+    { owedSubunits: 2400, remainingSubunits: 0, payments: [] },
+    { owedSubunits: 3000, remainingSubunits: 0, payments: [{ hereSubunits: 3000 }] },
+  ]) {
+    await store.loadPayments();
+    assert.equal(store.verifiedRemaining, null);
+  }
+  answer = { owedSubunits: 2400, remainingSubunits: 1900, payments: [{ hereSubunits: 500 }] };
+  await store.loadPayments();
+  assert.equal(store.verifiedRemaining, 1900);
 });

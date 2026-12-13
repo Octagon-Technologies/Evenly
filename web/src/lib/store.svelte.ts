@@ -266,7 +266,7 @@ export class ClaimStore {
     // Payments live behind their own call, so a poll that only re-reads the bill leaves "what you
     // owe" frozen after the payer records a payment or edits the bill in the app. Once the pay row
     // has loaded them, every poll re-reads them alongside the bill.
-    if (this.myPayments) void this.loadPayments();
+    if (this.myPayments || (this.phase === 'summary' && !this.iAmPayer)) void this.loadPayments();
     try {
       // A save that lands while this read is out carries newer rows than it; read again rather than
       // put the older ones back (one retry, then the next check picks it up).
@@ -373,6 +373,7 @@ export class ClaimStore {
     this.#failed = {};
     // Someone else may pick a name next; never show them the last person's payments.
     ++this.#paymentsSeq;
+    this.checkingPayments = false;
     this.myPayments = null;
     this.stopPolling();
     this.phase = 'loading';
@@ -513,15 +514,28 @@ export class ClaimStore {
     }, false);
   }
 
-  /** Loads what this guest has paid back on this bill. Quietly leaves the last answer on failure. */
+  checkingPayments = $state(false);
+
+  /** A missing share, a stale split or a zero without matching allocations proves nothing. */
+  get verifiedRemaining(): number | null {
+    const view = this.myPayments;
+    if (!view || !Array.isArray(view.payments) || view.owedSubunits !== this.myTotalSubunits || view.owedSubunits <= 0) return null;
+    const paid = view.payments.reduce((sum, p) => sum + p.hereSubunits, 0);
+    return Number.isSafeInteger(paid) && paid >= 0 && Math.max(view.owedSubunits - paid, 0) === view.remainingSubunits
+      ? view.remainingSubunits : null;
+  }
+
   async loadPayments(): Promise<void> {
     if (!this.sessionToken) return;
     const seq = ++this.#paymentsSeq;
+    this.checkingPayments = true;
     try {
       const res = await api.payments(this.billToken, this.sessionToken);
       if (seq === this.#paymentsSeq) this.myPayments = res;
     } catch {
-      // A read the guest did not ask for; the pay row still works without it.
+      if (seq === this.#paymentsSeq) this.myPayments = null;
+    } finally {
+      if (seq === this.#paymentsSeq) this.checkingPayments = false;
     }
   }
 
@@ -555,6 +569,7 @@ export class ClaimStore {
       ++this.#paymentsSeq;
       const res = await call();
       ++this.#paymentsSeq;
+      this.checkingPayments = false;
       this.myPayments = res;
       if (res.ok) return null;
       if (res.reason === 'ABOVE_CEILING' && res.ceilingSubunits !== null) {

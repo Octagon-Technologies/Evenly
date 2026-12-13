@@ -18,7 +18,7 @@
 
   const { store, onclose }: { store: ClaimStore; onclose: () => void } = $props();
 
-  const remaining = $derived(store.myPayments?.remainingSubunits ?? store.myTotalSubunits);
+  const remaining = $derived(store.verifiedRemaining ?? 0);
   const payer = $derived(store.bill?.payer ?? null);
   const first = $derived((payer?.name ?? 'them').split(' ')[0]);
   const app = $derived(payer?.app?.toLowerCase() ?? null);

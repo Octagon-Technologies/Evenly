@@ -25,7 +25,7 @@
   const myLines = $derived(store.lines.filter((l) => l.mine && l.myShareSubunits > 0));
   const payerName = $derived(store.bill?.payer.name ?? 'the payer');
   const payerFirst = $derived(payerName.split(' ')[0]);
-  const remaining = $derived(store.myPayments?.remainingSubunits ?? store.myTotalSubunits);
+  const remaining = $derived(store.verifiedRemaining);
   const subtitle = $derived(store.isQuickSplit ? null : (store.header?.groupName ?? null));
 
   /** At most two people named, then "+N", so a shared plate stays one line however big the table. */
@@ -54,11 +54,11 @@
     </div>
     <div class="sm-owe">
       <!-- Naming yourself the payer flips what this number means, so it has to flip too (spec §3.8). -->
-      <div class="sm-k">{store.iAmPayer ? 'Your share of what you paid' : store.myPayments && remaining <= 0 ? 'You paid' : 'You owe'}</div>
+      <div class="sm-k">{store.iAmPayer ? 'Your share of what you paid' : remaining === null ? 'Your share' : remaining === 0 ? 'You paid' : 'You owe'}</div>
       <div class="sm-v mono">{money(store.myTotalSubunits, store.currency)}</div>
       {#if !store.iAmPayer}
         <div class="sm-who"><Avatar name={payerName} />{payerName}</div>
-        {#if store.myPayments && remaining < store.myTotalSubunits}
+        {#if remaining !== null && remaining < store.myTotalSubunits}
           <div class="sm-paid">
             {#if remaining > 0}
               <b class="mono">{money(remaining, store.currency)}</b> left after what you paid
@@ -121,14 +121,22 @@
     {/if}
   </div>
 
-  {#if !store.iAmPayer && remaining > 0}
+  {#if !store.iAmPayer && store.myTotalSubunits > 0 && remaining === null}
+    <div class="dock">
+      {#if store.checkingPayments}
+        <span role="status">Checking payments…</span>
+      {:else}
+        <ErrorBanner message="We couldn't confirm how much is left. Check again before paying." onretry={() => store.refresh()} />
+      {/if}
+    </div>
+  {:else if !store.iAmPayer && remaining !== null && remaining > 0}
     <div class="dock">
       <button type="button" class="btn" onclick={() => (paying = true)}>Pay {payerFirst}</button>
     </div>
   {/if}
 </div>
 
-{#if paying}
+{#if paying && !store.iAmPayer && remaining !== null && remaining > 0}
   <PaySheet {store} onclose={() => (paying = false)} />
 {/if}
 
