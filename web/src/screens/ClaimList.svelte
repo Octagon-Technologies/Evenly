@@ -22,6 +22,7 @@
   import Icon from '../components/Icon.svelte';
   import AddItemSheet from './AddItemSheet.svelte';
   import ServingsSheet from './ServingsSheet.svelte';
+  import BillDetails from './BillDetails.svelte';
   import { amount, money } from '../lib/format.ts';
   import type { LineView } from '../lib/lines.ts';
   import type { ClaimStore } from '../lib/store.svelte.ts';
@@ -30,6 +31,8 @@
 
   let servingsId = $state<string | null>(null);
   let adding = $state(false);
+  /** The bill's Edit expense screen, over the claim list. */
+  let editingBill = $state(false);
   let hint = $state<string | null>(null);
   // "Add person" on an open card: the name being typed, and a hint for a taken name.
   let typingFor = $state<string | null>(null);
@@ -121,7 +124,7 @@
   }
 
   /** A sheet is a real modal: the page behind it must not be tabbable or readable underneath. */
-  const sheetOpen = $derived(servingsId !== null || adding);
+  const sheetOpen = $derived(servingsId !== null || adding || editingBill);
 
   /**
    * People who have actually put themselves on something — not people who tapped "I'm done". The
@@ -163,6 +166,7 @@
       <h1 class="ctitle">What did you have, {store.identity?.name ?? 'you'}?</h1>
       <BillCard
         header={store.header}
+        onedit={store.identity ? () => (editingBill = true) : undefined}
         progress={{
           claimedSubunits: store.progress.claimedSubunits,
           totalSubunits: store.progress.totalSubunits,
@@ -347,6 +351,10 @@
 {/if}
 {#if adding}
   <AddItemSheet {store} onclose={() => (adding = false)} />
+{/if}
+
+{#if editingBill}
+  <BillDetails claim={store} onclose={() => (editingBill = false)} />
 {/if}
 
 <style>

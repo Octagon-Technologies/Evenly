@@ -9,6 +9,9 @@
    * splitting. Editing hides By items (a saved expense can't become a bill in place), and a saved Exact
    * expense opens with a fourth Exact tile so it edits without loss, as the app does.
    *
+   * Editing a saved itemized bill is details only (`docs/features/web-claim-edit-expense.md`): title, date,
+   * category, who paid, tax and tip. Its lines are edited on the claim page and its split follows the claims.
+   *
    * The scan only fills empty fields; nothing is saved until Save. Save stays live and says what is
    * missing on tap; nothing is greyed out without a reason (AGENTS.md §7).
    */
@@ -70,6 +73,12 @@
   let mode = $state<Mode>(seedMode(initial?.splitMode));
   /** Exact is offered only to an expense saved that way, as the app keeps it for old splits. */
   const legacyExact = initial?.splitMode === 'EXACT';
+  /** A saved itemized bill: only its details are edited here. */
+  const detailsOnly = initial?.splitMode === 'ITEMIZED';
+  let taxText = $state(initial ? amount(initial.taxSubunits ?? 0, currency) : '');
+  let tipText = $state(initial ? amount(initial.tipSubunits ?? 0, currency) : '');
+  /** Who can be named the payer: anyone on an itemized bill (the server refuses others), else the group. */
+  const payerChoices = $derived(detailsOnly ? members.filter((m) => initial?.participantIds.includes(m.userId)) : members);
 
   function seedMode(m: string | undefined): Mode {
     return m === 'PERCENT' || m === 'EXACT' || m === 'ITEMIZED' ? m : 'EVEN';
@@ -113,6 +122,10 @@
     payer = refreshed.payerUserId ?? me;
     mode = seedMode(refreshed.splitMode);
     people = seedPeople(refreshed);
+    date = refreshed.date;
+    categoryId = refreshed.categoryId;
+    taxText = amount(refreshed.taxSubunits ?? 0, currency);
+    tipText = amount(refreshed.tipSubunits ?? 0, currency);
     saveProblem = null;
   }
 
@@ -310,6 +323,13 @@
   /** Everything still missing, in the order the guest meets the fields. */
   function missing(total: number | null): string | null {
     if (!title.trim()) return 'Give it a title.';
+    if (detailsOnly) {
+      const tax = parseAmount(taxText || '0', currency);
+      const tip = parseAmount(tipText || '0', currency);
+      if (tax === null || tax < 0) return 'Enter the tax as an amount, or 0.';
+      if (tip === null || tip < 0) return 'Enter the tip as an amount, or 0.';
+      return null;
+    }
     if (mode === 'ITEMIZED') {
       if (lines.length === 0 || lines.some((l) => !l.label.trim() || lineTotal(l) <= 0)) {
         return 'Every item needs a name and a price.';
@@ -365,6 +385,29 @@
       return;
     }
 
+    const dateChanged = date !== editing.date;
+    const categoryChanged = categoryId !== editing.categoryId;
+    if (detailsOnly) {
+      const tax = parseAmount(taxText || '0', currency) ?? 0;
+      const tip = parseAmount(tipText || '0', currency) ?? 0;
+      const changed = {
+        title: title.trim() !== editing.title ? title.trim() : undefined,
+        date: dateChanged ? date : undefined,
+        categoryId: categoryChanged && categoryId ? categoryId : undefined,
+        payerUserId: payer !== editing.payerUserId ? payer : undefined,
+        taxSubunits: tax !== (editing.taxSubunits ?? 0) ? tax : undefined,
+        tipSubunits: tip !== (editing.tipSubunits ?? 0) ? tip : undefined,
+      };
+      if (Object.values(changed).every((v) => v === undefined)) {
+        onclose();
+        return;
+      }
+      const res = await store.edit({ expenseId: editing.id, baseSplitVersion: editing.splitVersion, ...changed });
+      if (res) saveProblem = res;
+      else onsaved('Changes saved', null, title.trim());
+      return;
+    }
+
     const shareKey = (s: { userId: string; owedSubunits: number; percent?: number | null }) =>
       `${s.userId}:${s.owedSubunits}:${s.percent ?? ''}`;
     const before = editing.shares.map(shareKey).sort().join();
@@ -385,7 +428,7 @@
       chosen.some((p) => !p.userId) ||
       after !== before;
     const titleChanged = title.trim() !== editing.title;
-    if (!moneyChanged && !titleChanged) {
+    if (!moneyChanged && !titleChanged && !dateChanged && !categoryChanged) {
       onclose();
       return;
     }
@@ -393,6 +436,8 @@
       expenseId: editing.id,
       baseSplitVersion: editing.splitVersion,
       title: titleChanged ? title.trim() : undefined,
+      date: dateChanged ? date : undefined,
+      categoryId: categoryChanged && categoryId ? categoryId : undefined,
       ...(moneyChanged
         ? { amountSubunits: total ?? 0, payerUserId: payer ?? undefined, splitMode: mode as 'EVEN' | 'EXACT' | 'PERCENT', people: toPeople() }
         : {}),
@@ -401,7 +446,7 @@
     else onsaved('Changes saved', null, title.trim());
   }
 
-  const saveLabel = $derived(mode === 'ITEMIZED' ? 'Save & continue' : 'Save');
+  const saveLabel = $derived(mode === 'ITEMIZED' && !detailsOnly ? 'Save & continue' : 'Save');
   const tiles = $derived<Array<{ mode: Mode; label: string; icon: 'split' | 'percent' | 'food' | 'edit' }>>([
     { mode: 'EVEN', label: 'Evenly', icon: 'split' },
     { mode: 'PERCENT', label: 'Percentage', icon: 'percent' },
@@ -443,23 +488,42 @@
         <label class="lab" for="xf-title">Title</label>
         <input id="xf-title" class="inp xf-inp" type="text" maxlength="80" placeholder="What was it for?" bind:value={title} />
       </div>
-      {#if !editing}
-        <div class="datebox">
-          <span class="lab">Date</span>
-          <button type="button" class="today" onclick={openDate}>{dateLabel}</button>
-          <input
-            bind:this={dateInput}
-            class="xf-date"
-            type="date"
-            max={today}
-            aria-label="Date"
-            tabindex="-1"
-            bind:value={date}
-            onchange={() => (date ||= today)}
-          />
-        </div>
-      {/if}
+      <div class="datebox">
+        <span class="lab">Date</span>
+        <button type="button" class="today" onclick={openDate}>{dateLabel}</button>
+        <input
+          bind:this={dateInput}
+          class="xf-date"
+          type="date"
+          max={today}
+          aria-label="Date"
+          tabindex="-1"
+          bind:value={date}
+          onchange={() => (date ||= today)}
+        />
+      </div>
     </div>
+
+    {#if detailsOnly}
+      <!-- Tax and tip split in proportion to what each person had, as on an app-made bill. -->
+      <div class="two">
+        <div>
+          <label class="lab" for="xf-tax">Tax</label>
+          <div class="amt">
+            <span class="mono amt-sym">{symbol(currency)}</span>
+            <input id="xf-tax" class="mono amt-in" type="text" inputmode="decimal" placeholder="0.00" bind:value={taxText} />
+          </div>
+        </div>
+        <div>
+          <label class="lab" for="xf-tip">Tip</label>
+          <div class="amt">
+            <span class="mono amt-sym">{symbol(currency)}</span>
+            <input id="xf-tip" class="mono amt-in" type="text" inputmode="decimal" placeholder="0.00" bind:value={tipText} />
+          </div>
+        </div>
+      </div>
+      <p class="xf-hint">The items are changed on the bill itself. The total follows them, plus tax and tip.</p>
+    {/if}
 
     {#if mode !== 'ITEMIZED'}
       <div>
@@ -473,6 +537,7 @@
       </div>
     {/if}
 
+    {#if !detailsOnly}
     <div>
       <span class="lab">How to split</span>
       <div class="tiles" role="radiogroup" aria-label="How to split">
@@ -517,8 +582,10 @@
       {/if}
     </div>
 
+    {/if}
+
     <div class="two">
-      {#if mode !== 'ITEMIZED' && !editing}
+      {#if editing || mode !== 'ITEMIZED'}
         <div>
           <span class="lab">Category</span>
           <button type="button" class="dd" onclick={() => (pickingCategory = true)}>
@@ -543,7 +610,9 @@
       </div>
     </div>
 
-    {#if mode === 'ITEMIZED'}
+    {#if detailsOnly}
+      <!-- Lines are edited on the claim page, not here. -->
+    {:else if mode === 'ITEMIZED'}
       <div>
         <span class="lab">Items</span>
         <div class="evcard">
@@ -667,7 +736,7 @@
 {#if pickingPayer}
   <Sheet title="Who paid?" onclose={() => (pickingPayer = false)}>
     <div class="evcard">
-      {#each members as m (m.userId)}
+      {#each payerChoices as m (m.userId)}
         <button
           type="button"
           class="prow hair opt"
@@ -952,6 +1021,11 @@
   }
 
   /* Category + Paid by */
+  .xf-hint {
+    margin: -6px 0 0;
+    font-size: 15px;
+    color: var(--ink-2);
+  }
   .two {
     display: flex;
     gap: 10px;

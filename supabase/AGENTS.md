@@ -220,7 +220,9 @@ Same shape as the bill-scoped guest RPCs below: all **service-role only**, all t
   split proportionally like an app-made bill.
 - **Guest receipt scans** log to `receipt_scan_log` with `web_session_id` and a null `user_id` (exactly one
   is set). `extract-receipt` trusts `webGuest` only from a service-role bearer, i.e. from `web-claim`.
-- **`apply_web_expense_edit` / `undo_web_expense_edit`**: EVEN/EXACT/PERCENT. Money changes need the
+- **`apply_web_expense_edit` / `undo_web_expense_edit`**: title, date and category on any bill; on an
+  ITEMIZED bill also payer, tax and tip (tax/tip re-price via `_reprice_web_bill`), never its shares, and
+  its undo restores each field only if it still holds the edit's value. EVEN/EXACT/PERCENT: Money changes need the
   `split_version` the page read (STALE otherwise) and always advance it; shares are merged so a person who
   stays keeps their share id and their payments. The log is `web_expense_edits` (RLS on, zero policies, not
   synced); the app sees an `EDITED` history row. Undo refuses once the money moved again (`CHANGED_SINCE`).

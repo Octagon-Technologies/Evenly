@@ -22,7 +22,7 @@ branch is the reference wherever the Compose code forks on `isIOS()` (buttons, s
 | `screens/ClaimList.svelte`, `screens/ServingsSheet.svelte` | `screen/bill/BillAssignCard.kt`, `BillServingsSheet.kt` | Rebuilt 2026-11-24; card + servings sheet copied 2026-12-10 |
 | `screens/ShareSheet.svelte`, `JoinSheet.svelte` | `screen/bill/BillServingsSheet.kt`, `PeoplePickerSheet.kt` | |
 | `screens/AddItemSheet.svelte` | `screen/bill/ItemizedExpenseBody.kt` (item editor sheet) | |
-| `screens/Summary.svelte`, `MyPayment.svelte`, `PayerSheet.svelte` | `screen/bill/BillReviewScreen.kt`, `screen/expense/BillPaymentSheets.kt` | |
+| `screens/Summary.svelte`, `PaySheet.svelte`, `MyPayment.svelte`, `PayerSheet.svelte`, `BillDetails.svelte` (claim list Edit → `ExpenseSheet`) | `screen/bill/BillReviewScreen.kt`, `screen/expense/BillPaymentSheets.kt` | |
 | `components/Sheet.svelte` | `components/EvContainers.kt` `EvSheetSurface`, `EvSheetChrome.kt` | |
 
 ## Foundations (affect every screen)

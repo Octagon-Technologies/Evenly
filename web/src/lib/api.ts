@@ -407,6 +407,9 @@ export interface GroupExpense {
   splitMode: 'EVEN' | 'EXACT' | 'PERCENT' | 'SHARES' | 'ITEMIZED' | string;
   categoryId: string | null;
   splitVersion: number;
+  /** Itemized bills' tax and tip; absent from a server older than 2026-12-13. */
+  taxSubunits?: number;
+  tipSubunits?: number;
   createdBy: string;
   shares: GroupShare[];
   /** Who was there, for an itemized bill. */
@@ -454,6 +457,11 @@ export interface ExpenseState {
   amount: number;
   payer: string | null;
   split_mode: string;
+  /** Absent on log rows written before 2026-12-13. */
+  date?: string;
+  category?: string | null;
+  tax?: number;
+  tip?: number;
   shares: Array<{ id: string; user_id: string; owed: number; exact: number | null; percent?: number | null }>;
 }
 
@@ -532,6 +540,11 @@ export interface ExpenseEdit {
   payerUserId?: string;
   splitMode?: 'EVEN' | 'EXACT' | 'PERCENT';
   people?: PersonIn[];
+  date?: string;
+  categoryId?: string;
+  /** Itemized bills only. */
+  taxSubunits?: number;
+  tipSubunits?: number;
 }
 
 /** `group-member-add`: the members bar's "+ Add". On a clash, `name` and `userId` say who it matched. */

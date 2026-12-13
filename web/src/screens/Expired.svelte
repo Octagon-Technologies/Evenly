@@ -8,7 +8,6 @@
    *
    * If we never got far enough to know a total, this says so rather than showing a confident zero.
    */
-  import InstallLine from '../components/InstallLine.svelte';
   import { money, paymentAppName } from '../lib/format.ts';
   import type { ClaimStore } from '../lib/store.svelte.ts';
 
@@ -59,6 +58,5 @@
       </div>
     {/if}
 
-    <InstallLine benefit="Your bills stay open as long as you need them." />
   </div>
 </div>

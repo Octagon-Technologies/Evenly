@@ -14,9 +14,11 @@
     header: BillHeader;
     progress?: { claimedSubunits: number; totalSubunits: number; peopleClaimed: number; peopleTotal: number };
     showTotal?: boolean;
+    /** The claim page's way into Edit expense (title, date, category, who paid, tax, tip). */
+    onedit?: () => void;
   }
 
-  const { header, progress, showTotal = false }: Props = $props();
+  const { header, progress, showTotal = false, onedit }: Props = $props();
 
   const who = $derived(header.kind === 'quick' ? `${header.payerName ?? 'Someone'} paid` : header.groupName);
   const pct = $derived(
@@ -33,6 +35,9 @@
       <div class="bc-t">{header.title}</div>
       <div class="bc-s">{who}</div>
     </div>
+    {#if onedit}
+      <button type="button" class="bc-edit" onclick={onedit}><Icon name="edit" size={16} />Edit</button>
+    {/if}
   </div>
   {#if showTotal}
     <div class="bc-sep bc-total">
@@ -64,6 +69,23 @@
 </div>
 
 <style>
+  .bc-edit {
+    flex: none;
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    background: var(--surface);
+    color: var(--blue);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+  }
   .bc {
     margin-top: 14px;
     padding: 12px;

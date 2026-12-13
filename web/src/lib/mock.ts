@@ -191,6 +191,7 @@ interface MockExpense {
   id: string; title: string; date: string; createdAt: number; amountSubunits: number; currency: string;
   payerUserId: string; splitMode: string; splitVersion: number; createdBy: string; shares: MockShare[];
   participantIds: string[]; lineCount: number; categoryId?: string | null;
+  taxSubunits?: number; tipSubunits?: number;
 }
 
 function evenShares(amount: number, ids: string[]): MockShare[] {
@@ -206,7 +207,7 @@ const groupState = {
   expenses: [
     { id: 'gx-ramen', title: 'Ramen night', date: '2026-11-23', createdAt: 5, amountSubunits: 9640, currency: 'USD',
       payerUserId: 'u-andrew', splitMode: 'ITEMIZED', splitVersion: 1, createdBy: 'u-andrew', shares: [],
-      participantIds: ['u-andrew', 'u-mary', 'u-purity', 'u-mo', 'u-kim'], lineCount: 6 },
+      participantIds: ['u-andrew', 'u-mary', 'u-purity', 'u-mo', 'u-kim'], lineCount: 6, taxSubunits: 780, tipSubunits: 1200 },
     { id: 'gx-taco', title: 'Taco night', date: '2026-11-23', createdAt: 4, amountSubunits: 6400, currency: 'USD',
       payerUserId: 'u-steve', splitMode: 'EVEN', splitVersion: 1, createdBy: 'u-steve',
       shares: evenShares(6400, ['u-steve', 'u-bob', 'u-mary']), participantIds: [], lineCount: 0 },
@@ -261,11 +262,12 @@ function mockImage(label: string, sub: string, tint: string): string {
 function snapshotOf(e: MockExpense) {
   return {
     title: e.title, amount: e.amountSubunits, payer: e.payerUserId, split_mode: e.splitMode,
+    date: e.date, category: e.categoryId ?? null, tax: e.taxSubunits ?? 0, tip: e.tipSubunits ?? 0,
     shares: e.shares.map((s) => ({ id: s.id, user_id: s.userId, owed: s.owedSubunits, exact: s.exactSubunits })),
   };
 }
 
-function groupView(me: string) {
+function groupView(me: string, billOnly = false) {
   return {
     header: { groupName: 'Tulum trip', emoji: '🏝️', baseCurrency: 'USD' },
     me: { userId: me, name: NAMES[me] ?? 'You' },
@@ -276,7 +278,8 @@ function groupView(me: string) {
         .map((e) => [e.id, 'mockmockmockmock']),
     ),
     members: Object.entries(NAMES).map(([userId, name]) => ({ userId, name, isPlaceholder: userId !== 'u-andrew' })),
-    expenses: groupState.expenses.filter((e) => !QUICK || e.id === 'gx-uber').map((e) => ({
+    // A bill link's group view is that one bill (web-claim's `onlyExpenseId`).
+    expenses: groupState.expenses.filter((e) => (billOnly ? e.id === 'gx-ramen' : !QUICK || e.id === 'gx-uber')).map((e) => ({
       payerOutsideName: null, categoryId: null, ...e, iClaimed: false, iAmDone: false,
       receipts: groupState.receipts[e.id] ?? [], comments: groupState.comments[e.id] ?? [],
       shares: e.shares.map((s) => ({ userId: s.userId, owedSubunits: s.owedSubunits, exactSubunits: s.exactSubunits, percent: s.percent ?? null,
@@ -721,7 +724,7 @@ export function installMockTransport(): void {
 
 
       case 'group-view':
-        return groupView(state.me ?? 'u-purity');
+        return groupView(state.me ?? 'u-purity', body.token === 'mockmockmockmock' && !QUICK);
 
       case 'group-pay': {
         const me = state.me ?? 'u-purity';
@@ -806,10 +809,23 @@ export function installMockTransport(): void {
         const e = groupState.expenses.find((x) => x.id === body.expenseId);
         if (!e) return { ok: false, reason: 'GONE' };
         const money = body.amountSubunits !== undefined || body.people !== undefined;
-        if (money && body.baseSplitVersion !== e.splitVersion) return { ok: false, reason: 'STALE' };
+        const extras = body.taxSubunits !== undefined || body.tipSubunits !== undefined;
+        if ((money || extras) && body.baseSplitVersion !== e.splitVersion) return { ok: false, reason: 'STALE' };
         const before = snapshotOf(e);
         const snapshot = structuredClone(e);
         if (body.title) e.title = String(body.title);
+        if (body.date) e.date = String(body.date);
+        if (body.categoryId) e.categoryId = String(body.categoryId);
+        if (e.splitMode === 'ITEMIZED') {
+          if (body.payerUserId) e.payerUserId = String(body.payerUserId);
+          if (extras) {
+            const was = (e.taxSubunits ?? 0) + (e.tipSubunits ?? 0);
+            e.taxSubunits = Number(body.taxSubunits ?? e.taxSubunits ?? 0);
+            e.tipSubunits = Number(body.tipSubunits ?? e.tipSubunits ?? 0);
+            e.amountSubunits += e.taxSubunits + e.tipSubunits - was;
+            e.splitVersion += 1;
+          }
+        }
         if (money) {
           e.amountSubunits = Number(body.amountSubunits ?? e.amountSubunits);
           e.payerUserId = String(body.payerUserId ?? e.payerUserId);

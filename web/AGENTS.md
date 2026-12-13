@@ -57,7 +57,7 @@ second *claim* screen that is not in `design/web-claim-mockup.html`, stop and re
 (`docs/features/web-group-page.md`, mockup `design/web-group-page-mockup.html`): one person has the app,
 everyone else uses the link. A guest sees the app's group screen: an Expenses tab (Active / All / Settled, as the
 app) and a Balances tab on a bottom bar, their bilateral balances, a "Needs your pick" section for itemized bills that list them, and can
-settle up, edit an EVEN/EXACT/PERCENT expense (applies at once, logged, anyone may undo), add people by name
+settle up, edit an expense (applies at once, logged, anyone may undo; an itemized bill edits only its title, date, category, payer, tax and tip, and its items stay on the claim page), add people by name
 (`group-member-add`, placeholders) and add an expense (evenly, percentage, or typed items; a By-items save
 lands on Finish splitting). As of 2026-11-23 adding can also start from a receipt photo
 (`group-receipt-scan`, which proxies to `extract-receipt` under the service role with guest-only limits:
@@ -241,9 +241,17 @@ section exists to prevent.
   on a quick split), else goes to the store picked
   by user agent (`storeUrl()`, the waitlist while `PRE_LAUNCH`). It sits under the names, never above
   them, with nothing to dismiss. The one other place is the foot of "Your groups" (owner 2026-12-13: "See your
-  groups on any phone, not just this one."). Everywhere else the old rule still holds: `InstallLine` is a one-line
-  footnote (summary, gone, expired), never a card. Welcome back has no app prompt (removed 2026-12-12). The one-time bill page (`OneTimeBill`)
+  groups on any phone, not just this one."). Nowhere else: the `InstallLine` footnote (summary, gone, expired, dead invite)
+  was removed 2026-12-13 as noise that buried the page's real action. Welcome back has no app prompt (removed 2026-12-12). The one-time bill page (`OneTimeBill`)
   has no app prompt at all; its footnote was removed with the same decision.
+
+**The claim summary is direction B of `design/web-claim-summary-directions.html`** (owner, 2026-12-13): a
+blue header with the expense title, the group, what you owe and to whom, then "What you had" with name chips
+(two, then "+N"). "Pay {payer}" opens `PaySheet`: amount (typing anything but the full amount flips to "Part
+of it"), then the payer's app pre-filled via `lib/payLink.ts` (a port of `DeepLinkBuilder.kt`, USD only; keep
+the two in step) and "Did it go through?", or copy-and-confirm for Zelle, or just "I paid" with no app. The claim list's bill card has an "Edit" pill that
+opens `screens/BillDetails.svelte`: the group page's `ExpenseSheet` on this one bill (the bill token works for
+the `group-*` actions), so editing and its change log are the same screen everywhere.
 
 ## Toolchain
 

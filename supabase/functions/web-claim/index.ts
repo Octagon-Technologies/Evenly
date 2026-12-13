@@ -1767,17 +1767,24 @@ async function actionGroupExpenseCreate(
 }
 
 /** POST /web-claim/group-expense-edit — `{ token, sessionToken, expenseId, baseSplitVersion, title?,
- *  amountSubunits?, payerUserId?, splitMode?, people? }`. Applies at once; STALE means someone changed the
- *  money since the page read it, and the page reloads and shows the newer numbers. */
+ *  amountSubunits?, payerUserId?, splitMode?, people?, date?, categoryId?, taxSubunits?, tipSubunits? }`.
+ *  Applies at once; STALE means someone changed the money since the page read it, and the page reloads and
+ *  shows the newer numbers. Tax and tip apply to itemized bills only (the RPC refuses them elsewhere). */
 async function actionGroupExpenseEdit(
   sb: SupabaseClient,
   body: {
     token?: string; sessionToken?: string; expenseId?: string; baseSplitVersion?: number; title?: string;
     amountSubunits?: number; payerUserId?: string; splitMode?: string; people?: PersonIn[];
+    date?: string; categoryId?: string; taxSubunits?: number; tipSubunits?: number;
   },
 ): Promise<Response> {
   return withGroupWriter(sb, body, async ({ ctx, session }) => {
     if (!body.expenseId) return err("BAD_REQUEST", 400, "expenseId required");
+    const more: Record<string, string | number> = {};
+    if (typeof body.date === "string") more.date = body.date;
+    if (typeof body.categoryId === "string") more.category = body.categoryId;
+    if (Number.isInteger(body.taxSubunits)) more.tax = body.taxSubunits as number;
+    if (Number.isInteger(body.tipSubunits)) more.tip = body.tipSubunits as number;
     let people: Array<Record<string, string | number>> | null = null;
     if (Array.isArray(body.people)) {
       const resolved = expensePeople(body.people);
@@ -1795,6 +1802,7 @@ async function actionGroupExpenseEdit(
       p_split_mode: body.splitMode ?? null,
       p_people: people,
       p_now: Date.now(),
+      p_more: Object.keys(more).length > 0 ? more : null,
     } });
     if (error) return rpcRefusal(error);
     return json({ ok: data.ok, reason: data.reason ?? null, detail: data.detail ?? null, changed: data.changed ?? false, editId: data.edit_id ?? null });
@@ -1866,6 +1874,7 @@ const ACTIONS: Record<string, (sb: SupabaseClient, body: any, req: Request) => P
   "invite-name": actionInviteName,
   "invite-claim": actionInviteClaim,
   "group-view": actionGroupView,
+  home: actionHome,
   "group-pay": actionGroupPay,
   "group-comment": actionGroupComment,
   "group-payment-proof": actionGroupPaymentProof,
@@ -1874,7 +1883,6 @@ const ACTIONS: Record<string, (sb: SupabaseClient, body: any, req: Request) => P
   "group-expense-edit": actionGroupExpenseEdit,
   "group-expense-undo": actionGroupExpenseUndo,
   "group-member-add": actionGroupMemberAdd,
-  home: actionHome,
 };
 
 Deno.serve(async (req) => {
