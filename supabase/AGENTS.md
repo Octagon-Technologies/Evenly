@@ -183,6 +183,10 @@ two live sessions, so `supabase/tests/races/races.sh` runs against a throwaway d
 **no `auth.uid()`**, so a guest changing a bill's money needs its own path. Three `security definer`
 RPCs, all **service-role only** (`revoke ... from anon, authenticated`), sharing `_reprice_web_bill`:
 
+- **`add_web_dish_once`** takes the bill lock, checks the private replay journal before the item
+  limit, then calls `apply_web_bill_edit` and writes the guest's solo claim in the same transaction.
+  Use `add-once` with the same request ID across browser retries. A second call must never reclaim a dish
+  the guest subsequently unclaimed.
 - **`apply_web_bill_edit`** — writes `expense_items` *and* the `pending_item_edits` log row in one
   transaction, stamped `APPLIED`. Captures `previous_*` server-side (they are what Undo restores, so a
   client-supplied value could restore the wrong price) and writes the created line's id back into

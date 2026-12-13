@@ -563,6 +563,7 @@ export function installMockTransport(): void {
         return { ok: true };
       }
 
+      case 'add-once':
       case 'edit': {
         // Applies, in one step, exactly like `apply_web_bill_edit` does server-side. previous_* are
         // captured here from the row as it stands, because they are what Undo restores.
@@ -582,6 +583,7 @@ export function installMockTransport(): void {
         if (kind === 'ADD') {
           const quantity = Math.max(Number(body.quantity ?? 1), 1);
           itemId = nextId('i');
+          state.claims.push({ id: nextId('c'), item_id: itemId, user_id: state.me!, quantity });
           state.items = [
             ...state.items,
             {

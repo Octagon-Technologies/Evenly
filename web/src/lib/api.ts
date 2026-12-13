@@ -342,8 +342,8 @@ export const api = {
   edit: (
     token: string,
     sessionToken: string,
-    edit: { kind: EditKind; itemId?: string; label?: string; quantity?: number; unitPriceSubunits?: number },
-  ) => post<{ ok: true; editId: string; itemId: string }>('edit', { token, sessionToken, ...edit }),
+    edit: { requestId?: string; kind: EditKind; itemId?: string; label?: string; quantity?: number; unitPriceSubunits?: number },
+  ) => post<{ ok: true; editId: string; itemId: string }>(edit.kind === 'ADD' ? 'add-once' : 'edit', { token, sessionToken, ...edit }),
 
   /** Take a change back. Anyone on the bill may (§2.7); undoing twice is a no-op, not an error. */
   undo: (token: string, sessionToken: string, editId: string) =>

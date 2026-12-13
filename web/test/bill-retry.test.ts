@@ -54,3 +54,52 @@ test('lost bill payment acknowledgement, reload, retry, then a separate equal pa
   assert.notEqual(attempts[2].requestId, attempts[1].requestId);
   assert.equal(reopened.myPayments?.remainingSubunits, 1400);
 });
+
+test('an older failed tap preserves the latest selection on each line through Done', async (t) => {
+  const sent: string[][][] = [];
+  let reject!: () => void;
+  const delay = new Promise<never>((_, fail) => { reject = () => fail(new Error('Offline')); });
+  const reopen = await fixture(t, async (action, body) => {
+    assert.equal(action, 'servings');
+    sent.push(body.servings as string[][]);
+    if (sent.length === 1) return delay;
+    throw new Error('Offline');
+  });
+  const store = await reopen();
+  store.setServings('line', [['b']]);
+  store.setServings('line', [['b', 'c']]);
+  reject();
+  await store.whenSaved();
+  assert.deepEqual(store.failedSave?.servings, [['b', 'c']]);
+  store.setServings('other', [['d']]);
+  await store.whenSaved();
+  await store.setDone(true);
+  assert.equal(store.phase, 'claiming');
+  assert.ok(store.error?.includes('Soup'));
+  store.retrySave();
+  await store.whenSaved();
+  assert.deepEqual(sent[2], [['b', 'c']]);
+  assert.equal(store.failedSave?.itemId, 'other');
+});
+
+test('lost add response reuses one claimed dish, including after a reload', async (t) => {
+  const added = new Map<string, string>();
+  const claims = new Set<string>();
+  let first = true;
+  const reopen = await fixture(t, async (action, body) => {
+    if (action === 'claim') throw new Error('Separate claim failed');
+    const id = String(body.requestId ?? crypto.randomUUID());
+    added.set(id, String(body.label));
+    if (action === 'add-once') claims.add(id);
+    if (first) {
+      first = false;
+      throw new Error('Response lost');
+    }
+    return { ok: true, editId: 'event', itemId: id };
+  });
+  const edit = { kind: 'ADD' as const, label: 'Rice', unitPriceSubunits: 1200, quantity: 1 };
+  assert.equal(await (await reopen()).editLine(edit), false);
+  assert.equal(await (await reopen()).editLine(edit), true);
+  assert.deepEqual([...added.values()], ['Rice']);
+  assert.deepEqual([...claims], [...added.keys()]);
+});

@@ -65,11 +65,14 @@ export class ClaimStore {
   #inflight = new Map<string, Promise<void>>();
   /** Moves on every save that lands, so a read that started before it cannot put older rows back. */
   #writeSeq = 0;
-  /** The last refused serving save, so the error can offer to send it again. */
-  failedSave = $state<{ itemId: string; servings: string[][] } | null>(null);
+  // A separate retry per line. Done, a poll or a tap on a different line cannot dismiss it.
+  #failed = $state.raw<Record<string, { itemId: string; servings: string[][]; message: string }>>({});
+  get failedSave() { return Object.values(this.#failed)[0] ?? null; }
 
-  /** A failed write or read the guest can retry. Never a silent failure, never a fake success. */
-  error = $state<string | null>(null);
+  #error = $state<string | null>(null);
+  get error() { return this.failedSave?.message ?? this.#error; }
+  set error(value: string | null) { this.#error = value; }
+
   /** Set while a write is in flight, so buttons can show they are working. */
   busy = $state(false);
   /** Set once "I'm done" has been sent, so the summary can offer to undo it. */
@@ -83,7 +86,7 @@ export class ClaimStore {
 
   #stopWatching: (() => void) | null = null;
   #onLeave = (e: BeforeUnloadEvent) => {
-    if (this.saving) e.preventDefault();
+    if (this.saving || this.failedSave) e.preventDefault();
   };
 
   /** The money engine's verdict on the current rows. Recomputed whenever the bill changes.
@@ -367,7 +370,7 @@ export class ClaimStore {
     this.identity = null;
     this.#serverBill = null;
     this.#pending = {};
-    this.failedSave = null;
+    this.#failed = {};
     // Someone else may pick a name next; never show them the last person's payments.
     ++this.#paymentsSeq;
     this.myPayments = null;
@@ -383,7 +386,7 @@ export class ClaimStore {
    * Rebuilds the whole line at once, so a guest may put anyone on any serving, as the app's phone holder can.
    */
   setServings(itemId: string, servings: string[][]): void {
-    this.failedSave = null;
+    this.#failed = without(this.#failed, itemId);
     this.error = null;
     this.#pending = { ...this.#pending, [itemId]: servings };
     if (servings.some((s) => s.includes(this.identity?.userId ?? ''))) {
@@ -403,14 +406,15 @@ export class ClaimStore {
           ({ bill } = await api.servings(this.billToken, this.sessionToken!, itemId, sent));
         } catch (e) {
           // Put the line back as the server has it and say so; the guest can send it again.
+          const latest = this.#pending[itemId] ?? sent;
           this.#writeSeq++;
           this.#pending = without(this.#pending, itemId);
           if (e instanceof ApiError && e.isTerminal) return this.#handle(e);
           const label = this.#serverBill?.items.find((i) => i.id === itemId)?.label ?? 'that line';
-          this.failedSave = { itemId, servings: sent };
-          this.error = e instanceof ApiError && e.code === 'NETWORK'
+          const message = e instanceof ApiError && e.code === 'NETWORK'
             ? `"${label}" didn't save, so it's back how it was. Check your connection and try again.`
             : `"${label}" didn't save, so it's back how it was. Try again.`;
+          this.#failed = { ...this.#failed, [itemId]: { itemId, servings: latest, message } };
           void this.refresh();
           return;
         }
@@ -465,9 +469,16 @@ export class ClaimStore {
     unitPriceSubunits?: number;
   }): Promise<boolean> {
     return this.#write(async () => {
-      const res = await api.edit(this.billToken, this.sessionToken!, edit);
-      if (edit.kind === 'ADD' && res.itemId) {
-        await api.claim(this.billToken, this.sessionToken!, res.itemId, edit.quantity ?? 1);
+      if (edit.kind === 'ADD') {
+        if (!this.bill || !this.identity) throw new ApiError('SESSION_REQUIRED', 401);
+        const intent = billIntent('add', [
+          this.bill.expense.id, this.identity.userId, edit.label, edit.quantity ?? 1, edit.unitPriceSubunits,
+        ]);
+        const res = await api.edit(this.billToken, this.sessionToken!, { ...edit, requestId: intent.id });
+        if (!res.ok || !res.itemId) throw new ApiError('NETWORK', 0);
+        intent.complete();
+      } else {
+        await api.edit(this.billToken, this.sessionToken!, edit);
       }
       await this.refresh();
       return true;

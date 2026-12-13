@@ -233,7 +233,7 @@ const MAX_WRITES_PER_MINUTE = 120;
 const MAX_PLACEHOLDERS_PER_GROUP = 40; // spec says "per bill"; placeholders are group-scoped in the
                                         // schema (users.placeholder_group_id), so this enforces the
                                         // nearest real boundary — see supabase/AGENTS.md.
-const MAX_ITEMS_PER_BILL = 200;
+
 /** How long a `web_claim_write_log` row is worth keeping — a small multiple of the 60s window the rate
  *  check reads, enough that a clock skew between edge invocations can't prune a row still being counted. */
 const RATE_LOG_RETENTION_MS = 5 * 60_000;
@@ -847,7 +847,7 @@ async function actionEdit(
   sb: SupabaseClient,
   body: {
     token?: string; sessionToken?: string; kind?: string; itemId?: string;
-    label?: string; quantity?: number; unitPriceSubunits?: number;
+    label?: string; quantity?: number; unitPriceSubunits?: number; requestId?: string;
   },
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
@@ -860,13 +860,15 @@ async function actionEdit(
     if (!kind || !["ADD", "RELABEL", "REPRICE", "REQUANTITY", "REMOVE"].includes(kind)) return err("BAD_REQUEST", 400, "invalid kind");
     if (kind !== "ADD" && !body.itemId) return err("BAD_REQUEST", 400, "itemId required");
 
-    // An unapproved ADD used to be a proposal with no line, so the cap had to count proposals too.
-    // They are real lines now, and counting them twice would cap a bill at half its limit.
     if (kind === "ADD") {
-      const { count: itemCount } = await sb.from("expense_items")
-        .select("id", { count: "exact", head: true })
-        .eq("expense_id", ctx.link.expense_id).is("deleted_at", null);
-      if ((itemCount ?? 0) >= MAX_ITEMS_PER_BILL) return err("EXPIRED", 410, "too many items");
+      if (!body.requestId) return err("BAD_REQUEST", 409, "Reload this bill to add a dish.");
+      const { data, error } = await sb.rpc("add_web_dish_once", {
+        p_group_id: ctx.link.group_id, p_expense_id: ctx.link.expense_id, p_actor: session.user_id,
+        p_request_id: body.requestId, p_label: body.label ?? null, p_quantity: body.quantity ?? 1,
+        p_unit_price_subunits: body.unitPriceSubunits ?? null, p_now: Date.now(),
+      });
+      if (error) return err(error.code === "22023" ? "BAD_REQUEST" : "BACKEND", error.code === "22023" ? 400 : 500);
+      return json({ ok: true, editId: data.edit_id, itemId: data.item_id });
     }
 
     // `previous_*` are captured inside the RPC, from the row as it stands at that instant, rather than
@@ -1896,6 +1898,7 @@ const ACTIONS: Record<string, (sb: SupabaseClient, body: any, req: Request) => P
   servings: actionServings,
   leave: actionLeave,
   edit: actionEdit,
+  "add-once": actionEdit,
   undo: actionUndoEdit,
   payer: actionSetPayer,
   payments: actionPayments,
