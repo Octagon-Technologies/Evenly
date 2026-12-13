@@ -46,6 +46,7 @@ class SyncTransportTest {
     private class Fixture : HttpClientEngineBase("ledger-fixture") {
         override val config = HttpClientEngineConfig()
         override val supportedCapabilities = setOf(io.ktor.client.plugins.HttpTimeoutCapability)
+        lateinit var gateway: SupabaseRemoteGroupGateway
         val writes = mutableListOf<Pair<String, String>>()
         var respond: (String, String, Int) -> String = { _, _, _ -> "[]" }
 
@@ -71,6 +72,7 @@ class SyncTransportTest {
             install(Postgrest)
         }
         try {
+            fixture.gateway = SupabaseRemoteGroupGateway(client, db)
             block(db, SyncEngine(client, db), fixture)
         } finally {
             client.close()
@@ -188,6 +190,31 @@ class SyncTransportTest {
         id = id, name = "Trip", inviteToken = "invite-$id", adminUserId = "a", createdBy = "a",
         createdAt = 1, updatedAt = 1,
     )
+
+    @Test
+    fun anInvitePreviewDoesNotPublishANewGroupAndRotationUsesTheServerToken() = withDb { db, engine, fake ->
+        val remote = group("foreign")
+        fake.respond = { table, _, _ ->
+            when (table) {
+                "resolve_group_by_invite_token" -> json.encodeToString(listOf(remote))
+                "groups" -> json.encodeToString(listOf(remote.copy(inviteToken = "rotated")))
+                else -> "[]"
+            }
+        }
+        assertEquals(remote, fake.gateway.resolveByToken(remote.inviteToken))
+        assertEquals(null, db.groupDao().getById(remote.id))
+        assertEquals(0, engine.countPendingLocalWrites())
+        db.groupDao().upsert(remote)
+        assertEquals(1, engine.countPendingLocalWrites())
+        assertEquals(remote, fake.gateway.resolveByToken(remote.inviteToken))
+        assertEquals(0, engine.countPendingLocalWrites())
+        val edited = remote.copy(name = "Unsaved")
+        db.groupDao().upsert(edited)
+        assertEquals(remote, fake.gateway.resolveByToken(remote.inviteToken))
+        assertEquals(edited, db.groupDao().getById(remote.id))
+        assertEquals(1, engine.countPendingLocalWrites())
+        assertEquals("rotated", fake.gateway.currentInvite(remote.id))
+    }
 
     @Test
     fun legacyPreviewCannotPoisonANewGroupBatch() = withDb { db, engine, fake ->

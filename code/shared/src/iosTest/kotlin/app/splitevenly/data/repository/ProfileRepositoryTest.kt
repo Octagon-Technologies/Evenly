@@ -32,6 +32,20 @@ class ProfileRepositoryTest {
     fun tearDown() = db.close()
 
     @Test
+    fun onboardingNeedsAnExistingProfileBeforeItCanFinish() = runTest {
+        auth.signIn("Alex")
+        val id = auth.currentUserId.value!!.value
+        val row = db.userDao().getById(id)!!
+        db.signOutWipeDao().wipeSignedOutAccount(id)
+        assertTrue(repo.updateProfile("Sam", "JPY") is AppResult.Err)
+        assertEquals(null, db.userDao().getById(id))
+        db.userDao().upsert(row)
+        assertTrue(repo.updateProfile("Sam", "JPY") is AppResult.Ok)
+        assertEquals("Sam", db.userDao().getById(id)?.displayName)
+        assertEquals("JPY", db.userDao().getById(id)?.baseCurrency)
+    }
+
+    @Test
     fun updatePaymentHandles_persistsSetApps_clearsBlanks() = runTest {
         auth.signIn("Alex")
 

@@ -40,6 +40,9 @@ interface GroupRepository {
     /** Display only. A former member may still have a share or be the recorded payer. */
     fun observeFormerNames(groupId: GroupId): Flow<Map<String, String>> = kotlinx.coroutines.flow.flowOf(emptyMap())
 
+    /** Only the creator of an unpublished empty shell can resume a blank editor. */
+    suspend fun isOwnQuickDraft(groupId: GroupId, viewer: UserId): Boolean = false
+
     /** Total bytes of this group's live (non-deleted) receipts — drives the Storage section. */
     fun observeStorageUsedBytes(groupId: GroupId): Flow<Long>
 

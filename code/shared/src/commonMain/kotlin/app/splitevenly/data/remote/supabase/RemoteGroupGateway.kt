@@ -1,6 +1,11 @@
 package app.splitevenly.data.remote.supabase
 
+import androidx.room.immediateTransaction
+import androidx.room.useWriterConnection
 import app.splitevenly.core.error.AppResult
+import app.splitevenly.data.db.entity.RowSyncStateEntity
+import app.splitevenly.data.db.entity.rowFingerprint
+import io.github.jan.supabase.postgrest.from
 import app.splitevenly.data.db.EvenlyDatabase
 import app.splitevenly.data.db.entity.GroupEntity
 import app.splitevenly.data.db.entity.MemberEntity
@@ -26,7 +31,10 @@ private data class ResolveByTokenParams(
  * falls back to the local-only behaviour when it's null.
  */
 interface RemoteGroupGateway {
-    /** Look up a group by its invite token on the server, caching the row locally; null if not found. */
+    /** Read the current server token through membership RLS. A local UUID alone is not a link. */
+    suspend fun currentInvite(groupId: String): String? = null
+
+    /** Looking at an ordinary invite is read-only. Cache the group only on join. */
     suspend fun resolveByToken(token: String): GroupEntity?
 
     /**
@@ -55,6 +63,11 @@ class SupabaseRemoteGroupGateway(
      * database. The RPC is `security definer`, which moves the token match inside the function where
      * it is the authorisation check rather than a filter the caller chose.
      */
+    override suspend fun currentInvite(groupId: String): String? =
+        client.from("groups").select {
+            filter { eq("id", groupId) }
+        }.decodeList<GroupEntity>().singleOrNull { it.id == groupId && it.deletedAt == null }?.inviteToken
+
     override suspend fun resolveByToken(token: String): GroupEntity? =
         try {
             val group =
@@ -63,9 +76,9 @@ class SupabaseRemoteGroupGateway(
                     // `returns setof groups`, so the body is an array of at most one row.
                     .decodeList<GroupEntity>()
                     .firstOrNull()
-            // Cache it so the join write + the group screen have the row immediately; the post-join
-            // sync (membership push → membership-scoped pull) hydrates members/expenses.
-            if (group != null) db.groupDao().upsert(group)
+            // An older client may have saved this exact preview without its fingerprint.
+            // A missing or locally changed row is never replaced just by looking at a link.
+            if (group != null) db.cachePreview(group, insertGroup = false)
             group
         } catch (e: CancellationException) {
             throw e
@@ -80,7 +93,7 @@ class SupabaseRemoteGroupGateway(
                     .rpc("resolve_group_by_invite_token", ResolveByTokenParams(token.trim()))
                     .decodeList<GroupEntity>()
                     .firstOrNull()
-            if (group != null) db.groupDao().upsert(group)
+            if (group != null) db.cachePreview(group)
             AppResult.Ok(group)
         } catch (e: CancellationException) {
             throw e
@@ -96,7 +109,7 @@ class SupabaseRemoteGroupGateway(
                     .decodeList<GroupEntity>()
                     .firstOrNull()
             if (group != null) {
-                db.groupDao().upsert(group)
+                db.cachePreview(group)
                 cacheQuickSplitNames(token.trim())
             }
             group
@@ -117,8 +130,7 @@ class SupabaseRemoteGroupGateway(
                 client.postgrest
                     .rpc("quick_split_names_by_bill_token", ResolveByTokenParams(token))
                     .decodeAs<QuickSplitNames>()
-            db.userDao().upsertAll(names.users)
-            db.memberDao().upsertAll(names.members)
+            db.cachePreview(null, names.users, names.members)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -132,3 +144,35 @@ private data class QuickSplitNames(
     val users: List<UserEntity> = emptyList(),
     val members: List<MemberEntity> = emptyList(),
 )
+
+/** Preview rows are server reads. Never mark a different, locally edited row as acknowledged. */
+internal suspend fun EvenlyDatabase.cachePreview(
+    group: GroupEntity?,
+    users: List<UserEntity> = emptyList(),
+    members: List<MemberEntity> = emptyList(),
+    insertGroup: Boolean = true,
+) {
+    useWriterConnection { writer ->
+        writer.immediateTransaction {
+            val seen = mutableListOf<RowSyncStateEntity>()
+            if (group != null) {
+                val local = groupDao().allForSync().firstOrNull { it.id == group.id }
+                if (local == null && insertGroup) groupDao().upsert(group)
+                if ((local == null && insertGroup) || local == group) {
+                    seen += RowSyncStateEntity("groups", group.id, rowFingerprint(group))
+                }
+            }
+            for (user in users) {
+                val local = userDao().getById(user.id)
+                if (local == null) userDao().upsert(user)
+                if (local == null || local == user) seen += RowSyncStateEntity("users", user.id, rowFingerprint(user))
+            }
+            for (row in members) {
+                val local = memberDao().getMember(row.groupId, row.userId)
+                if (local == null) memberDao().upsert(row)
+                if (local == null || local == row) seen += RowSyncStateEntity("members", row.id, rowFingerprint(row))
+            }
+            if (seen.isNotEmpty()) rowSyncStateDao().upsertAll(seen)
+        }
+    }
+}

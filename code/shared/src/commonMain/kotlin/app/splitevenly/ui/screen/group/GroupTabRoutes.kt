@@ -2,6 +2,7 @@ package app.splitevenly.ui.screen.group
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import app.splitevenly.ui.navigation.rememberInviteCheck
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -249,8 +250,12 @@ fun GroupExpensesRoute(
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val share = koinInject<PlatformShare>()
-    val inviteToken = group?.inviteToken
-    val inviteLink = inviteToken?.let { InviteLink.url(it) } ?: "Generating link…"
+    val checkInvite = rememberInviteCheck()
+    var verified by remember(gid, group?.inviteToken, userId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(gid, group?.inviteToken, userId) {
+        if (userId != null && group != null) verified = checkInvite(gid, false)
+    }
+    val inviteLink = verified?.let { InviteLink.url(it) } ?: "Tap Share to check the link"
     // True from the tap until the share sheet is on screen: the row shows progress and ignores repeat taps.
     var sharingInvite by remember { mutableStateOf(false) }
     // The invite card waits for the roster (it always holds me once loaded), so a group with friends in it
@@ -351,13 +356,22 @@ fun GroupExpensesRoute(
                 true
         },
         onClearFilter = { store.clear(groupId) },
-        onCopyInvite = { inviteToken?.let { clipboard.setText(AnnotatedString(InviteLink.url(it))) } },
+        onCopyInvite = {
+            val token = checkInvite(gid, true)
+            verified = token
+            if (token != null) clipboard.setText(AnnotatedString(InviteLink.url(token)))
+            token != null
+        },
         onShareInvite = {
             if (!sharingInvite) {
                 sharingInvite = true
                 scope.launch {
-                    // The token lands with the group's first sync; wait for it instead of dropping the tap.
-                    val token = snapshotFlow { group?.inviteToken }.filterNotNull().first()
+                    val token = checkInvite(gid, true)
+                    verified = token
+                    if (token == null) {
+                        sharingInvite = false
+                        return@launch
+                    }
                     // The first iOS share sheet of a launch loads every share extension on the main thread
                     // (about a second). Two frames first, so "Opening share options…" is on screen for it.
                     repeat(2) { withFrameNanos { } }
