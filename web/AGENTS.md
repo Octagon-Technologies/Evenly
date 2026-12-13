@@ -161,7 +161,7 @@ the ledger *records*. If they disagree, Kotlin wins and the web is stale by one 
 **`/j/:token` is the group invite page, and it joins you to the group** (`marketing/Join.svelte`, state in
 `lib/join.svelte.ts`, screens in `screens/join/`, mockup `design/web-group-join-mockup.html`). Client-only,
 served from the same noindex `app.html` shell as `/b/`, never prerendered. It opens straight on "Who are you?" (`JoinPick`); "Not on the list" opens the "Add your name" sheet (`JoinName`, opened on its own when no names are left; mockup `design/web-join-add-name-sheet.html`). The header carries the group's proof (emoji, name,
-who is in it, "no account or download needed"); the separate "You're invited" landing was removed 2026-12-12
+who is in it; the "no account needed" line was dropped 2026-12-13); the separate "You're invited" landing was removed 2026-12-12
 as a second screen asking the same thing. It is the bill flow's identity half and nothing more: "Are any of these you?" or a typed name makes the same placeholder member + group-scoped
 session as a bill does (`web-claim` actions `invite-resolve` / `invite-name` / `invite-claim`), filed under
 the group's name so a later bill link in that group recognises them. Once joined, the same page renders the
