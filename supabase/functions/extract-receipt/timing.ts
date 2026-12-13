@@ -4,7 +4,7 @@
 // (p50/p90 of `primary_latency_ms`), but cannot aggregate inside an array. `attempts` keeps the full
 // sequence for reading a single scan.
 
-/** "first" is a tier's initial read; "verify" is the re-read it gets when its sum misses the printed total. */
+/** "first" is a tier's initial read; "verify" was the re-read removed on 2026-12-11, kept so old events still parse. */
 export type AttemptPhase = "first" | "verify";
 
 /** Why a tier did not end the scan, so a slow escalation can be traced to the primary's failure mode. */
@@ -67,7 +67,7 @@ export class ScanTiming {
     const escalation = this.attempts.find((a) => a.tier === "escalation" && a.phase === "first");
     props.escalated = escalation !== undefined;
     if (escalation) {
-      // The wait before the second model even started: primary read + its verify turn + our own overhead.
+      // The wait before the second model even started: primary read + our own overhead.
       props.escalation_started_after_ms = escalation.start_ms;
       props.escalation_reason = this.handoffReason;
     }

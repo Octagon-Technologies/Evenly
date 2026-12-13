@@ -742,6 +742,16 @@ body {
   background: var(--red-tint);
   border: 1px solid #f4dada;
 }
+/* A blocking error: white on a red deep enough for white text (~4.8:1); --red is too light (~3:1). */
+.note--alert {
+  background: #d92d20;
+  border: 1px solid #d92d20;
+  color: #fff;
+  font-weight: 500;
+}
+.note--alert b {
+  color: #fff;
+}
 
 /* ── sticky footer ───────────────────────────────────────────────────────────────────────── */
 

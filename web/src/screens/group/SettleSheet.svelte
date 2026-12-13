@@ -139,7 +139,7 @@
   {#if picked}
     <ProofPicker otherName={other} value={proof} onchange={(f) => (proof = f)} />
   {/if}
-  {#if problem}<div class="note note--amber" role="alert">{problem}</div>{/if}
+  {#if problem}<div class="note note--alert" role="alert">{problem}</div>{/if}
   <button type="button" class="btn" aria-busy={saving} onclick={save}>
     {picked ? (received ? `${other} paid me` : `I paid ${other}`) : 'Record payment'}
   </button>

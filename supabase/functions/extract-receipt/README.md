@@ -141,13 +141,19 @@ unchanged: it still receives `line_total_subunits`.
 > **Never add a gate whose two sides both come from the model.** It cannot fail, and it will read like
 > safety in the diff.
 
-## The verify turn
+## When the sum misses: relabel or escalate, never re-read
 
-`computeBill` runs on every scan. If our sum disagrees with the printed grand total, the model gets **one**
-follow-up turn: its own draft replayed as the assistant message, plus a tool_result containing our working
-line by line and the size of the gap. It is asked to correct a *reading*, never to adjust a figure so the
-sum comes out. The second reading is kept only if its residual is strictly smaller — a model that
-"corrects" itself further away has started inventing. Then, and only then, the escalation tier.
+`computeBill` runs on every scan. If our sum disagrees with the printed grand total, there is **no re-read**
+by the same model (removed 2026-12-11: of 13 scans that got one, 3, all one receipt, were rescued and 10
+escalated anyway, so it mostly added ~4s to every slow scan; the escalation tier's re-read never rescued
+one). Instead:
+
+- **A subtotal filed as a charge is relabeled in code** (`relabelDoubleCountedSubtotals`). It fires only
+  when the gap equals our sum of the item lines *and* some additive summary lines (`other`, `gratuity`,
+  `tip`) add up to that same item sum. Three separately transcribed figures agree, so this is not the model
+  checked against itself. It never changes an amount, an item, a tax or a discount. PostHog sees it as
+  `subtotal_relabeled: true`.
+- **Any other gap escalates** straight to the escalation tier.
 
 The math is deliberately **not** a tool the model can choose to call: that would put "does the arithmetic
 happen at all" in the model's hands.
@@ -182,10 +188,10 @@ Both suites carry the receipt that regressed as a regression vector: `amount.tes
 
 | File               | What                                                                        |
 | ------------------ | --------------------------------------------------------------------------- |
-| `index.ts`         | HTTP handler, auth + rate limit, tier loop, verify turn, gates, cost ledger  |
+| `index.ts`         | HTTP handler, auth + rate limit, tier loop, gates, cost ledger               |
 | `contract.ts`      | The tool schema and prompt (transcription only), printed digits → subunits   |
 | `amount.ts`        | `parseAmountSubunits` — printed money text → integer minor units             |
-| `billMath.ts`      | **All arithmetic**: sums, the reconciliation, the verify-turn message        |
+| `billMath.ts`      | **All arithmetic**: sums, the reconciliation, the subtotal relabel           |
 | `timing.ts`        | Per-attempt latency → PostHog props on `scan_model_completed`               |
 | `*.test.ts`        | Regression vectors for both                                                  |
 | the scan ledger    | `receipt_scan_log` also stores `raw_draft`, `residual_subunits`, `verified` |
@@ -202,11 +208,12 @@ are a PostHog insight rather than a log dig:
 | Property                       | Meaning                                                                    |
 | ------------------------------ | -------------------------------------------------------------------------- |
 | `primary_latency_ms`           | The first model's first read                                               |
-| `primary_verify_latency_ms`    | Its re-read, present only when its sum missed the printed total            |
+| `primary_verify_latency_ms`    | Its re-read. Absent since 2026-12-11, when the re-read was removed         |
 | `escalation_started_after_ms`  | Scan start → the second model's call starting (the wait before it began)   |
 | `escalation_latency_ms`        | The second model's read                                                    |
 | `escalation_reason`            | Why the first tier handed off: `unreconciled`, `truncated`, `no_output`, `error` |
 | `escalated`, `model_time_ms`   | Whether a second model ran; the sum of every call's latency                |
+| `subtotal_relabeled`           | A subtotal filed as a charge was fixed in code, saving the escalation      |
 | `summary_latency_ms`           | The quick read (`mode: "summary"`)                                         |
 | `attempts`                     | The full sequence: tier, model, phase, start offset, latency, ok           |
 

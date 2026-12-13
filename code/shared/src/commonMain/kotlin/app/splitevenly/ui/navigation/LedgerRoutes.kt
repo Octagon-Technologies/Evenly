@@ -37,7 +37,6 @@ import app.splitevenly.domain.expense.TipSplitMode
 import app.splitevenly.domain.expense.expenseDateChipLabel
 import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.receipt.ReceiptOcr
-import app.splitevenly.domain.receipt.ReceiptOcrFile
 import app.splitevenly.domain.receipt.ScanOutcome
 import app.splitevenly.domain.repository.ActivityRepository
 import app.splitevenly.domain.repository.BillRepository
@@ -78,6 +77,7 @@ import app.splitevenly.ui.screen.expense.rememberedSplitOf
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.readRawBytes
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -168,6 +168,8 @@ fun AddExpenseRoute(
         source: PickSource,
         // Pages already staged for the quick read move over as they are, instead of being staged twice.
         staged: List<StagedReceipt>? = null,
+        // The quick read's line-by-line read of the same pages, already running: awaited instead of a second call.
+        inFlight: Deferred<ScanOutcome>? = null,
     ) {
         if (files.isEmpty()) return
         scanFiles = files
@@ -197,8 +199,7 @@ fun AddExpenseRoute(
         }
         scanJob =
             scope.launch {
-                val ocrFiles = files.map { ReceiptOcrFile(it.bytes, it.mimeType) }
-                val outcome = ocr.extract(ocrFiles, groupId = gid.value)
+                val outcome = ocr.extractOrAwait(inFlight, files, gid.value)
                 val durationMs = Clock.System.nowEpochMillis() - scanStartedAt
                 scanState =
                     when (outcome) {
@@ -335,8 +336,9 @@ fun AddExpenseRoute(
             quickRead.source?.let { source ->
                 val moved = pickedReceipts
                 pickedReceipts = emptyList()
+                val inFlight = quickRead.takeItemized()
                 quickRead.clear()
-                runScan(files, source, staged = moved)
+                runScan(files, source, staged = moved, inFlight = inFlight)
             }
         },
         onRemoveReceipt = { i ->
