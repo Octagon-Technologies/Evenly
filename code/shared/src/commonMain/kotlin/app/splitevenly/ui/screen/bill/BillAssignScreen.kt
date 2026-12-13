@@ -181,18 +181,11 @@ fun BillAssignScreen(
                     .map { PickerPersonUi(it.userId, it.name, it.isMe) }
             PeoplePickerSheet(
                 title = "Who shared ${item.label}?",
-                sub = moneySubunits(item.lineTotalSubunits, state.currency),
+                totalSubunits = item.lineTotalSubunits,
+                currency = state.currency,
                 people = people,
                 initiallySelected = item.assignedMemberIds,
                 sectionLabel = "People",
-                selectedTag = "On this dish",
-                summary = { n ->
-                    when (n) {
-                        0 -> "No one picked yet"
-                        1 -> "${moneySubunits(item.lineTotalSubunits, state.currency)} for 1 person"
-                        else -> "Split $n ways · ${moneySubunits(item.lineTotalSubunits / n, state.currency)} each"
-                    }
-                },
                 onDone = { pick -> onPickPeople(item.id, pick) },
                 onDismiss = { pickerItemId = null },
             )

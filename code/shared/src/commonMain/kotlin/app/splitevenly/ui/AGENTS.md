@@ -191,7 +191,7 @@ and are not (`WEB_CLAIM_SPEC.md` §2.7, §2.9, §3.9):
   Build and parse invite links only through `domain/group/InviteLink`: the shared form must carry
   `https://` (a bare `split-evenly.app/j/…` was searched, not opened, by QR scanners), and incoming links on
   both platforms go through `PendingInvite`, never a `navDeepLink` (Android-only, and lost on `onNewIntent`). The QR leads; the invite is the tertiary text button. On the expense detail the bill QR is the full-width
-  "Let friends pick their items" button in `BillPickCard`, and the group sheet is titled "Invite to group".
+  "Share link and QR Code" button in `BillPickCard`, and the group sheet is titled "Invite to group".
   The share screen shows the link as copyable text under the QR (owner call, 2026-11-22: the "this bill
   only" scope note was removed). The link is shared with its `https://` scheme, same reason as invites.
 - **"Hasn't opened the link" is only said about someone without the app.** An app member who simply

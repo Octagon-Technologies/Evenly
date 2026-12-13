@@ -879,7 +879,8 @@ private fun EvTopBarDetail(
                 if (title.isNotEmpty()) Text(title, color = c.ink, style = MaterialTheme.typography.titleLarge, maxLines = 1)
                 if (sub != null) Text(sub, color = c.ink2, fontSize = 12.sp)
             }
-            onEdit?.let { EvButton("Edit", it, variant = ButtonVariant.Text, leadingIcon = EvIcons.Edit) }
+            // Filled pill rather than a plain text button: as plain blue text it was easy to miss.
+            onEdit?.let { EvButton("Edit", it, variant = ButtonVariant.Primary, leadingIcon = EvIcons.Edit, small = true) }
         }
         EvDivider()
     }
