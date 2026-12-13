@@ -19,7 +19,7 @@ import DeleteAccount from './marketing/DeleteAccount.svelte';
 import Support from './marketing/Support.svelte';
 import HelpIndex from './marketing/HelpIndex.svelte';
 import HelpArticle from './marketing/HelpArticle.svelte';
-import { ARTICLES, articleBySlug, helpPath } from './lib/help.ts';
+import { ARTICLES, articleBySlug, helpPath, llmsTxt } from './lib/help.ts';
 import { PAGES, SITE_ORIGIN, type PageKind } from './lib/seo.ts';
 
 const COMPONENTS = {
@@ -61,5 +61,5 @@ export function renderPage(kind: Kind): { body: string; head: string } {
   return { body, head };
 }
 
-export { PAGES, SITE_ORIGIN };
+export { PAGES, SITE_ORIGIN, llmsTxt };
 export type { PageKind };

@@ -31,7 +31,7 @@ await build({
   },
 });
 
-const { renderPage, PRERENDERED, PAGES, SITE_ORIGIN } = await import(
+const { renderPage, PRERENDERED, PAGES, SITE_ORIGIN, llmsTxt } = await import(
   resolve(ssrDir, 'prerender-entry.js')
 );
 
@@ -122,5 +122,9 @@ const shellHtml = setTag(
 ).replace(/<link rel="canonical"[\s\S]*?\/>/, '');
 await writeFile(resolve(dist, 'app.html'), shellHtml, 'utf8');
 console.log('wrote dist/app.html (claim + admin shell, noindex)');
+
+// The help center as one Markdown file for answer engines (ChatGPT, Perplexity, Claude), from the same table.
+await writeFile(resolve(dist, 'llms.txt'), llmsTxt(SITE_ORIGIN), 'utf8');
+console.log('wrote dist/llms.txt');
 
 await rm(ssrDir, { recursive: true, force: true });

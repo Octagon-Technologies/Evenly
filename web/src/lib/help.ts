@@ -34,103 +34,123 @@ export type HelpArticle = {
   notes?: HelpNote[];
 };
 
-export const HELP_UPDATED = 'November 2026';
+/** Shown on every page and sent as `dateModified`: answer engines favour pages that say when they were checked. */
+export const HELP_UPDATED = 'December 2026';
+export const HELP_UPDATED_ISO = '2026-12-13';
 
 export const ARTICLES: HelpArticle[] = [
-  {
-    slug: 'split-an-expense-unevenly',
-    question: 'How do I split an expense unevenly in Evenly?',
-    short: 'Split an expense unevenly',
-    answer:
-      'Tap Add expense in the group, choose Percentage, and enter each person\'s percentage before you save.',
-    sections: [
-      {
-        steps: [
-          'Open the group. You land on the **Expenses** tab.',
-          'Tap **Add expense**.',
-          'Type what it was for under **What was it for?** and enter the total amount.',
-          'Check **Paid by**, and tick everyone sharing the cost under **Who\'s splitting this?**.',
-          'Choose **Percentage** and enter each person\'s share.',
-          'Tap **Save expense**.',
-        ],
-      },
-    ],
-    notes: [
-      {
-        heading: 'Split by percentage (%)',
-        body: [
-          'Type a percentage next to each name. The line under the list counts down, for example **20% left to assign**, until it reads **All assigned**. Tap **Distribute remainder** to share out whatever is left.',
-        ],
-      },
-      {
-        heading: 'Editing an older expense?',
-        body: ['An expense saved with Share or Exact still opens in its original split mode.'],
-      },
-      {
-        heading: 'Splitting a restaurant bill?',
-        body: [
-          'If each person should pay for what they ordered, split it by item instead. See [How do I split a restaurant bill by item?](/help/split-a-restaurant-bill-by-item).',
-        ],
-      },
-    ],
-  },
-
+  // Read from: screen/expense/AddExpenseScreen.kt + SplitModeTiles.kt + AddExpenseReceiptCard.kt,
+  // bill/ItemizedExpenseBody.kt, bill/BillChooserScreen.kt, bill/BillAssignScreen.kt, bill/BillReviewScreen.kt,
+  // bill/BillShareLinkScreen.kt, home/HomeScreen.kt, quick/QuickSplitNamesScreen.kt.
   {
     slug: 'split-a-restaurant-bill-by-item',
     question: 'How do I split a restaurant bill by item?',
     short: 'Split a restaurant bill by item',
     answer:
-      'Add the expense with By items, scan the receipt, then tap who had each item, either on your phone or by sharing a link so everyone picks their own.',
+      'In Evenly, tap Add expense, choose By items, scan the receipt, then assign each item on your phone or share a link so everyone picks what they had.',
     sections: [
       {
         steps: [
           'Open the group and tap **Add expense**.',
-          'Choose **By items** in the expense editor.',
-          'Tap the receipt card and choose **Camera**, **Photos** or **File or PDF**. Several pages count as one bill.',
-          'Check the items, prices, tax and tip in the editor. Fix any mistakes before continuing.',
-          'Tap **Assign items** to assign everything on your phone, or **Share link** to let everyone pick what they had from their own phone.',
-          'On **Assign the items**, tap the people who had each item. For a shared dish, tap everyone who shared it and the price is split between them.',
-          'Tap **Review assignments**, check who owes what, then tap **Finish splitting**.',
+          'Under **How to split**, choose **By items**.',
+          'On the receipt card, tap **Camera**, **Photos** or **File**. Evenly reads the items, tax and tip.',
+          'Check the items. Add anything missing with **Add an item by hand**, then tap **Save & continue**.',
+          'Tap **Assign on this phone**, or **Share link or QR code** so friends pick their own items.',
+          'On **Assign the items**, tap who had each item. Tap several people for a shared dish.',
+          'Tap **Review assignments**, then **Finish splitting**.',
         ],
       },
     ],
     notes: [
       {
-        heading: 'No receipt to scan?',
-        body: ['Type the items yourself with **Add item** instead of scanning.'],
-      },
-      {
         heading: 'Not in a group?',
         body: [
-          'On the home screen, tap **New**, then **Split a one-time bill**. Type each person\'s name under **Who\'s splitting?**, tap **Next: add the bill**, and carry on from step 2. No group is needed.',
+          'On the home screen, tap **New**, then **Split a one-time bill**. Add names under **Who\'s splitting?**, tap **Next: add the bill**, and continue from step 2.',
         ],
       },
       {
-        heading: 'Let everyone pick their own items',
+        heading: 'Do friends need the app?',
         body: [
-          'Open the expense and tap **Share link and QR Code**. Friends scan the QR code or open the link in their browser and tap what they had. They do not need the app. See [How do I share a group or a bill with someone who doesn\'t have Evenly?](/help/share-with-someone-without-the-app).',
+          'No. They open the link in any browser and tap what they had. See [Someone sent me an Evenly link. Do I need the app?](/help/open-a-link-without-the-app).',
         ],
       },
     ],
   },
 
-  // Read from: screen/group/GroupMembers.kt ("Add"/"Add people"), group/MembersSheet.kt, expense/BillPickCard.kt,
-  // expense/ExpenseDetailScreen.kt ("Share the link"), bill/BillShareLinkScreen.kt, home/HomeScreen.kt,
-  // quick/QuickSplitNamesScreen.kt, and web/src/screens/join/ for what the friend sees.
+  // Read from: screen/expense/SplitModeTiles.kt, expense/DivideSplitBody.kt, expense/AddExpenseHeader.kt.
+  {
+    slug: 'split-an-expense-unevenly',
+    question: 'How do I split an expense unevenly in Evenly?',
+    short: 'Split an expense unevenly',
+    answer:
+      'Tap Add expense, choose Percentage under How to split, type each person\'s whole-number percentage until it reads Adds up to 100%, and tap Save.',
+    sections: [
+      {
+        steps: [
+          'Open the group and tap **Add expense**.',
+          'Enter the amount and what it was for, and check **Paid by**.',
+          'Under **How to split**, choose **Percentage**.',
+          'Type a whole-number percentage next to each name. The line below counts down, for example **20% left to assign**.',
+          'When it reads **Adds up to 100%**, tap **Save**.',
+        ],
+      },
+    ],
+    notes: [
+      {
+        heading: 'Each person paying for what they ordered?',
+        body: ['Use **By items** instead. See [How do I split a restaurant bill by item?](/help/split-a-restaurant-bill-by-item).'],
+      },
+      {
+        heading: 'Older expenses',
+        body: ['An expense saved with Share or Exact, or with decimal percentages, still opens as it was saved.'],
+      },
+    ],
+  },
+
+  // Read from: screen/expense/AddExpenseReceiptCard.kt (card, sources, Replace), bill/ItemizedExpenseBody.kt.
+  {
+    slug: 'scan-a-receipt',
+    question: 'How do I scan a receipt in Evenly?',
+    short: 'Scan a receipt',
+    answer:
+      'Tap Add expense, then Camera, Photos or File on the Scan a receipt card, and Evenly fills in the title, total and, with By items, every item, tax and tip.',
+    sections: [
+      {
+        steps: [
+          'Open the group and tap **Add expense**.',
+          'To split by item, choose **By items** under **How to split** first.',
+          'On the **Scan a receipt** card, tap **Camera** to take a photo, **Photos** to pick one, or **File** for a PDF.',
+          'Wait a few seconds while the card reads it. Check the result and fix anything it got wrong.',
+        ],
+      },
+    ],
+    notes: [
+      {
+        heading: 'Wrong receipt?',
+        body: ['Tap **Replace** on the card and pick another one. Evenly reads it again.'],
+      },
+      {
+        heading: 'Long receipt?',
+        body: ['Add each page. Several pages count as one bill.'],
+      },
+    ],
+  },
+
+  // Read from: screen/group/GroupMembers.kt, group/MembersSheet.kt, expense/BillPickCard.kt,
+  // expense/ExpenseDetailScreen.kt ("Share the link"), bill/BillShareLinkScreen.kt, and web/src/screens/join/.
   {
     slug: 'share-with-someone-without-the-app',
     question: 'How do I share a group or a bill with someone who doesn\'t have Evenly?',
     short: 'Share with someone who doesn\'t have the app',
     answer:
-      'Send them the group\'s invite link (or one bill\'s link), which they open in any browser to pick their name and see what they owe, with no app or account needed.',
+      'Send them the group\'s invite link or a bill\'s link; they open it in any browser, tap their name, and see or pay what they owe with no app or account.',
     sections: [
       {
-        heading: 'Share a whole group',
+        heading: 'Share a group',
         steps: [
-          'Open the group. On the **Expenses** tab, tap **Add** next to the members at the top (it says **Add people** if you are the only one in the group).',
-          'Tap **Share invite link** and send it by text or chat. If they are next to you, tap **Show QR code** and let them scan it.',
-          'Your friend opens the link in their browser and answers **Are any of these you?**, or types the name the group should call them.',
-          'They can now see the group\'s expenses and balances, add an expense and settle up, all in the browser.',
+          'Open the group and tap **Add** next to the members (or **Add people**).',
+          'Tap **Share invite link** and send it, or tap **Show QR code** for someone next to you.',
+          'They open it, tap their name under **Who are you?**, and see the group in their browser.',
         ],
       },
       {
@@ -138,114 +158,181 @@ export const ARTICLES: HelpArticle[] = [
         steps: [
           'Open the expense.',
           'Tap **Share link and QR Code** for a bill split by item, or **Share the link** for a one-time split.',
-          'Tap **Share the link** and send it, or let friends scan the QR code on your screen.',
-          'Friends open the bill in their browser and tap their name to pick their items or see their share.',
+          'Tap **Share the link** and send it, or let friends scan the QR code.',
         ],
       },
     ],
     notes: [
       {
-        heading: 'Splitting one bill with people outside any group',
+        heading: 'Bill in a group',
         body: [
-          'On the home screen, tap **New**, then **Split a one-time bill**. Type each person\'s name, tap **Next: add the bill**, save it, and share it as above.',
-        ],
-      },
-      {
-        heading: 'Group link or bill link?',
-        body: [
-          'The invite link adds someone to the whole group. A bill\'s link only covers that one bill. To split just one bill, share the bill\'s link.',
+          'A group bill shares the group\'s link. Friends tap their name and pick the bill under **Needs your pick**.',
         ],
       },
     ],
   },
 
-  // Read from: screen/expense/ExpenseDetailScreen.kt + BillPaymentSheets.kt (BalanceChip, RecordPaymentSheet),
-  // people/PersonScreen.kt + people/RecordPaymentSheet.kt.
+  // Read from: web/src/components/NamePicker.svelte + WhoHeader.svelte, screens/ClaimList.svelte,
+  // screens/Summary.svelte, screens/PaySheet.svelte, screens/join/JoinName.svelte.
+  {
+    slug: 'open-a-link-without-the-app',
+    question: 'Someone sent me an Evenly link. Do I need the app?',
+    short: 'Open an Evenly link without the app',
+    answer:
+      'No, you open an Evenly link in any phone browser, tap your name, pick what you had, and pay your share without downloading anything or making an account.',
+    sections: [
+      {
+        steps: [
+          'Open the link. Under **Who are you?**, tap your name. Not there? Tap **Not on the list** and type it.',
+          'Tap each item you had. For a shared dish, tap everyone under **Who shared this?**.',
+          'Tap **I\'m done** to see **What you had** and your total.',
+          'Tap **Pay** with the payer\'s name, choose **All of it** or **Part of it**, and pay in your app. Come back and tap **Yes, I paid**.',
+        ],
+      },
+    ],
+    notes: [
+      {
+        heading: 'Got a group link?',
+        body: [
+          'You see the whole group: its expenses, your balances, **Add expense** and settle up. Itemized bills waiting for you are under **Needs your pick**.',
+        ],
+      },
+      {
+        heading: 'Paid in cash?',
+        body: ['In the pay sheet, tap **Mark as paid** instead.'],
+      },
+    ],
+  },
+
+  // Read from: screen/group/MembersSheet.kt ("Add people", "Add by name", "Add new member"), group/GroupMembers.kt.
+  {
+    slug: 'add-people-to-a-group',
+    question: 'How do I add someone to a group in Evenly?',
+    short: 'Add people to a group',
+    answer:
+      'Open the group, tap Add next to the members, then share the invite link, show the QR code, or tap Add by name to add someone who is not on Evenly yet.',
+    sections: [
+      {
+        steps: [
+          'Open the group and tap **Add** next to the members at the top.',
+          'Tap **Share invite link** to send it by text, or **Show QR code** for someone next to you.',
+          'Or tap **Add by name**, type their name, and tap **Add**. You can split with them right away.',
+        ],
+      },
+    ],
+    notes: [
+      {
+        heading: 'Same name twice?',
+        body: [
+          'A group cannot have two people with the same name. Add a last name or initial, for example "Sam K".',
+        ],
+      },
+      {
+        heading: 'Added by name, then they sign up?',
+        body: [
+          'They claim the name and its expenses. See [I just signed up for Evenly. How do I get my old expenses?](/help/get-old-expenses-after-signing-up).',
+        ],
+      },
+    ],
+  },
+
+  // Read from: screen/group/GroupHomeScreen.kt (tabs), people/PersonScreen.kt ("Pay <name>"),
+  // settle/SettlePersonScreen.kt, settle/DeepLinkConfirmSheet.kt.
+  {
+    slug: 'settle-up',
+    question: 'How do I settle up with someone in Evenly?',
+    short: 'Settle up with someone',
+    answer:
+      'Open the group\'s Balances tab, tap the person, tap Pay and their name, tick the expenses you are paying off, then pay with their payment app or tap Mark as paid.',
+    sections: [
+      {
+        steps: [
+          'Open the group and tap **Balances** at the bottom.',
+          'Tap the person you owe, then tap **Pay** and their name.',
+          'Tick the expenses you are paying off. To pay part, change the amount under **You\'re paying**.',
+          'Tap **Pay** with their app (for example **Pay $40.00 with Venmo**). Pay, come back, and tap **Yes, I paid** when asked **Did the payment go through?**.',
+          'Paid in cash or another way? Tap **Mark as paid**.',
+        ],
+      },
+    ],
+    notes: [
+      {
+        heading: 'Evenly does not move money',
+        body: ['Evenly tracks who owes what. You pay through the app you already use, and Evenly records it.'],
+      },
+      {
+        heading: 'Want friends to pay you in one tap?',
+        body: ['See [How do I add my Venmo, Cash App, PayPal or Zelle to Evenly?](/help/add-your-payment-app).'],
+      },
+    ],
+  },
+
+  // Read from: screen/expense/ExpenseDetailScreen.kt + BillPaymentSheets.kt, people/PersonScreen.kt + RecordPaymentSheet.kt.
   {
     slug: 'record-a-payment',
     question: 'How do I record a payment in Evenly?',
     short: 'Record a payment',
     answer:
-      'Open the expense, tap the amount left on the person\'s row (for example "$24.00 left"), check the amount and tap Record payment.',
+      'Open the expense, tap the blue amount on the person\'s row (for example "$24.00 left"), check the amount, choose how they paid, and tap Record payment.',
     sections: [
       {
         steps: [
-          'Open the group and tap the expense that was paid back.',
-          'Find the person who paid and tap the blue amount on their row, for example **$24.00 left ›**.',
-          'The sheet is titled with who paid whom, such as "Kevin paid you". The amount starts at everything they still owe; change it if they paid part of it.',
-          'Tap **Via** to choose how they paid (Venmo, Cash, Zelle and others), and set the date if it was not today.',
-          'Tap **Record payment**. Once they have paid in full, their row shows **✓ Paid**.',
+          'Open the expense that was paid back.',
+          'Tap the blue amount on the person\'s row, for example **$24.00 left ›**.',
+          'Change the amount if they paid only part.',
+          'Tap **Via** to pick how they paid (Venmo, Cash, Zelle and others) and **On** to change the date.',
+          'Tap **Record payment**. Paid in full shows **✓ Paid**.',
         ],
       },
     ],
     notes: [
       {
-        heading: 'Record a payment against a person instead of one bill',
+        heading: 'Paid back for several expenses at once?',
         body: [
-          'Open the **People** tab, tap the person who owes you, tap **Record payment**, enter the amount and tap **Save payment**. Evenly applies it to their oldest expenses first.',
+          'Open **Balances**, tap the person, and tap **Record payment**. Tick the expenses it covers and record it there.',
         ],
-      },
-      {
-        heading: 'Paying off several expenses at once',
-        body: ['See [How do I settle up with someone in Evenly?](/help/settle-up).'],
       },
     ],
   },
 
-  // Read from: screen/expense/BillPaymentSheets.kt (History, EditBillPaymentSheet),
-  // settle/SettlePersonScreen.kt + settle/PaymentSheets.kt (PaymentActionSheet, PaymentEditSheet).
+  // Read from: screen/expense/BillPaymentSheets.kt (History, "Change", edit sheet), people/PaymentsScreen.kt.
   {
     slug: 'change-or-remove-a-payment',
     question: 'How do I change or remove a payment in Evenly?',
     short: 'Change or remove a payment',
     answer:
-      'Open the expense, tap the person\'s amount chip, tap Edit next to the payment under History, then change it and tap Save, or tap Cancel payment twice to remove it.',
+      'Open the expense, tap the person\'s amount, tap Change next to the payment under History, then edit it and tap Save, or tap Cancel payment twice to remove it.',
     sections: [
       {
-        heading: 'From the expense',
         steps: [
-          'Open the group and tap the expense.',
-          'Tap the amount chip on the person\'s row, for example **$24.00 left ›** or **✓ Paid ›**.',
-          'Under **History**, tap **Edit** next to the payment.',
-          'Change the amount, how it was paid or the date, then tap **Save**.',
-          'To remove the payment instead, tap **Cancel payment**, then **Tap again to cancel this payment**. That amount goes back to being owed.',
+          'Open the expense and tap the amount on the person\'s row, for example **✓ Paid ›**.',
+          'Under **History**, tap **Change** next to the payment.',
+          'Edit the amount, method or date, then tap **Save**.',
+          'To remove it, tap **Cancel payment**, then **Tap again to cancel this payment**. The amount is owed again.',
         ],
       },
+    ],
+    notes: [
       {
-        heading: 'From a settle-up payment',
-        steps: [
-          'Open the group, tap **Balances**, tap the person, then tap **Settle up with** and their name.',
-          'Under **Payments**, tap the payment.',
-          'Tap **Change amount** to fix the amount, then **Save**.',
-          'To remove it, tap **I didn\'t pay this** (or **I didn\'t get this**), then tap the button again, now reading **Remove this $24.00 payment** (with your amount), to confirm.',
-        ],
+        heading: 'Can\'t find the expense?',
+        body: ['On the **People** tab, tap **Payments**. It lists every payment you made or received, each with **Change**.'],
       },
     ],
   },
 
-  // Read from: screen/settle/PaymentProofViews.kt (PaymentProofTile, PaymentProofThumb), settle/SettlePersonScreen.kt,
-  // settle/SettleSingleSheet.kt, expense/BillPaymentSheets.kt (History thumbnails), docs/features/payment-proof.md.
+  // Read from: screen/settle/PaymentProofViews.kt, settle/PaymentSheets.kt, expense/BillPaymentSheets.kt (History "+").
   {
     slug: 'add-a-payment-screenshot',
     question: 'How do I add a screenshot of a payment in Evenly?',
     short: 'Add a payment screenshot',
     answer:
-      'When you settle up, tap Add a screenshot before you mark it paid; for a payment already recorded, tap the plus next to it under History on the expense.',
+      'Tap Add a screenshot on the payment sheet, or, for a payment already recorded, tap the plus next to it under History on the expense, and pick the screenshot.',
     sections: [
       {
-        heading: 'While you settle up',
         steps: [
-          'Open the group, tap **Balances**, tap the person you paid, then tap **Settle up with** and their name.',
-          'Tick the expenses you paid off.',
-          'Tap **Add a screenshot** and pick the screenshot from your photos.',
-          'Tap **Mark as paid**, or pay with your payment app and confirm with **Yes, mark paid**.',
-        ],
-      },
-      {
-        heading: 'For a payment you already recorded',
-        steps: [
-          'Open the expense and tap the amount chip on the person\'s row.',
-          'Under **History**, tap the plus next to the payment and pick the screenshot.',
+          'Open the expense and tap the amount on the person\'s row.',
+          'Under **History**, tap the plus next to the payment.',
+          'Pick the screenshot from your photos.',
         ],
       },
     ],
@@ -253,8 +340,65 @@ export const ARTICLES: HelpArticle[] = [
       {
         heading: 'Who sees it?',
         body: [
-          'The other person in the payment is told a screenshot was added and can open it from the bill. It uploads in the background, so you can close the app. A screenshot is optional and is never needed to record a payment.',
+          'Only the other person in the payment. They are told it was added. It is optional and uploads in the background.',
         ],
+      },
+    ],
+  },
+
+  // Read from: screen/settings/ProfileScreen.kt ("Payment apps"), settings/PaymentHandlesScreen.kt,
+  // expense/PaymentHandleAskSheet.kt ("Let them pay you in one tap").
+  {
+    slug: 'add-your-payment-app',
+    question: 'How do I add my Venmo, Cash App, PayPal or Zelle to Evenly?',
+    short: 'Add your payment app',
+    answer:
+      'Tap your picture at the top of the home screen, tap Payment apps, and add your Venmo, Cash App, PayPal or Zelle so friends who owe you can pay you in one tap.',
+    sections: [
+      {
+        steps: [
+          'Tap your picture at the top of the home screen, then **Payment apps**.',
+          'Pick the app and type your username, or your email or phone number for Zelle.',
+          'Save it. When friends settle up, Evenly opens that app with your name and the amount filled in.',
+        ],
+      },
+    ],
+    notes: [
+      {
+        heading: 'Asked after you paid for something?',
+        body: [
+          'After you add an expense you paid, Evenly may show **Let them pay you in one tap**. Add your app there, or tap **Not now**.',
+        ],
+      },
+      {
+        heading: 'Zelle',
+        body: ['Zelle has no link to open, so friends get your email or number copied instead.'],
+      },
+    ],
+  },
+
+  // Read from: navigation/MainShell.kt (Groups / People tabs), people/PeopleListScreen.kt, people/PeopleScopeBar.kt,
+  // people/PersonScreen.kt, people/PaymentsScreen.kt.
+  {
+    slug: 'see-what-you-owe-across-groups',
+    question: 'How do I see what I owe across all my groups in Evenly?',
+    short: 'See what you owe across groups',
+    answer:
+      'Tap the People tab to see Owed to you and You owe across every group and one-time split, and tap a person to see what is behind the amount.',
+    sections: [
+      {
+        steps: [
+          'Tap **People** at the bottom of the home screen.',
+          'The top shows **Owed to you** and **You owe**. They are never netted against each other.',
+          'Tap a person to see every expense and payment between you, in any group.',
+          'To narrow it down, tap the bar at the top and pick one group or one-time splits.',
+        ],
+      },
+    ],
+    notes: [
+      {
+        heading: 'Every payment in one list',
+        body: ['Tap **Payments** on the People tab to see each payment you made or received, by month.'],
       },
     ],
   },
@@ -267,69 +411,26 @@ export const ARTICLES: HelpArticle[] = [
     question: 'I just signed up for Evenly. How do I get my old expenses?',
     short: 'Get your old expenses after signing up',
     answer:
-      'Open the group\'s invite link on your phone, join the group, and answer "Is this you?" by picking the name your friends added you under; its expenses then move to your account.',
+      'Open the group\'s invite link on your phone, tap Join group, and pick the name your friends added you under when asked Is this you?, and its expenses move to your account.',
     sections: [
       {
         steps: [
-          'Ask someone in the group to send you the group\'s invite link. They find it under **Add** next to the members, then **Share invite link**.',
-          'Open the link on your phone, signed in to Evenly, and tap **Join group**.',
-          'Evenly asks **Are any of these you?** (or **Is this you?** when there is one name). Each name shows what it adds to what you owe. Tick the name you were added under, even if it is a nickname or spelled differently.',
-          'Tap **Confirm** with your name, then **Yes, that\'s me**. Those expenses move to your account and everyone\'s balances update.',
-          'Do the same with each group you were in.',
+          'Ask someone in the group for the invite link (**Add**, then **Share invite link**).',
+          'Open it on your phone, signed in, and tap **Join group**.',
+          'Under **Are any of these you?** (or **Is this you?**), tick the name you were added under, even a nickname.',
+          'Tap **Confirm**, then **Yes, that\'s me**. The expenses move to your account.',
+          'Repeat for each group.',
         ],
       },
     ],
     notes: [
       {
-        heading: 'Already joined the group?',
-        body: [
-          'The same question appears as a card at the top of the group\'s **Expenses** tab. Tick your name and tap **Confirm** with your name.',
-        ],
+        heading: 'Already in the group?',
+        body: ['The same question shows as a card at the top of the group\'s **Expenses** tab.'],
       },
       {
         heading: 'Careful with "None of these are me"',
-        body: [
-          'Tap it only if none of the names is you. Evenly will not ask about those names again.',
-        ],
-      },
-      {
-        heading: 'One-time splits',
-        body: [
-          'A one-time split someone shared with you before you signed up cannot be moved to your account yet. You can still open its link to see your share.',
-        ],
-      },
-    ],
-  },
-
-  // Read from: screen/group/GroupHomeScreen.kt (tab labels), group/GroupBalancesTab.kt, settle/SettlePersonScreen.kt.
-  {
-    slug: 'settle-up',
-    question: 'How do I settle up with someone in Evenly?',
-    short: 'Settle up with someone',
-    answer:
-      'Open the group\'s Balances tab, tap the person you owe, tap Settle up with their name, tick what you are paying off, then pay with your payment app or tap Mark as paid.',
-    sections: [
-      {
-        steps: [
-          'Open the group and tap **Balances** at the bottom.',
-          'Under **You owe**, tap the person to see the expenses behind the amount.',
-          'Tap **Settle up with** and their name.',
-          'Tick the expenses you are paying off. All of them start ticked. To pay part of it, change the amount under **You\'re paying**.',
-          'Tap **Pay with** their payment app (for example **Pay $40.00 with Venmo**). Evenly opens the app; once the payment goes through, come back and tap **Yes, mark paid**.',
-          'Paid another way, such as cash? Tap **Mark as paid** instead.',
-        ],
-      },
-    ],
-    notes: [
-      {
-        heading: 'Evenly does not move money',
-        body: [
-          'Evenly keeps track of who owes what. The money itself goes through whatever you already use, and Evenly records that it was paid.',
-        ],
-      },
-      {
-        heading: 'Someone paid you back?',
-        body: ['Record it on the expense. See [How do I record a payment in Evenly?](/help/record-a-payment).'],
+        body: ['Tap it only if none of the names is you. Evenly will not ask about them again.'],
       },
     ],
   },
@@ -378,6 +479,7 @@ export function howToJsonLd(article: HelpArticle, origin: string): object {
     description: article.answer,
     url,
     inLanguage: 'en',
+    dateModified: HELP_UPDATED_ISO,
     step: single
       ? article.sections[0].steps.map((s, i) => step(s, i, 'step-'))
       : article.sections.map((sec, si) => ({
@@ -395,6 +497,7 @@ export function faqJsonLd(origin: string): object {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
     url: `${origin}/help`,
+    dateModified: HELP_UPDATED_ISO,
     mainEntity: ARTICLES.map((a) => ({
       '@type': 'Question',
       name: a.question,
@@ -405,6 +508,35 @@ export function faqJsonLd(origin: string): object {
       },
     })),
   };
+}
+
+/**
+ * `/llms.txt`: the whole help center as plain Markdown, so ChatGPT, Perplexity and other answer engines
+ * can read every question, answer and step without rendering a page. Written by `prerender.mjs`.
+ */
+export function llmsTxt(origin: string): string {
+  const lines = [
+    '# Evenly',
+    '',
+    '> Evenly is an iPhone and Android app for splitting group expenses. It scans a receipt, splits a bill by item, evenly or by percentage, and lets friends pick what they had from a link in any browser, with no app or account. It tracks who owes whom; payments go through Venmo, Cash App, PayPal, Zelle or cash.',
+    '',
+    `Help center: ${origin}/help (updated ${HELP_UPDATED})`,
+    '',
+    '## Help articles',
+    '',
+    ...ARTICLES.map((a) => `- [${a.question}](${origin}${helpPath(a.slug)}): ${a.answer}`),
+  ];
+  for (const a of ARTICLES) {
+    lines.push('', `## ${a.question}`, '', a.answer, '');
+    for (const sec of a.sections) {
+      if (sec.heading) lines.push(`### ${sec.heading}`, '');
+      sec.steps.forEach((step, i) => lines.push(`${i + 1}. ${plain(step)}`));
+      lines.push('');
+    }
+    for (const n of a.notes ?? []) lines.push(`**${n.heading}:** ${n.body.map(plain).join(' ')}`, '');
+    lines.push(`Source: ${origin}${helpPath(a.slug)}`);
+  }
+  return lines.join('\n') + '\n';
 }
 
 /** JSON for an inline `<script type="application/ld+json">`: `<` escaped so no string can close the tag. */
