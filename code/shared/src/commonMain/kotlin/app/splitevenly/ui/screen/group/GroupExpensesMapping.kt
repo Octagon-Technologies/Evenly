@@ -92,11 +92,20 @@ private fun Expense.personalStake(
     if (me == null || shares.isEmpty()) return null
     val iAmPayer = payerUserId != null && payerUserId == me
     return if (iAmPayer) {
-        val owed = shares.filter { it.userId != me }.sumOf { it.remainingSubunits }
-        if (owed > 0L) PersonalStake(owedToYou = true, subunits = owed) else null
+        val owed = shares.filter { it.userId != me }.sumOf { it.remainingSubunits.coerceAtLeast(0L) }
+        val credit = shares.filter { it.userId != me }.sumOf { -it.remainingSubunits.coerceAtMost(0L) }
+        when {
+            owed > 0L -> PersonalStake(owedToYou = true, subunits = owed)
+            credit > 0L -> PersonalStake(owedToYou = false, subunits = credit)
+            else -> null
+        }
     } else {
         val mine = shares.filter { it.userId == me }.sumOf { it.remainingSubunits }
-        if (mine > 0L) PersonalStake(owedToYou = false, subunits = mine) else null
+        when {
+            mine > 0L -> PersonalStake(owedToYou = false, subunits = mine)
+            mine < 0L -> PersonalStake(owedToYou = true, subunits = -mine)
+            else -> null
+        }
     }
 }
 
