@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claim list: who's on an item, 3 options</title>
+<style>
+  @font-face { font-family: 'IBM Plex Sans'; src: url('../web/public/fonts/IBMPlexSans-Regular.woff2') format('woff2'); font-weight: 400; }
+  @font-face { font-family: 'IBM Plex Sans'; src: url('../web/public/fonts/IBMPlexSans-SemiBold.woff2') format('woff2'); font-weight: 600; }
+  @font-face { font-family: 'IBM Plex Mono'; src: url('../web/public/fonts/IBMPlexMono-Regular.woff2') format('woff2'); font-weight: 400; }
+  :root {
+    --ink: #0b1220; --ink-2: #5b6577; --ink-3: #9aa3b2; --blue: #2563eb; --blue-tint: #eaf0fe;
+    --page: #ffffff; --surface: #f5f7fb; --border: #e3e7ef; --border-strong: #cfd5e1; --amber: #b7791f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eceff4; font-family: 'IBM Plex Sans', system-ui, sans-serif; color: var(--ink); }
+  header.top { max-width: 1760px; margin: 32px auto 8px; padding: 0 24px; }
+  header.top h1 { font-size: 26px; margin: 0 0 6px; }
+  header.top p { font-size: 16px; color: var(--ink-2); margin: 0; max-width: 820px; line-height: 1.45; }
+  .row { display: flex; gap: 28px; flex-wrap: wrap; max-width: 1760px; margin: 24px auto 48px; padding: 0 24px; }
+  .col { width: 393px; }
+  .col h2 { font-size: 18px; margin: 0 0 4px; }
+  .col .why { font-size: 14px; color: var(--ink-2); margin: 0 0 12px; line-height: 1.4; min-height: 60px; }
+  .phone { background: var(--page); border-radius: 28px; padding: 20px 16px 24px; box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.06); }
+  .sec { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; letter-spacing: .08em; color: var(--ink-2); margin: 0 4px 10px; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; margin-bottom: 10px; }
+  .card--open { background: var(--page); border-color: var(--border-strong); }
+  .head { display: flex; align-items: center; gap: 12px; padding: 14px 14px; min-height: 56px; }
+  .mark { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--border-strong); background: var(--page); display: grid; place-items: center; font-size: 13px; color: var(--ink-2); }
+  .mark--on { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .body { flex: 1; min-width: 0; }
+  .name { font-size: 17px; font-weight: 600; }
+  .amt { font-family: 'IBM Plex Mono', monospace; font-size: 17px; flex: none; }
+  .chev { flex: none; width: 16px; color: var(--ink-2); font-size: 14px; }
+  .need { font-size: 15px; color: var(--amber); font-weight: 500; margin-top: 4px; }
+
+  .av { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--page); color: var(--ink-2); font-size: 11px; font-weight: 600; display: inline-grid; place-items: center; }
+  .av--me { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+  /* Today: bordered pills, the same shape as the editable picker chips */
+  .today { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .today span.p { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 10px 0 3px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--page); font-size: 14px; font-weight: 600; }
+  .today span.p--me { background: var(--blue-tint); border-color: var(--blue); color: var(--blue); }
+
+  /* A: avatar stack + a sentence */
+  .a { display: flex; align-items: center; gap: 8px; margin-top: 6px; min-width: 0; }
+  .stack { display: flex; flex: none; }
+  .stack .av { width: 24px; height: 24px; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border-strong); margin-left: -6px; }
+  .stack .av:first-child { margin-left: 0; }
+  .stack .av--me { box-shadow: none; }
+  .card--open .stack .av { border-color: var(--page); }
+  .a .txt { font-size: 15px; font-weight: 500; color: var(--ink); line-height: 1.3; }
+  .a .txt b { font-weight: 600; color: var(--blue); }
+
+  /* B: open person tokens, no container */
+  .b { display: flex; flex-wrap: wrap; column-gap: 14px; row-gap: 6px; margin-top: 7px; }
+  .b span.p { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+  .b span.p--me { color: var(--blue); }
+  .b span.more { font-size: 15px; font-weight: 500; color: var(--ink-2); }
+
+  /* C: each person's share */
+  .c { margin-top: 6px; }
+  .c .lbl { font-size: 14px; color: var(--ink-2); margin-bottom: 3px; }
+  .c .who { display: flex; flex-wrap: wrap; column-gap: 6px; row-gap: 2px; font-size: 15px; color: var(--ink); }
+  .c .who .n { font-weight: 600; }
+  .c .who .n--me { color: var(--blue); }
+  .c .who .s { font-family: 'IBM Plex Mono', monospace; font-size: 14px; color: var(--ink-2); }
+  .c .who .pr { white-space: nowrap; display: inline-flex; gap: 5px; }
+  .c .who .dot { color: var(--ink-3); }
+
+  /* The open card's editable picker, for contrast */
+  .pick { padding: 0 14px 14px 56px; }
+  .pick .q { font-size: 15px; color: var(--ink); margin-bottom: 8px; }
+  .pick .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pick .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px 0 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--page); font-size: 15px; font-weight: 600; }
+  .pick .chip--on { background: var(--blue-tint); border-color: var(--blue); color: var(--blue); }
+  .pick .chip--on::after { content: '✓'; font-size: 13px; }
+  .note { font-size: 13px; color: var(--ink-2); margin: 14px 4px 0; line-height: 1.4; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Who's on an item: 3 ways that don't look tappable</h1>
+  <p>Today the names are bordered pills, the same shape as the "Who shared this?" chips you tap to edit. Each option below keeps names black and readable but drops the pill, so the only pills on the page are the ones that do something. Each phone shows one person, three people with you, five people, an unclaimed item, and one card opened so the editable chips sit right next to the read-only names.</p>
+</header>
+
+<div class="row">
+
+  <!-- TODAY -->
+  <div class="col">
+    <h2>Today</h2>
+    <p class="why">Bordered pills. Readable, but they look like the picker chips in the open card, so people tap them.</p>
+    <div class="phone">
+      <div class="sec"><span>ITEMS</span><span>8</span></div>
+      <div class="card"><div class="head"><span class="mark mark--on">✓</span><div class="body"><div class="name">Chicken</div>
+        <div class="today"><span class="p"><span class="av">M</span>Mary</span></div></div><span class="amt">$18.00</span><span class="chev">⌄</span></div></div>
+      <div class="card"><div class="head"><span class="mark mark--on">✓</span><div class="body"><div class="name">Garlic naan</div>
+        <div class="today"><span class="p p--me"><span class="av av--me">P</span>You</span><span class="p"><span class="av">J</span>Joy</span><span class="p"><span class="av">A</span>Andrew Chelimo</span></div></div><span class="amt">$9.00</span><span class="chev">⌄</span></div></div>
+      <div class="card card--open"><div class="head"><span class="mark mark--on">✓</span><div class="body"><div class="name">Samosa platter</div>
+        <div class="today"><span class="p"><span class="av">J</span>Joy</span><span class="p"><span class="av">A</span>Andrew</span></div></div><span class="amt">$12.00</span><span class="chev">⌃</span></div>
+        <div class="pick"><div class="q">Who shared this?</div><div class="chips"><span class="chip"><span class="av av--me">P</span>You</span><span class="chip chip--on"><span class="av">J</span>Joy</span><span class="chip chip--on"><span class="av">A</span>Andrew</span><span class="chip"><span class="av">M</span>Mary</span></div></div></div>
+      <div class="card"><div class="head"><span class="mark">4</span><div class="body"><div class="name">Mango lassi</div><div class="need">No one yet</div></div><span class="amt">$6.00</span><span class="chev">⌄</span></div></div>
+    </div>
+  </div>
+
+  <!-- A -->
+  <div class="col">
+    <h2>A · Faces + a sentence</h2>
+    <p class="why">Overlapping avatars, then the names as one sentence: "You, Joy and Andrew". Reads like a caption, not a control. Long lists end in "and 3 others".</p>
+    <div class="phone">
+      <div class="sec"><span>ITEMS</span><span>8</span></div>
+      <div class="card"><div class="head"><span class="mark mark--on">✓</span><div class="body"><div class="name">Chicken</div>
+        <div class="a"><span class="stack"><span class="av">M</span></span><span class="txt">Mary</span></div></div><span class="amt">$18.00</span><span class="chev">⌄</span></div></div>
+      <div class="card"><div class="head"><span class="mark mark--on">✓</span><div class="body"><div class="name">Garlic naan</div>
+        <div class="a"><span class="stack"><span class="av av--me">P</span><span class="av">J</span><span class="av">A</span></span><span class="txt"><b>You</b>, Joy and Andrew</span></div></div><span class="amt">$9.00</span><span class="chev">⌄</span></div></div>
+      <div class="card"><div class="head"><span class="mark mark--on">✓</span><div class="body"><div class="name">Biryani for the table</div>
+        <div class="a"><span class="stack"><span class="av">J</span><span class="av">A</span><span class="av">M</span></span><span class="txt">Joy, Andrew and 3 others</span></div></div><span class="amt">$32.00</span><span class="chev">⌄</span></div></div>
+      <div class="card card--open"><div class="head"><span class="mark mark--on">✓</span><div class="body"><div class="name">Samosa platter</div>
+        <div class="a"><span class="stack"><span class="av">J</span><span class="av">A</span></span><span class="txt">Joy and Andrew</span></div></div><span class="amt">$12.00</span><span class="chev">⌃</span></div>
+        <div class="pick"><div class="q">Who shared this?</div><div class="chips"><span class="chip"><span class="av av--me">P</span>You</span><span class="chip chip--on"><span class="av">J</span>Joy</span><span class="chip chip--on"><span class="av">A</span>Andrew</span><span class="chip"><span class="av">M</span>Mary</span></div></div></div>
+      <div class="card"><div class="head"><span class="mark">5</span><div class="body"><div class="name">Mango lassi</div><div class="need">No one yet</div></div><span class="amt">$6.00</span><span class="chev">⌄</span></div></div>
+      <p class="note">Never more than three faces and two names, so cards stay short. "and 3 others" is the trade-off: you open the card to see all five.</p>
+    </div>
+  </div>
+
+  <!-- B -->
+  <div class="col">
+    <h2>B · Open name tags</h2>
+    <p class="why">The pill's avatar and name stay, its border and background go. Names sit on the card like a list, with wide gaps between people instead of "+".</p>
+    <div class="phone">
+      <div class="sec"><span>ITEMS</span><span>8</span></div>
+      <div class="card"><div class="head"><span class="mark mark--on">✓</span><div class="body"><div class="name">Chicken</div>
+        <div class="b"><span class="p"><span class="av">M</span>Mary</span></div></div><span class="amt">$18.00</span><span class="chev">⌄</span></div></div>
+      <div class="card"><div class="head"><span class="mark mark--on">✓</span><div class="body"><div class="name">Garlic naan</div>
+        <div class="b"><span class="p p--me"><span class="av av--me">P</span>You</span><span class="p"><span class="av">J</span>Joy</span><span class="p"><span class="av">A</span>Andrew Chelimo</span></div></div><span class="amt">$9.00</span><span class="chev">⌄</span></div></div>
+      <div class="card"><div class="head"><span class="mark mark--on">✓</span><div class="body"><div class="name">Biryani for the table</div>
+        <div class="b"><span class="p"><span class="av">J</span>Joy</span><span class="p"><span class="av">A</span>Andrew</span><span class="p"><span class="av">M</span>Mary</span><span class="p"><span class="av">S</span>Steve</span><span class="p"><span class="av">B</span>Bob</span></div></div><span class="amt">$32.00</span><span class="chev">⌄</span></div></div>
+      <div class="card card--open"><div class="head"><span class="mark mark--on">✓</span><div class="body"><div class="name">Samosa platter</div>
+        <div class="b"><span class="p"><span class="av">J</span>Joy</span><span class="p"><span class="av">A</span>Andrew</span></div></div><span class="amt">$12.00</span><span class="chev">⌃</span></div>
+        <div class="pick"><div class="q">Who shared this?</div><div class="chips"><span class="chip"><span class="av av--me">P</span>You</span><span class="chip chip--on"><span class="av">J</span>Joy</span><span class="chip chip--on"><span class="av">A</span>Andrew</span><span class="chip"><span class="av">M</span>Mary</span></div></div></div>
+      <div class="card"><div class="head"><span class="mark">5</span><div class="body"><div class="name">Mango lassi</div><div class="need">No one yet</div></div><span class="amt">$6.00</span><span class="chev">⌄</span></div></div>
+      <p class="note">Every name is always shown in full. Big tables wrap to a second line, so card heights vary.</p>
+    </div>
+  </div>
+
+  <!-- C -->
+  <div class="col">
+    <h2>C · Names with their share</h2>
+    <p class="why">"Split 3 ways" then each person and what they owe for it. The amounts make it read as a result, not a setting, and answer "how much is mine?" without opening the card.</p>
+    <div class="phone">
+      <div class="sec"><span>ITEMS</span><span>8</span></div>
+      <div class="card"><div class="head"><span class="mark mark--on">✓</span><div class="body"><div class="name">Chicken</div>
+        <div class="c"><div class="who"><span class="n">Mary</span></div></div></div><span class="amt">$18.00</span><span class="chev">⌄</span></div></div>
+      <div class="card"><div class="head"><span class="mark mark--on">✓</span><div class="body"><div class="name">Garlic naan</div>
+        <div class="c"><div class="lbl">Split 3 ways</div><div class="who"><span class="pr"><span class="n n--me">You</span><span class="s">$3.00</span></span><span class="dot">·</span><span class="pr"><span class="n">Joy</span><span class="s">$3.00</span></span><span class="dot">·</span><span class="pr"><span class="n">Andrew</span><span class="s">$3.00</span></span></div></div></div><span class="amt">$9.00</span><span class="chev">⌄</span></div></div>
+      <div class="card"><div class="head"><span class="mark mark--on">✓</span><div class="body"><div class="name">Biryani for the table</div>
+        <div class="c"><div class="lbl">Split 5 ways · $6.40 each</div><div class="who"><span class="n">Joy</span><span class="dot">·</span><span class="n">Andrew</span><span class="dot">·</span><span class="n">Mary</span><span class="dot">·</span><span class="n">Steve</span><span class="dot">·</span><span class="n">Bob</span></div></div></div><span class="amt">$32.00</span><span class="chev">⌄</span></div></div>
+      <div class="card card--open"><div class="head"><span class="mark mark--on">✓</span><div class="body"><div class="name">Samosa platter</div>
+        <div class="c"><div class="lbl">Split 2 ways</div><div class="who"><span class="pr"><span class="n">Joy</span><span class="s">$6.00</span></span><span class="dot">·</span><span class="pr"><span class="n">Andrew</span><span class="s">$6.00</span></span></div></div></div><span class="amt">$12.00</span><span class="chev">⌃</span></div>
+        <div class="pick"><div class="q">Who shared this?</div><div class="chips"><span class="chip"><span class="av av--me">P</span>You</span><span class="chip chip--on"><span class="av">J</span>Joy</span><span class="chip chip--on"><span class="av">A</span>Andrew</span><span class="chip"><span class="av">M</span>Mary</span></div></div></div>
+      <div class="card"><div class="head"><span class="mark">5</span><div class="body"><div class="name">Mango lassi</div><div class="need">No one yet</div></div><span class="amt">$6.00</span><span class="chev">⌄</span></div></div>
+      <p class="note">No avatars, so it is the most different from the picker. Uneven servings show each person's own amount; even ones fold into "$6.40 each" once the list gets long.</p>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

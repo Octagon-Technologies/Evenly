@@ -18,6 +18,7 @@
   import ErrorBanner from '../components/ErrorBanner.svelte';
   import SaveStatus from '../components/SaveStatus.svelte';
   import Avatar from '../components/Avatar.svelte';
+  import PeopleLine from '../components/PeopleLine.svelte';
   import Icon from '../components/Icon.svelte';
   import AddItemSheet from './AddItemSheet.svelte';
   import ServingsSheet from './ServingsSheet.svelte';
@@ -203,11 +204,7 @@
             <span class="grow">
               <span class="albl">{line.label}</span>
               {#if line.chips.length > 0 && line.status !== 'OVERCLAIMED' && (line.quantity === 1 || line.status === 'RESOLVED')}
-                <span class="minis">
-                  {#each holders(line) as c (c.userId)}
-                    <span class="mini" class:mini--me={c.isMe}><Avatar name={c.name} me={c.isMe} />{c.isMe ? 'You' : c.name}</span>
-                  {/each}
-                </span>
+                <PeopleLine people={holders(line)} />
               {:else}
                 <span class="asub" class:asub--warn={line.status === 'OVERCLAIMED'} class:asub--need={line.assigned === 0}
                   >{assigneeLine(line)}</span
@@ -391,6 +388,7 @@
   }
   .acard--done {
     background: var(--surface);
+    --ring: var(--surface);
   }
   .ahead {
     display: flex;
@@ -431,35 +429,6 @@
   .asub--need {
     color: var(--amber);
     font-weight: 500;
-  }
-  /* Who has the line, as chips: names read at a glance, unlike a grey "You + Joy + Andrew" sentence. */
-  .minis {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 7px;
-  }
-  .mini {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    max-width: 100%;
-    min-height: 28px;
-    padding: 0 10px 0 3px;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--r-pill);
-    background: var(--page);
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--ink);
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .mini--me {
-    background: var(--blue-tint);
-    border-color: var(--blue);
-    color: var(--blue);
   }
   .asub--warn {
     color: var(--amber);
