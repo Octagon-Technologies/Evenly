@@ -260,6 +260,13 @@ class BillRepositoryImpl(
         }
         val now = clock.nowEpochMillis()
         val existingItems = expenseItemDao.getByExpense(expenseId.value)
+        val existingParts = billParticipantDao.getByExpense(expenseId.value)
+        input.opened?.let { opened ->
+            if (opened.expense != existing.toDomain() ||
+                opened.items.toSet() != existingItems.map { it.toView() }.toSet() ||
+                opened.participants.map { it.userId.value }.toSet() != existingParts.map { it.userId }.toSet()
+            ) return validationErr("stale", AppError.Validation.Reason.OutOfRange)
+        }
         val byId = existingItems.associateBy { it.id }
         val desiredIds = input.items.mapNotNullTo(HashSet()) { it.id }
 
@@ -357,7 +364,6 @@ class BillRepositoryImpl(
         var removedParts = emptyList<BillParticipantEntity>()
         if (input.participantUserIds.isNotEmpty()) {
             val desired = input.participantUserIds.mapTo(HashSet()) { it.value }
-            val existingParts = billParticipantDao.getByExpense(expenseId.value)
             val activeParts = existingParts.filter { it.deletedAt == null }
             val activeUsers = activeParts.mapTo(HashSet()) { it.userId }
             val tombstoned = existingParts.filter { it.deletedAt != null }.associateBy { it.userId }
@@ -383,7 +389,10 @@ class BillRepositoryImpl(
         // person's claims and portion slices go with their roster row in the same write, because a bill's
         // money derives from claims and not from the roster, so tombstoning only the roster takes someone
         // off the bill while they keep paying for their dishes. Units they held alone return to UNCLAIMED.
-        billWriteDao.applyBillEdit(
+        val applied = billWriteDao.applyBillEdit(
+            expected = existing,
+            expectedItems = existingItems,
+            expectedParticipants = existingParts,
             expense = updated,
             itemUpserts = upserts,
             removedItemIds = removedItemIds,
@@ -392,6 +401,7 @@ class BillRepositoryImpl(
             removedUserIds = removedParts.map { it.userId },
             ts = now,
         )
+        if (!applied) return validationErr("stale", AppError.Validation.Reason.OutOfRange)
         materializeShares(updated, now)
         recordHistory(expenseId.value, existing.groupId, HistoryEventType.EDITED, input.editedBy?.value, now)
         return AppResult.Ok(Unit)

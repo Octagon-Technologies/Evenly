@@ -309,16 +309,23 @@ class ExpenseRepositoryImpl(
         // Refusing is the conservative half of the choice: making the change *possible* means either
         // re-denominating the allocations at some rate or voiding them, and both are product decisions
         // about somebody else's recorded payment rather than repository ones.
-        if (!input.currency.equals(existing.currency, ignoreCase = true) &&
-            shareDao.appliedAllocationCount(expenseId.value) > 0
-        ) {
-            return validationErr("currency", AppError.Validation.Reason.OutOfRange)
+        val currencyChanged = !input.currency.equals(existing.currency, ignoreCase = true)
+        val payerChanged = input.payerUserId?.value != existing.payerUserId
+        if ((currencyChanged || payerChanged) && shareDao.appliedAllocationCount(expenseId.value) > 0) {
+            return validationErr(if (currencyChanged) "currency" else "payer", AppError.Validation.Reason.OutOfRange)
         }
         val now = clock.nowEpochMillis()
         // Identity-preserving merge: a participant who stays keeps their share id, so settlement
         // allocations stay linked and `remaining` re-derives (editing a split no longer wipes payments).
         // Participants the edit dropped are tombstoned. status stays ACTIVE — "settled" is derived.
         val existingShares = shareDao.getByExpense(expenseId.value)
+        input.opened?.let { opened ->
+            val before = opened.shares.associate { it.id to (it.userId.value to it.owedSubunits) }
+            val current = existingShares.associate { it.id to (it.userId to it.shareOwedSubunits) }
+            if (opened.expense != existing.toDomain() || before != current) {
+                return validationErr("stale", AppError.Validation.Reason.OutOfRange)
+            }
+        }
         val (shares, removedShareIds) = mergeShares(existingShares, input.shares.toDesired(), expenseId.value, now)
         // Track F zone-aware stamping. Zone 1: stamp a field's `*_updated_at` only when it actually
         // changed, so a field this edit leaves alone keeps its prior stamp and correctly LOSES the
@@ -354,7 +361,9 @@ class ExpenseRepositoryImpl(
                 splitVersion = if (splitChanged) existing.splitVersion + 1 else existing.splitVersion,
                 splitUpdatedBy = if (splitChanged) input.editedBy?.value else existing.splitUpdatedBy,
             )
-        expenseDao.replaceWithShares(updated, shares, removedShareIds, now)
+        if (!expenseDao.replaceWithShares(updated, shares, removedShareIds, now, existing, existingShares)) {
+            return validationErr("stale", AppError.Validation.Reason.OutOfRange)
+        }
         recordHistory(expenseId.value, existing.groupId, HistoryEventType.EDITED, input.editedBy?.value, now)
         analytics?.capture(AnalyticsEvents.EXPENSE_EDITED, mapOf("group_id" to existing.groupId))
         return updated.toDomain().asOk()
@@ -486,7 +495,9 @@ class ExpenseRepositoryImpl(
                 updatedAt = now,
                 rowVersion = current.rowVersion + 1,
             )
-        expenseDao.replaceWithShares(updated, merged, removed, now)
+        if (!expenseDao.replaceWithShares(updated, merged, removed, now, current, existingActive)) {
+            return validationErr("stale", AppError.Validation.Reason.OutOfRange)
+        }
         recordHistory(conflict.expenseId, current.groupId, HistoryEventType.EDITED, resolvedBy?.value, now)
         dao.resolve(conflictId, "USE_REJECTED", resolvedBy?.value, now)
         return AppResult.Ok(Unit)

@@ -164,6 +164,9 @@ class GroupRepositoryImpl(
     override fun observeMembers(groupId: GroupId): Flow<List<Member>> =
         memberDao.observeActiveMembersWithUser(groupId.value).map { rows -> rows.map { it.toDomain() } }
 
+    override fun observeFormerNames(groupId: GroupId): Flow<Map<String, String>> =
+        memberDao.observeFormerNames(groupId.value).map { names -> names.associate { it.userId to it.name } }
+
     override fun observeStorageUsedBytes(groupId: GroupId): Flow<Long> =
         receiptDao?.observeTotalSizeBytesByGroup(groupId.value) ?: flowOf(0L)
 

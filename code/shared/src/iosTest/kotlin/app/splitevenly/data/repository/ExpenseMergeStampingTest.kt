@@ -8,6 +8,7 @@ import app.splitevenly.data.db.inMemoryTestDatabase
 import app.splitevenly.domain.expense.EditExpense
 import app.splitevenly.domain.expense.NewExpense
 import app.splitevenly.domain.expense.NewShare
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -72,6 +73,20 @@ class ExpenseMergeStampingTest {
         shares = shares,
         editedBy = UserId("u1"),
     )
+
+    @Test
+    fun staleTitleSaveCannotRestoreAnOlderAmountOrRoster() = runTest {
+        val id = (repo.addExpense(newExpense()) as AppResult.Ok).value.id
+        val opening = repo.observeExpense(id).first()!!
+        val changed = evenEdit(amount = 4400, shares = listOf(NewShare(UserId("u1"), 2200), NewShare(UserId("u2"), 2200)))
+        assertTrue(repo.editExpense(id, changed) is AppResult.Ok)
+        val before = db.shareDao().getByExpense(id.value)
+        val stale = evenEdit(title = "Brunch").copy(opened = opening)
+        val rejected = repo.editExpense(id, stale)
+        assertEquals(4400L, db.expenseDao().getById(id.value)!!.amountSubunits)
+        assertEquals(before, db.shareDao().getByExpense(id.value))
+        assertTrue(rejected is AppResult.Err)
+    }
 
     @Test
     fun create_stampsEveryFieldAndStartsSplitAtGenOne() = runTest {

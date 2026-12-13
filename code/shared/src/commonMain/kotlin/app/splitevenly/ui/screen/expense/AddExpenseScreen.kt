@@ -277,7 +277,7 @@ fun AddExpenseScreen(
     LaunchedEffect(participants) {
         val fresh = participants.map { it.userId }.toSet() - known
         if (fresh.isNotEmpty()) {
-            selected = selected + fresh
+            if (!editing) selected = selected + fresh
             known = known + fresh
             pendingPayerName?.let { name ->
                 participants.firstOrNull { it.userId in fresh && it.name.equals(name, ignoreCase = true) }?.let {
@@ -325,7 +325,7 @@ fun AddExpenseScreen(
     }
 
     val divideValid = divide.amountSubunits > 0 && title.isNotBlank() && selected.isNotEmpty() && divide.splitValid(ids)
-    val itemizedValid = title.isNotBlank() && selected.isNotEmpty() && itemized.hasItem && itemized.totalProblem == null
+    val itemizedValid = title.isNotBlank() && selected.isNotEmpty() && itemized.hasItem && !itemized.unnamedPrice && itemized.totalProblem == null
     val isValid = if (isItemized) itemizedValid else divideValid
 
     val itemError = remember { BringIntoViewRequester() }

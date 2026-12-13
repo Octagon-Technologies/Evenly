@@ -85,6 +85,24 @@ class BillRepositoryTest {
             .id
 
     @Test
+    fun staleBillCannotTombstoneANewerLineOrRemoveItsClaims() = runTest {
+        val id = newBill()
+        val opening = bills.observeBill(id).first()!!
+        val draft = editWith(itemId(id, "Margherita pizza"), itemId(id, "Caesar salad"), listOf(me, bob))
+        val added = EditBillItem(null, "Tea", 1, 700)
+        assertTrue(bills.editBill(id, draft.copy(items = draft.items + added)) is AppResult.Ok)
+        val tea = itemId(id, "Tea")
+        bills.setClaim(id, tea, bob, 1)
+        val stale = draft.copy(title = "Dinner", opened = opening)
+        val rejected = bills.editBill(id, stale)
+        val after = bills.observeBill(id).first()!!
+        assertEquals(5500L, after.expense.amountSubunits)
+        assertEquals(tea, after.items.single { it.label == "Tea" }.id)
+        assertEquals(bob, after.claims.single { it.itemId == tea }.userId)
+        assertTrue(rejected is AppResult.Err)
+    }
+
+    @Test
     fun wholeLineAfterBrowserSlotReplacesTheOriginalServing() = runTest {
         val bill = newBill()
         val salad = itemId(bill, "Caesar salad")

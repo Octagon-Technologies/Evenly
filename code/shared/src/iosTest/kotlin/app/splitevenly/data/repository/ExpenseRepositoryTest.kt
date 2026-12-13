@@ -333,9 +333,21 @@ class ExpenseRepositoryTest {
             assertTrue(repo.editExpense(created.id, editTo("EUR")) is AppResult.Ok)
         }
 
-    /** Everything else about a paid expense stays editable: this fixes the currency, not the row. */
     @Test
-    fun editExpense_withAPaymentApplied_stillAcceptsEveryOtherChange() =
+    fun paidExpenseKeepsTheRecipientAndAllocations() = runTest {
+        val created = add()
+        payOffU2(created)
+        val payment = db.settlementDao().allForSync().single()
+        val before = db.settlementDao().allocationsForSettlement(payment.id)
+        val result = repo.editExpense(created.id, editTo("USD").copy(payerUserId = UserId("u3")))
+        assertTrue(result is AppResult.Err)
+        assertEquals(created.payerUserId?.value, db.expenseDao().getById(created.id.value)!!.payerUserId)
+        assertEquals(before, db.settlementDao().allocationsForSettlement(payment.id))
+    }
+
+    /** Metadata stays editable after a payment. */
+    @Test
+    fun editExpense_withAPaymentApplied_stillAcceptsMetadataChanges() =
         runTest {
             val created = add()
             payOffU2(created)

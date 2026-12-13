@@ -79,6 +79,17 @@ interface ExpenseDao {
         upsertShares(shares)
     }
 
+    @Query("SELECT * FROM shares WHERE expense_id = :id AND deleted_at IS NULL")
+    suspend fun activeEditShares(id: String): List<ShareEntity>
+
+    @Query(
+        """SELECT EXISTS(SELECT 1 FROM settlement_allocations a
+           JOIN settlements p ON p.id = a.settlement_id
+           JOIN shares s ON s.id = a.share_id
+           WHERE s.expense_id = :id AND p.deleted_at IS NULL)""",
+    )
+    suspend fun hasLivePayments(id: String): Boolean
+
     /**
      * Apply an expense edit atomically: update the expense, soft-delete the shares the edit removed,
      * and upsert the surviving/added shares. Removed shares are tombstoned (not hard-deleted) so the
@@ -91,10 +102,19 @@ interface ExpenseDao {
         shares: List<ShareEntity>,
         removedShareIds: List<String>,
         ts: Long,
-    ) {
+        expected: ExpenseEntity,
+        expectedShares: List<ShareEntity>,
+    ): Boolean {
+        if (getById(expense.id) != expected) return false
+        // A payment can land after form validation but before this writer acquired the transaction.
+        if ((expected.payerUserId != expense.payerUserId || expected.currency != expense.currency) &&
+            hasLivePayments(expense.id)
+        ) return false
+        if (activeEditShares(expense.id).toSet() != expectedShares.toSet()) return false
         upsert(expense)
         if (removedShareIds.isNotEmpty()) softDeleteSharesByIds(removedShareIds, ts)
         upsertShares(shares)
+        return true
     }
 
     /** Tombstone the local shares the server's canonical set no longer contains (adoption cleanup). */
