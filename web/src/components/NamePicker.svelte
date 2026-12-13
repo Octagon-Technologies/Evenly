@@ -65,7 +65,7 @@
 
 {#if hasEvidence}
   <button type="button" class="np-toggle" aria-expanded={showEvidence} onclick={() => (showEvidence = !showEvidence)}>
-    {showEvidence ? "Hide everyone's expenses" : "Not sure? Show each person's expenses"}
+    {showEvidence ? "Hide everyone's expenses" : "Show each person's expenses"}
     <span class="np-chev" class:np-chev--up={showEvidence}><Icon name="chevD" size={16} /></span>
   </button>
 {/if}
@@ -133,7 +133,7 @@
   }
   .np-ev {
     margin-top: -6px;
-    font-size: 12px;
+    font-size: 14px;
     line-height: 1.35;
     color: var(--ink-2);
   }

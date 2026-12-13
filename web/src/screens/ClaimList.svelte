@@ -13,10 +13,10 @@
    * multi-serving line shows "Assign each serving", which opens the app's servings sheet. A guest may put
    * anyone on any serving, as the app's phone holder can (decided 2026-12-10).
    */
-  import BillHeader from '../components/BillHeader.svelte';
+  import BillCard from '../components/BillCard.svelte';
+  import ViewAs from '../components/ViewAs.svelte';
   import ErrorBanner from '../components/ErrorBanner.svelte';
   import SaveStatus from '../components/SaveStatus.svelte';
-  import Progress from '../components/Progress.svelte';
   import Avatar from '../components/Avatar.svelte';
   import Icon from '../components/Icon.svelte';
   import AddItemSheet from './AddItemSheet.svelte';
@@ -64,6 +64,11 @@
     if (names.length === 0) return 'Needs someone';
     if (names.length <= 3) return names.join(' + ');
     return `${names[0]} + ${names.length - 1} others`;
+  }
+
+  /** Each person on the line once, even when they hold several servings of it. */
+  function holders(line: LineView): LineView['chips'] {
+    return line.chips.filter((c, i) => line.chips.findIndex((o) => o.userId === c.userId) === i);
   }
 
   /** The app's `resultLine` under the chips. */
@@ -150,17 +155,19 @@
 <div class="page" inert={sheetOpen}>
   <div class="scroll">
     {#if store.header}
-      <BillHeader
+      <!-- The way out of a wrong name is the group page's "Viewing as" pill, at the top where it is seen. -->
+      <div class="ctop">
+        <ViewAs name={store.identity?.name ?? 'you'} onclick={() => store.release()} />
+      </div>
+      <h1 class="ctitle">What did you have, {store.identity?.name ?? 'you'}?</h1>
+      <BillCard
         header={store.header}
-        title="What did you have, {store.identity?.name ?? 'you'}?"
-        showProof={false}
-      />
-      <Progress
-        claimedSubunits={store.progress.claimedSubunits}
-        totalSubunits={store.progress.totalSubunits}
-        currency={store.currency}
-        {peopleClaimed}
-        peopleTotal={store.header.participantCount}
+        progress={{
+          claimedSubunits: store.progress.claimedSubunits,
+          totalSubunits: store.progress.totalSubunits,
+          peopleClaimed,
+          peopleTotal: store.header.participantCount,
+        }}
       />
     {/if}
 
@@ -195,7 +202,17 @@
             </span>
             <span class="grow">
               <span class="albl">{line.label}</span>
-              <span class="asub" class:asub--warn={line.status === 'OVERCLAIMED'}>{assigneeLine(line)}</span>
+              {#if line.chips.length > 0 && line.status !== 'OVERCLAIMED' && (line.quantity === 1 || line.status === 'RESOLVED')}
+                <span class="minis">
+                  {#each holders(line) as c (c.userId)}
+                    <span class="mini" class:mini--me={c.isMe}><Avatar name={c.name} me={c.isMe} />{c.isMe ? 'You' : c.name}</span>
+                  {/each}
+                </span>
+              {:else}
+                <span class="asub" class:asub--warn={line.status === 'OVERCLAIMED'} class:asub--need={line.assigned === 0}
+                  >{assigneeLine(line)}</span
+                >
+              {/if}
             </span>
             <span class="aamt mono">{money(line.lineTotalSubunits, store.currency)}</span>
             <svg class="chev" class:chev--up={open} viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"
@@ -267,8 +284,8 @@
       {/each}
     </div>
 
-    <button type="button" class="btn btn--ghost btn--sm" onclick={() => (adding = true)}>
-      ＋  Add something that's missing
+    <button type="button" class="btn btn--ghost addmiss" onclick={() => (adding = true)}>
+      <Icon name="plus" size={18} />Add something that's missing
     </button>
 
     <!--
@@ -313,12 +330,6 @@
     {#if hint}
       <div class="note note--amber" role="alert" style="margin-top:14px">{hint}</div>
     {/if}
-
-    <!-- E4/E5: the way out is on every screen, not buried at the start. -->
-    <p class="appline">
-      Not {store.identity?.name ?? 'you'}?
-      <button type="button" class="link" onclick={() => store.release()}>Use a different name</button>
-    </p>
   </div>
 
   <div class="dock">
@@ -342,15 +353,26 @@
 {/if}
 
 <style>
+  .ctop {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .ctitle {
+    margin-top: 10px;
+    font-size: 27px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+  }
   .k-sec {
     display: flex;
     justify-content: space-between;
-    margin: 18px 2px 8px;
-    font-size: 12px;
+    margin: 22px 2px 10px;
+    font-size: 14px;
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--ink-3);
+    color: var(--ink-2);
   }
   .cards {
     display: flex;
@@ -361,7 +383,7 @@
   /* The app's AccordionCard: 13px radius, hairline border, blue 1.5px border while open, surface once done. */
   .acard {
     border: 1px solid var(--border);
-    border-radius: 13px;
+    border-radius: 14px;
     background: var(--page);
   }
   .acard--open {
@@ -373,10 +395,10 @@
   .ahead {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     width: 100%;
-    min-height: 48px;
-    padding: 11px;
+    min-height: 56px;
+    padding: 14px 12px;
     background: none;
     border: none;
     font: inherit;
@@ -397,28 +419,62 @@
     text-overflow: ellipsis;
   }
   .albl {
-    font-size: 14.5px;
+    font-size: 17px;
     font-weight: 600;
     color: var(--ink);
   }
   .asub {
-    font-size: 12px;
-    color: var(--ink-3);
+    margin-top: 2px;
+    font-size: 15px;
+    color: var(--ink-2);
+  }
+  .asub--need {
+    color: var(--amber);
+    font-weight: 500;
+  }
+  /* Who has the line, as chips: names read at a glance, unlike a grey "You + Joy + Andrew" sentence. */
+  .minis {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 7px;
+  }
+  .mini {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    min-height: 28px;
+    padding: 0 10px 0 3px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-pill);
+    background: var(--page);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .mini--me {
+    background: var(--blue-tint);
+    border-color: var(--blue);
+    color: var(--blue);
   }
   .asub--warn {
     color: var(--amber);
   }
   .mark {
     flex: none;
-    width: 26px;
-    height: 26px;
+    width: 30px;
+    height: 30px;
     border-radius: 50%;
-    border: 1.5px solid var(--border);
+    border: 1.5px solid var(--border-strong);
     background: var(--page);
     display: grid;
     place-items: center;
-    font: 600 11px var(--mono);
-    color: var(--ink-3);
+    font: 600 13px var(--mono);
+    color: var(--ink-2);
   }
   .mark--on {
     background: var(--blue);
@@ -427,12 +483,12 @@
   }
   .aamt {
     flex: none;
-    font-size: 14px;
+    font-size: 17px;
     color: var(--ink);
   }
   .chev {
     flex: none;
-    color: var(--ink-3);
+    color: var(--ink-2);
   }
   .chev--up {
     transform: rotate(180deg);
@@ -440,16 +496,22 @@
   .abody {
     display: flex;
     flex-direction: column;
-    gap: 9px;
-    padding: 0 12px 12px;
+    gap: 10px;
+    padding: 0 14px 14px;
   }
   .abody .k {
-    font-size: 12px;
+    font-size: 15px;
     font-weight: 600;
-    color: var(--ink-2);
+    color: var(--ink);
   }
   .abody .chips {
     margin: 0;
+    gap: 8px;
+  }
+  .abody .chip--pick {
+    min-height: 44px;
+    padding: 0 14px 0 7px;
+    font-size: 16px;
     gap: 7px;
   }
   .abody .field {
@@ -461,10 +523,10 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    min-height: 44px;
-    padding: 11px 12px;
+    min-height: 48px;
+    padding: 11px 14px;
     border: none;
-    border-radius: 10px;
+    border-radius: 11px;
     background: var(--surface);
     color: var(--ink-3);
     font: inherit;
@@ -473,18 +535,18 @@
   }
   .srow-t {
     flex: 1;
-    font-size: 13px;
+    font-size: 16px;
     font-weight: 600;
     color: var(--ink-2);
   }
   .srow-t--warn {
     color: var(--amber);
   }
-  .chip--addp {
+  .abody .chip--addp {
     background: var(--surface);
-    color: var(--ink-2);
+    color: var(--ink);
     font-weight: 500;
-    padding: 0 12px;
+    padding: 0 14px;
     gap: 6px;
   }
   .arow {
@@ -494,20 +556,25 @@
   }
   .res {
     flex: 1;
-    font-size: 12px;
-    color: var(--ink-3);
+    font-size: 15px;
+    color: var(--ink-2);
   }
   .link--sm {
-    font-size: 12.5px;
+    font-size: 15px;
     padding: 4px 6px;
-    min-height: 32px;
+    min-height: 44px;
+  }
+  .addmiss {
+    margin-top: 14px;
+    min-height: 52px;
+    border-radius: 26px;
   }
 
   .changes {
     margin-top: 18px;
   }
   .changes > .k {
-    font-size: 12px;
+    font-size: 15px;
     font-weight: 600;
     color: var(--ink-3);
     margin-bottom: 6px;
@@ -525,11 +592,11 @@
     color: var(--ink-3);
   }
   .chg .lbl {
-    font-size: 13.5px;
+    font-size: 15px;
   }
   .chg .meta {
-    font-size: 11.5px;
-    color: var(--ink-3);
+    font-size: 14px;
+    color: var(--ink-2);
   }
   .dock-err {
     margin-bottom: 11px;

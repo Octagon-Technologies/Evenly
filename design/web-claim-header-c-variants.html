@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web claim: header option C variants</title>
+<style>
+@font-face{font-family:'IBM Plex Sans';src:url('../web/public/fonts/ibm-plex-sans-regular.woff2') format('woff2');font-weight:400}
+@font-face{font-family:'IBM Plex Sans';src:url('../web/public/fonts/ibm-plex-sans-medium.woff2') format('woff2');font-weight:500}
+@font-face{font-family:'IBM Plex Sans';src:url('../web/public/fonts/ibm-plex-sans-semibold.woff2') format('woff2');font-weight:600}
+@font-face{font-family:'IBM Plex Sans';src:url('../web/public/fonts/ibm-plex-sans-bold.woff2') format('woff2');font-weight:700}
+@font-face{font-family:'IBM Plex Mono';src:url('../web/public/fonts/ibm-plex-mono-semibold.woff2') format('woff2');font-weight:600}
+:root{--blue:#2563eb;--blue-tint:#eff4ff;--blue-tint-2:#dbe6ff;--surface:#f6f8fb;--border:#e6eaf0;--border-strong:#d6dce6;--ink:#0b1220;--ink-2:#5b6577;--mono:'IBM Plex Mono',monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'IBM Plex Sans',system-ui,sans-serif;background:#eef0f4;color:var(--ink);padding:32px 24px;-webkit-font-smoothing:antialiased}
+h1.doc{font-size:24px;margin-bottom:24px}
+.row{display:flex;gap:32px;flex-wrap:wrap}
+.col{width:393px;display:flex;flex-direction:column;gap:10px}
+.cap{font-size:15px;font-weight:700}
+.cap small{display:block;font-weight:400;color:var(--ink-2);margin-top:3px;line-height:1.45;font-size:13px}
+.phone{width:393px;background:#fff;border:10px solid #111;border-radius:44px 44px 0 0;border-bottom:none;padding:22px 18px 22px;height:440px;overflow:hidden}
+.mono{font-family:var(--mono)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.eyebrow{font-size:14px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--blue);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.viewas{flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 10px 4px 5px;border:1px solid var(--border-strong);border-radius:99px;background:var(--surface);color:var(--ink-2)}
+.viewas .t{display:flex;flex-direction:column;line-height:1.15}.viewas .k{font-size:12px}.viewas .n{font-size:15px;font-weight:600;color:var(--ink)}
+.av{width:28px;height:28px;border-radius:50%;background:var(--blue);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+.prog{margin-top:18px;padding:14px;border:1px solid var(--border);border-radius:14px;background:var(--surface)}
+.nums{display:flex;align-items:baseline;justify-content:space-between}
+.big{font-family:var(--mono);font-size:22px;font-weight:600}.of{font-size:16px;color:var(--ink-2)}.of b{font-family:var(--mono);color:var(--ink)}
+.ppl{font-size:15px;font-weight:600}
+.trk{height:8px;background:var(--blue-tint-2);border-radius:4px;margin-top:10px;overflow:hidden}.trk i{display:block;height:100%;width:77%;background:var(--blue)}
+.zone{outline:2px dashed #f59e0b;outline-offset:6px;border-radius:10px}
+.ic{flex:none;width:44px;height:44px;border-radius:12px;border:1px solid var(--border);background:#fff;display:grid;place-items:center;color:var(--ink-2)}
+
+/* A */
+.a-h1{font-size:27px;font-weight:700;letter-spacing:-.015em;line-height:1.2;margin-top:12px}
+.a-sub{font-size:18px;font-weight:600;margin-top:6px}.a-sub span{color:var(--ink-2);font-weight:500}
+
+/* B */
+.b-bill{font-size:28px;font-weight:700;letter-spacing:-.015em;line-height:1.15;margin-top:14px}
+.b-meta{font-size:16px;color:var(--ink-2);margin-top:6px}
+.b-ask{margin-top:18px;font-size:20px;font-weight:700}
+
+/* C */
+.c-h1{font-size:27px;font-weight:700;letter-spacing:-.015em;line-height:1.2;margin-top:12px}
+.c-card{margin-top:14px;display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--border);border-radius:16px;background:var(--surface)}
+.c-t{font-size:17px;font-weight:600}.c-s{font-size:15px;color:var(--ink-2)}
+</style>
+</head>
+<style>
+.c-amt{margin-left:auto;font-family:var(--mono);font-size:18px;font-weight:600}
+.m-card{margin-top:14px;border:1px solid var(--border);border-radius:16px;background:var(--surface);padding:12px}
+.m-row{display:flex;align-items:center;gap:12px}
+.m-prog{border-top:1px solid var(--border);margin-top:12px;padding-top:12px}
+.m-prog .nums{display:flex;justify-content:space-between;align-items:baseline}
+.payer{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px 0 3px;border-radius:99px;border:1px solid var(--border-strong);background:#fff;font-size:14px;font-weight:600;margin-top:6px}
+.payer .pav{width:22px;height:22px;border-radius:50%;background:var(--surface);border:1px solid var(--border);font-size:10px;font-weight:700;color:var(--ink-2);display:grid;place-items:center}
+</style><body><h1 class="doc">Version C: four variants</h1><div class="row"><div class="col"><div class="cap">C1. As shown before<small>Question, then the bill card, then the progress panel as its own box.</small></div><div class="phone"><div class="top" style="justify-content:flex-end"><div class="viewas"><span class="av">W</span><span class="t"><span class="k">Viewing as</span><span class="n">Wilson</span></span></div></div><div class="zone"><div class="c-h1">What did you have, Wilson?</div><div class="c-card"><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span><div><div class="c-t">Dinner at New Delhi v2</div><div class="c-s">Andrew Chelimo paid · 6 items</div></div></div></div><div class="prog"><div class="nums"><span><span class="big">$119.75</span> <span class="of">of <b>$155.75</b></span></span><span class="ppl">3 of 3 claimed</span></div><div class="trk"><i></i></div></div></div></div><div class="col"><div class="cap">C2. Card carries the total<small>The bill total moves into the card (as on "Who are you?"), so the panel below only has to say how much is claimed.</small></div><div class="phone"><div class="top" style="justify-content:flex-end"><div class="viewas"><span class="av">W</span><span class="t"><span class="k">Viewing as</span><span class="n">Wilson</span></span></div></div><div class="zone"><div class="c-h1">What did you have, Wilson?</div><div class="c-card"><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span><div><div class="c-t">Dinner at New Delhi v2</div><div class="c-s">Andrew Chelimo paid · 6 items</div></div><span class="c-amt">$155.75</span></div></div><div class="prog"><div class="nums"><span><span class="big">$119.75</span> <span class="of">claimed</span></span><span class="ppl">3 of 3 people</span></div><div class="trk"><i></i></div></div></div></div><div class="col"><div class="cap">C3. One card, progress inside<small>Bill and progress share one card with a hairline between them. One box instead of two, so the header is shorter and the items start higher.</small></div><div class="phone"><div class="top" style="justify-content:flex-end"><div class="viewas"><span class="av">W</span><span class="t"><span class="k">Viewing as</span><span class="n">Wilson</span></span></div></div><div class="zone"><div class="c-h1">What did you have, Wilson?</div><div class="m-card"><div class="m-row"><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span><div><div class="c-t">Dinner at New Delhi v2</div><div class="c-s">Andrew Chelimo paid · 6 items</div></div></div><div class="m-prog"><div class="nums"><span><span class="big">$119.75</span> <span class="of">of <b>$155.75</b></span></span><span class="ppl">3 of 3 claimed</span></div><div class="trk"><i></i></div></div></div></div></div></div><div class="col"><div class="cap">C4. One card, payer as a chip<small>Same single card as C3, but who paid is a person chip (avatar + name), like the people on each item.</small></div><div class="phone"><div class="top" style="justify-content:flex-end"><div class="viewas"><span class="av">W</span><span class="t"><span class="k">Viewing as</span><span class="n">Wilson</span></span></div></div><div class="zone"><div class="c-h1">What did you have, Wilson?</div><div class="m-card"><div class="m-row"><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span><div><div class="c-t">Dinner at New Delhi v2</div><div class="c-s" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="payer"><span class="pav">AC</span>Andrew Chelimo</span>paid · 6 items</div></div></div><div class="m-prog"><div class="nums"><span><span class="big">$119.75</span> <span class="of">of <b>$155.75</b></span></span><span class="ppl">3 of 3 claimed</span></div><div class="trk"><i></i></div></div></div></div></div></div></div></body></html>

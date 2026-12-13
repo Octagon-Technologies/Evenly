@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web claim: readability redesign</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face{font-family:'IBM Plex Sans';src:url('../web/public/fonts/ibm-plex-sans-regular.woff2') format('woff2');font-weight:400}
+@font-face{font-family:'IBM Plex Sans';src:url('../web/public/fonts/ibm-plex-sans-medium.woff2') format('woff2');font-weight:500}
+@font-face{font-family:'IBM Plex Sans';src:url('../web/public/fonts/ibm-plex-sans-semibold.woff2') format('woff2');font-weight:600}
+@font-face{font-family:'IBM Plex Sans';src:url('../web/public/fonts/ibm-plex-sans-bold.woff2') format('woff2');font-weight:700}
+@font-face{font-family:'IBM Plex Mono';src:url('../web/public/fonts/ibm-plex-mono-medium.woff2') format('woff2');font-weight:500}
+@font-face{font-family:'IBM Plex Mono';src:url('../web/public/fonts/ibm-plex-mono-semibold.woff2') format('woff2');font-weight:600}
+:root{--blue:#2563eb;--blue-tint:#eff4ff;--blue-tint-2:#dbe6ff;--page:#fff;--surface:#f6f8fb;--border:#e6eaf0;--border-strong:#d6dce6;--ink:#0b1220;--ink-2:#5b6577;--ink-3:#9aa3b2;--amber:#687590;--mono:'IBM Plex Mono',ui-monospace,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'IBM Plex Sans',system-ui,sans-serif;background:#eef0f4;color:var(--ink);padding:32px 24px 60px;-webkit-font-smoothing:antialiased}
+h1.doc{font-size:24px;margin-bottom:6px}
+p.lead{color:var(--ink-2);max-width:900px;line-height:1.5;margin-bottom:28px;font-size:15px}
+.row{display:flex;gap:36px;flex-wrap:wrap;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:12px;width:393px}
+.cap{font-size:14px;font-weight:700}
+.cap small{display:block;font-weight:400;color:var(--ink-2);margin-top:3px;line-height:1.45}
+.phone{width:393px;height:852px;background:var(--page);border-radius:44px;border:10px solid #111;overflow:hidden;display:flex;flex-direction:column;position:relative}
+.scroll{flex:1;overflow:hidden;padding:18px 18px 16px}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.new{outline:2px dashed #f59e0b;outline-offset:3px;border-radius:8px}
+
+/* header */
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.eyebrow{font-size:14px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--blue);min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.viewas{flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 10px 4px 5px;border:1px solid var(--border-strong);border-radius:99px;background:var(--surface);color:var(--ink-2)}
+.viewas .t{display:flex;flex-direction:column;line-height:1.15}
+.viewas .k{font-size:12px}
+.viewas .n{font-size:15px;font-weight:600;color:var(--ink)}
+.h1{font-size:27px;font-weight:700;letter-spacing:-.015em;line-height:1.2;margin-top:10px}
+.billname{font-size:18px;font-weight:600;color:var(--ink);margin-top:6px}
+.billname span{color:var(--ink-2);font-weight:500}
+
+/* progress */
+.prog{margin-top:18px;padding:14px;border:1px solid var(--border);border-radius:14px;background:var(--surface)}
+.prog .nums{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.prog .big{font-family:var(--mono);font-size:22px;font-weight:600}
+.prog .of{font-size:16px;color:var(--ink-2)}
+.prog .of b{font-family:var(--mono);color:var(--ink);font-weight:600}
+.prog .ppl{font-size:15px;font-weight:600;color:var(--ink)}
+.trk{height:8px;background:var(--blue-tint-2);border-radius:4px;overflow:hidden;margin-top:10px}
+.trk i{display:block;height:100%;background:var(--blue);border-radius:4px}
+.prog .left{font-size:14px;color:var(--ink-2);margin-top:8px}
+
+.sec{display:flex;justify-content:space-between;margin:22px 2px 10px;font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
+
+/* cards */
+.cards{display:flex;flex-direction:column;gap:10px}
+.acard{border:1px solid var(--border);border-radius:14px;background:var(--page)}
+.acard.done{background:var(--surface)}
+.acard.open{border:1.5px solid var(--blue)}
+.ahead{display:flex;align-items:center;gap:12px;padding:14px 12px}
+.mark{flex:none;width:30px;height:30px;border-radius:50%;border:1.5px solid var(--border-strong);display:grid;place-items:center;font:600 13px var(--mono);color:var(--ink-2)}
+.mark.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.grow{flex:1;min-width:0}
+.albl{font-size:17px;font-weight:600;color:var(--ink)}
+.asub{font-size:15px;color:var(--ink-2);margin-top:3px}
+.asub.need{color:var(--amber);font-weight:500}
+.minis{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.mini{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px 0 3px;border-radius:99px;border:1px solid var(--border-strong);background:var(--page);font-size:14px;font-weight:600;color:var(--ink)}
+.mini.me{background:var(--blue-tint);border-color:var(--blue);color:var(--blue)}
+.av{width:22px;height:22px;border-radius:50%;background:var(--surface);border:1px solid var(--border);color:var(--ink-2);font-size:10px;font-weight:700;display:grid;place-items:center;flex:none}
+.av.me{background:var(--blue);border-color:var(--blue);color:#fff}
+.av.md{width:28px;height:28px;font-size:12px}
+.aamt{flex:none;font-family:var(--mono);font-size:17px;font-weight:500;align-self:flex-start;margin-top:3px}
+.chev{flex:none;color:var(--ink-2);align-self:flex-start;margin-top:5px}
+.abody{padding:0 14px 14px;display:flex;flex-direction:column;gap:10px}
+.abody .k{font-size:15px;font-weight:600;color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 14px 0 7px;border-radius:99px;border:1px solid var(--border-strong);background:var(--page);font-size:16px;font-weight:600;color:var(--ink)}
+.chip.add{background:var(--surface);color:var(--ink);font-weight:500;padding:0 14px}
+.arow{display:flex;align-items:center;justify-content:space-between}
+.res{font-size:15px;color:var(--ink-2)}
+.link{color:var(--blue);font-weight:600;font-size:15px}
+.srow{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:0 14px;border-radius:11px;background:var(--surface);font-size:16px;font-weight:600;color:var(--amber)}
+
+.addbtn{margin-top:14px;min-height:52px;border-radius:26px;border:1px solid var(--border-strong);display:flex;align-items:center;justify-content:center;gap:8px;color:var(--blue);font-size:17px;font-weight:600}
+
+/* dock */
+.dock{border-top:1px solid var(--border);padding:14px 18px 22px;background:var(--page)}
+.dockrow{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}
+.dockrow .k{font-size:17px;font-weight:600;color:var(--ink)}
+.dockrow .v{font-family:var(--mono);font-size:28px;font-weight:600}
+.btn{min-height:54px;border-radius:27px;background:var(--blue);color:#fff;font-size:18px;font-weight:600;display:flex;align-items:center;justify-content:center}
+
+/* who are you */
+.wh-head{display:flex;align-items:center;gap:12px;margin-top:8px}
+.logo{flex:none;width:44px;height:44px;border-radius:12px;background:#3762e3;color:#fff;display:grid;place-items:center}
+.wh-q{font-size:32px;font-weight:700;letter-spacing:-.02em;line-height:1}
+.wh-chip{margin-top:20px;display:flex;align-items:center;gap:12px;padding:12px 14px 12px 12px;border:1px solid var(--border);border-radius:16px;background:var(--surface)}
+.wh-em{flex:none;width:44px;height:44px;border-radius:12px;border:1px solid var(--border);background:#fff;display:grid;place-items:center;color:var(--ink-2)}
+.wh-t{font-size:17px;font-weight:600}
+.wh-s{font-size:15px;color:var(--ink-2)}
+.wh-amt{font-family:var(--mono);font-size:18px;font-weight:600;margin-left:auto}
+.wh-hint{margin-top:22px;font-size:16px;color:var(--ink-2)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.tile{border:1px solid var(--border);border-radius:16px;padding:18px 10px;display:flex;flex-direction:column;align-items:center;gap:10px;font-size:17px;font-weight:600}
+.tile.cur{border:1.5px solid var(--blue);background:var(--blue-tint)}
+.tile .big{width:56px;height:56px;border-radius:50%;color:#fff;display:grid;place-items:center;font-size:21px;font-weight:700}
+.tile .plus{width:56px;height:56px;border-radius:50%;border:1.5px dashed var(--border-strong);display:grid;place-items:center;color:var(--ink-2);font-size:28px}
+.tile small{font-size:13px;font-weight:600;color:var(--blue);margin-top:-6px}
+
+/* welcome back */
+.wb-card{margin-top:22px;border:1px solid var(--border);border-radius:18px;background:var(--surface);padding:14px}
+.wb-row{display:flex;align-items:center;gap:12px}
+.wb-total{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--border);margin-top:14px;padding-top:12px}
+.wb-amt{font-family:var(--mono);font-size:30px;font-weight:600}
+.gone{margin-top:36px;display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--ink-3);text-decoration:line-through;text-align:center}
+
+/* type table */
+table{border-collapse:collapse;background:#fff;border-radius:14px;overflow:hidden;margin-top:40px;font-size:14px;min-width:640px}
+th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--border)}
+th{background:var(--surface);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
+td.n{font-family:var(--mono)}
+.legend{font-size:13px;color:var(--ink-2);margin-top:10px}
+</style>
+</head>
+<body>
+<h1 class="doc">Web claim page: readability redesign</h1>
+<p class="lead">Everything you read to decide is now at least 15px and dark ink, money is larger, and the people on an item are chips instead of a grey sentence. "Not Wilson? Use a different name" at the bottom is gone: the same <b>Viewing as</b> pill the group page uses sits in the top-right corner. The welcome-back page is cut to four things. Orange dashes mark what changed.</p>
+
+<div class="row">
+
+<!-- A: claim list, top -->
+<div class="col">
+  <div class="cap">1. Claim list, top<small>Bigger title and bill name (black, not grey). The total sits in its own panel: claimed amount 22px mono, bill total in black. Done items show their people as chips.</small></div>
+  <div class="phone">
+    <div class="scroll">
+      <div class="top">
+        <div class="eyebrow">Andrew Chelimo paid</div>
+        <div class="viewas new"><span class="av md me">W</span><span class="t"><span class="k">Viewing as</span><span class="n">Wilson</span></span>
+          <svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+      </div>
+      <div class="h1">What did you have, Wilson?</div>
+      <div class="billname new">Dinner at New Delhi v2 <span>· 6 items</span></div>
+
+      <div class="prog new">
+        <div class="nums">
+          <span><span class="big">$119.75</span> <span class="of">of <b>$155.75</b></span></span>
+          <span class="ppl">3 of 3 claimed</span>
+        </div>
+        <div class="trk"><i style="width:77%"></i></div>
+        <div class="left"><b class="mono" style="color:var(--ink)">$36.00</b> still needs someone</div>
+      </div>
+
+      <div class="sec"><span>Items</span><span class="mono">6</span></div>
+      <div class="cards">
+        <div class="acard done">
+          <div class="ahead">
+            <span class="mark on"><svg viewBox="0 0 16 16" width="15" height="15"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <div class="grow">
+              <div class="albl">Dinner Buffet</div>
+              <div class="minis new">
+                <span class="mini me"><span class="av me">W</span>You</span>
+                <span class="mini"><span class="av">J</span>Joy</span>
+                <span class="mini"><span class="av">AC</span>Andrew Chelimo</span>
+              </div>
+            </div>
+            <span class="aamt">$91.80</span>
+            <svg class="chev" width="16" height="16" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </div>
+        </div>
+
+        <div class="acard open">
+          <div class="ahead">
+            <span class="mark">2</span>
+            <div class="grow"><div class="albl">Butter Chicken</div><div class="asub need">Needs someone</div></div>
+            <span class="aamt">$17.50</span>
+            <svg class="chev" width="16" height="16" viewBox="0 0 16 16" style="transform:rotate(180deg)"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </div>
+          <div class="abody">
+            <div class="k">Who shared this?</div>
+            <div class="chips new">
+              <span class="chip"><span class="av md">AC</span>Andrew Chelimo</span>
+              <span class="chip"><span class="av md me">W</span>You</span>
+              <span class="chip"><span class="av md">J</span>Joy</span>
+              <span class="chip add">＋ Add person</span>
+            </div>
+            <div class="arow"><span class="res">No one selected yet</span><span class="link">Everyone</span></div>
+          </div>
+        </div>
+
+        <div class="acard done">
+          <div class="ahead">
+            <span class="mark on"><svg viewBox="0 0 16 16" width="15" height="15"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <div class="grow"><div class="albl">Chicken Biryani</div>
+              <div class="minis"><span class="mini me"><span class="av me">W</span>You</span></div></div>
+            <span class="aamt">$17.95</span>
+            <svg class="chev" width="16" height="16" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="dock">
+      <div class="dockrow"><span class="k">Your total so far</span><span class="v">$56.57</span></div>
+      <div class="btn">I'm done</div>
+    </div>
+  </div>
+</div>
+
+<!-- B: claim list, bottom -->
+<div class="col">
+  <div class="cap">2. Claim list, scrolled to the end<small>Item names 17px, amounts 17px mono. "Add something that's missing" grows from 36px to 52px tall. The "Not Wilson?" line is removed (the pill replaces it).</small></div>
+  <div class="phone">
+    <div class="scroll">
+      <div class="cards">
+        <div class="acard">
+          <div class="ahead">
+            <span class="mark">4</span>
+            <div class="grow"><div class="albl">Garlic Naan</div><div class="asub need">Needs someone</div></div>
+            <span class="aamt">$4.50</span>
+            <svg class="chev" width="16" height="16" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </div>
+        </div>
+        <div class="acard open">
+          <div class="ahead">
+            <span class="mark">5</span>
+            <div class="grow"><div class="albl">Mango Lassi</div><div class="asub">2 of 3 servings</div></div>
+            <span class="aamt">$15.00</span>
+            <svg class="chev" width="16" height="16" viewBox="0 0 16 16" style="transform:rotate(180deg)"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </div>
+          <div class="abody">
+            <div class="k">Assign each serving</div>
+            <div class="srow new">2 of 3 servings assigned <svg width="18" height="18" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+          </div>
+        </div>
+        <div class="acard">
+          <div class="ahead">
+            <span class="mark">6</span>
+            <div class="grow"><div class="albl">Lemonade</div><div class="asub">0 of 3 servings</div></div>
+            <span class="aamt">$9.00</span>
+            <svg class="chev" width="16" height="16" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </div>
+        </div>
+      </div>
+      <div class="addbtn new">＋ Add something that's missing</div>
+      <div style="margin-top:22px;font-size:14px;color:var(--ink-3);text-align:center;text-decoration:line-through">Not Wilson? Use a different name</div>
+      <div style="margin-top:4px;font-size:13px;color:#b45309;text-align:center">removed: the "Viewing as" pill at the top does this now</div>
+    </div>
+    <div class="dock">
+      <div class="dockrow"><span class="k">Your total so far</span><span class="v">$56.57</span></div>
+      <div class="btn">I'm done</div>
+    </div>
+  </div>
+</div>
+
+<!-- C: who are you -->
+<div class="col">
+  <div class="cap">3. Tap the pill → "Who are you?"<small>Same behaviour as the group page: back to the name picker, one tap to switch. Header is now just the feather in a 44px rounded square, left of the question, no "Evenly" word. Your current name is marked.</small></div>
+  <div class="phone">
+    <div class="scroll">
+      <div class="wh-head new">
+        <span class="logo"><svg width="26" height="26" viewBox="0 0 100 100" fill="currentColor"><path d="M96.32 0.05C85.02 1.19 73.68 3.79 63 7.66C55.8 10.28 48.59 13.690 42.62 18.58C37.62 22.67 33.67 27.64 30.77 33.43C29.69 35.6 28.63 37.83 27.86 40.13C27.74 40.49 27.17 42.43 26.82 42.42C26.12 42.39 25.48 40.76 25.2 40.24C23.93 37.92 23.09 35.3 22.97 32.65C22.93 31.71 23.11 30.79 23.25 29.87C23.26 29.84 23.5 28.73 23.1 28.9C22.23 29.27 21.49 30.36 20.8 30.97C18.75 32.8 16.92 34.83 15.04 36.83C8.72 43.58 3.18 51.87 2.1 61.25C1.38 67.42 2.76 73.79 3.7 79.85C4.18 82.87 4.22 85.95 4.15 89C4.13 89.76 3.64 92.38 3.93 92.78C4.22 93.18 5.11 91.6 5.24 91.37C6.29 89.58 7.740 88 8.92 86.29C11.9 81.96 15.46 77.93 18.89 73.94C29.54 61.56 40.83 49.91 53.79 39.9C57.68 36.9 61.67 34.02 65.76 31.3C67.3 30.28 68.84 29.28 70.42 28.32C70.63 28.2 71.88 27.21 71.96 27.79C72.04 28.39 70.47 30.57 70.12 31.24C68.18 35.03 65.78 38.57 63.58 42.2C54.73 56.78 43.2 69.52 31.17 81.52C26.87 85.81 22.44 89.94 17.85 93.92C16.34 95.23 14.83 96.52 13.26 97.76C11.7 98.99 10.81 99.81 11.09 99.87C12.09 100.09 13.46 99.43 14.48 99.35C17.27 99.11 20.04 98.93 22.86 99.02C28.43 99.18 33.9 100.24 39.5 100C39.98 99.98 40.5 99.8 40.98 99.74C50.47 98.62 57.03 93.73 63.94 87.54C66.56 85.2 68.85 82.47 71.13 79.81C71.66 79.19 73.66 77.21 73.78 76.52C73.85 76.12 71.2 76.71 70.26 76.72C69.41 76.73 68.48 76.78 67.65 76.72C65.76 76.58 63.68 75.77 61.98 74.94C61.63 74.77 60.25 74.21 60.34 73.68C60.42 73.29 61.46 72.99 61.77 72.88C63.19 72.38 64.54 71.63 65.88 70.95C70.83 68.42 75.57 65.18 79.3 61.04C90.28 48.84 94.33 32 96.65 16.15C97.23 12.17 97.71 8.11 97.85 4.09C97.96 1 98.92 -0.08 96.32 0.05Z"/></svg></span>
+        <h2 class="wh-q">Who are you?</h2>
+      </div>
+      <div class="wh-chip">
+        <span class="wh-em"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span>
+        <div><div class="wh-t">Dinner at New Delhi v2</div><div class="wh-s">Andrew Chelimo paid</div></div>
+        <span class="wh-amt">$155.75</span>
+      </div>
+      <p class="wh-hint">Tap your name, then pick what you had</p>
+      <div class="grid">
+        <div class="tile cur"><span class="big" style="background:var(--blue)">W</span>Wilson<small>You now</small></div>
+        <div class="tile"><span class="big" style="background:#2f9e8f">J</span>Joy</div>
+        <div class="tile"><span class="plus">＋</span>Not on the list</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- D: welcome back -->
+<div class="col">
+  <div class="cap">4. Welcome back<small>Only four things: who you are, a way to switch (the same pill), what the bill is, and what it cost. Gone: the "This phone remembers you…" sentence, "Link stays available", the progress bar, "Not Wilson? Use a different name", and "Get early access".</small></div>
+  <div class="phone">
+    <div class="scroll">
+      <div class="top">
+        <span class="logo" style="width:40px;height:40px;border-radius:11px"><svg width="23" height="23" viewBox="0 0 100 100" fill="currentColor"><use href="#feather"/></svg></span>
+        <div class="viewas new"><span class="av md me">W</span><span class="t"><span class="k">Viewing as</span><span class="n">Wilson</span></span>
+          <svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+      </div>
+      <div class="h1 new" style="font-size:32px;margin-top:28px">Welcome back,<br>Wilson</div>
+
+      <div class="wb-card new">
+        <div class="wb-row">
+          <span class="wh-em"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span>
+          <div class="grow"><div class="wh-t">Dinner at New Delhi v2</div><div class="wh-s">Andrew Chelimo paid · 6 items</div></div>
+        </div>
+        <div class="wb-total"><span class="wh-s">Total</span><span class="wb-amt">$155.75</span></div>
+      </div>
+
+      <div class="btn" style="margin-top:20px">Claim my items</div>
+
+      <div class="gone">
+        <div>This phone remembers you, so there's nothing to set up. Straight to the food.</div>
+        <div>0 of 3 finished · Link stays available</div>
+        <div>Not Wilson? Use a different name</div>
+        <div>Skip typing your name on every bill. Get early access →</div>
+      </div>
+      <div style="margin-top:4px;font-size:13px;color:#b45309;text-align:center">all removed</div>
+    </div>
+  </div>
+</div>
+</div>
+
+<svg width="0" height="0" style="position:absolute"><defs><path id="feather" d="M96.32 0.05C85.02 1.19 73.68 3.79 63 7.66C55.8 10.28 48.59 13.69 42.62 18.58C37.62 22.67 33.67 27.64 30.77 33.43C29.69 35.6 28.63 37.83 27.86 40.13C27.74 40.49 27.170 42.43 26.82 42.42C26.12 42.39 25.48 40.76 25.2 40.24C23.93 37.92 23.09 35.3 22.97 32.65C22.93 31.71 23.11 30.79 23.25 29.87C23.26 29.84 23.5 28.73 23.1 28.9C22.23 29.27 21.49 30.36 20.8 30.97C18.75 32.8 16.92 34.83 15.04 36.83C8.72 43.58 3.18 51.87 2.1 61.25C1.38 67.42 2.76 73.79 3.7 79.85C4.18 82.87 4.22 85.95 4.15 89C4.13 89.76 3.64 92.38 3.93 92.78C4.22 93.18 5.11 91.6 5.24 91.37C6.29 89.58 7.74 88 8.92 86.29C11.9 81.96 15.46 77.93 18.89 73.94C29.54 61.56 40.83 49.91 53.79 39.9C57.68 36.9 61.67 34.02 65.76 31.3C67.3 30.28 68.84 29.28 70.42 28.32C70.63 28.2 71.88 27.21 71.96 27.79C72.04 28.39 70.47 30.57 70.12 31.24C68.18 35.03 65.78 38.57 63.58 42.2C54.73 56.78 43.2 69.52 31.17 81.52C26.87 85.81 22.44 89.94 17.85 93.920C16.34 95.23 14.83 96.52 13.26 97.76C11.7 98.99 10.81 99.81 11.09 99.87C12.09 100.09 13.46 99.43 14.48 99.35C17.27 99.11 20.04 98.93 22.86 99.02C28.43 99.18 33.9 100.24 39.5 100C39.98 99.98 40.5 99.8 40.98 99.74C50.47 98.62 57.03 93.73 63.94 87.54C66.56 85.2 68.85 82.47 71.13 79.81C71.66 79.19 73.66 77.21 73.78 76.52C73.85 76.12 71.2 76.71 70.26 76.72C69.41 76.73 68.48 76.78 67.65 76.72C65.76 76.58 63.68 75.77 61.98 74.94C61.63 74.77 60.25 74.21 60.34 73.68C60.42 73.29 61.46 72.99 61.77 72.88C63.19 72.38 64.54 71.63 65.88 70.95C70.83 68.42 75.57 65.18 79.3 61.04C90.28 48.84 94.33 32 96.65 16.15C97.23 12.17 97.71 8.11 97.85 4.09C97.96 1 98.92 -0.08 96.32 0.05Z"/></defs></svg>
+
+<table>
+  <tr><th>Text</th><th>Now</th><th>Proposed</th><th>Colour</th></tr>
+  <tr><td>Page title ("What did you have…")</td><td class="n">22px</td><td class="n">27px</td><td>ink</td></tr>
+  <tr><td>Bill name ("Dinner at New Delhi")</td><td class="n">14px</td><td class="n">18px semibold</td><td>grey → <b>ink</b></td></tr>
+  <tr><td>Claimed / bill total</td><td class="n">12px</td><td class="n">22px / 16px mono</td><td>total grey → <b>ink</b></td></tr>
+  <tr><td>"3 of 3 claimed"</td><td class="n">12px</td><td class="n">15px semibold</td><td>grey → <b>ink</b></td></tr>
+  <tr><td>Item name / amount</td><td class="n">14.5 / 14px</td><td class="n">17 / 17px</td><td>ink</td></tr>
+  <tr><td>People on an item</td><td class="n">12px text</td><td class="n">14px chips</td><td>light grey → <b>ink</b></td></tr>
+  <tr><td>"Needs someone", "2 of 3 servings"</td><td class="n">12px</td><td class="n">15px</td><td>light grey → mid grey</td></tr>
+  <tr><td>"Who shared this?" / picker chips</td><td class="n">12 / 14px, 38px tall</td><td class="n">15 / 16px, 44px tall</td><td>grey → <b>ink</b></td></tr>
+  <tr><td>"Add something that's missing"</td><td class="n">15px, 36px tall</td><td class="n">17px, 52px tall</td><td>blue</td></tr>
+  <tr><td>Your total so far (label / amount)</td><td class="n">≈13 / 24px</td><td class="n">17 / 28px</td><td>ink</td></tr>
+  <tr><td>"Who are you?" logo</td><td class="n">24px square + "Evenly"</td><td class="n">44px square, feather only, beside the title</td><td>#3762E3</td></tr>
+</table>
+<p class="legend">The light grey (#9AA3B2) is no longer used for anything you need to read; it stays only for the dimmed, decorative bits.</p>
+</body>
+</html>
