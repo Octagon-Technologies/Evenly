@@ -40,7 +40,7 @@ export const PAGES: Record<PageKind, PageSeo> = {
   help: {
     title: 'Evenly Help Center',
     description:
-      'Step-by-step answers for Evenly: split an expense unevenly or by item, share with someone who does not have the app, record, change or settle payments.',
+      'Step-by-step answers for Evenly: split a bill by item or by percentage, scan a receipt, share without the app, settle up, and record payments.',
     canonical: '/help',
   },
   waitlist: {
