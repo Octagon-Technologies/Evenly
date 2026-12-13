@@ -1,6 +1,6 @@
 # App Store screenshots
 
-**Status:** Plan locked 2026-11-28. Real screen capture not started (owner is finishing app refinements first).
+**Status:** Plan locked 2026-11-28. Real-screen exports built 2026-12-13 in `design/app-store/export/`; not yet uploaded.
 
 **Live mock:** [Evenly App Store Screenshots canvas](https://claude.ai/artifact/M279hDLkpdJ93SG4zm4bGv) (Claude Design, private to the owner).
 **Snapshot of the approved mock:** [`design/app-store/screenshot-strip-v1.dc.html`](../../design/app-store/screenshot-strip-v1.dc.html).
@@ -51,10 +51,22 @@ of the frame list.
   Mono for every amount. White text on blue frames; punch word in `#3762E3` on light frames.
 - Phones: dark bezel, no fake status bar, 4–7° tilts, cropped at the bottom edge.
 
-## Next steps (not started)
+## How the exports are made
 
-1. Owner finishes current app refinements.
-2. Seed the demo data above into the iOS simulator (`code/iosApp/run-ios-sim.sh` signs in as the test account).
-3. Capture real screens and swap them in for the redrawn stand-in UI. Apple requires store shots to
-   reflect the real app, so the stand-ins must not ship.
-4. Export the 6 frames at 1320×2868 and upload to App Store Connect. Decide on Google Play sizes then.
+- **Demo data:** prod test account `storeshots@sharecost.test` (same test password as the
+  claude test account). Launch signed in with
+  `xcrun simctl launch <udid> app.splitevenly -debugEmail storeshots@sharecost.test -debugPassword test1234`.
+  Status bar: `simctl status_bar override` with 9:41, 100% discharging, full bars.
+- **Captures:** raw `simctl io screenshot` PNGs (1206×2622) in `design/app-store/captures/`. Frame 6 is the real
+  web claim page in sim Safari; paste the link into the address bar, since `simctl openurl` hands it to the app.
+- **Composition:** `design/app-store/build/strip.html` is the approved strip with real captures in the phones and
+  floating cards cropped from them (`data-x/y/w/h` are source-pixel crops). The paper receipt and the chat bubble
+  are the only drawn elements. Web captures there have Safari's back-to-app link painted out.
+- **Export:** render the strip at 3× with headless Chrome (`--force-device-scale-factor=3 --window-size=2640,956`),
+  slice into six 1320×2868 RGB PNGs (no alpha; App Store Connect rejects it).
+
+## Next steps
+
+1. Upload the six PNGs to App Store Connect (6.9" iPhone slot).
+2. Decide on Google Play sizes.
+3. Soft-delete the demo data when the listing no longer needs it.
