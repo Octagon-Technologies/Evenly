@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Who shared this? sheet: redesign</title>
+<style>
+  :root{
+    --blue:#3762E3; --blue-tint:#EFF4FF; --blue-tint-2:#DBE6FF;
+    --ink:#0B1220; --ink-2:#5B6577; --ink-3:#9AA3B2; --line:#E6EAF1; --page:#fff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:32px;background:#E9EBEF;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,Roboto,sans-serif;color:var(--ink)}
+  h1{font-size:22px;margin:0 0 4px}
+  .lead{color:var(--ink-2);margin:0 0 28px;font-size:14px;max-width:900px;line-height:1.5}
+  .row{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+  .col{width:360px}
+  .cap{font-size:13px;font-weight:700;color:var(--ink-2);margin:0 0 10px;text-transform:uppercase;letter-spacing:.06em}
+  .cap b{color:var(--blue)}
+  .phone{width:360px;height:700px;background:#D9DCE2;border-radius:30px;overflow:hidden;position:relative;box-shadow:0 8px 30px rgba(0,0,0,.12)}
+  .behind{padding:22px 18px;opacity:.5}
+  .behind .t{font-size:20px;font-weight:800}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:var(--page);border-radius:24px 24px 0 0;padding:8px 16px 18px;display:flex;flex-direction:column}
+  .grab{width:36px;height:4px;border-radius:9px;background:#C9CED8;margin:2px auto 12px}
+  .title{font-size:19px;font-weight:800;margin:0 2px}
+  .sub{font-size:13px;color:var(--ink-3);margin:4px 2px 0}
+  .label{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--ink-3);text-transform:uppercase;margin:14px 2px 6px;display:flex;justify-content:space-between}
+  .label .n{color:var(--ink-2);letter-spacing:0;text-transform:none;font-weight:600}
+  .small-cap{font-size:12px;font-weight:600;color:var(--ink-3);margin:6px 2px 2px}
+
+  /* money strip */
+  .money{display:flex;margin-top:12px;background:var(--blue-tint);border-radius:14px;padding:12px 14px}
+  .money .cell{flex:1}
+  .money .cell + .cell{border-left:1px solid var(--blue-tint-2);padding-left:14px}
+  .money .k{font-size:12px;font-weight:600;color:var(--ink-2)}
+  .money .v{font-size:24px;font-weight:800;letter-spacing:-.01em;margin-top:2px;font-variant-numeric:tabular-nums}
+  .money .v.blue{color:var(--blue)}
+
+  .field{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:12px;padding:0 12px;height:44px;color:var(--ink-3);font-size:15px}
+  .field.on{border-color:var(--blue);color:var(--ink)}
+  .field svg{flex:none}
+  .caret{display:inline-block;width:1.5px;height:18px;background:var(--blue);vertical-align:middle;margin-left:1px}
+
+  .p{display:flex;align-items:center;gap:12px;padding:9px 8px;border-radius:10px;margin:2px 0}
+  .p.on{background:var(--blue-tint)}
+  .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;border:1px solid var(--line);color:var(--ink-2);background:#fff;flex:none}
+  .av.me{background:var(--blue);color:#fff;border:none}
+  .nm{flex:1;font-size:15px;font-weight:600}
+  .nm small{display:block;font-size:12px;font-weight:500;color:var(--ink-3)}
+  .amt{font-size:15px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+  .ck{width:22px;height:22px;border-radius:6px;border:1.5px solid #C9CED8;flex:none;display:grid;place-items:center}
+  .ck.on{background:var(--blue);border-color:var(--blue)}
+  .add{display:flex;align-items:center;gap:12px;padding:10px 8px;border-radius:10px;border:1.5px dashed var(--blue-tint-2);margin-top:4px;color:var(--blue);font-weight:700;font-size:15px}
+  .add .plus{width:30px;height:30px;border-radius:50%;background:var(--blue-tint);display:grid;place-items:center;font-size:18px}
+  hl{font-weight:800;color:var(--ink)}
+
+  .btn{background:var(--blue);color:#fff;border-radius:99px;font-weight:700;font-size:16px;text-align:center;padding:13px}
+  .foot{display:flex;align-items:center;gap:12px;margin-top:12px}
+  .foot .s{flex:1;color:var(--ink-2);font-size:13px}
+  .chip{font-size:11px;font-weight:700;color:var(--blue);background:#fff;border-radius:99px;padding:2px 7px;margin-left:6px}
+  .notes{margin-top:14px;font-size:13px;line-height:1.5;color:var(--ink-2)}
+  .notes li{margin-bottom:4px}
+</style>
+</head>
+<body>
+<h1>"Who shared Regular Fry?": redesign</h1>
+<p class="lead">The two numbers that matter, the dish total and what each person pays, move into one big strip right under the title. The bold "On this dish" chips go; each ticked row shows that person's share instead. The search box and the people list become one thing: typing filters the list in place, so there is no tiny "Already in this group" section competing with "People".</p>
+
+<div class="row">
+
+  <!-- BEFORE -->
+  <div class="col">
+    <p class="cap">Today</p>
+    <div class="phone">
+      <div class="behind"><div class="t">Assign the items</div></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="title">Who shared Regular Fry?</div>
+        <div class="sub">$6.50</div>
+        <div class="label">Create a new person</div>
+        <div style="display:flex;gap:8px"><div class="field on" style="flex:1">kev<span class="caret"></span></div><div class="btn" style="padding:11px 16px;font-size:15px">Create</div></div>
+        <div class="small-cap">Already in this group</div>
+        <div class="p"><div class="av">K</div><div class="nm">Kevin</div><span style="color:var(--blue);font-weight:700">Pick</span></div>
+        <div class="label">People</div>
+        <div class="p on"><div class="av">P</div><div class="nm">Purity<span class="chip">On this dish</span></div><div class="ck on">✓</div></div>
+        <div class="p on"><div class="av me">AC</div><div class="nm">You<span class="chip">On this dish</span></div><div class="ck on">✓</div></div>
+        <div class="p on"><div class="av">W</div><div class="nm">Wilson<span class="chip">On this dish</span></div><div class="ck on">✓</div></div>
+        <div class="p on"><div class="av">C</div><div class="nm">Cynthia<span class="chip">On this dish</span></div><div class="ck on">✓</div></div>
+        <div class="p"><div class="av">K</div><div class="nm">Kevin</div><div class="ck"></div></div>
+        <div class="foot"><div class="s">Split 4 ways · $1.62 each</div><div class="btn" style="padding:11px 22px">Done</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AFTER: idle -->
+  <div class="col">
+    <p class="cap"><b>Proposed</b> · on open</p>
+    <div class="phone">
+      <div class="behind"><div class="t">Assign the items</div></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="title">Who shared Regular Fry?</div>
+        <div class="money">
+          <div class="cell"><div class="k">Dish total</div><div class="v">$6.50</div></div>
+          <div class="cell"><div class="k">Each pays</div><div class="v blue">$1.62</div></div>
+        </div>
+        <div class="label">People <span class="n">4 picked</span></div>
+        <div class="field">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA3B2" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          Find or add someone
+        </div>
+        <div style="height:6px"></div>
+        <div class="p on"><div class="av">P</div><div class="nm">Purity</div><div class="amt">$1.62</div><div class="ck on" style="color:#fff">✓</div></div>
+        <div class="p on"><div class="av me">AC</div><div class="nm">You</div><div class="amt">$1.62</div><div class="ck on" style="color:#fff">✓</div></div>
+        <div class="p on"><div class="av">W</div><div class="nm">Wilson</div><div class="amt">$1.62</div><div class="ck on" style="color:#fff">✓</div></div>
+        <div class="p on"><div class="av">C</div><div class="nm">Cynthia</div><div class="amt">$1.62</div><div class="ck on" style="color:#fff">✓</div></div>
+        <div class="p"><div class="av">K</div><div class="nm">Kevin</div><div class="ck"></div></div>
+        <div style="flex:1"></div>
+        <div class="btn" style="margin-top:12px">Done</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AFTER: typing -->
+  <div class="col">
+    <p class="cap"><b>Proposed</b> · typing "kev"</p>
+    <div class="phone">
+      <div class="behind"><div class="t">Assign the items</div></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <div class="title">Who shared Regular Fry?</div>
+        <div class="money">
+          <div class="cell"><div class="k">Dish total</div><div class="v">$6.50</div></div>
+          <div class="cell"><div class="k">Each pays</div><div class="v blue">$1.62</div></div>
+        </div>
+        <div class="label">People <span class="n">4 picked</span></div>
+        <div class="field on">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA3B2" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          kev<span class="caret"></span>
+        </div>
+        <div style="height:6px"></div>
+        <div class="p"><div class="av">K</div><div class="nm"><hl>Kev</hl>in<small>Already in this group</small></div><div class="ck"></div></div>
+        <div class="add"><div class="plus">+</div>Add "kev" as a new person</div>
+        <div style="flex:1"></div>
+        <div class="btn" style="margin-top:12px">Done</div>
+      </div>
+    </div>
+    <ul class="notes">
+      <li>Tapping Kevin ticks him and clears the box; the strip updates to $1.30 each live.</li>
+      <li>"Add as new" lands in the list ticked, with "Added when you tap Done" under the name (as today).</li>
+    </ul>
+  </div>
+
+</div>
+
+<ul class="notes" style="max-width:1120px">
+  <li><b>Money strip:</b> 24pt bold. "Each pays" in brand blue, recalculated on every tick. With one person it reads "Pays $6.50"; with none, "Each pays —" plus the existing "Pick at least one person" hint on Done.</li>
+  <li><b>No more chips:</b> the blue tint and tick already say who is on the dish. The per-row amount answers "what am I paying" without counting.</li>
+  <li><b>One section:</b> the search box sits inside "People", same weight. Matches stay as normal rows; the separate "Pick" pill and "Create" button go. Only this sheet changes; the other screens that use the name-match list keep theirs.</li>
+  <li><b>Footer:</b> just Done, full width. "Split 4 ways" is dropped; the count lives quietly in "4 picked".</li>
+</ul>
+</body>
+</html>

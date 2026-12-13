@@ -1431,6 +1431,91 @@ async function actionGroupView(sb: SupabaseClient, body: { token?: string; sessi
   });
 }
 
+/** Most places one `home` call reads: a guest's browser rarely knows more than a handful. */
+const HOME_MAX_ENTRIES = 20;
+
+interface HomeAmount {
+  currency: string;
+  subunits: number;
+}
+
+/** Adds [subunits] to [currency]'s total in [into]. */
+function addAmount(into: HomeAmount[], currency: string, subunits: number) {
+  const row = into.find((a) => a.currency === currency);
+  if (row) row.subunits += subunits;
+  else into.push({ currency, subunits });
+}
+
+/**
+ * POST /web-claim/home — `{ entries: [{ token, sessionToken }] }`. The web home page (`/j/` under a
+ * returning guest's group, `design/web-home-mockup.html`): for each link this browser holds a session on,
+ * the group's name and emoji, its people count and the guest's live balances, in one call.
+ *
+ * Each entry is authorised on its own, exactly as `group-view` would be (the link must be live and the
+ * session must belong to that link's group), and a bill link stays confined to its one bill. A failure is
+ * per entry, never the whole answer: `gone` (revoked link, deleted group or bill) or `session` (released
+ * or removed), so the page can explain or drop that one row.
+ *
+ * The totals are `web/src/lib/money/balances.ts`'s directed debts summed per direction: what the guest
+ * owes everyone and what everyone owes the guest, per currency, never netted (spec D-02).
+ */
+async function actionHome(sb: SupabaseClient, body: { entries?: Array<{ token?: string; sessionToken?: string }> }): Promise<Response> {
+  const entries = Array.isArray(body.entries) ? body.entries.slice(0, HOME_MAX_ENTRIES) : [];
+  const results = await Promise.all(entries.map(async (entry) => {
+    const token = typeof entry?.token === "string" ? entry.token : "";
+    try {
+      const ctx = await resolveGroupScope(sb, token);
+      if (ctx instanceof Response) return { token, ok: false, reason: "gone" };
+      const session = await resolveSession(sb, ctx.group.id, entry.sessionToken);
+      if (!session) return { token, ok: false, reason: "session" };
+      const version = await activityVersion(sb, ctx.group.id);
+      const { data: snap, error } = await sb.rpc("web_group_snapshot", { p_group_id: ctx.group.id, p_user_id: session.user_id });
+      if (error) throw new Error(error.message);
+      const { data: g } = await sb.from("groups").select("kind").eq("id", ctx.group.id).maybeSingle();
+      type SnapExpense = {
+        id: string; title: string; currency: string; payerUserId: string | null;
+        shares: Array<{ userId: string; remainingSubunits: number }>;
+      };
+      const members = (snap.members ?? []) as Array<{ userId: string; name: string }>;
+      let expenses = (snap.expenses ?? []) as SnapExpense[];
+      const only = ctx.onlyExpenseId;
+      if (only) expenses = expenses.filter((e) => e.id === only);
+      const me = session.user_id;
+      const iOwe: HomeAmount[] = [];
+      const owedToMe: HomeAmount[] = [];
+      for (const e of expenses) {
+        if (!e.payerUserId) continue;
+        for (const share of e.shares ?? []) {
+          if (share.userId === e.payerUserId || share.remainingSubunits <= 0) continue;
+          if (share.userId === me) addAmount(iOwe, e.currency, share.remainingSubunits);
+          else if (e.payerUserId === me) addAmount(owedToMe, e.currency, share.remainingSubunits);
+        }
+      }
+      const bill = only ? expenses[0] : undefined;
+      return {
+        token,
+        ok: true,
+        groupId: ctx.group.id,
+        kind: only ? "bill" : "group",
+        quick: g?.kind === "quick",
+        groupName: ctx.group.name,
+        emoji: ctx.group.emoji,
+        memberCount: members.length,
+        expenseCount: expenses.length,
+        billTitle: bill?.title ?? null,
+        payerName: bill?.payerUserId ? (members.find((m) => m.userId === bill.payerUserId)?.name ?? null) : null,
+        iOwe,
+        owedToMe,
+        version,
+      };
+    } catch (e) {
+      console.error(`web-claim home: ${(e as Error).message}`);
+      return { token, ok: false, reason: "error" };
+    }
+  }));
+  return json({ entries: results });
+}
+
 /** POST /web-claim/group-pay — `{ token, sessionToken, toUserId | fromUserId, currency, amountSubunits, app?, expenseId? }`.
  *  `toUserId` is "I paid them"; `fromUserId` is "they paid me", recorded by the person paid (a partial
  *  payment on a bill the guest paid for). Exactly one, and the guest is always one side: a guest never
@@ -1682,17 +1767,24 @@ async function actionGroupExpenseCreate(
 }
 
 /** POST /web-claim/group-expense-edit — `{ token, sessionToken, expenseId, baseSplitVersion, title?,
- *  amountSubunits?, payerUserId?, splitMode?, people? }`. Applies at once; STALE means someone changed the
- *  money since the page read it, and the page reloads and shows the newer numbers. */
+ *  amountSubunits?, payerUserId?, splitMode?, people?, date?, categoryId?, taxSubunits?, tipSubunits? }`.
+ *  Applies at once; STALE means someone changed the money since the page read it, and the page reloads and
+ *  shows the newer numbers. Tax and tip apply to itemized bills only (the RPC refuses them elsewhere). */
 async function actionGroupExpenseEdit(
   sb: SupabaseClient,
   body: {
     token?: string; sessionToken?: string; expenseId?: string; baseSplitVersion?: number; title?: string;
     amountSubunits?: number; payerUserId?: string; splitMode?: string; people?: PersonIn[];
+    date?: string; categoryId?: string; taxSubunits?: number; tipSubunits?: number;
   },
 ): Promise<Response> {
   return withGroupWriter(sb, body, async ({ ctx, session }) => {
     if (!body.expenseId) return err("BAD_REQUEST", 400, "expenseId required");
+    const more: Record<string, string | number> = {};
+    if (typeof body.date === "string") more.date = body.date;
+    if (typeof body.categoryId === "string") more.category = body.categoryId;
+    if (Number.isInteger(body.taxSubunits)) more.tax = body.taxSubunits as number;
+    if (Number.isInteger(body.tipSubunits)) more.tip = body.tipSubunits as number;
     let people: Array<Record<string, string | number>> | null = null;
     if (Array.isArray(body.people)) {
       const resolved = expensePeople(body.people);
@@ -1710,6 +1802,7 @@ async function actionGroupExpenseEdit(
       p_split_mode: body.splitMode ?? null,
       p_people: people,
       p_now: Date.now(),
+      p_more: Object.keys(more).length > 0 ? more : null,
     } });
     if (error) return rpcRefusal(error);
     return json({ ok: data.ok, reason: data.reason ?? null, detail: data.detail ?? null, changed: data.changed ?? false, editId: data.edit_id ?? null });
@@ -1781,6 +1874,7 @@ const ACTIONS: Record<string, (sb: SupabaseClient, body: any, req: Request) => P
   "invite-name": actionInviteName,
   "invite-claim": actionInviteClaim,
   "group-view": actionGroupView,
+  home: actionHome,
   "group-pay": actionGroupPay,
   "group-comment": actionGroupComment,
   "group-payment-proof": actionGroupPaymentProof,

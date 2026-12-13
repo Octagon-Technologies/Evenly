@@ -254,6 +254,40 @@ export const inviteApi = {
     post<InviteClaimResponse>('invite-claim', { token, placeholderUserId }),
 };
 
+/** One currency's total, as the home page shows it. */
+export interface HomeAmount {
+  currency: string;
+  subunits: number;
+}
+
+/** One row of the web home page (`web-claim` `home`). */
+export type HomeEntry =
+  | {
+      token: string;
+      ok: true;
+      groupId: string;
+      /** `bill` for a bill link: confined to that one bill, so it is shown as the bill, not the group. */
+      kind: 'group' | 'bill';
+      quick: boolean;
+      groupName: string;
+      emoji: string;
+      memberCount: number;
+      /** So a group with nothing in it yet is not called settled. */
+      expenseCount: number;
+      billTitle: string | null;
+      payerName: string | null;
+      iOwe: HomeAmount[];
+      owedToMe: HomeAmount[];
+      version: number;
+    }
+  | { token: string; ok: false; reason: 'gone' | 'session' | 'error' };
+
+export const homeApi = {
+  /** Every link this browser holds a session on, read in one call. A bad link fails alone, never the call. */
+  read: (entries: Array<{ token: string; sessionToken: string }>) =>
+    post<{ entries: HomeEntry[] }>('home', { entries }),
+};
+
 export const api = {
   /** Landing branch (spec §3.1). */
   resolve: (token: string, sessionToken: string | null) =>
@@ -373,6 +407,9 @@ export interface GroupExpense {
   splitMode: 'EVEN' | 'EXACT' | 'PERCENT' | 'SHARES' | 'ITEMIZED' | string;
   categoryId: string | null;
   splitVersion: number;
+  /** Itemized bills' tax and tip; absent from a server older than 2026-12-13. */
+  taxSubunits?: number;
+  tipSubunits?: number;
   createdBy: string;
   shares: GroupShare[];
   /** Who was there, for an itemized bill. */
@@ -420,6 +457,11 @@ export interface ExpenseState {
   amount: number;
   payer: string | null;
   split_mode: string;
+  /** Absent on log rows written before 2026-12-13. */
+  date?: string;
+  category?: string | null;
+  tax?: number;
+  tip?: number;
   shares: Array<{ id: string; user_id: string; owed: number; exact: number | null; percent?: number | null }>;
 }
 
@@ -498,6 +540,11 @@ export interface ExpenseEdit {
   payerUserId?: string;
   splitMode?: 'EVEN' | 'EXACT' | 'PERCENT';
   people?: PersonIn[];
+  date?: string;
+  categoryId?: string;
+  /** Itemized bills only. */
+  taxSubunits?: number;
+  tipSubunits?: number;
 }
 
 /** `group-member-add`: the members bar's "+ Add". On a clash, `name` and `userId` say who it matched. */

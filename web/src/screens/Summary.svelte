@@ -1,167 +1,305 @@
 <script lang="ts">
   /**
-   * Frame 8 — the number they came for (spec §3.7).
+   * Frame 8, the number they came for: direction B of `design/web-claim-summary-directions.html` (owner,
+   * 2026-12-13). A blue header holds the expense title, the group, what you owe and to whom; the card under
+   * it is what you had, with who you shared each line with as chips; Pay sits in the dock.
    *
-   * **Tax and tip are itemised, not buried.** "$4.50 juice, $34.20 total" reads as a bug unless the
-   * extras are broken out, and the wording mirrors the app exactly: tax is a share of what you ate,
-   * tip splits evenly.
+   * **Tax and tip are itemised, not buried.** "$4.50 juice, $34.20 total" reads as a bug unless the extras
+   * are broken out, and the wording mirrors the app exactly: tax is a share of what you ate, tip splits evenly.
    *
-   * `I'm done` is a nudge-silencer, not a lock (§3.3, E31), so `Change what I claimed` stays live to
-   * the end and simply goes back to the list.
+   * `I'm done` is a nudge-silencer, not a lock (§3.3, E31), so the back arrow and "Edit claims" both go back
+   * to the list. They go through history, so the phone's Back, the arrow and the button are one entry.
    */
-  import InstallLine from '../components/InstallLine.svelte';
   import ErrorBanner from '../components/ErrorBanner.svelte';
-  import PayerSheet from './PayerSheet.svelte';
+  import Avatar from '../components/Avatar.svelte';
+  import Icon from '../components/Icon.svelte';
   import MyPayment from './MyPayment.svelte';
-  import { money, paymentAppName } from '../lib/format.ts';
+  import PaySheet from './PaySheet.svelte';
+  import { money } from '../lib/format.ts';
   import type { ClaimStore } from '../lib/store.svelte.ts';
 
   const { store }: { store: ClaimStore } = $props();
 
-  let copied = $state(false);
-  let pickingPayer = $state(false);
+  let paying = $state(false);
 
   const myLines = $derived(store.lines.filter((l) => l.mine && l.myShareSubunits > 0));
   const payerName = $derived(store.bill?.payer.name ?? 'the payer');
+  const payerFirst = $derived(payerName.split(' ')[0]);
+  const remaining = $derived(store.myPayments?.remainingSubunits ?? store.myTotalSubunits);
+  const subtitle = $derived(store.isQuickSplit ? null : (store.header?.groupName ?? null));
 
-  /** Who else is on a line with me, so "shared with Mary" can be stated rather than implied. */
-  function sharedWith(itemId: string): string {
+  /** At most two people named, then "+N", so a shared plate stays one line however big the table. */
+  const CHIP_MAX = 2;
+  function others(itemId: string): string[] {
     const line = store.lines.find((l) => l.itemId === itemId);
-    const others = (line?.chips ?? []).filter((c) => !c.isMe).map((c) => c.name);
-    if (others.length === 0) return '';
-    if (others.length === 1) return ` · shared with ${others[0]}`;
-    if (others.length === 2) return ` · shared with ${others[0]} and ${others[1]}`;
-    return ` · shared with ${others.length} others`;
-  }
-
-  async function copyHandle() {
-    const handle = store.bill?.payer.handle;
-    if (!handle) return;
-    try {
-      await navigator.clipboard.writeText(handle);
-      copied = true;
-      setTimeout(() => (copied = false), 2000);
-    } catch {
-      copied = false;
-    }
+    return (line?.chips ?? []).filter((c) => !c.isMe).map((c) => c.name.split(' ')[0]);
   }
 </script>
 
-<div class="page">
-  <div class="scroll">
-    <div class="hdr" style="padding-bottom:10px">
-      <div class="h2">
-        {store.sharesOnly ? `Hi, ${store.identity?.name ?? 'there'}` : `You're done, ${store.identity?.name ?? 'you'}`}
+<div class="page sm">
+  <div class="sm-top">
+    <div class="sm-bar">
+      <button type="button" class="sm-ib" aria-label="Back to your items" onclick={() => history.back()}>
+        <Icon name="back" size={22} />
+      </button>
+      <div class="sm-ttl">
+        <b>{store.header?.title}</b>
+        {#if subtitle}<span>{subtitle}</span>{/if}
       </div>
-    </div>
-
-    <div class="hero">
-      <!-- Naming yourself the payer flips what this number means, so it has to flip too: the same
-           amount is what you owe when someone else paid, and your own share of what you laid out
-           when you did (spec §3.8). -->
-      <div class="k">{store.iAmPayer ? 'Your share of what you paid' : `You owe ${payerName}`}</div>
-      <div class="v mono">{money(store.myTotalSubunits, store.currency)}</div>
-      {#if !store.iAmPayer && store.myPayments && store.myPayments.remainingSubunits < store.myTotalSubunits}
-        <div class="w">
-          {store.myPayments.remainingSubunits > 0
-            ? `${money(store.myPayments.remainingSubunits, store.currency)} left after what you paid`
-            : 'All paid'}
-        </div>
+      {#if !store.sharesOnly}
+        <button type="button" class="sm-edit" onclick={() => history.back()}>Edit claims</button>
+      {:else}
+        <span class="sm-ib" aria-hidden="true"></span>
       {/if}
-      <div class="w">{store.isQuickSplit ? store.header?.title : `${store.header?.groupName} · ${store.header?.title}`}</div>
     </div>
+    <div class="sm-owe">
+      <!-- Naming yourself the payer flips what this number means, so it has to flip too (spec §3.8). -->
+      <div class="sm-k">{store.iAmPayer ? 'Your share of what you paid' : store.myPayments && remaining <= 0 ? 'You paid' : 'You owe'}</div>
+      <div class="sm-v mono">{money(store.myTotalSubunits, store.currency)}</div>
+      {#if !store.iAmPayer}
+        <div class="sm-who"><Avatar name={payerName} />{payerName}</div>
+        {#if store.myPayments && remaining < store.myTotalSubunits}
+          <div class="sm-paid">
+            {#if remaining > 0}
+              <b class="mono">{money(remaining, store.currency)}</b> left after what you paid
+            {:else}
+              <Icon name="check" size={16} />All paid
+            {/if}
+          </div>
+        {/if}
+      {/if}
+    </div>
+  </div>
 
+  <div class="scroll sm-scroll">
     {#if store.payerNotice}
-      <!-- E25, the one genuinely awkward state: she tapped "I paid" and lost the causal race. Said
-           plainly, and immediately reassuring about the part she cares about. -->
+      <!-- E25: she tapped "I paid" and lost the causal race. Said plainly, and reassuring. -->
       <div class="note note--amber" role="alert">{store.payerNotice}</div>
     {/if}
-
     {#if store.error}
       <ErrorBanner message={store.error} onretry={() => store.refresh()} />
     {/if}
 
-    <div class="card card--tot">
+    <div class="sm-sec">What you had</div>
+    <div class="card sm-card">
       {#each myLines as line (line.itemId)}
-        <div class="tot">
-          <span>
-            {line.label}<b style="color:var(--ink-2);font-weight:500">{sharedWith(line.itemId)}</b>
-          </span>
-          <b class="mono">{money(line.myShareSubunits, store.currency)}</b>
+        {@const names = others(line.itemId)}
+        <div class="sm-li">
+          <div class="sm-r"><span>{line.label}</span><span class="mono">{money(line.myShareSubunits, store.currency)}</span></div>
+          {#if names.length > 0}
+            <div class="sm-chips" aria-label={`Shared with ${names.join(', ')}`}>
+              {#each names.slice(0, CHIP_MAX) as n, i (i)}
+                <span class="sm-chip"><Avatar name={n} tint />{n}</span>
+              {/each}
+              {#if names.length > CHIP_MAX}<span class="sm-chip sm-chip--more">+{names.length - CHIP_MAX}</span>{/if}
+            </div>
+          {/if}
         </div>
       {/each}
 
       {#if store.myBreakdown && store.myBreakdown.taxSubunits !== 0}
-        <div class="tot tot--extra">
-          <span>Tax <b style="font-weight:500">· share of what you ate</b></span>
-          <b class="mono">{money(store.myBreakdown.taxSubunits, store.currency)}</b>
-        </div>
+        <div class="sm-li sm-li--x"><div class="sm-r"><span>Tax · share of what you ate</span><span class="mono">{money(store.myBreakdown.taxSubunits, store.currency)}</span></div></div>
       {/if}
       {#if store.myBreakdown && store.myBreakdown.tipSubunits !== 0}
-        <div class="tot tot--extra">
-          <span>Tip <b style="font-weight:500">· split evenly</b></span>
-          <b class="mono">{money(store.myBreakdown.tipSubunits, store.currency)}</b>
-        </div>
+        <div class="sm-li sm-li--x"><div class="sm-r"><span>Tip · split evenly</span><span class="mono">{money(store.myBreakdown.tipSubunits, store.currency)}</span></div></div>
       {/if}
       {#if store.myBreakdown && store.myBreakdown.discountSubunits !== 0}
-        <div class="tot tot--extra">
-          <span>Discount <b style="font-weight:500">· share of what you ate</b></span>
-          <b class="mono">−{money(store.myBreakdown.discountSubunits, store.currency)}</b>
-        </div>
+        <div class="sm-li sm-li--x"><div class="sm-r"><span>Discount · share of what you ate</span><span class="mono">−{money(store.myBreakdown.discountSubunits, store.currency)}</span></div></div>
       {/if}
-
       {#if store.sharesOnly}
-        <div class="tot">
-          <span>Your share of {money(store.header?.totalSubunits ?? 0, store.currency)}</span>
-          <b class="mono">{money(store.myTotalSubunits, store.currency)}</b>
-        </div>
+        <div class="sm-li"><div class="sm-r"><span>Your share of {money(store.header?.totalSubunits ?? 0, store.currency)}</span><span class="mono">{money(store.myTotalSubunits, store.currency)}</span></div></div>
       {/if}
-      <div class="tot tot--big">
-        <span>Your total</span>
-        <span class="mono">{money(store.myTotalSubunits, store.currency)}</span>
-      </div>
+      <div class="sm-li sm-li--tot"><div class="sm-r"><span>Your total</span><span class="mono">{money(store.myTotalSubunits, store.currency)}</span></div></div>
     </div>
 
     {#if store.iAmPayer}
       <div class="note note--green">
         You paid for this one. The other {Math.max(store.peopleOnBill.length - 1, 0)} owe you their share.
       </div>
-    {:else if store.bill?.payer.handle}
-      <div class="pay">
-        <div class="ic" aria-hidden="true">{(store.bill.payer.app ?? '?')[0].toUpperCase()}</div>
-        <div class="grow">
-          <div class="lbl">Pay {payerName} on {paymentAppName(store.bill.payer.app)}</div>
-          <div class="meta">{store.bill.payer.handle}</div>
-        </div>
-        <button type="button" class="act" onclick={copyHandle}>{copied ? 'Copied' : 'Copy'}</button>
-      </div>
     {:else}
-      <div class="note note--blue">
-        {payerName} hasn't added a way to pay them yet. Settle it with them directly.
-      </div>
-    {/if}
-
-    {#if !store.iAmPayer}
       <MyPayment {store} />
     {/if}
-
-    <!-- Whoever holds the app is usually not whoever's card went down (§3.8). This lives here rather
-         than on the claim list because this is the screen where "who do I pay" is the question. -->
-    <p class="appline">
-      {store.iAmPayer ? 'Not you who paid?' : `${payerName} didn't pay?`}
-      <button type="button" class="link" onclick={() => (pickingPayer = true)}>Change who paid</button>
-    </p>
-
-    {#if !store.sharesOnly}
-      <button type="button" class="btn btn--ghost btn--sm" onclick={() => store.setDone(false)}>
-        Change what I claimed
-      </button>
-    {/if}
-
-    <InstallLine benefit="Keep every bill you've split, in one place." />
   </div>
+
+  {#if !store.iAmPayer && remaining > 0}
+    <div class="dock">
+      <button type="button" class="btn" onclick={() => (paying = true)}>Pay {payerFirst}</button>
+    </div>
+  {/if}
 </div>
 
-{#if pickingPayer}
-  <PayerSheet {store} onclose={() => (pickingPayer = false)} />
+{#if paying}
+  <PaySheet {store} onclose={() => (paying = false)} />
 {/if}
+
+<style>
+  .sm {
+    background: var(--surface);
+  }
+  .sm-top {
+    flex-shrink: 0;
+    background: var(--blue);
+    color: #fff;
+    border-radius: 0 0 28px 28px;
+    padding: 4px 8px 22px;
+  }
+  .sm-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 52px;
+  }
+  .sm-ib {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border: none;
+    background: none;
+    color: #fff;
+    border-radius: 22px;
+    cursor: pointer;
+  }
+  .sm-ttl {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+  }
+  .sm-ttl b {
+    display: block;
+    font-size: 17px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sm-ttl span {
+    display: block;
+    font-size: 15px;
+    color: rgba(255, 255, 255, 0.85);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Owner, 2026-12-13: a white rounded button with blue text, not a bare label. */
+  .sm-edit {
+    flex-shrink: 0;
+    min-height: 36px;
+    padding: 0 14px;
+    margin-right: 4px;
+    border: none;
+    border-radius: 18px;
+    background: #fff;
+    color: var(--blue);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .sm-edit:active {
+    background: var(--blue-tint);
+  }
+  .sm-owe {
+    text-align: center;
+    margin-top: 8px;
+  }
+  .sm-k {
+    font-size: 16px;
+    color: rgba(255, 255, 255, 0.88);
+  }
+  .sm-v {
+    font-size: 50px;
+    font-weight: 600;
+    letter-spacing: -1px;
+    line-height: 1.15;
+  }
+  .sm-who {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    padding: 5px 14px 5px 5px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.16);
+    font-size: 15px;
+    font-weight: 500;
+  }
+  .sm-paid {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 10px;
+    font-size: 15px;
+    color: rgba(255, 255, 255, 0.92);
+  }
+  .sm-paid b {
+    font-weight: 600;
+    color: #fff;
+  }
+  .sm-scroll {
+    padding-top: 16px;
+  }
+  .sm-sec {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-2);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    margin: 2px 4px 8px;
+  }
+  .sm-card {
+    padding: 2px 16px;
+    border-radius: 20px;
+  }
+  .sm-li {
+    padding: 13px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .sm-li:last-child {
+    border-bottom: none;
+  }
+  .sm-r {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 17px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+  .sm-li--x .sm-r {
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--ink-2);
+  }
+  .sm-li--tot .sm-r {
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .sm-chips {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+    overflow: hidden;
+  }
+  .sm-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 30px;
+    padding: 0 11px 0 4px;
+    border-radius: 15px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--ink);
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .sm-chip--more {
+    padding: 0 11px;
+    color: var(--ink-2);
+  }
+</style>

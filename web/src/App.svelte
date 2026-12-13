@@ -29,6 +29,7 @@
   import { applySeo } from './lib/seo.ts';
   import { articleBySlug } from './lib/help.ts';
   import { onMount } from 'svelte';
+  import { openBackLayer } from './lib/back.ts';
 
   const route = resolveRoute();
 
@@ -36,6 +37,38 @@
   // `noindex` the claim route needs, which is why this is applied for every route and not just the
   // marketing ones.
   onMount(() => applySeo(route.kind === 'help-article' ? `help:${route.slug}` : route.kind));
+
+  // The phone's Back walks the claim flow backwards, one step per press, as the app's back stack does:
+  // summary → claim list → welcome back (if that led in) → "Who are you?". Each step past "Who are you?"
+  // owns one history entry (`lib/back.ts`), so Back leaves the site only from there.
+  const isBill = route.kind === 'bill';
+  // Typing a name over the list is one layer over it, like the invite page's. Declared
+  // first: effects run in order, so its entry is given back before the claim list's is taken, and reused.
+  const typingOverList = $derived(isBill && store.phase === 'name_entry' && store.candidates.length > 0);
+  $effect(() =>
+    typingOverList
+      ? openBackLayer(() => {
+          if (store.phase === 'name_entry') store.phase = 'pick_name';
+        })
+      : undefined,
+  );
+  // Welcome back is one step past "Who are you?", the bill link's root: Back lets go of the name and shows
+  // the list, and only Back from there leaves the site (owner, 2026-12-13). The entry stays while the
+  // claim list it led to is open, so it is declared before the claim list's.
+  const welcomeRoot = $derived(
+    isBill &&
+      (store.phase === 'welcome_back' ||
+        ((store.phase === 'claiming' || store.phase === 'summary') && store.claimEntry === 'welcome_back')),
+  );
+  $effect(() => (welcomeRoot ? openBackLayer(() => void store.release()) : undefined));
+  const pastWho = $derived(isBill && (store.phase === 'claiming' || store.phase === 'summary'));
+  $effect(() => {
+    if (!pastWho) return;
+    // Back to "Who are you?" lets go of the name, as "Viewing as" does: the list only offers unclaimed names.
+    return openBackLayer(() => (store.claimEntry === 'welcome_back' ? store.backToWelcome() : void store.release()));
+  });
+  const inSummary = $derived(isBill && store.phase === 'summary' && !store.sharesOnly);
+  $effect(() => (inSummary ? openBackLayer(() => store.backToClaiming()) : undefined));
 </script>
 
 {#if route.kind === 'home'}

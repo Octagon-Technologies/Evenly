@@ -17,7 +17,6 @@ import { capture } from './analytics.ts';
 
 export type JoinPhase =
   | 'loading'
-  | 'landing'
   | 'pick_name'
   | 'name_entry'
   | 'joined'
@@ -49,6 +48,16 @@ export class JoinStore {
     this.token = token;
   }
 
+  /** "Andrew, Mary and 3 others": who is already in the group, for the header's proof line. */
+  get whoLine(): string | null {
+    const h = this.header;
+    if (!h || h.memberCount === 0) return null;
+    const names = h.memberNames.slice(0, 2);
+    const rest = h.memberCount - names.length;
+    if (rest <= 0) return names.join(' and ');
+    return `${names.join(', ')} and ${rest} ${rest === 1 ? 'other' : 'others'}`;
+  }
+
   /** The browser's group session, once joined or recognised; the group page reads and writes with it. */
   get sessionToken(): string | null {
     return this.#sessionToken;
@@ -60,10 +69,10 @@ export class JoinStore {
    * limited per caller, and a poll would spend that on a page left open.
    */
   async refreshCandidates(): Promise<void> {
-    if (this.busy || (this.phase !== 'landing' && this.phase !== 'pick_name')) return;
+    if (this.busy || this.phase !== 'pick_name') return;
     try {
       const res = await inviteApi.resolve(this.token, this.#sessionToken);
-      if (res.state === 'pick_name' && (this.phase === 'landing' || this.phase === 'pick_name')) this.candidates = res.candidates;
+      if (res.state === 'pick_name' && this.phase === 'pick_name') this.candidates = res.candidates;
     } catch {
       // A background read; the list already on screen still works.
     }
@@ -101,11 +110,11 @@ export class JoinStore {
           break;
         case 'pick_name':
           this.candidates = res.candidates;
-          this.phase = 'landing';
+          this.start();
           break;
         case 'name_entry':
           this.candidates = [];
-          this.phase = 'landing';
+          this.start();
           break;
       }
     } catch (e) {
@@ -113,7 +122,11 @@ export class JoinStore {
     }
   }
 
-  /** "Join <group>" on the landing: recognition first when the group has names nobody has claimed. */
+  /**
+   * The first screen for a new guest: recognition first when the group has names nobody has claimed.
+   * There is no separate "You're invited" landing (removed 2026-12-12): "Who are you?" carries the group's
+   * proof itself, so a guest is asked one thing, once.
+   */
   start(): void {
     this.error = null;
     this.phase = this.candidates.length > 0 ? 'pick_name' : 'name_entry';
@@ -148,7 +161,6 @@ export class JoinStore {
     this.me = null;
     this.returning = false;
     await this.load();
-    this.start();
   }
 
   #joined(sessionToken: string, name: string, how: string): void {

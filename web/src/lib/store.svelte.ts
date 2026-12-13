@@ -76,6 +76,10 @@ export class ClaimStore {
 
   sessionToken = $state<string | null>(null);
 
+  /** Which screen led into the claim list, so the phone's Back returns there (`App.svelte`). Welcome back is
+   *  a screen to return to; "Who are you?" is reached again only by letting go of the name. */
+  claimEntry = $state<'welcome_back' | 'who' | null>(null);
+
   #stopWatching: (() => void) | null = null;
   #onLeave = (e: BeforeUnloadEvent) => {
     if (this.saving) e.preventDefault();
@@ -229,6 +233,7 @@ export class ClaimStore {
   async enterClaiming(): Promise<void> {
     // Read the bill before switching screens: switching first rendered the claim list for a frame on a
     // shares-only bill (no bill yet, so not known to be shares-only) before the right page replaced it.
+    const entry = this.phase === 'welcome_back' ? 'welcome_back' : 'who';
     this.busy = true;
     try {
       await this.refresh();
@@ -236,8 +241,21 @@ export class ClaimStore {
       this.busy = false;
     }
     if (!this.bill || this.phase === 'expired' || this.phase === 'gone') return;
+    this.claimEntry = entry;
     this.phase = 'claiming';
     this.startPolling();
+  }
+
+  /** The phone's Back on the claim list after welcome back: that screen again, with nothing let go of. */
+  backToWelcome(): void {
+    this.stopPolling();
+    this.phase = 'welcome_back';
+  }
+
+  /** The phone's Back on the summary: the claim list again. Local only, like reopening a screen in the app:
+   *  the done flag stays until the guest changes something or taps "Change what I claimed". */
+  backToClaiming(): void {
+    if (this.phase === 'summary') this.phase = 'claiming';
   }
 
   async refresh(): Promise<void> {

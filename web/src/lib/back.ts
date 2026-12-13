@@ -8,6 +8,12 @@
  * the same tick (a sheet that hands off to a screen), the new layer reuses the entry with
  * `replaceState` instead, because a `pushState` racing a pending `history.go` would traverse from the
  * wrong entry.
+ *
+ * A reload (or a return to the page the browser did not keep in memory) leaves the previous load's
+ * entries in history with no layer behind them. Each entry is tagged with the load that made it, and Back
+ * that lands on another load's entry with no live layer left steps on past it, so no press is spent doing
+ * nothing. Back before the guest has touched the page may still leave the site: browsers skip entries a page
+ * added without any user interaction, a rule against back-button traps that no page can opt out of.
  */
 
 interface Layer {
@@ -18,15 +24,56 @@ const stack: Layer[] = [];
 let orphaned = 0;
 let swallow = 0;
 let listening = false;
+/** Tags this load's entries, so a reload can tell its own from the ones an earlier load left behind. */
+const LOAD = Math.random().toString(36).slice(2);
+
+function isLeftover(state: unknown): boolean {
+  const s = state as { evLayer?: number; evLoad?: string } | null;
+  return Boolean(s && typeof s.evLayer === 'number' && s.evLoad !== LOAD);
+}
+
+/** The entry the page is on, so a Back press knows whether it started on an earlier load's entry. */
+let here: unknown = typeof window === 'undefined' ? null : history.state;
+/** Set while Back is stepping on by itself: past leftovers only, or (after a press that closed nothing)
+ *  past every entry of this page, which all show the screen already on it. */
+let chain: 'leftovers' | 'all' | null = null;
 
 function onPop() {
+  const started = here;
+  here = history.state;
   if (swallow > 0) {
     swallow--;
     return;
   }
-  // An entry left over from before a reload has no layer behind it: stepping past it is all Back does.
-  stack.pop()?.close();
+  let mode = chain;
+  chain = null;
+  if (!mode) {
+    const closed = stack.pop();
+    closed?.close();
+    // A press that closed a layer stops at the first entry of this load (the screen it went back to). One
+    // that started on a leftover closed nothing and changed nothing, so it carries on off this page.
+    mode = closed ? 'leftovers' : isLeftover(started) ? 'all' : null;
+  }
+  if (!mode) return;
+  const keepGoing = mode;
+  // Waits a microtask so a give-back the close just queued traverses first.
+  queueMicrotask(() => {
+    if (stack.length > 0 || orphaned > 0 || swallow > 0) return;
+    if (isLeftover(history.state) || (keepGoing === 'all' && history.state === null)) {
+      chain = keepGoing;
+      history.back();
+    }
+  });
 }
+
+function listen() {
+  if (listening || typeof window === 'undefined') return;
+  window.addEventListener('popstate', onPop);
+  listening = true;
+}
+// From the first import, not the first layer: a page that reloads onto a root screen opens no layer, yet its
+// leftover entries still need stepping past.
+listen();
 
 function flush() {
   if (orphaned === 0) return;
@@ -41,17 +88,16 @@ function flush() {
  */
 export function openBackLayer(close: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
-  if (!listening) {
-    window.addEventListener('popstate', onPop);
-    listening = true;
-  }
+  listen();
   const layer: Layer = { close };
   stack.push(layer);
   if (orphaned > 0) {
     orphaned--;
-    history.replaceState({ evLayer: stack.length }, '');
+    history.replaceState({ evLayer: stack.length, evLoad: LOAD }, '');
+    here = history.state;
   } else {
-    history.pushState({ evLayer: stack.length }, '');
+    history.pushState({ evLayer: stack.length, evLoad: LOAD }, '');
+    here = history.state;
   }
   return () => {
     const i = stack.indexOf(layer);

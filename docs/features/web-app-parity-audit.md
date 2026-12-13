@@ -11,9 +11,10 @@ branch is the reference wherever the Compose code forks on `isIOS()` (buttons, s
 
 | Web (`web/src/…`) | App (`ui/…`) | Notes |
 | --- | --- | --- |
-| `marketing/Join.svelte` (invite landing) | `screen/home/JoinGroupSheet.kt` | App shows it as a sheet over Home |
+| `marketing/Join.svelte` (invite page; opens on "Who are you?", no landing since 2026-12-12) | `screen/home/JoinGroupSheet.kt` | App shows it as a sheet over Home |
+| `screens/home/WebHome.svelte` ("Your groups", under a returning guest's group on `/j/`, 2026-12-13) | `screen/home/HomeScreen.kt` (`GroupRow`, `HomeFilter`) | Only links this phone has a session on, live from `web-claim` `home`; no create/join, no archive or delete. Tabs show only when both kinds are present |
 | `screens/join/JoinPick.svelte`, `screens/PickName.svelte` | `screen/group/IdentityClaimCard.kt`, `IdentityChecklist.kt` | "Are any of these you?" |
-| `screens/join/JoinName.svelte`, `screens/NameEntry.svelte` | none (app users have an account) | Styled with the app's field + button |
+| `screens/join/JoinName.svelte` ("Add your name" sheet over "Who are you?", 2026-12-13), `screens/NameEntry.svelte` | none (app users have an account) | Styled with the app's sheet, field + button |
 | `screens/group/GroupPage.svelte` | `screen/group/GroupExpensesTab.kt` + `GroupBalancesTab.kt` | App splits these into tabs |
 | `screens/group/ExpenseSheet.svelte` | `screen/expense/ExpenseDetailScreen.kt` | App: full screen |
 | `screens/group/ExpenseForm.svelte` | `screen/expense/AddExpenseScreen.kt`, `DivideSplitBody.kt` | |
@@ -21,7 +22,7 @@ branch is the reference wherever the Compose code forks on `isIOS()` (buttons, s
 | `screens/ClaimList.svelte`, `screens/ServingsSheet.svelte` | `screen/bill/BillAssignCard.kt`, `BillServingsSheet.kt` | Rebuilt 2026-11-24; card + servings sheet copied 2026-12-10 |
 | `screens/ShareSheet.svelte`, `JoinSheet.svelte` | `screen/bill/BillServingsSheet.kt`, `PeoplePickerSheet.kt` | |
 | `screens/AddItemSheet.svelte` | `screen/bill/ItemizedExpenseBody.kt` (item editor sheet) | |
-| `screens/Summary.svelte`, `MyPayment.svelte`, `PayerSheet.svelte` | `screen/bill/BillReviewScreen.kt`, `screen/expense/BillPaymentSheets.kt` | |
+| `screens/Summary.svelte`, `PaySheet.svelte`, `MyPayment.svelte`, `PayerSheet.svelte`, `BillDetails.svelte` (claim list Edit → `ExpenseSheet`) | `screen/bill/BillReviewScreen.kt`, `screen/expense/BillPaymentSheets.kt` | |
 | `components/Sheet.svelte` | `components/EvContainers.kt` `EvSheetSurface`, `EvSheetChrome.kt` | |
 
 ## Foundations (affect every screen)
@@ -104,7 +105,7 @@ row + picker sheet, people chips, segmented split, per-person rows, docked Save)
 Still open:
 - **C4** add-item sheet keeps plain quantity/price fields; the app's item editor has a stepper.
 - **F11** dark mode (both surfaces together).
-- The invite landing (`marketing/Join.svelte`) is styled with the new tokens but is not modelled on
+- The invite page has no landing (removed 2026-12-12): it opens on "Who are you?", which is not modelled on
   `JoinGroupSheet.kt`.
 - Category tiles use the built-in categories; a group's custom categories fall back to Other.
 

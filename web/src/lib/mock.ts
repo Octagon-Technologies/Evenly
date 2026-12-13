@@ -15,13 +15,15 @@
  *   `?mock&race=payer`    → every "I paid" loses the causal race (spec E25)
  *
  * The group invite page takes the same fixture: `/j/01a16973-8c78-7001-9dd8-3bdbc21b7339?mock`
- * (add `&as=new` for an empty list, `&as=purity` for a returning guest). Typing "Mary" hits the
+ * (add `&as=new` for an empty list, `&as=purity` for a returning guest, then Back for "Your groups";
+ * `&home=many` puts a bill, a one-time split and a revoked link on it too). Typing "Mary" hits the
  * exact-duplicate block; "Purityy" gets the "did you mean her?" suggestion. After picking a name the page
  * becomes the group page (docs/features/web-group-page.md), served by the `group-*` cases below.
  */
 
 import { ApiError, setTransport, type ApiErrorCode } from './api.ts';
 import { allocate } from './money/allocate.ts';
+import { rememberLink, saveInviteSession, saveSessionToken } from './session.ts';
 
 interface MockItem {
   id: string;
@@ -189,6 +191,7 @@ interface MockExpense {
   id: string; title: string; date: string; createdAt: number; amountSubunits: number; currency: string;
   payerUserId: string; splitMode: string; splitVersion: number; createdBy: string; shares: MockShare[];
   participantIds: string[]; lineCount: number; categoryId?: string | null;
+  taxSubunits?: number; tipSubunits?: number;
 }
 
 function evenShares(amount: number, ids: string[]): MockShare[] {
@@ -204,7 +207,7 @@ const groupState = {
   expenses: [
     { id: 'gx-ramen', title: 'Ramen night', date: '2026-11-23', createdAt: 5, amountSubunits: 9640, currency: 'USD',
       payerUserId: 'u-andrew', splitMode: 'ITEMIZED', splitVersion: 1, createdBy: 'u-andrew', shares: [],
-      participantIds: ['u-andrew', 'u-mary', 'u-purity', 'u-mo', 'u-kim'], lineCount: 6 },
+      participantIds: ['u-andrew', 'u-mary', 'u-purity', 'u-mo', 'u-kim'], lineCount: 6, taxSubunits: 780, tipSubunits: 1200 },
     { id: 'gx-taco', title: 'Taco night', date: '2026-11-23', createdAt: 4, amountSubunits: 6400, currency: 'USD',
       payerUserId: 'u-steve', splitMode: 'EVEN', splitVersion: 1, createdBy: 'u-steve',
       shares: evenShares(6400, ['u-steve', 'u-bob', 'u-mary']), participantIds: [], lineCount: 0 },
@@ -259,11 +262,12 @@ function mockImage(label: string, sub: string, tint: string): string {
 function snapshotOf(e: MockExpense) {
   return {
     title: e.title, amount: e.amountSubunits, payer: e.payerUserId, split_mode: e.splitMode,
+    date: e.date, category: e.categoryId ?? null, tax: e.taxSubunits ?? 0, tip: e.tipSubunits ?? 0,
     shares: e.shares.map((s) => ({ id: s.id, user_id: s.userId, owed: s.owedSubunits, exact: s.exactSubunits })),
   };
 }
 
-function groupView(me: string) {
+function groupView(me: string, billOnly = false) {
   return {
     header: { groupName: 'Tulum trip', emoji: '🏝️', baseCurrency: 'USD' },
     me: { userId: me, name: NAMES[me] ?? 'You' },
@@ -274,7 +278,8 @@ function groupView(me: string) {
         .map((e) => [e.id, 'mockmockmockmock']),
     ),
     members: Object.entries(NAMES).map(([userId, name]) => ({ userId, name, isPlaceholder: userId !== 'u-andrew' })),
-    expenses: groupState.expenses.filter((e) => !QUICK || e.id === 'gx-uber').map((e) => ({
+    // A bill link's group view is that one bill (web-claim's `onlyExpenseId`).
+    expenses: groupState.expenses.filter((e) => (billOnly ? e.id === 'gx-ramen' : !QUICK || e.id === 'gx-uber')).map((e) => ({
       payerOutsideName: null, categoryId: null, ...e, iClaimed: false, iAmDone: false,
       receipts: groupState.receipts[e.id] ?? [], comments: groupState.comments[e.id] ?? [],
       shares: e.shares.map((s) => ({ userId: s.userId, owedSubunits: s.owedSubunits, exactSubunits: s.exactSubunits, percent: s.percent ?? null,
@@ -313,13 +318,27 @@ export function installMockTransport(): void {
   const as = flag('as');
   const forced = flag('state');
   if (as === 'purity') {
+    // A returning guest on the invite page has this browser's session stored, as after a real join.
+    const invite = location.pathname.match(/^\/j\/([^/]+)/)?.[1];
+    if (invite) saveInviteSession(invite, 'Tulum trip', 'mock-session');
     state.me = 'u-purity';
     ensureParticipant('u-purity');
   }
+    // And on a bill link, so "Viewing as" and Back can let go of the name as they do for a real guest.
+    const bill = new URLSearchParams(location.search).get('b');
+    if (bill) saveSessionToken(bill, 'Tuk Tuk Kitchen', 'mock-session');
 
   // The doorbell's stand-in: every write moves it, and `bill` / `group-view` carry it, as on the server.
   let version = 1;
-  const READS = new Set(['bill', 'group-view', 'payments', 'resolve', 'invite-resolve', 'invite-preview']);
+  // `&home=many`: "Your groups" with more than this group on it: the mock bill, a one-time split, and a group
+  // whose link was since revoked (its name remembered from an earlier visit).
+  if (flag('home') === 'many') {
+    saveSessionToken('mockmockmockmock', 'Tuk Tuk Kitchen', 'mock-session');
+    saveSessionToken('mockquickquickqk', 'Quick', 'mock-session');
+    saveSessionToken('mockgonegonegone', 'Gone', 'mock-session');
+    rememberLink('mockgonegonegone', { version: 1, name: "Dad's 60th", emoji: '🎂' });
+  }
+  const READS = new Set(['home', 'bill', 'group-view', 'payments', 'resolve', 'invite-resolve', 'invite-preview']);
   setTransport(async (action, body) => {
     // `?latency=1500` slows every call, to watch the page under a slow connection.
     await new Promise((r) => setTimeout(r, Number(flag('latency') ?? 140)));
@@ -340,9 +359,41 @@ export function installMockTransport(): void {
       case 'invite-preview':
         return { groupName: 'Tulum trip' };
 
+      case 'home': {
+        // Canned rows, one per link the page sent; the real numbers come from `web-claim` `home`.
+        const rows: Record<string, unknown> = {
+          mockmockmockmock: {
+            ok: true, groupId: 'g-ramen', kind: 'bill', quick: false, groupName: 'Tuk Tuk Kitchen', emoji: '🍜',
+            memberCount: 6, expenseCount: 1, billTitle: 'Ramen night', payerName: 'Andrew',
+            iOwe: [{ currency: 'USD', subunits: 953 }], owedToMe: [], version: 3,
+          },
+          mockquickquickqk: {
+            ok: true, groupId: 'g-quick', kind: 'bill', quick: true, groupName: 'Quick', emoji: '',
+            memberCount: 3, expenseCount: 1, billTitle: 'Taxi to the airport', payerName: 'Mary',
+            iOwe: [], owedToMe: [], version: 2,
+          },
+          mockgonegonegone: { ok: false, reason: 'gone' },
+        };
+        const entries = ((body.entries ?? []) as Array<{ token: string }>).map((e) =>
+          rows[e.token]
+            ? { token: e.token, ...(rows[e.token] as object) }
+            : {
+                token: e.token, ok: true, groupId: 'g-tulum', kind: 'group', quick: false, groupName: 'Tulum trip',
+                emoji: '🏝️', memberCount: 5, expenseCount: 4, billTitle: null, payerName: null,
+                iOwe: [{ currency: 'USD', subunits: 6000 }], owedToMe: [{ currency: 'USD', subunits: 1240 }], version: 9,
+              },
+        );
+        return { entries };
+      }
+
       case 'invite-resolve': {
         const header = { groupName: 'Tulum trip', emoji: '🏝️', memberCount: 5, memberNames: ['Andrew', 'Mary', 'Bob', 'Steve'] };
-        if (state.me) return { state: 'welcome_back', header, identity: { userId: state.me, name: NAMES[state.me] } };
+        // Like the server, welcome back needs this browser's session: "Viewing as" forgets it and must land on
+        // "Who are you?".
+        if (state.me && body.sessionToken) {
+          return { state: 'welcome_back', header, identity: { userId: state.me, name: NAMES[state.me] } };
+        }
+        state.me = null;
         if (as === 'new') return { state: 'name_entry', header };
         return {
           state: 'pick_name',
@@ -673,7 +724,7 @@ export function installMockTransport(): void {
 
 
       case 'group-view':
-        return groupView(state.me ?? 'u-purity');
+        return groupView(state.me ?? 'u-purity', body.token === 'mockmockmockmock' && !QUICK);
 
       case 'group-pay': {
         const me = state.me ?? 'u-purity';
@@ -758,10 +809,23 @@ export function installMockTransport(): void {
         const e = groupState.expenses.find((x) => x.id === body.expenseId);
         if (!e) return { ok: false, reason: 'GONE' };
         const money = body.amountSubunits !== undefined || body.people !== undefined;
-        if (money && body.baseSplitVersion !== e.splitVersion) return { ok: false, reason: 'STALE' };
+        const extras = body.taxSubunits !== undefined || body.tipSubunits !== undefined;
+        if ((money || extras) && body.baseSplitVersion !== e.splitVersion) return { ok: false, reason: 'STALE' };
         const before = snapshotOf(e);
         const snapshot = structuredClone(e);
         if (body.title) e.title = String(body.title);
+        if (body.date) e.date = String(body.date);
+        if (body.categoryId) e.categoryId = String(body.categoryId);
+        if (e.splitMode === 'ITEMIZED') {
+          if (body.payerUserId) e.payerUserId = String(body.payerUserId);
+          if (extras) {
+            const was = (e.taxSubunits ?? 0) + (e.tipSubunits ?? 0);
+            e.taxSubunits = Number(body.taxSubunits ?? e.taxSubunits ?? 0);
+            e.tipSubunits = Number(body.tipSubunits ?? e.tipSubunits ?? 0);
+            e.amountSubunits += e.taxSubunits + e.tipSubunits - was;
+            e.splitVersion += 1;
+          }
+        }
         if (money) {
           e.amountSubunits = Number(body.amountSubunits ?? e.amountSubunits);
           e.payerUserId = String(body.payerUserId ?? e.payerUserId);

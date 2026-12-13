@@ -13,7 +13,7 @@
   import Avatar from '../../components/Avatar.svelte';
   import Icon from '../../components/Icon.svelte';
   import { money, shortDate } from '../../lib/format.ts';
-  import { category } from '../../lib/category.ts';
+  import { category, CATEGORY_LIST } from '../../lib/category.ts';
   import type { GroupStore } from '../../lib/group.svelte.ts';
   import type { ExpenseState, GroupExpense, GroupPayment } from '../../lib/api.ts';
   import type { Debt } from '../../lib/money/balances.ts';
@@ -34,9 +34,11 @@
     afterHero?: Snippet;
     /** The top bar's trailing slot: a one-time bill's "Viewing as" pill. */
     topAction?: Snippet;
+    /** Opened from this bill's own claim page: "Change your items" goes back there instead of linking. */
+    onitems?: () => void;
   }
 
-  const { store, expense, onclose, onsaved, standalone = false, footer, afterHero, topAction }: Props = $props();
+  const { store, expense, onclose, onsaved, standalone = false, footer, afterHero, topAction, onitems }: Props = $props();
 
   let editing = $state(false);
   let paying = $state(false);
@@ -115,7 +117,7 @@
     receiving = { debtorUserId: userId, creditorUserId: store.me, currency: expense.currency, amountSubunits: remainingSubunits };
   }
 
-  const editable = $derived(!store.view?.readOnly && (expense.splitMode === 'EVEN' || expense.splitMode === 'EXACT' || expense.splitMode === 'PERCENT'));
+  const editable = $derived(!store.view?.readOnly && ['EVEN', 'EXACT', 'PERCENT', 'ITEMIZED'].includes(expense.splitMode));
   const edits = $derived(store.editsFor(expense.id));
   const token = $derived(store.billToken(expense));
 
@@ -131,6 +133,16 @@
       parts.push(`changed the total from ${money(before.amount, expense.currency)} to ${money(after.amount, expense.currency)}`);
     }
     if (before.payer !== after.payer) parts.push(`set ${store.name(after.payer)} as the payer`);
+    if (after.date !== undefined && before.date !== after.date) parts.push(`moved it to ${shortDate(after.date)}`);
+    if (after.category !== undefined && before.category !== after.category) {
+      parts.push(`filed it under ${CATEGORY_LIST.find((c) => c.id === after.category)?.label ?? 'another category'}`);
+    }
+    if (after.tax !== undefined && before.tax !== after.tax) {
+      parts.push(`changed the tax to ${money(after.tax, expense.currency)}`);
+    }
+    if (after.tip !== undefined && before.tip !== after.tip) {
+      parts.push(`changed the tip to ${money(after.tip, expense.currency)}`);
+    }
     const was = new Set(before.shares.map((s) => s.user_id));
     const now = new Set(after.shares.map((s) => s.user_id));
     const added = [...now].filter((u) => !was.has(u)).map((u) => store.name(u));
@@ -218,7 +230,11 @@
     {#if afterHero}{@render afterHero()}{/if}
 
     {#if expense.splitMode === 'ITEMIZED'}
-      {#if token}
+      {#if onitems}
+        <button type="button" class="btn btn--tonal" style="margin-top:12px" onclick={onitems}>
+          <Icon name="receipt" size={18} />{expense.iClaimed ? 'Change your items' : 'Pick your items'}
+        </button>
+      {:else if token}
         <a class="btn btn--tonal" style="margin-top:12px;text-decoration:none" href={`/b/${token}`}>
           <Icon name="receipt" size={18} />{expense.iClaimed ? 'Change your items' : 'Pick your items'}
         </a>

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -193,9 +195,14 @@ fun BillReviewScreen(
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().topHairline(c.border).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Clear the gesture/nav bar, then a further 16dp, so the CTA never sits on the home handle.
+        Column(
+            Modifier.fillMaxWidth().topHairline(c.border).navigationBarsPadding().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             if (state.complete) {
-                EvButton("Finish splitting", onFinish, loading = busy)
+                // An outer height wins over EvButton's own 40/50dp: the single closing CTA gets a larger target.
+                EvButton("Finish splitting", onFinish, modifier = Modifier.height(56.dp), loading = busy)
             } else {
                 Column {
                     Text("Picked all of yours?", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)

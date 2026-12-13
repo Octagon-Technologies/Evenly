@@ -108,7 +108,7 @@ export const ARTICLES: HelpArticle[] = [
       {
         heading: 'Let everyone pick their own items',
         body: [
-          'Open the expense and tap **Let friends pick their items**. Friends scan the QR code or open the link in their browser and tap what they had. They do not need the app. See [How do I share a group or a bill with someone who doesn\'t have Evenly?](/help/share-with-someone-without-the-app).',
+          'Open the expense and tap **Share link and QR Code**. Friends scan the QR code or open the link in their browser and tap what they had. They do not need the app. See [How do I share a group or a bill with someone who doesn\'t have Evenly?](/help/share-with-someone-without-the-app).',
         ],
       },
     ],
@@ -137,7 +137,7 @@ export const ARTICLES: HelpArticle[] = [
         heading: 'Share one bill',
         steps: [
           'Open the expense.',
-          'Tap **Let friends pick their items** for a bill split by item, or **Share the link** for a one-time split.',
+          'Tap **Share link and QR Code** for a bill split by item, or **Share the link** for a one-time split.',
           'Tap **Share the link** and send it, or let friends scan the QR code on your screen.',
           'Friends open the bill in their browser and tap their name to pick their items or see their share.',
         ],

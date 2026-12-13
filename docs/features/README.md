@@ -38,3 +38,4 @@ Precedence is unchanged: the nearest `AGENTS.md` > root `AGENTS.md` > `design/` 
 | "Where are my books?" after sign-up (W9) | Future, not scheduled | [claim-your-books.md](claim-your-books.md) |
 | Membership, payment-handle + receipt-storage hardening (audit 1–3) | Live on server; app change in PR | [membership-and-storage-hardening.md](membership-and-storage-hardening.md) |
 | Payment handle ask after you pay (replaces onboarding step) | Built | [payment-handle-ask.md](payment-handle-ask.md) |
+| Edit expense from the web claim page | DB + web-claim live 2026-12-13; web not deployed | [web-claim-edit-expense.md](web-claim-edit-expense.md) |

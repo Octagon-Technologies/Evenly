@@ -20,6 +20,9 @@ declare
   v_ids text[];
   v_share_alice text;
   v_edit text;
+  v_edit2 text;
+  v_edit3 text;
+  v_sv bigint;
   request_id uuid := gen_random_uuid();
   payment_id text;
   now_ms bigint := 1800000000000;
@@ -145,9 +148,6 @@ begin
     execute 'select count(*) from _pushes where p->''onlyUserIds'' ? $1' into v using joe;
     if v = 0 then raise exception 'edit: payer not notified'; end if;
   end if;
-  -- Editing an itemized bill here is refused; it is edited line by line on its own link.
-  res := public.apply_web_expense_edit(e3, g, bob, 1, 'x', null, null, null, null, now_ms + 3);
-  if res->>'reason' <> 'UNSUPPORTED' then raise exception 'itemized edit: %', res; end if;
 
   -- 6. Undo restores the exact old split, Bob's old row included, and only once.
   res := public.undo_web_expense_edit(v_edit, g, joe, now_ms + 4);
@@ -229,6 +229,83 @@ begin
   if (select (s->>'percent')::numeric from jsonb_array_elements(res->'expenses') x,
         jsonb_array_elements(x->'shares') s where x->>'id' = e5 and s->>'userId' = alice) <> 50 then
     raise exception 'snapshot: no percent';
+  end if;
+
+  -- 11. Itemized details (docs/features/web-claim-edit-expense.md): title, date and category land with no
+  -- split_version bump; amount, split and people stay refused.
+  select split_version into v_sv from public.expenses where id = e3;
+  res := public.apply_web_expense_edit(e3, g, bob, null, 'Ramen night', null, null, null, null, now_ms + 30,
+    jsonb_build_object('date', '2026-11-04', 'category', 'drinks'));
+  if not (res->>'ok')::boolean then raise exception 'itemized details: %', res; end if;
+  v_edit := res->>'edit_id';
+  if (select title || '|' || expense_date || '|' || category_id from public.expenses where id = e3) <> 'Ramen night|2026-11-04|drinks' then
+    raise exception 'itemized details not written';
+  end if;
+  if (select split_version from public.expenses where id = e3) <> v_sv then raise exception 'itemized details bumped split_version'; end if;
+  res := public.apply_web_expense_edit(e3, g, bob, v_sv, null, 5000, null, null, null, now_ms + 31);
+  if res->>'reason' is distinct from 'UNSUPPORTED' then raise exception 'itemized amount: %', res; end if;
+  res := public.apply_web_expense_edit(e3, g, bob, v_sv, null, null, null, 'EVEN', null, now_ms + 31);
+  if res->>'reason' is distinct from 'UNSUPPORTED' then raise exception 'itemized split mode: %', res; end if;
+  res := public.apply_web_expense_edit(e3, g, bob, null, null, null, null, null, null, now_ms + 31, jsonb_build_object('date', 'tomorrow'));
+  if res->>'reason' is distinct from 'INVALID' then raise exception 'bad date: %', res; end if;
+
+  -- Tax and tip are itemized only; date and category work on an even split too (they used to be dropped).
+  select split_version into v from public.expenses where id = e1;
+  res := public.apply_web_expense_edit(e1, g, bob, v, null, null, null, null, null, now_ms + 32, jsonb_build_object('tax', 100));
+  if res->>'reason' is distinct from 'UNSUPPORTED' then raise exception 'tax on even: %', res; end if;
+  res := public.apply_web_expense_edit(e1, g, bob, null, null, null, null, null, null, now_ms + 32,
+    jsonb_build_object('date', '2026-10-30', 'category', 'food'));
+  if not (res->>'ok')::boolean or (select expense_date || '|' || category_id from public.expenses where id = e1) <> '2026-10-30|food' then
+    raise exception 'date on even: %', res;
+  end if;
+
+  -- Tax and tip re-price the total (lines 3101) and advance split_version; a stale base is refused.
+  res := public.apply_web_expense_edit(e3, g, bob, v_sv - 1, null, null, null, null, null, now_ms + 33, jsonb_build_object('tax', 250));
+  if res->>'reason' is distinct from 'STALE' then raise exception 'itemized stale tax: %', res; end if;
+  res := public.apply_web_expense_edit(e3, g, bob, v_sv, null, null, null, null, null, now_ms + 33,
+    jsonb_build_object('tax', 250, 'tip', 500));
+  if not (res->>'ok')::boolean then raise exception 'itemized tax: %', res; end if;
+  v_edit2 := res->>'edit_id';
+  if (select amount_subunits from public.expenses where id = e3) <> 3851 then raise exception 'itemized reprice'; end if;
+  if (select split_version from public.expenses where id = e3) <> v_sv + 1 then raise exception 'itemized tax: no split bump'; end if;
+
+  -- The payer must be on the bill. With a payment recorded the change is still accepted (owner,
+  -- 2026-12-13), and the payment is left as it was. Shares stand in for the app's re-derived ones.
+  res := public.apply_web_expense_edit(e3, g, bob, v_sv + 1, null, null, bob, null, null, now_ms + 34);
+  if res->>'reason' is distinct from 'NOT_A_MEMBER' then raise exception 'payer off the bill: %', res; end if;
+  insert into public.shares (id, expense_id, user_id, share_owed_subunits, remaining_subunits, created_at, updated_at) values
+    ('s-e3-alice-' || e3, e3, alice, 1500, 1500, now_ms, now_ms), ('s-e3-joe-' || e3, e3, joe, 2351, 2351, now_ms, now_ms);
+  res := public.record_web_group_payment(g, alice, joe, 'USD', 500, null, now_ms + 34, e3);
+  if not (res->>'ok')::boolean then raise exception 'itemized payment: %', res; end if;
+  payment_id := res->>'settlement_id';
+  res := public.apply_web_expense_edit(e3, g, bob, v_sv + 1, null, null, alice, null, null, now_ms + 35);
+  if not (res->>'ok')::boolean or (select payer_user_id from public.expenses where id = e3) <> alice then
+    raise exception 'itemized payer after a payment: %', res;
+  end if;
+  v_edit3 := res->>'edit_id';
+  if (select deleted_at from public.settlements where id = payment_id) is not null then raise exception 'payer change touched the payment'; end if;
+
+  -- Undo restores the payer but never the shares: Alice's share moved after the edit (a claim, re-derived by
+  -- the app) and must survive.
+  update public.shares set share_owed_subunits = 1600 where id = 's-e3-alice-' || e3;
+  res := public.undo_web_expense_edit(v_edit3, g, joe, now_ms + 36);
+  if not (res->>'ok')::boolean or (select payer_user_id from public.expenses where id = e3) <> joe then raise exception 'itemized undo payer: %', res; end if;
+  if (select share_owed_subunits from public.shares where id = 's-e3-alice-' || e3) <> 1600 then raise exception 'itemized undo rewrote shares'; end if;
+
+  -- A tax changed again after an edit blocks that edit's undo; undoing the newer one first then works.
+  select split_version into v from public.expenses where id = e3;
+  res := public.apply_web_expense_edit(e3, g, alice, v, null, null, null, null, null, now_ms + 37, jsonb_build_object('tax', 300));
+  res := public.undo_web_expense_edit(v_edit2, g, joe, now_ms + 38);
+  if res->>'reason' is distinct from 'CHANGED_SINCE' then raise exception 'itemized undo over newer tax: %', res; end if;
+  res := public.undo_web_expense_edit((select id from public.web_expense_edits where expense_id = e3 and undone_at is null
+                                        order by created_at desc limit 1), g, joe, now_ms + 39);
+  res := public.undo_web_expense_edit(v_edit2, g, joe, now_ms + 40);
+  if not (res->>'ok')::boolean or (select amount_subunits from public.expenses where id = e3) <> 3101 then
+    raise exception 'itemized undo tax: %', res;
+  end if;
+  res := public.undo_web_expense_edit(v_edit, g, joe, now_ms + 41);
+  if (select title || '|' || expense_date || '|' || coalesce(category_id, '-') from public.expenses where id = e3) <> 'Ramen|2026-11-03|-' then
+    raise exception 'itemized undo details: %', (select title || '|' || expense_date || '|' || coalesce(category_id, '-') from public.expenses where id = e3);
   end if;
 
   raise exception 'WEB GROUP PAGE: ALL PASSED';

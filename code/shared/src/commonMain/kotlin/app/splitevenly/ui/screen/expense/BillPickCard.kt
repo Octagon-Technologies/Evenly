@@ -102,7 +102,7 @@ internal fun BillPickCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
-                Text("Let friends pick their items", color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Share link and QR Code", color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

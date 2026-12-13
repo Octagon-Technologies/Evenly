@@ -100,3 +100,60 @@ export function clearInviteSession(inviteToken: string, groupName: string): void
   s.removeItem(inviteKey(inviteToken));
   s.removeItem(groupKey(groupName));
 }
+
+/** A link this browser holds a session on: what the web home page lists (`screens/home/WebHome.svelte`). */
+export interface JoinedLink {
+  token: string;
+  kind: 'invite' | 'bill';
+  sessionToken: string;
+}
+
+/**
+ * Every invite and bill link this browser has a session on, read straight off the keys above, so a guest who
+ * joined before the home page existed still finds their groups on it. Group-name filings are skipped: they
+ * hold no link to open.
+ */
+export function joinedLinks(): JoinedLink[] {
+  const s = safeStorage();
+  if (!s) return [];
+  const out: JoinedLink[] = [];
+  for (let i = 0; i < s.length; i++) {
+    const key = s.key(i);
+    if (!key?.startsWith(PREFIX)) continue;
+    const rest = key.slice(PREFIX.length);
+    const kind = rest.startsWith('i.') ? 'invite' : rest.startsWith('b.') ? 'bill' : null;
+    const sessionToken = s.getItem(key);
+    if (kind && sessionToken) out.push({ token: rest.slice(2), kind, sessionToken });
+  }
+  return out;
+}
+
+/** Drops one link from this browser, for a home row whose group or bill no longer exists. */
+export function forgetLink(link: Pick<JoinedLink, 'token' | 'kind'>): void {
+  const s = safeStorage();
+  s?.removeItem(link.kind === 'invite' ? inviteKey(link.token) : billKey(link.token));
+  s?.removeItem(`${SEEN_PREFIX}${link.token}`);
+}
+
+const SEEN_PREFIX = 'evenly.web.seen.';
+
+/** What this browser last saw of a link: the group's change version (for the home page's unread dot) and
+ *  its name and emoji, so a row whose group was since deleted can still say which group it was. */
+export interface SeenLink {
+  version: number | null;
+  name: string;
+  emoji: string;
+}
+
+export function seenLink(token: string): SeenLink | null {
+  try {
+    const raw = safeStorage()?.getItem(`${SEEN_PREFIX}${token}`);
+    return raw ? (JSON.parse(raw) as SeenLink) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberLink(token: string, seen: SeenLink): void {
+  safeStorage()?.setItem(`${SEEN_PREFIX}${token}`, JSON.stringify(seen));
+}

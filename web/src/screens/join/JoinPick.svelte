@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
    * "Who are you?" on the invite page: the bill flow's recognition grid (spec §2.3), for a group.
+   * It is the page's first screen, so its header also says what the link is (the group and who is in it).
    *
    * Someone may already have added this friend by name. Picking that name keeps their expenses with them;
    * typing it again would make a duplicate person. Only unclaimed placeholders are listed, never account
@@ -21,9 +22,9 @@
       {@const h = store.header}
       <WhoHeader
         title={h.groupName}
-        sub={`${h.memberCount} ${h.memberCount === 1 ? 'person' : 'people'}`}
+        sub={store.whoLine ?? `${h.memberCount} ${h.memberCount === 1 ? 'person' : 'people'}`}
         emoji={h.emoji}
-        hint="Tap your name to join"
+        hint={store.candidates.length > 0 ? 'Tap your name to join' : 'Add your name to join'}
       />
     {/if}
 

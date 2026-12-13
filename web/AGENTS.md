@@ -37,8 +37,17 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
   the web uses `components/Screen.svelte` with the app's top bar.
 - **The phone's Back steps out of a layer, not off the site** (`lib/back.ts`, 2026-12-07). `Sheet`, `Screen`
   and `ImageViewer` each own one history entry while mounted, so a new overlay gets this for free only if it
-  is built from them. Anything else that acts like a screen (the Balances tab, Join's typed-name screen over the list) calls
+  is built from them. Anything else that acts like a screen (the Balances tab) calls
   `openBackLayer` from an `$effect`. Never `pushState` directly: the stack and the entries must stay paired.
+  Flow steps are layers too (2026-12-13): on `/b/` "Who are you?" is the root, and summary → claim list →
+  welcome back (if that led in) → "Who are you?" (`release()`) each step back one (`App.svelte`,
+  `store.claimEntry`); on `/j/` a group joined this visit returns to "Who are you?" via `forget()` (`Join.svelte`).
+  A new step needs the same, and its effect is declared after the step it replaces so the entry is reused.
+  Entries carry the page load that made them; after a reload Back steps past the old load's entries rather
+  than spending presses on them. A returning guest on `/j/` lands on the group with "Your groups"
+  (`screens/home/WebHome.svelte`, mockup `design/web-home-mockup.html`) one Back beneath it; Back from there
+  leaves. It lists every link `session.ts` `joinedLinks()` holds a session on, read live in one `web-claim`
+  `home` call (deploy the function with the bundle), and carries the one other `AppBlock`.
 
 **The bill page (`/b/`) is still one bill, one job.** Spec §9 holds for the claim screens: one bill's
 lines, its claims and its payments, until the link is revoked or the bill is deleted. If you are adding a
@@ -48,7 +57,7 @@ second *claim* screen that is not in `design/web-claim-mockup.html`, stop and re
 (`docs/features/web-group-page.md`, mockup `design/web-group-page-mockup.html`): one person has the app,
 everyone else uses the link. A guest sees the app's group screen: an Expenses tab (Active / All / Settled, as the
 app) and a Balances tab on a bottom bar, their bilateral balances, a "Needs your pick" section for itemized bills that list them, and can
-settle up, edit an EVEN/EXACT/PERCENT expense (applies at once, logged, anyone may undo), add people by name
+settle up, edit an expense (applies at once, logged, anyone may undo; an itemized bill edits only its title, date, category, payer, tax and tip, and its items stay on the claim page), add people by name
 (`group-member-add`, placeholders) and add an expense (evenly, percentage, or typed items; a By-items save
 lands on Finish splitting). As of 2026-11-23 adding can also start from a receipt photo
 (`group-receipt-scan`, which proxies to `extract-receipt` under the service role with guest-only limits:
@@ -151,8 +160,8 @@ the ledger *records*. If they disagree, Kotlin wins and the web is stale by one 
 
 **`/j/:token` is the group invite page, and it joins you to the group** (`marketing/Join.svelte`, state in
 `lib/join.svelte.ts`, screens in `screens/join/`, mockup `design/web-group-join-mockup.html`). Client-only,
-served from the same noindex `app.html` shell as `/b/`, never prerendered. It opens straight on "Who are you?" (`JoinPick`), whose header carries the group's proof (emoji, name,
-who is in it, "no account or download needed"); the separate "You're invited" landing was removed 2026-12-12
+served from the same noindex `app.html` shell as `/b/`, never prerendered. It opens straight on "Who are you?" (`JoinPick`); "Not on the list" opens the "Add your name" sheet (`JoinName`, opened on its own when no names are left; mockup `design/web-join-add-name-sheet.html`). The header carries the group's proof (emoji, name,
+who is in it; the "no account needed" line was dropped 2026-12-13); the separate "You're invited" landing was removed 2026-12-12
 as a second screen asking the same thing. It is the bill flow's identity half and nothing more: "Are any of these you?" or a typed name makes the same placeholder member + group-scoped
 session as a bill does (`web-claim` actions `invite-resolve` / `invite-name` / `invite-claim`), filed under
 the group's name so a later bill link in that group recognises them. Once joined, the same page renders the
@@ -231,9 +240,18 @@ section exists to prevent.
   the app where a deep link exists (`splitevenly://j/<token>` on the invite page, `splitevenly://s/<token>`
   on a quick split), else goes to the store picked
   by user agent (`storeUrl()`, the waitlist while `PRE_LAUNCH`). It sits under the names, never above
-  them, with nothing to dismiss. Everywhere else the old rule still holds: `InstallLine` is a one-line
-  footnote (summary, gone, expired), never a card. Welcome back has no app prompt (removed 2026-12-12). The one-time bill page (`OneTimeBill`)
+  them, with nothing to dismiss. The one other place is the foot of "Your groups" (owner 2026-12-13: "See your
+  groups on any phone, not just this one."). Nowhere else: the `InstallLine` footnote (summary, gone, expired, dead invite)
+  was removed 2026-12-13 as noise that buried the page's real action. Welcome back has no app prompt (removed 2026-12-12). The one-time bill page (`OneTimeBill`)
   has no app prompt at all; its footnote was removed with the same decision.
+
+**The claim summary is direction B of `design/web-claim-summary-directions.html`** (owner, 2026-12-13): a
+blue header with the expense title, the group, what you owe and to whom, then "What you had" with name chips
+(two, then "+N"). "Pay {payer}" opens `PaySheet`: amount (typing anything but the full amount flips to "Part
+of it"), then the payer's app pre-filled via `lib/payLink.ts` (a port of `DeepLinkBuilder.kt`, USD only; keep
+the two in step) and "Did it go through?", or copy-and-confirm for Zelle, or just "I paid" with no app. The claim list's bill card has an "Edit" pill that
+opens `screens/BillDetails.svelte`: the group page's `ExpenseSheet` on this one bill (the bill token works for
+the `group-*` actions), so editing and its change log are the same screen everywhere.
 
 ## Toolchain
 
