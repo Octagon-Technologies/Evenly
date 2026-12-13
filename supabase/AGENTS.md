@@ -693,3 +693,11 @@ leave or removal is a status change. The full production data-safety
 ruleset (audit log, soft-delete cascade, PITR, irreversible
 -operation headers) lives in the client-side `data/AGENTS.md`; it is gated on the app going live, but Rule 2
 above applies now.
+
+### Itemized payable shares
+
+Changes to lines, claims, portions, participants and extras derive the payment ceiling in
+`private.refresh_itemized_shares`. Preserve paid IDs when updating a split. Inconsistent headers or
+overclaims withhold the ceiling until corrected. Keep `private.itemized_split` aligned with BillSplit.kt
+and run both itemized SQL suites when changing either implementation. See the read-only review query
+in rollouts before enabling payments for older, untouched bills.
