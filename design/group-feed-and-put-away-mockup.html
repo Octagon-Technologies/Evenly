@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Group feed + Put away redesign</title>
+<style>
+  :root{--page:#fff;--surface:#F6F8FB;--border:#E6EAF0;--borderS:#D6DCE6;--ink:#0B1220;--ink2:#5B6577;--ink3:#9AA3B2;
+    --blue:#2563EB;--tint:#EFF4FF;--tint2:#DBE6FF;--green:#16A34A;--gtint:#E7F4EC;--credit:#C2410C;--red:#E0686B;--rtint:#FDEEED}
+  *{box-sizing:border-box;margin:0}
+  body{font-family:"IBM Plex Sans",-apple-system,system-ui,sans-serif;background:#e9edf3;color:var(--ink);padding:28px}
+  h1{font-size:22px;margin-bottom:4px} h2{font-size:18px;margin:36px 0 6px} p.lead{color:var(--ink2);font-size:14px;max-width:880px;line-height:1.5}
+  .row{display:flex;gap:28px;flex-wrap:wrap;margin-top:16px;align-items:flex-start}
+  .opt{width:360px} .opt h3{font-size:14px;margin-bottom:4px} .opt .why{font-size:12.5px;color:var(--ink2);line-height:1.45;margin-bottom:10px;min-height:54px}
+  .phone{width:360px;height:700px;border-radius:36px;background:var(--page);border:8px solid #111;overflow:hidden;position:relative;display:flex;flex-direction:column}
+  .phone.surf{background:var(--surface)}
+  .status{height:34px;flex:none}
+  .top{display:flex;align-items:center;gap:10px;padding:6px 16px 10px;flex:none}
+  .top .t{font-weight:700;font-size:18px;flex:1}
+  .ic{width:22px;height:22px;color:var(--ink)}
+  .scroll{flex:1;overflow:auto;padding-bottom:20px}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+  .members{margin:0 16px 10px;border:1px solid var(--border);border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:10px;background:var(--page)}
+  .av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--surface);border:1px solid var(--border);color:var(--ink2)}
+  .av.me{background:var(--blue);color:#fff;border:none}
+  .seg{margin:0 16px 12px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:3px;display:flex;font-size:13.5px;font-weight:600}
+  .surf .seg{background:#EDF1F6}
+  .seg span{flex:1;text-align:center;padding:7px;color:var(--ink2)} .seg span.on{background:var(--page);color:var(--ink);border-radius:9px;box-shadow:0 1px 2px #0001}
+  .sec{display:flex;align-items:center;gap:8px;padding:6px 16px 8px;font-size:14px;font-weight:600}
+  .sec .n{font-size:12px;background:var(--borderS);border-radius:6px;padding:1px 7px}
+  .sec .grow{flex:1}
+  /* pick cards */
+  .pick{margin:0 16px 8px;border:1px solid var(--tint2);background:var(--page);border-radius:14px;padding:12px 12px 12px 14px;display:flex;align-items:center;gap:12px}
+  .pick .tile{width:40px;height:40px;border-radius:11px;background:var(--tint);display:grid;place-items:center;color:var(--blue);flex:none}
+  .pick .b{flex:1;min-width:0} .pick .ti{font-weight:600;font-size:15px}
+  .pick .pr{font-size:12.5px;color:var(--ink2);margin-top:3px;display:flex;align-items:center;gap:8px}
+  .bar{height:4px;border-radius:2px;background:var(--tint2);width:54px;overflow:hidden;flex:none} .bar i{display:block;height:100%;background:var(--blue)}
+  .btn{background:var(--blue);color:#fff;font-size:12.5px;font-weight:600;border-radius:999px;padding:7px 12px;white-space:nowrap}
+  .btn.ghost{background:var(--tint);color:var(--blue)}
+  .rail{display:flex;gap:10px;overflow:auto;padding:0 16px 10px}
+  .rail .pick{margin:0;flex:none;width:250px;flex-direction:column;align-items:stretch;gap:10px}
+  .rail .pick .hd{display:flex;gap:10px;align-items:center}
+  /* expense rows */
+  .day{padding:14px 20px 6px;font-size:13px;font-weight:600;color:var(--ink2);display:flex}
+  .day .tot{margin-left:auto;font-weight:500;color:var(--ink3)}
+  .exp{margin:0 16px 8px;background:var(--page);border:1px solid var(--border);border-radius:16px;padding:14px;display:flex;align-items:center;gap:12px;position:relative;overflow:hidden}
+  .exp.inv::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--blue)}
+  .exp .tile{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;flex:none;font-size:20px}
+  .exp .b{flex:1;min-width:0} .exp .ti{font-weight:600;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .exp .su{font-size:13px;color:var(--ink2);margin-top:3px;display:flex;align-items:center;gap:6px}
+  .xs{width:18px;height:18px;border-radius:50%;font-size:9px;font-weight:700;display:grid;place-items:center;background:var(--surface);border:1px solid var(--border);color:var(--ink2)}
+  .xs.me{background:var(--blue);color:#fff;border:none}
+  .st{text-align:right} .st .l{font-size:11px;font-weight:600} .st .a{font-size:15.5px;font-weight:600}
+  .owed{color:var(--green)}
+  .chev{color:var(--ink3);font-size:18px}
+  .group{margin:0 16px 4px;background:var(--page);border:1px solid var(--border);border-radius:16px;overflow:hidden}
+  .group .exp{margin:0;border:none;border-radius:0}
+  .group .exp+.exp{border-top:1px solid var(--border)}
+  .fab{position:absolute;right:16px;bottom:72px;width:56px;height:56px;border-radius:18px;background:var(--blue);color:#fff;display:grid;place-items:center;font-size:28px;box-shadow:0 6px 16px #2563eb55}
+  .nav{flex:none;height:60px;border-top:1px solid var(--border);display:flex;justify-content:space-around;align-items:center;font-size:11.5px;color:var(--ink2);background:var(--page)}
+  .nav b{color:var(--blue)}
+  /* put away */
+  .pa-h{padding:8px 20px 4px;font-size:14px;font-weight:600;display:flex;align-items:baseline;gap:8px}
+  .pa-h .c{color:var(--ink3);font-weight:500;font-size:13px}
+  .pa-hint{padding:0 20px 8px;font-size:12.5px;color:var(--ink2);line-height:1.4}
+  .card{margin:0 16px;background:var(--page);border:1px solid var(--border);border-radius:16px;overflow:hidden}
+  .pr-row{display:flex;align-items:center;gap:12px;padding:12px 14px}
+  .pr-row+.pr-row{border-top:1px solid var(--border)}
+  .pr-row .tile{width:42px;height:42px;border-radius:12px;background:var(--surface);display:grid;place-items:center;font-size:21px;flex:none}
+  .pr-row .tile.live{background:var(--tint)}
+  .pr-row .b{flex:1;min-width:0} .pr-row .ti{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pr-row .su{font-size:12.5px;color:var(--ink2);margin-top:2px}
+  .pr-row .su.urg{color:var(--credit);font-weight:600}
+  .chip{font-size:12.5px;font-weight:600;border-radius:8px;padding:6px 10px;white-space:nowrap}
+  .chip.blue{background:var(--tint);color:var(--blue)} .chip.green{color:var(--green);padding:6px 2px}
+  .more{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--ink2);font-size:18px;flex:none}
+  .gap24{height:24px}
+  .acc{margin:0 16px 10px;background:var(--page);border:1px solid var(--border);border-radius:16px;overflow:hidden}
+  .acc .hd{display:flex;align-items:center;gap:8px;padding:13px 16px;font-weight:600;font-size:15px}
+  .acc .hd .c{color:var(--ink3);font-weight:500;font-size:13px} .acc .hd .grow{flex:1}
+  .acc .pr-row{border-top:1px solid var(--border)}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:var(--page);border-radius:24px 24px 0 0;padding:10px 20px 22px;box-shadow:0 -8px 30px #0002}
+  .dim{position:absolute;inset:0;background:#0b122055}
+  .handle{width:36px;height:5px;border-radius:3px;background:var(--borderS);margin:0 auto 14px}
+  .sheet h4{font-size:18px;margin-bottom:8px} .sheet p{font-size:14px;color:var(--ink2);line-height:1.45;margin-bottom:16px}
+  .sbtn{display:block;text-align:center;border-radius:14px;padding:14px;font-weight:600;font-size:15.5px;margin-top:8px}
+  .sbtn.danger{background:var(--red);color:#fff} .sbtn.plain{background:var(--surface);color:var(--ink)}
+  .menu{position:absolute;right:28px;width:190px;background:var(--page);border:1px solid var(--border);border-radius:14px;box-shadow:0 10px 30px #0b122026;overflow:hidden;font-size:14.5px}
+  .menu div{padding:12px 14px} .menu div+div{border-top:1px solid var(--border)} .menu .d{color:var(--red)}
+  .note{margin-top:10px;font-size:12px;color:var(--ink2);line-height:1.45;background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px}
+  .note b{color:var(--ink)}
+  .flag{max-width:880px;margin-top:14px;background:#FFF7ED;border:1px solid #FED7AA;border-radius:12px;padding:12px 14px;font-size:13.5px;line-height:1.5}
+</style>
+</head>
+<body>
+<h1>Group feed and Put away, redesign options</h1>
+<p class="lead">Three changes: "Needs your pick" as one card per bill, the date bands and thin expense cards, and the Put away screen. Each block shows options side by side with my pick marked ★.</p>
+
+<!-- ───────────────────────── 1. Needs your pick ───────────────────────── -->
+<h2>1 · Needs your pick</h2>
+<p class="lead">Dropped: the "3 items have no one yet. Any yours?" line and the all-caps "0 OF 3 ITEMS PICKED" eyebrow. Progress becomes sentence-case text next to a short bar, under the title, where the eye already is.</p>
+<div class="row">
+  <div class="opt">
+    <h3>P1 ★ Stacked cards, section label above</h3>
+    <div class="why">A plain section label with a count, then one card per bill. Each card has a receipt tile, the title, "1 of 3 picked" with a bar, and the Pick button. No tinted header strip and no collapse. Three bills are three cards, so the section stays short.</div>
+    <div class="phone">
+      <div class="status"></div>
+      <div class="top"><span class="ic">←</span><span class="t">Dinner crew 🍜</span><span class="ic">⌕</span><span class="ic">⚙</span></div>
+      <div class="members"><span class="av me">C</span><span class="av">A</span><span class="av">B</span><b style="flex:1;font-size:15px">3 members</b><span class="chip blue">＋ Add</span></div>
+      <div class="sec"><span class="grow">Needs your pick</span><span class="n">3</span></div>
+      <div class="pick"><div class="tile">🧾</div><div class="b"><div class="ti">Taco night</div><div class="pr"><span class="bar"><i style="width:33%"></i></span>1 of 3 picked</div></div><span class="btn">Pick</span></div>
+      <div class="pick"><div class="tile">🧾</div><div class="b"><div class="ti">Costco run</div><div class="pr"><span class="bar"><i style="width:0"></i></span>0 of 8 picked</div></div><span class="btn">Pick</span></div>
+      <div class="pick"><div class="tile">🧾</div><div class="b"><div class="ti">Sushi Sato</div><div class="pr"><span class="bar"><i style="width:60%"></i></span>3 of 5 picked</div></div><span class="btn">Pick</span></div>
+      <div class="seg" style="margin-top:8px"><span class="on">Active</span><span>All</span><span>Settled</span></div>
+      <div class="nav"><b>Expenses</b><span>Balances</span><span>Overview</span></div>
+    </div>
+  </div>
+  <div class="opt">
+    <h3>P2 Horizontal rail</h3>
+    <div class="why">The same cards sideways. The feed starts higher however many bills wait, but the third card hides off-screen, and a sideways scroll is easy to miss for a first-timer.</div>
+    <div class="phone">
+      <div class="status"></div>
+      <div class="top"><span class="ic">←</span><span class="t">Dinner crew 🍜</span><span class="ic">⌕</span><span class="ic">⚙</span></div>
+      <div class="members"><span class="av me">C</span><span class="av">A</span><span class="av">B</span><b style="flex:1;font-size:15px">3 members</b><span class="chip blue">＋ Add</span></div>
+      <div class="sec"><span class="grow">Needs your pick</span><span class="n">3</span></div>
+      <div class="rail">
+        <div class="pick"><div class="hd"><div class="tile">🧾</div><div class="b"><div class="ti">Taco night</div><div class="pr"><span class="bar"><i style="width:33%"></i></span>1 of 3 picked</div></div></div><span class="btn" style="text-align:center">Pick your items</span></div>
+        <div class="pick"><div class="hd"><div class="tile">🧾</div><div class="b"><div class="ti">Costco run</div><div class="pr"><span class="bar"><i style="width:0"></i></span>0 of 8 picked</div></div></div><span class="btn" style="text-align:center">Pick your items</span></div>
+      </div>
+      <div class="seg"><span class="on">Active</span><span>All</span><span>Settled</span></div>
+      <div class="nav" style="margin-top:auto"><b>Expenses</b><span>Balances</span><span>Overview</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────────────── 2. Feed ───────────────────────── -->
+<h2>2 · Date strips and expense cards</h2>
+<p class="lead">Why it looks banded today: the list sits on white, each day label paints its own grey <code>surface</code> strip, and the cards are white on white with a 1dp border. That gives grey / white / grey bands and flat, thin cards. All three options put the whole feed on the grey surface and give the date label no fill. The cards get 14dp of padding, a 44dp tile and 16dp corners.</p>
+<div class="row">
+  <div class="opt">
+    <h3>F1 ★ Grey page, floating white cards</h3>
+    <div class="why">The surface runs edge to edge, the date is a quiet label with no band, and each expense is a white card that stands off the grey. This is the smallest change and matches Home, which already floats cards on a page.</div>
+    <div class="phone surf">
+      <div class="status"></div>
+      <div class="top"><span class="ic">←</span><span class="t">Dinner crew 🍜</span><span class="ic">⌕</span><span class="ic">⚙</span></div>
+      <div class="seg"><span class="on">Active</span><span>All</span><span>Settled</span></div>
+      <div class="scroll">
+        <div class="day">Sun, Dec 6</div>
+        <div class="exp inv"><div class="tile" style="background:#FEF3E2">🍕</div><div class="b"><div class="ti">Pizza Palace</div><div class="su"><span class="xs me">C</span>You paid · $48.00</div></div><div class="st owed"><div class="l">you're owed</div><div class="a mono">$32.00</div></div><span class="chev">›</span></div>
+        <div class="exp"><div class="tile" style="background:#E8F1FE">🚕</div><div class="b"><div class="ti">Uber home</div><div class="su"><span class="xs">A</span>Alex paid · $18.40</div></div><div class="st"><div class="a mono" style="color:var(--ink2);font-weight:400;font-size:14px">$18.40</div></div><span class="chev">›</span></div>
+        <div class="day">Sat, Dec 5</div>
+        <div class="exp inv"><div class="tile" style="background:#EEF7EC">🛒</div><div class="b"><div class="ti">Groceries</div><div class="su"><span class="xs">B</span>Blair paid · $64.10</div></div><div class="st"><div class="l">you owe</div><div class="a mono">$21.37</div></div><span class="chev">›</span></div>
+        <div class="exp inv"><div class="tile" style="background:#F3EDFE">🎬</div><div class="b"><div class="ti">Movie tickets</div><div class="su"><span class="xs me">C</span>You paid · $36.00</div></div><div class="st owed"><div class="l">you're owed</div><div class="a mono">$24.00</div></div><span class="chev">›</span></div>
+      </div>
+      <div class="fab">＋</div>
+      <div class="nav"><b>Expenses</b><span>Balances</span><span>Overview</span></div>
+    </div>
+  </div>
+  <div class="opt">
+    <h3>F2 One card per day</h3>
+    <div class="why">A day's expenses share one white card with hairlines between them, like iOS Settings. Denser, and the day reads as a unit. The long-press menu and the "you're on it" strip then sit on a row instead of a whole card.</div>
+    <div class="phone surf">
+      <div class="status"></div>
+      <div class="top"><span class="ic">←</span><span class="t">Dinner crew 🍜</span><span class="ic">⌕</span><span class="ic">⚙</span></div>
+      <div class="seg"><span class="on">Active</span><span>All</span><span>Settled</span></div>
+      <div class="scroll">
+        <div class="day">Sun, Dec 6</div>
+        <div class="group">
+          <div class="exp inv"><div class="tile" style="background:#FEF3E2">🍕</div><div class="b"><div class="ti">Pizza Palace</div><div class="su"><span class="xs me">C</span>You paid · $48.00</div></div><div class="st owed"><div class="l">you're owed</div><div class="a mono">$32.00</div></div><span class="chev">›</span></div>
+          <div class="exp"><div class="tile" style="background:#E8F1FE">🚕</div><div class="b"><div class="ti">Uber home</div><div class="su"><span class="xs">A</span>Alex paid · $18.40</div></div><div class="st"><div class="a mono" style="color:var(--ink2);font-weight:400;font-size:14px">$18.40</div></div><span class="chev">›</span></div>
+        </div>
+        <div class="day">Sat, Dec 5</div>
+        <div class="group">
+          <div class="exp inv"><div class="tile" style="background:#EEF7EC">🛒</div><div class="b"><div class="ti">Groceries</div><div class="su"><span class="xs">B</span>Blair paid · $64.10</div></div><div class="st"><div class="l">you owe</div><div class="a mono">$21.37</div></div><span class="chev">›</span></div>
+          <div class="exp inv"><div class="tile" style="background:#F3EDFE">🎬</div><div class="b"><div class="ti">Movie tickets</div><div class="su"><span class="xs me">C</span>You paid · $36.00</div></div><div class="st owed"><div class="l">you're owed</div><div class="a mono">$24.00</div></div><span class="chev">›</span></div>
+        </div>
+      </div>
+      <div class="fab">＋</div>
+      <div class="nav"><b>Expenses</b><span>Balances</span><span>Overview</span></div>
+    </div>
+  </div>
+  <div class="opt">
+    <h3>F3 F1 plus the day's total</h3>
+    <div class="why">As F1, with the day's total in quiet mono on the right of the date. It gives the label a job, but it's a number nobody asked for next to the "you owe" amounts that matter. Shown for comparison only.</div>
+    <div class="phone surf">
+      <div class="status"></div>
+      <div class="top"><span class="ic">←</span><span class="t">Dinner crew 🍜</span><span class="ic">⌕</span><span class="ic">⚙</span></div>
+      <div class="seg"><span class="on">Active</span><span>All</span><span>Settled</span></div>
+      <div class="scroll">
+        <div class="day">Sun, Dec 6<span class="tot mono">$66.40</span></div>
+        <div class="exp inv"><div class="tile" style="background:#FEF3E2">🍕</div><div class="b"><div class="ti">Pizza Palace</div><div class="su"><span class="xs me">C</span>You paid · $48.00</div></div><div class="st owed"><div class="l">you're owed</div><div class="a mono">$32.00</div></div><span class="chev">›</span></div>
+        <div class="exp"><div class="tile" style="background:#E8F1FE">🚕</div><div class="b"><div class="ti">Uber home</div><div class="su"><span class="xs">A</span>Alex paid · $18.40</div></div><div class="st"><div class="a mono" style="color:var(--ink2);font-weight:400;font-size:14px">$18.40</div></div><span class="chev">›</span></div>
+        <div class="day">Sat, Dec 5<span class="tot mono">$100.10</span></div>
+        <div class="exp inv"><div class="tile" style="background:#EEF7EC">🛒</div><div class="b"><div class="ti">Groceries</div><div class="su"><span class="xs">B</span>Blair paid · $64.10</div></div><div class="st"><div class="l">you owe</div><div class="a mono">$21.37</div></div><span class="chev">›</span></div>
+      </div>
+      <div class="fab">＋</div>
+      <div class="nav"><b>Expenses</b><span>Balances</span><span>Overview</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────────────── 3. Put away ───────────────────────── -->
+<h2>3 · Put away</h2>
+<p class="lead">No icons on the section titles. While everything fits, both sections show open, each card sized to its rows, with 24dp between them. When the two lists together would overflow the screen (measured, with a 96dp margin), they turn into the existing accordion, minus the icons. A deleted group's row gets Restore plus a ⋯ menu, and "Delete now" sits in that menu, so a stray tap on the row can't wipe anything.</p>
+<div class="row">
+  <div class="opt">
+    <h3>PA1 ★ Fits: inline, Archived right under</h3>
+    <div class="why">Recently deleted comes first because it's the one with a clock. Each list has its title, a one-line hint and its own card. Restore stays the visible action; ⋯ holds "Delete now".</div>
+    <div class="phone surf">
+      <div class="status"></div>
+      <div class="top"><span class="ic">←</span><span class="t">Put away</span></div>
+      <div class="scroll">
+        <div class="pa-h">Recently deleted <span class="c">2</span></div>
+        <div class="pa-hint">Deleted for everyone. Anyone in it can restore it within 30 days.</div>
+        <div class="card">
+          <div class="pr-row"><div class="tile">🏝️</div><div class="b"><div class="ti">Tulum Trip</div><div class="su">Deleted by Andrew · 27 days left</div></div><span class="chip blue">Restore</span><span class="more">⋯</span></div>
+          <div class="pr-row"><div class="tile">🏠</div><div class="b"><div class="ti">Apartment 4B</div><div class="su urg">Deleted by you · 3 days left</div></div><span class="chip blue">Restore</span><span class="more">⋯</span></div>
+        </div>
+        <div class="gap24"></div>
+        <div class="pa-h">Archived <span class="c">2</span></div>
+        <div class="pa-hint">Hidden from your list only. You still get notified about changes.</div>
+        <div class="card">
+          <div class="pr-row"><div class="tile live">⛷️</div><div class="b"><div class="ti">Ski weekend</div><div class="su">4 members · Jan 12</div></div><span class="chip blue">Unarchive</span></div>
+          <div class="pr-row"><div class="tile live">🧾</div><div class="b"><div class="ti">Brunch at Lula</div><div class="su">Nov 30</div></div><span class="chip green">Settled</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="opt">
+    <h3>PA2 Overflow: accordion, no icons</h3>
+    <div class="why">Only once the lists wouldn't fit. Same behaviour as today, one section open at a time, with the icons removed and the counts kept.</div>
+    <div class="phone surf">
+      <div class="status"></div>
+      <div class="top"><span class="ic">←</span><span class="t">Put away</span></div>
+      <div class="scroll">
+        <div class="acc"><div class="hd"><span class="grow">Recently deleted</span><span class="c">9</span><span class="chev" style="transform:rotate(90deg)">›</span></div>
+          <div class="pa-hint" style="padding:0 16px 8px">Deleted for everyone. Anyone in it can restore it within 30 days.</div>
+          <div class="pr-row"><div class="tile">🏝️</div><div class="b"><div class="ti">Tulum Trip</div><div class="su">Deleted by Andrew · 27 days left</div></div><span class="chip blue">Restore</span><span class="more">⋯</span></div>
+          <div class="pr-row"><div class="tile">🏠</div><div class="b"><div class="ti">Apartment 4B</div><div class="su urg">Deleted by you · 3 days left</div></div><span class="chip blue">Restore</span><span class="more">⋯</span></div>
+          <div class="pr-row"><div class="tile">🎉</div><div class="b"><div class="ti">Ana's 30th</div><div class="su">Deleted by Ana · 21 days left</div></div><span class="chip blue">Restore</span><span class="more">⋯</span></div>
+          <div class="pr-row"><div class="tile">🍜</div><div class="b"><div class="ti">Ramen club</div><div class="su">Deleted by you · 19 days left</div></div><span class="chip blue">Restore</span><span class="more">⋯</span></div>
+          <div class="pr-row"><div class="tile">⚽</div><div class="b"><div class="ti">Sunday league</div><div class="su">Deleted by Ben · 12 days left</div></div><span class="chip blue">Restore</span><span class="more">⋯</span></div>
+        </div>
+        <div class="acc"><div class="hd"><span class="grow">Archived</span><span class="c">14</span><span class="chev">›</span></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="opt">
+    <h3>PA3 "Delete now": menu, then confirm</h3>
+    <div class="why">⋯ opens Restore / Delete now. The confirm sheet is a dimmed sheet with the destructive button in red and Cancel below it. The wording depends on the open question below.</div>
+    <div class="phone surf">
+      <div class="status"></div>
+      <div class="top"><span class="ic">←</span><span class="t">Put away</span></div>
+      <div class="scroll">
+        <div class="pa-h">Recently deleted <span class="c">2</span></div>
+        <div class="pa-hint">Deleted for everyone. Anyone in it can restore it within 30 days.</div>
+        <div class="card">
+          <div class="pr-row"><div class="tile">🏝️</div><div class="b"><div class="ti">Tulum Trip</div><div class="su">Deleted by Andrew · 27 days left</div></div><span class="chip blue">Restore</span><span class="more">⋯</span></div>
+          <div class="pr-row"><div class="tile">🏠</div><div class="b"><div class="ti">Apartment 4B</div><div class="su urg">Deleted by you · 3 days left</div></div><span class="chip blue">Restore</span><span class="more">⋯</span></div>
+        </div>
+      </div>
+      <div class="dim"></div>
+      <div class="sheet">
+        <div class="handle"></div>
+        <h4>Delete Tulum Trip now?</h4>
+        <p>It's gone for everyone in it, right away, and nobody can restore it. Its expenses, payments and receipts go with it.</p>
+        <span class="sbtn danger">Delete now</span>
+        <span class="sbtn plain">Cancel</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="flag"><b>Open question before I build "Delete now".</b> Project rule: user data is soft-deleted, never hard-deleted. The real purge (<code>purge_deleted_groups</code>) exists but is deliberately <b>not scheduled</b>, because the project has no point-in-time recovery. So a button that truly erases a group right now isn't possible today without breaking that rule.<br>
+<b>What I can build safely now:</b> "Delete now" ends the 30-day window at once. The group leaves Recently deleted for everyone, can't be restored from the app, and this device drops its copy. The server keeps the tombstone until the purge is switched on, the same gap the 30-day path already has. The sheet's copy would then say "removed for everyone" rather than "erased from our servers".</div>
+</body>
+</html>

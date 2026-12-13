@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settle up error card options</title>
+<meta name="claude:search" content="A side-by-side mockup of a mobile payment sheet showing three styles for an inline error card: dark red text, black text on a light red tint, and white text on solid red. Used to pick a more readable warning style for a settle-up screen.">
+<style>
+  :root {
+    --blue: #2563eb; --blue-tint: #eff4ff; --border: #e6eaf0; --border-strong: #d6dce6;
+    --ink: #0b1220; --ink-2: #5b6577; --ink-3: #9aa3b2;
+    --red: #e0686b; --red-tint: #fdeeed; --red-ink: #b42318;
+    --amber-tint: #eef1f8;
+    --font: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9ecf1; font-family: var(--font); color: var(--ink);
+         display: flex; gap: 28px; justify-content: center; flex-wrap: wrap; padding: 28px 16px; }
+  .col { width: 380px; }
+  .label { font: 600 12px var(--font); letter-spacing: .06em; text-transform: uppercase;
+           color: var(--ink-2); margin: 0 0 10px 4px; }
+  .sheet { background: #fff; border-radius: 24px; padding: 22px 22px 24px; box-shadow: 0 2px 12px rgba(11,18,32,.08); }
+  h2 { text-align: center; font-size: 18px; margin: 0 0 16px; }
+  .av { width: 56px; height: 56px; border-radius: 50%; background: #f6f8fb; border: 1px solid var(--border);
+        display: grid; place-items: center; margin: 0 auto 10px; font-weight: 600; color: var(--ink-2); font-size: 18px; }
+  .who { text-align: center; font-weight: 650; font-size: 17px; }
+  .sub { text-align: center; color: var(--ink-2); font-size: 13px; margin: 2px 0 18px; }
+  .sub b { font-family: var(--mono); color: var(--ink); }
+  .fl { font-size: 12.5px; font-weight: 600; color: var(--ink-2); margin-bottom: 6px; }
+  .amt { border: 1.5px solid var(--blue); border-radius: 12px; padding: 12px 14px; font: 600 24px var(--mono); }
+  .amt span { color: var(--ink-3); margin-right: 8px; }
+  .help { font-size: 12px; color: var(--ink-2); margin: 6px 0 14px; }
+  .shot { border: 1.5px dashed var(--border-strong); border-radius: 12px; padding: 12px; display: flex; gap: 12px;
+          align-items: center; margin-bottom: 12px; }
+  .shot .plus { width: 36px; height: 36px; border-radius: 9px; background: var(--blue-tint); color: var(--blue);
+                display: grid; place-items: center; font-size: 20px; }
+  .shot b { display: block; font-size: 13.5px; }
+  .shot small { color: var(--ink-2); font-size: 12px; }
+  .note { border-radius: 10px; padding: 11px 13px; font-size: 12.8px; line-height: 1.5; margin-bottom: 12px; }
+  .note--amber { background: var(--amber-tint); border: 1px solid #dde3ef; color: var(--ink-2); }
+  .note--red { background: var(--red-tint); border: 1px solid #f4cfcf; color: var(--red-ink); font-weight: 500; }
+  .note--black { background: var(--red-tint); border: 1px solid #f4cfcf; color: var(--ink); font-weight: 500; }
+  .note--white { background: #d92d20; border: 1px solid #d92d20; color: #fff; font-weight: 500; }
+  .btn { background: var(--blue); color: #fff; border-radius: 999px; text-align: center; padding: 14px;
+         font-weight: 600; font-size: 15px; }
+  .why { font-size: 12.5px; color: var(--ink-2); line-height: 1.55; margin: 12px 4px 0; }
+  .why c<div class="col">
+  <p class="label">A · Dark red text</p>
+  <div class="sheet">
+    <h2>Settle up</h2>
+    <div class="av">AC</div>
+    <div class="who">Pay Andrew Chelimo</div>
+    <div class="sub">You owe <b>$30.00</b> for Bien Tickets</div>
+    <div class="fl">Amount</div>
+    <div class="amt"><span>$</span>40</div>
+    <div class="help">Enter just that, up to $30.00.</div>
+    <div class="shot"><div class="plus">+</div><div><b>Add a screenshot</b><small>Optional. Andrew Chelimo sees it with the payment.</small></div></div>
+    <div class="note note--red" role="alert">That's more than you owe Andrew Chelimo ($30.00).</div>
+    <div class="btn">I paid Andrew Chelimo</div>
+  </div>
+  <p class="why">Light red fill, dark red text <code>#b42318</code> (~6:1 contrast). The text color also signals the error.</p>
+</div>
+
+<div class="col">
+  <p class="label">B · Black text</p>
+  <div class="sheet">
+    <h2>Settle up</h2>
+    <div class="av">AC</div>
+    <div class="who">Pay Andrew Chelimo</div>
+    <div class="sub">You owe <b>$30.00</b> for Bien Tickets</div>
+    <div class="fl">Amount</div>
+    <div class="amt"><span>$</span>40</div>
+    <div class="help">Enter just that, up to $30.00.</div>
+    <div class="shot"><div class="plus">+</div><div><b>Add a screenshot</b><small>Optional. Andrew Chelimo sees it with the payment.</small></div></div>
+    <div class="note note--black" role="alert">That's more than you owe Andrew Chelimo ($30.00).</div>
+    <div class="btn">I paid Andrew Chelimo</div>
+  </div>
+  <p class="why">Same light red fill, ink-black text <code>#0b1220</code> (~17:1). Most legible; the red comes only from the fill and border.</p>
+</div>
+
+<div class="col">
+  <p class="label">C · White text</p>
+  <div class="sheet">
+    <h2>Settle up</h2>
+    <div class="av">AC</div>
+    <div class="who">Pay Andrew Chelimo</div>
+    <div class="sub">You owe <b>$30.00</b> for Bien Tickets</div>
+    <div class="fl">Amount</div>
+    <div class="amt"><span>$</span>40</div>
+    <div class="help">Enter just that, up to $30.00.</div>
+    <div class="shot"><div class="plus">+</div><div><b>Add a screenshot</b><small>Optional. Andrew Chelimo sees it with the payment.</small></div></div>
+    <div class="note note--white" role="alert">That's more than you owe Andrew Chelimo ($30.00).</div>
+    <div class="btn">I paid Andrew Chelimo</div>
+  </div>
+  <p class="why">Solid red fill <code>#d92d20</code>, white text (~4.8:1). The app's own <code>--red #e0686b</code> is too light for white text (~3:1), so this needs a deeper red. Loudest option; competes with the blue button.</p>
+</div>
+
+t shows (missing amount, failed save), not just the over-pay one.</p>
+</div>
+
+</body>
+</html>
