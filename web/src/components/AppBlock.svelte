@@ -73,7 +73,7 @@
     font-weight: 600;
   }
   .appblk-s {
-    font-size: 13px;
+    font-size: 15px;
     color: var(--ink-2);
     margin-top: 1px;
   }
@@ -82,7 +82,7 @@
   }
   .appblk-store {
     text-align: center;
-    font-size: 13px;
+    font-size: 14px;
     color: var(--ink-2);
   }
   .appblk-store a {

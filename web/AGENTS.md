@@ -19,6 +19,12 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
   (`ui/screen/...`). Sizes are dp → px one to one; the app's type ramp is in `ui/theme/Type.kt`, radii in
   `Shape.kt`, colours in `Color.kt` (light scheme). `app.css`'s `:root` tokens are those values; the blue is
   `#2563EB` like the app's `EvBlue`. `#3762E3` is the launch/logo blue only, not a UI token.
+- **The claim pages' type is deliberately larger than the app's** (owner, 2026-12-12, after testing showed
+  12-14px grey text unreadable at the table). Anything a guest reads to decide is at least 15px and `--ink`
+  or `--ink-2`, never `--ink-3`; item names and prices 17px, the bill card's claimed amount 22px. The claim
+  list, welcome back and "Who are you?" headers use `components/BillCard.svelte` and the "Viewing as" pill
+  (mockups `design/web-claim-readability-mockup.html`, `design/web-claim-header-c-variants.html` C3). Do not
+  shrink these back toward `Type.kt` for parity.
 - **IBM Plex Sans and Plex Mono are shipped** (`public/fonts/`, Latin subsets of the app's own TTFs). Money
   is always Plex Mono, as in the app. A fallback to the system font is a parity bug, not a style choice.
 - **Mobile first, iPhone first.** Most guests open the link on an iPhone: base (393px), Pro (402px) or Pro
@@ -31,7 +37,7 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
   the web uses `components/Screen.svelte` with the app's top bar.
 - **The phone's Back steps out of a layer, not off the site** (`lib/back.ts`, 2026-12-07). `Sheet`, `Screen`
   and `ImageViewer` each own one history entry while mounted, so a new overlay gets this for free only if it
-  is built from them. Anything else that acts like a screen (the Balances tab, Join's "who are you?") calls
+  is built from them. Anything else that acts like a screen (the Balances tab, Join's typed-name screen over the list) calls
   `openBackLayer` from an `$effect`. Never `pushState` directly: the stack and the entries must stay paired.
 
 **The bill page (`/b/`) is still one bill, one job.** Spec §9 holds for the claim screens: one bill's
@@ -145,8 +151,9 @@ the ledger *records*. If they disagree, Kotlin wins and the web is stale by one 
 
 **`/j/:token` is the group invite page, and it joins you to the group** (`marketing/Join.svelte`, state in
 `lib/join.svelte.ts`, screens in `screens/join/`, mockup `design/web-group-join-mockup.html`). Client-only,
-served from the same noindex `app.html` shell as `/b/`, never prerendered. It is the bill flow's identity half
-and nothing more: "Are any of these you?" or a typed name makes the same placeholder member + group-scoped
+served from the same noindex `app.html` shell as `/b/`, never prerendered. It opens straight on "Who are you?" (`JoinPick`), whose header carries the group's proof (emoji, name,
+who is in it, "no account or download needed"); the separate "You're invited" landing was removed 2026-12-12
+as a second screen asking the same thing. It is the bill flow's identity half and nothing more: "Are any of these you?" or a typed name makes the same placeholder member + group-scoped
 session as a bill does (`web-claim` actions `invite-resolve` / `invite-name` / `invite-claim`), filed under
 the group's name so a later bill link in that group recognises them. Once joined, the same page renders the
 group (`screens/group/`, state in `lib/group.svelte.ts`, `web-claim` actions `group-*`). Anyone with the app installed never reaches this page:
@@ -225,7 +232,7 @@ section exists to prevent.
   on a quick split), else goes to the store picked
   by user agent (`storeUrl()`, the waitlist while `PRE_LAUNCH`). It sits under the names, never above
   them, with nothing to dismiss. Everywhere else the old rule still holds: `InstallLine` is a one-line
-  footnote (summary, welcome back, gone, expired), never a card. The one-time bill page (`OneTimeBill`)
+  footnote (summary, gone, expired), never a card. Welcome back has no app prompt (removed 2026-12-12). The one-time bill page (`OneTimeBill`)
   has no app prompt at all; its footnote was removed with the same decision.
 
 ## Toolchain

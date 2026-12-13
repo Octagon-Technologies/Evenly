@@ -156,14 +156,14 @@ body {
   padding: 2px 0 14px;
 }
 .eyebrow {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--blue);
 }
 .h1 {
-  font-size: 22px;
+  font-size: 26px;
   font-weight: 700;
   letter-spacing: -0.01em;
   margin-top: 6px;
@@ -176,7 +176,7 @@ body {
 }
 /* EvSectionLabel: 13px semibold, 0.6 tracking, ink-3, upper case. */
 .sec {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -184,7 +184,7 @@ body {
   padding: 0 4px 8px;
 }
 .sub {
-  font-size: 14px;
+  font-size: 16px;
   color: var(--ink-2);
   margin-top: 6px;
   line-height: 1.45;
@@ -211,7 +211,7 @@ body {
 .prlbl {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--ink-2);
   margin-top: 7px;
 }
@@ -352,7 +352,7 @@ body {
   border-radius: var(--r-pill);
   background: var(--page);
   border: 1px solid var(--border);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--ink);
   font-family: inherit;
@@ -427,7 +427,7 @@ body {
 }
 /* EvParticipantChip, tappable: 38px pill; selected = blue-tint fill, blue ring, check. */
 .chip--pick {
-  min-height: 38px;
+  min-height: 44px;
   padding: 0 12px 0 6px;
   background: var(--page);
   border-color: var(--border);
@@ -755,16 +755,16 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  margin-bottom: 11px;
+  margin-bottom: 12px;
 }
 .dockrow .k {
-  font-size: 13px;
-  color: var(--ink-2);
+  font-size: 17px;
+  color: var(--ink);
   font-weight: 600;
 }
 .dockrow .v {
-  font-size: 21px;
-  font-weight: 700;
+  font-size: 28px;
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
 
@@ -918,8 +918,8 @@ body {
   padding: 15px 0 2px;
   margin-top: 20px;
   border-top: 1px solid var(--border);
-  font-size: 12.5px;
-  color: var(--ink-3);
+  font-size: 14px;
+  color: var(--ink-2);
   text-align: center;
   line-height: 1.6;
 }

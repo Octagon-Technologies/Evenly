@@ -1,0 +1,165 @@
+<script lang="ts">
+  /**
+   * The bill as one card: receipt icon, name, who paid, then either the claim progress (claim list) or the
+   * total (welcome back). Same card on every screen so a guest recognises the bill (design/web-claim-header-c-variants.html, C3).
+   *
+   * The claim list passes `progress` and no total: a grand total with tax and tip above a bar that measures
+   * claimed food reads as two answers to "how big is this bill?" (see BillHeader.svelte).
+   */
+  import Icon from './Icon.svelte';
+  import type { BillHeader } from '../lib/api.ts';
+  import { money } from '../lib/format.ts';
+
+  interface Props {
+    header: BillHeader;
+    progress?: { claimedSubunits: number; totalSubunits: number; peopleClaimed: number; peopleTotal: number };
+    showTotal?: boolean;
+  }
+
+  const { header, progress, showTotal = false }: Props = $props();
+
+  const who = $derived(header.kind === 'quick' ? `${header.payerName ?? 'Someone'} paid` : header.groupName);
+  const pct = $derived(
+    progress && progress.totalSubunits > 0
+      ? Math.min(100, Math.round((progress.claimedSubunits / progress.totalSubunits) * 100))
+      : 0,
+  );
+</script>
+
+<div class="bc">
+  <div class="bc-row">
+    <span class="bc-ic" aria-hidden="true"><Icon name="receipt" size={22} /></span>
+    <div class="bc-txt">
+      <div class="bc-t">{header.title}</div>
+      <div class="bc-s">{who}</div>
+    </div>
+  </div>
+  {#if showTotal}
+    <div class="bc-sep bc-total">
+      <span class="bc-k">Total</span>
+      <span class="bc-amt mono">{money(header.totalSubunits, header.currency)}</span>
+    </div>
+  {/if}
+  {#if progress}
+    <div class="bc-sep">
+      <div class="bc-nums">
+        <span
+          ><b class="bc-big mono">{money(progress.claimedSubunits, header.currency)}</b>
+          <span class="bc-of">of <b class="mono">{money(progress.totalSubunits, header.currency)}</b></span></span
+        >
+        <span class="bc-ppl">{progress.peopleClaimed} of {progress.peopleTotal} claimed</span>
+      </div>
+      <div
+        class="bc-trk"
+        role="progressbar"
+        aria-valuenow={pct}
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-label="How much of the bill is claimed"
+      >
+        <i style="width:{pct}%"></i>
+      </div>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .bc {
+    margin-top: 14px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+  }
+  .bc-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .bc-ic {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--page);
+    color: var(--ink-2);
+    display: grid;
+    place-items: center;
+  }
+  .bc-txt {
+    flex: 1;
+    min-width: 0;
+  }
+  .bc-t {
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .bc-s {
+    font-size: 15px;
+    color: var(--ink-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .bc-sep {
+    border-top: 1px solid var(--border);
+    margin-top: 12px;
+    padding-top: 12px;
+  }
+  .bc-total {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  .bc-k {
+    font-size: 15px;
+    color: var(--ink-2);
+  }
+  .bc-amt {
+    font-size: 30px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .bc-nums {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .bc-big {
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .bc-of {
+    font-size: 16px;
+    color: var(--ink-2);
+  }
+  .bc-of b {
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .bc-ppl {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .bc-trk {
+    height: 8px;
+    margin-top: 10px;
+    background: var(--blue-tint-2);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .bc-trk i {
+    display: block;
+    height: 100%;
+    background: var(--blue);
+    border-radius: 4px;
+    transition: width 0.25s ease;
+  }
+</style>
