@@ -97,10 +97,11 @@ uses a snake_case `JsonNamingStrategy`. **No Room foreign keys** — rows sync i
 default …`). The full-row upsert sends every field, so a column missing on the server breaks ALL sync for
 that table.
 
-**Room schema bump = destructive migration** while pre-release (`fallbackToDestructiveMigration(dropAllTables
-= true)`, `data/db/EvenlyDatabase.kt:146`). Bumping the version drops and recreates local tables; the
-server rehydrates. Fine for now — see the prod gate at the bottom of this file. Schemas export to
-`code/shared/schemas/`; commit them.
+**Never use destructive Room migration.** Commit the schema export and register a path in
+`data/db/LedgerMigrations.kt` for every bump. The simulator's `UpgradeTest` opens a populated copy of
+each older exported schema twice through the production builder. Preserve dirty versions and outboxes.
+Changing a synced data class can invalidate its content hashes even if the new column is nullable.
+Review what the first push would re-send before release.
 
 **Device-local tables stay out of sync.** Not every Room table is a wire mirror. Eight are local-only:
 the receipt-upload outbox (`receipt_uploads`), the feedback outbox (`feedback_outbox`), the sync
@@ -408,8 +409,8 @@ via env vars.
 # ⛔️ PRODUCTION DATA-SAFETY RULES — inert until the app is live
 
 > **GATING NOTICE.** As of the last edit the app is in **development**, where these rules do **not** bind: a
-> wiped local cache rehydrates from the server, there are no real users, and destructive shortcuts
-> (destructive Room migration, permissive RLS) are acceptable. **The owner will explicitly say "the app is
+> wiped local cache rehydrates from the server, there are no real users, and the readiness list
+> below tracks the remaining work. **The owner will explicitly say "the app is
 > live / in prod" in this repo.** Until that sentence exists, treat this section as inert. The moment it
 > does, **every rule below is non-negotiable and overrides any convenience, urgency, or "clean shortcut"
 > framing** — including anything above that assumes a rebuildable cache.
@@ -422,9 +423,7 @@ via env vars.
 
 None of these may ship to a real user. Refuse to mark the app prod-ready while any remain open.
 
-1. **Kill destructive Room migration** (`EvenlyDatabase.kt:146`). In prod one schema bump drops every
-   local table and every unsynced offline write with it. Replace with hand-written, tested `Migration`
-   objects for every version step, keep `exportSchema = true`, and test each against a *populated* DB.
+1. **Keep upgrade coverage green.** v1 through v37 migrate to v38 without destructive fallback.
 2. ~~**Tighten RLS to membership-scoped.**~~ **Done (2026-08-17).** All 20 app tables are scoped to ACTIVE
    members of the row's group, and the TRUNCATE sweep ran alongside (RLS does not apply to TRUNCATE, and
    Supabase grants ALL on a new public table, so policies alone would not have closed it). Rules for

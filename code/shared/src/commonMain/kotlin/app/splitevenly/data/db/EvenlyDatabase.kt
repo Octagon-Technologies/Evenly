@@ -217,9 +217,8 @@ expect object EvenlyDatabaseConstructor : RoomDatabaseConstructor<EvenlyDatabase
 fun getRoomDatabase(builder: RoomDatabase.Builder<EvenlyDatabase>): EvenlyDatabase =
     builder
         .setDriver(BundledSQLiteDriver())
-        // Pre-release: the local cache is fully rebuildable from the server, so a schema bump just
-        // drops and recreates rather than carrying hand-written migrations. Revisit before GA / S-1.
-        .fallbackToDestructiveMigration(dropAllTables = true)
+        // A missing path must fail without erasing the only copy of unsent edits or uploads.
+        .addMigrations(*ledgerMigrations)
         // Run suspend queries off the caller's thread so a DB read never blocks the UI. We use
         // Dispatchers.Default because Dispatchers.IO isn't declared in commonMain; a platform
         // builder may override this with IO for genuinely blocking file I/O.
