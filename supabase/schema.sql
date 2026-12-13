@@ -1664,7 +1664,8 @@ begin
         v_id || ':' || p_base_split_version::text || ':' || p_actor,
         v_group_id, v_id, p_base_split_version, v_cur.split_version, p_actor,
         v_exp::text, p_shares::text, v_now)
-      on conflict (id) do nothing;
+      -- This audit is insert-only. Naming the arbiter requires SELECT under RLS.
+      on conflict do nothing;
     end if;
   else
     v_status := 'merged';
@@ -2593,6 +2594,10 @@ set search_path = public
 as $$
 declare
   v_merge jsonb;
+  v_advanced boolean := false;
+  v_payload jsonb;
+  v_table text;
+  v_matches boolean;
   v_status jsonb;
   v_created jsonb;
   v_link jsonb;
@@ -2615,13 +2620,51 @@ begin
     if p_expense->>'id' is distinct from p_expense_id then
       raise exception 'save_bill: expense id does not match' using errcode = '22023';
     end if;
+    select split_version > coalesce(p_base_split_version,0) into v_advanced
+      from public.expenses where id=p_expense_id for update;
     v_merge := public.merge_expense(p_expense, coalesce(p_shares, '[]'::jsonb), p_base_split_version, p_actor);
   end if;
 
-  perform public._save_bill_upsert('expense_items', p_items);
-  perform public._save_bill_upsert('item_claims', p_claims);
-  perform public._save_bill_upsert('item_shares', p_item_shares);
-  perform public._save_bill_upsert('bill_participants', p_participants);
+  -- The merge compares header and money. Two different menus can have the same total.
+  -- A replay from an older base must match every supplied child, without advancing timestamps.
+  if v_advanced and v_merge->>'status' = 'merged' then
+    for v_table,v_payload in select * from (values
+      ('expense_items',p_items), ('item_claims',p_claims),
+      ('item_shares',p_item_shares), ('bill_participants',p_participants)) as inputs(t,rows)
+    loop
+      execute format('select not exists (
+        select from jsonb_array_elements($1) incoming where not exists (
+          select from public.%I c where c.expense_id=$2 and c.id=incoming->>''id''
+            and to_jsonb(c) @> (incoming - ''created_at'' - ''updated_at'' - ''row_version'')
+        ))', v_table) into v_matches using v_payload, p_expense_id;
+      if not v_matches then
+        v_merge := jsonb_set(v_merge,'{status}','"superseded"');
+        insert into public.superseded_split_edits(id,group_id,expense_id,base_split_version,server_split_version,
+          superseded_by,rejected_expense,rejected_shares,created_at)
+        values (p_expense_id||':'||coalesce(p_base_split_version,0)::text||':'||p_actor,
+          p_expense->>'group_id',p_expense_id,coalesce(p_base_split_version,0),(v_merge->>'split_version')::bigint,
+          p_actor,p_expense::text,p_shares::text,p_now)
+        on conflict do nothing;
+        exit;
+      end if;
+    end loop;
+  end if;
+
+  if v_merge->>'status' = 'superseded' then
+    return jsonb_build_object('expense',v_merge,'link',null);
+  end if;
+  if not coalesce(v_advanced,false) and coalesce(v_merge->>'status','') <> 'deleted' then
+    if exists (select from jsonb_array_elements(coalesce(p_items,'[]') || coalesce(p_claims,'[]')
+          || coalesce(p_item_shares,'[]') || coalesce(p_participants,'[]')) r
+        where r->>'expense_id' is distinct from p_expense_id) then
+      raise exception 'save_bill: inconsistent child expense' using errcode='22023';
+    end if;
+    perform public._save_bill_upsert('expense_items', p_items);
+    perform public._save_bill_upsert('item_claims', p_claims);
+    perform public._save_bill_upsert('item_shares', p_item_shares);
+    perform public._save_bill_upsert('bill_participants', p_participants);
+
+  end if;
 
   if p_mint_link then
     v_status := public.web_bill_link_status(p_expense_id, p_actor);
