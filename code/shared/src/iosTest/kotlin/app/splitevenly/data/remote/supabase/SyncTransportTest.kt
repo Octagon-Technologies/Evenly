@@ -1,8 +1,22 @@
-@file:OptIn(io.ktor.utils.io.InternalAPI::class, kotlinx.serialization.ExperimentalSerializationApi::class)
+@file:OptIn(io.github.jan.supabase.annotations.SupabaseInternal::class, io.ktor.utils.io.InternalAPI::class, kotlinx.serialization.ExperimentalSerializationApi::class)
 
 package app.splitevenly.data.remote.supabase
 
 import app.splitevenly.core.error.AppResult
+import app.splitevenly.data.auth.SupabaseAuthSession
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.MemorySessionManager
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.auth.user.UserInfo
+import io.github.jan.supabase.auth.user.UserSession
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import app.splitevenly.data.db.EvenlyDatabase
 import app.splitevenly.data.db.entity.ExpenseEntity
 import app.splitevenly.data.db.entity.ExpenseItemEntity
@@ -46,6 +60,7 @@ class SyncTransportTest {
     private class Fixture : HttpClientEngineBase("ledger-fixture") {
         override val config = HttpClientEngineConfig()
         override val supportedCapabilities = setOf(io.ktor.client.plugins.HttpTimeoutCapability)
+        lateinit var client: io.github.jan.supabase.SupabaseClient
         lateinit var gateway: SupabaseRemoteGroupGateway
         val writes = mutableListOf<Pair<String, String>>()
         var respond: (String, String, Int) -> String = { _, _, _ -> "[]" }
@@ -72,6 +87,7 @@ class SyncTransportTest {
             install(Postgrest)
         }
         try {
+            fixture.client = client
             fixture.gateway = SupabaseRemoteGroupGateway(client, db)
             block(db, SyncEngine(client, db), fixture)
         } finally {
@@ -246,5 +262,105 @@ class SyncTransportTest {
         assertTrue(fake.writes.last().second.contains("successor"))
         assertTrue(fake.writes.dropLast(1).none { (name, body) -> name == "groups" || body.contains("successor") })
         assertEquals(0, engine.countPendingLocalWrites())
+    }
+
+    @Test
+    fun expiredAccountCannotGiveASecondAccountItsDirtyBill() = switchAfterExpiry(dirty = true)
+
+    @Test
+    fun expiredAccountDoesNotLeaveItsCleanBillInTheNextCache() = switchAfterExpiry(dirty = false)
+
+    private fun switchAfterExpiry(dirty: Boolean) = runTest {
+        withContext(Dispatchers.Default) {
+            val db = inMemoryTestDatabase()
+            val fixture = Fixture()
+            val client = createSupabaseClient("https://test.invalid", "fixture") {
+                httpEngine = fixture
+                defaultSerializer = KotlinXSerializer(json)
+                install(Auth) {
+                    autoLoadFromStorage = false
+                    sessionManager = MemorySessionManager()
+                    codeVerifierCache = io.github.jan.supabase.auth.MemoryCodeVerifierCache()
+                    alwaysAutoRefresh = false
+                    enableLifecycleCallbacks = false
+                    autoSetupPlatform = false
+                }
+                install(Postgrest)
+            }
+            val job = SupervisorJob()
+            try {
+                val sync = SyncEngine(client, db)
+                val auth = SupabaseAuthSession(
+                    client, db.userDao(), sync, scope = CoroutineScope(job + Dispatchers.Default),
+                    signOutWipeDao = db.signOutWipeDao(),
+                )
+                suspend fun login(id: String) {
+                    client.auth.importSession(
+                        UserSession("fixture-$id", "", expiresIn = 3600, tokenType = "bearer",
+                            user = UserInfo(aud = "authenticated", id = id)),
+                    )
+                    withTimeout(10_000) {
+                        combine(auth.currentUserId, client.auth.sessionStatus) { owner, status ->
+                            owner?.value == id || status is SessionStatus.NotAuthenticated
+                        }.first { it }
+                    }
+                }
+                login("a")
+                withTimeout(10_000) { sync.hydration.observe("a").first { it is HydrationState.Done } }
+                assertEquals(0, sync.countPendingLocalWrites("a"))
+                val original = expense("private")
+                db.expenseDao().upsert(original)
+                if (!dirty) db.expenseSyncStateDao().upsert(ExpenseSyncStateEntity("private", 2, 2))
+                client.auth.clearSession()
+                withTimeout(10_000) { auth.currentUserId.first { it == null } }
+                assertEquals(original, db.expenseDao().allForSync().single())
+                login("b")
+                if (dirty) {
+                    assertEquals(null, auth.currentUserId.value)
+                    assertEquals(null, db.userDao().getById("b"))
+                    sync.push("a")
+                    sync.push("b")
+                    assertTrue(fixture.writes.none { "private" in it.second })
+                    assertEquals(original, db.expenseDao().allForSync().single())
+                    login("a")
+                    assertEquals("a", auth.currentUserId.value?.value)
+                    assertEquals(original, db.expenseDao().allForSync().single())
+                } else {
+                    assertEquals("b", auth.currentUserId.value?.value)
+                    assertTrue(db.expenseDao().allForSync().isEmpty())
+                    assertEquals(null, db.userDao().getById("a"))
+                    assertEquals("b", db.userDao().getById("b")?.id)
+                }
+            } finally {
+                job.cancelAndJoin()
+                client.close()
+                db.close()
+            }
+        }
+    }
+
+    @Test
+    fun legacyCacheNeedsARestoredOwnerAndSurvivesANewEngine() = withDb { db, engine, fake ->
+        val original = expense("unsent")
+        db.expenseDao().upsert(original)
+        var cleared = 0
+        assertEquals(
+            app.splitevenly.domain.auth.CacheIssue.UnattributedChanges,
+            engine.prepareAccount("b", restoredSession = false) { cleared++ },
+        )
+        assertEquals(null, engine.prepareAccount("a", restoredSession = true) { cleared++ })
+        assertEquals(
+            app.splitevenly.domain.auth.CacheIssue.PreviousAccount,
+            SyncEngine(fake.client, db).prepareAccount("b", restoredSession = true) { cleared++ },
+        )
+        assertEquals(0, cleared)
+        assertEquals(original, db.expenseDao().allForSync().single())
+        db.expenseSyncStateDao().upsert(ExpenseSyncStateEntity(original.id, 2, 2))
+        val failure = runCatching { engine.prepareAccount("b", false) { error("keychain failed") } }
+        assertTrue(failure.isFailure)
+        assertEquals(original, db.expenseDao().allForSync().single())
+        assertEquals(null, engine.prepareAccount("b", false) { cleared++ })
+        assertEquals(1, cleared)
+        assertTrue(db.expenseDao().allForSync().isEmpty())
     }
 }

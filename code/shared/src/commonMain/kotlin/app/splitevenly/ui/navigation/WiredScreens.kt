@@ -21,6 +21,7 @@ import app.splitevenly.core.id.UserId
 import app.splitevenly.core.time.nowEpochMillis
 import app.splitevenly.core.time.shortDate
 import app.splitevenly.domain.auth.AuthSession
+import app.splitevenly.domain.auth.CacheIssue
 import app.splitevenly.domain.auth.NotificationPrefs
 import app.splitevenly.domain.auth.OAuthProvider
 import app.splitevenly.domain.auth.ThemeMode
@@ -86,6 +87,13 @@ import kotlin.time.Clock
  * `@Preview`s keep working.
  */
 
+private fun CacheIssue?.message(): String? = when (this) {
+    CacheIssue.PreviousAccount -> "There are unsaved changes on this phone. Sign in with the previous account and save them before switching."
+    CacheIssue.UnattributedChanges -> "Evenly couldn’t verify who owns unsaved changes on this phone. Keep the app installed and contact support."
+    CacheIssue.Unavailable -> "Couldn’t check saved changes on this phone. Try signing in again."
+    null -> null
+}
+
 /**
  * Sign-in entry: launches browser OAuth for Google/Apple/Facebook (the session arrives async via the
  * `splitevenly://login-callback` redirect → [AuthSession.currentUserId]) and routes Email to the
@@ -103,7 +111,8 @@ fun SignInRoute(
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(userId) { if (userId != null) onSignedIn() }
-    SignInScreen(error = error, onProvider = { provider ->
+    val issue by auth.cacheIssue.collectAsStateWithLifecycle(initialValue = null)
+    SignInScreen(error = issue.message() ?: error, onProvider = { provider ->
         error = null
         when (provider) {
             "mail" -> {
@@ -175,9 +184,10 @@ fun MagicLinkRoute(
     var email by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var verifying by remember { mutableStateOf(false) }
+    val issue by auth.cacheIssue.collectAsStateWithLifecycle(initialValue = null)
     MagicLinkScreen(
         state = state,
-        error = error,
+        error = issue.message() ?: error,
         verifying = verifying,
         allowPassword = isDebugBuild(),
         onBack = onBack,

@@ -39,11 +39,16 @@ foregrounding restarts with a catch-up sync. `App.kt` feeds visibility into the 
 `PushController` stays ungated — background FCM → pull is intended. **Never run these loops from
 `onCreate`, first composition, or for the process lifetime.**
 
-**The gate is not the fence.** Three launches sit on `SupabaseAuthSession`'s process-lifetime scope and do
-*not* read `currentUserId` before working: the restore-pull in `init`, `mirrorCurrentUser`'s `syncNow`, and
-`PushController`'s pull-on-delivered-message. Nulling `currentUserId` cancels `SyncManager`'s loops and none
-of those, so **sign-out's cache wipe is fenced by `SyncGate`, not by the gate.** `SyncEngine.push`/`pull` run
-inside `gate.withSync(userId)`, which checks a per-user "closed" latch **after** taking the sync lock, and
+**Admit the cache owner before exposing a session.** A reserved `__cache_owner` entry in local
+`row_sync_state` survives expiry and pending deletion. Never upload this marker. Only an existing
+restored session may inherit an unattributed legacy ledger with unsent edits. On a different sign-in
+refuse admission while writes remain. Otherwise clear old credentials and the rehydratable cache
+before mirroring the new profile. Count and transfer under the sync mutex and Room writer transaction.
+`SyncTransportTest` exercises both paths. Keep the single startup sync after that check.
+
+**The gate is not the fence.** Background delivery and queued writes can outlive foreground loops.
+`SyncEngine.push`/`pull` run inside `gate.withSync(userId)`, which checks both the admitted identity
+and the live session plus the per-user closed latch **after** taking the sync lock.
 `signOut` runs the pending-writes count and the wipe together inside `gate.closeForSignOut(userId)`. That
 ordering is the whole point: a pull queued behind sign-out's own push used to acquire the mutex the instant
 that push released it and re-land account A's rows into the just-emptied cache, with A's Supabase session

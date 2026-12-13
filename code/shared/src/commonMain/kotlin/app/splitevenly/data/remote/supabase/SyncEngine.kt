@@ -29,6 +29,7 @@ import app.splitevenly.data.db.entity.PersonLinkEntity
 import app.splitevenly.data.db.entity.PlaceholderClaimAnswerEntity
 import app.splitevenly.data.db.entity.ReceiptEntity
 import app.splitevenly.data.db.entity.RowSyncStateEntity
+import app.splitevenly.domain.auth.CacheIssue
 import app.splitevenly.data.db.entity.SettlementAllocationEntity
 import app.splitevenly.data.db.entity.SettlementEntity
 import app.splitevenly.data.db.entity.ShareEntity
@@ -191,6 +192,49 @@ class SyncEngine(
     // gate rather than a bare mutex because sign-out's cache wipe has to be fenced against operations
     // already queued on it — see [SyncGate], which is where that reasoning lives.
     private val gate = SyncGate()
+
+    internal fun bindSession(matches: (String) -> Boolean) = gate.bindSession(matches)
+
+    /**
+     * The owner marker lives only in Room, beside the fingerprints it protects. A normal
+     * sign-out already removes it. Losing the session or requesting deletion must retain it.
+     * Admission, including an upgrade with no marker, runs before seeding even a profile.
+     */
+    internal suspend fun prepareAccount(
+        incoming: String,
+        restoredSession: Boolean,
+        forgetCredentials: suspend () -> Unit,
+    ): CacheIssue? = gate.changeAccount {
+        db.useWriterConnection { writer ->
+            writer.immediateTransaction {
+                val states = db.rowSyncStateDao()
+                val marker = "__cache_owner"
+                val owners = states.forTable(marker)
+                check(owners.size <= 1)
+                val previous = owners.singleOrNull()?.rowId
+                if (previous == incoming) return@immediateTransaction null
+
+                if (previous != null) {
+                    if (countPendingLocalWrites(previous) != 0) return@immediateTransaction CacheIssue.PreviousAccount
+                    forgetCredentials()
+                    db.signOutWipeDao().wipeSignedOutAccount(previous)
+                    hydration.forget(previous)
+                } else if (!restoredSession) {
+                    // Pre-marker installation with no restored identity. A peer's presence in
+                    // users or members does not establish ownership of a prior unsent edit.
+                    if (countPendingLocalWrites() != 0) return@immediateTransaction CacheIssue.UnattributedChanges
+                    if (db.userDao().allForSync().isNotEmpty() || db.groupDao().allForSync().isNotEmpty() ||
+                        db.expenseDao().allForSync().isNotEmpty()
+                    ) {
+                        forgetCredentials()
+                        db.signOutWipeDao().wipeSignedOutAccount("")
+                    }
+                }
+                states.upsertAll(listOf(RowSyncStateEntity(marker, incoming, 0)))
+                null
+            }
+        }
+    }
 
     private val _health = MutableStateFlow(SyncHealth())
 
