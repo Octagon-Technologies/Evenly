@@ -201,6 +201,13 @@ on top, and the guest's edit would revert with nothing to show it ever happened.
 Nothing in the app calls these. The payer's own undo is a local-first Room write that reaches the server
 through `merge_expense` like every other in-app money edit.
 
+## Ledger scale
+
+Stored amounts use hundredths for every currency, including JPY. Whole yen can hide trailing zeros,
+but uneven splits must display their fractional amount. Browser requests carry `ledgerScale: 2`.
+Keep rejecting incompatible unversioned amounts in web-claim. Older bundles used ISO exponents.
+Never rescale historical rows without evidence of how they were entered.
+
 ## Web group page (`docs/features/web-group-page.md`) — the guest's group-wide writes
 
 Same shape as the bill-scoped guest RPCs below: all **service-role only**, all take the actor from the

@@ -10,7 +10,7 @@
  * `Authorization` header is sent from here — there is no key to send.
  */
 
-import { capitalizeNamesIn } from './format.ts';
+import { capitalizeNamesIn, LEDGER_SCALE } from './format.ts';
 import type { BillPayload } from './money/fromApi.ts';
 
 const BASE: string = (import.meta.env.VITE_WEB_CLAIM_URL as string | undefined)?.replace(/\/+$/, '') ?? '';
@@ -184,7 +184,7 @@ let transport: Transport = async (action, body) => {
       // it straight away instead of first asking the server's permission with an OPTIONS round trip.
       // The body is still JSON and the function reads it as JSON whatever this header says.
       headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...body, ledgerScale: LEDGER_SCALE }),
     });
   } catch {
     // A write that never landed is reported, never treated as saved.

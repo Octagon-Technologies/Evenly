@@ -17,7 +17,12 @@
 // edit (§3.6) IS implemented here; approving/rejecting it is not.
 
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { compatibleScale } from "./moneyScale.ts";
 import { callerIp, isRateLimited, recordSubmission } from "../_shared/rateLimit.ts";
+
+function refreshForMoney(): Response {
+  return err("BAD_REQUEST", 409, "Reload this page to use the correct currency amounts.");
+}
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -328,6 +333,7 @@ async function buildHeader(sb: SupabaseClient, ctx: LinkContext) {
 async function actionResolve(sb: SupabaseClient, body: { token?: string; sessionToken?: string }): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   const header = await buildHeader(sb, ctx);
 
   const session = await resolveSession(sb, ctx.link.group_id, body.sessionToken);
@@ -507,6 +513,7 @@ async function actionClaimPlaceholder(
 async function actionBill(sb: SupabaseClient, body: { token?: string }): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return json(await buildBill(sb, ctx));
 }
 
@@ -632,6 +639,7 @@ async function actionClaim(
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return withWriteGuard(sb, ctx, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
@@ -681,6 +689,7 @@ async function actionShare(
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return withWriteGuard(sb, ctx, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
@@ -727,6 +736,7 @@ async function actionServings(
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return withWriteGuard(sb, ctx, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
@@ -768,6 +778,7 @@ async function actionLeave(
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return withWriteGuard(sb, ctx, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
@@ -799,6 +810,7 @@ async function actionJoin(
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return withWriteGuard(sb, ctx, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
@@ -840,6 +852,7 @@ async function actionEdit(
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return withWriteGuard(sb, ctx, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
@@ -1273,6 +1286,7 @@ async function myPaymentsOnBill(sb: SupabaseClient, expenseId: string, userId: s
 async function actionPayments(sb: SupabaseClient, body: { token?: string; sessionToken?: string }): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   const session = await resolveSession(sb, ctx.link.group_id, body.sessionToken);
   if (!session) return err("SESSION_REQUIRED", 401);
   return json(await myPaymentsOnBill(sb, ctx.link.expense_id, session.user_id));
@@ -1285,6 +1299,7 @@ async function actionPay(
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return withWriteGuard(sb, ctx, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
@@ -1310,6 +1325,7 @@ async function actionPaymentEdit(
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return withWriteGuard(sb, ctx, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
@@ -1420,6 +1436,7 @@ async function actionGroupView(sb: SupabaseClient, body: { token?: string; sessi
       .map((p) => ({ ...p, applied: (p.applied ?? []).filter((a) => a.expenseId === only) }));
     view.edits = ((snap.edits ?? []) as Array<{ expenseId: string }>).filter((x) => x.expenseId === only);
   }
+  if (view.expenses.some((e: { currency: string }) => !compatibleScale(body, e.currency))) return refreshForMoney();
   return json({
     header: { groupName: ctx.group.name, emoji: ctx.group.emoji, baseCurrency: g?.base_currency ?? "USD" },
     me: { userId: session.user_id, name: me?.name ?? "You" },
@@ -1480,6 +1497,7 @@ async function actionHome(sb: SupabaseClient, body: { entries?: Array<{ token?: 
       let expenses = (snap.expenses ?? []) as SnapExpense[];
       const only = ctx.onlyExpenseId;
       if (only) expenses = expenses.filter((e) => e.id === only);
+      if (expenses.some((e) => !compatibleScale(body, e.currency))) return { token, ok: false, reason: "reload" };
       const me = session.user_id;
       const iOwe: HomeAmount[] = [];
       const owedToMe: HomeAmount[] = [];
@@ -1528,6 +1546,7 @@ async function actionGroupPay(
   },
 ): Promise<Response> {
   return withGroupWriter(sb, body, async ({ ctx, session }) => {
+    if (!compatibleScale(body, body.currency)) return refreshForMoney();
     if (!body.toUserId === !body.fromUserId || !body.currency || !Number.isInteger(body.amountSubunits)) {
       return err("BAD_REQUEST", 400, "one of toUserId or fromUserId, plus currency and amountSubunits, required");
     }
@@ -1730,6 +1749,7 @@ async function actionGroupExpenseCreate(
   },
 ): Promise<Response> {
   return withGroupWriter(sb, body, async ({ ctx, session }) => {
+    if (!compatibleScale(body, body.currency)) return refreshForMoney();
     if (!body.splitMode || !SPLIT_MODES.has(body.splitMode) || !Array.isArray(body.people)) {
       return err("BAD_REQUEST", 400, "splitMode and people required");
     }
@@ -1780,6 +1800,12 @@ async function actionGroupExpenseEdit(
 ): Promise<Response> {
   return withGroupWriter(sb, body, async ({ ctx, session }) => {
     if (!body.expenseId) return err("BAD_REQUEST", 400, "expenseId required");
+    if (!("ledgerScale" in body) || body.ledgerScale !== 2) {
+      const { data, error } = await sb.from("expenses").select("currency")
+        .eq("group_id", ctx.group.id).eq("id", body.expenseId).maybeSingle();
+      if (error) return err("BACKEND", 500, error.message);
+      if (!compatibleScale(body, data?.currency)) return refreshForMoney();
+    }
     const more: Record<string, string | number> = {};
     if (typeof body.date === "string") more.date = body.date;
     if (typeof body.categoryId === "string") more.category = body.categoryId;
