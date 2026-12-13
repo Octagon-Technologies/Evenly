@@ -1610,7 +1610,9 @@ begin
   else v_date := v_cur.expense_date; v_date_at := v_cur.date_updated_at; end if;
 
   v_client_changed := v_client_split_ver > p_base_split_version;
-  v_server_advanced := v_cur.split_version > p_base_split_version;
+  -- A payment reaching the ledger after the form opened also supersedes a prohibited edit.
+  v_server_advanced := v_cur.split_version > p_base_split_version or
+    private.paid_split_change(v_cur,v_exp->>'currency',v_exp->>'payer_user_id',v_exp->>'split_mode');
 
   if v_client_changed and not v_server_advanced then
     v_status := 'merged';
@@ -6939,3 +6941,35 @@ returns jsonb language sql stable set search_path = pg_catalog, public as $$
 $$;
 revoke all on function public.web_bill_payments(text,text) from public, anon, authenticated;
 grant execute on function public.web_bill_payments(text,text) to service_role;
+
+-- The recipient and denomination of an ordinary payment are part of its meaning.
+-- A claimed name is the same person. Itemized bills explicitly support payer changes.
+create or replace function private.paid_split_change(b public.expenses, currency_code text, payer text, mode text)
+returns boolean language sql stable set search_path=pg_catalog,public as $$
+  select (b.currency is distinct from currency_code or (
+    b.payer_user_id is distinct from payer and (b.split_mode <> 'ITEMIZED' or mode <> 'ITEMIZED')
+    and not exists (select from public.members m where m.group_id=b.group_id
+      and m.user_id=b.payer_user_id and m.placeholder_claimed_by=payer
+      and m.placeholder_claim_completed_at is not null)))
+    and exists (
+      select from public.shares s join public.settlement_allocations a on a.share_id=s.id
+        join public.settlements st on st.id=a.settlement_id
+        where s.expense_id=b.id and st.deleted_at is null)
+$$;
+revoke all on function private.paid_split_change(public.expenses,text,text,text) from public,anon;
+grant execute on function private.paid_split_change(public.expenses,text,text,text) to authenticated,service_role;
+
+create or replace function private.guard_paid_split()
+returns trigger language plpgsql set search_path=pg_catalog,public as $$
+begin
+  if current_setting('evenly.regroup',true) is distinct from '1'
+    and private.paid_split_change(old,new.currency,new.payer_user_id,new.split_mode) then
+    raise exception 'Resolve existing payments before changing payer or currency' using errcode='23514';
+  end if;
+  return new;
+end $$;
+revoke all on function private.guard_paid_split() from public,anon,authenticated;
+drop trigger if exists guard_paid_split on public.expenses;
+create trigger guard_paid_split before update of payer_user_id,currency on public.expenses
+  for each row when (old.currency is distinct from new.currency or old.payer_user_id is distinct from new.payer_user_id)
+  execute function private.guard_paid_split();
