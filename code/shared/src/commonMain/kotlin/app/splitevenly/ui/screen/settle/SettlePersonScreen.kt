@@ -97,7 +97,7 @@ val PaymentApp.appLabel: String
  * deep link ([onOpenApp]) then the confirm sheet records only on "Yes" ([onConfirmPaid]); "Mark as paid"
  * records directly ([onMarkPaid]). The received side records with [onRecordReceived]. Every callback
  * carries the ticked expense ids so the payment is confined to exactly those. The payments between the
- * two of you sit at the top, each with a visible "Change".
+ * two of you sit at the top, folded to the newest few.
  */
 @Composable
 fun SettlePersonScreen(
@@ -178,8 +178,8 @@ fun SettlePersonScreen(
                     currencyCode,
                     onOpen = { paymentSheets.action = it },
                     onOpenProof = { paymentSheets.viewingProof = it },
-                    onAddProof = onAddProof,
                     title = "Payments with $peerName",
+                    collapsedCount = PAYMENTS_COLLAPSED,
                 )
                 if (confirmFor == null) saveProblem?.let { Text(it, color = c.danger) }
                 if (active.isEmpty()) {

@@ -1,16 +1,15 @@
 package app.splitevenly.ui.screen.settle
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,10 +18,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
@@ -155,17 +156,30 @@ fun PaymentActionSheet(
                     if (payment.recordedBy.isNotBlank()) Text("recorded by ${payment.recordedBy}", color = c.ink3, fontSize = 13.sp)
                 }
             }
-            PaymentProofRow(payment, onOpen = onOpenProof, onAdd = onAddProof)
+            if (payment.proofFailed) Text("Screenshot did not upload", color = c.danger, fontSize = 13.sp)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // The sheet closes first, so a fresh pick shows on the row instead of behind a stale sheet.
+                EvButton(
+                    when {
+                        payment.proofFailed -> "Retry upload"
+                        payment.hasProof -> "View screenshot"
+                        else -> "Add screenshot"
+                    },
+                    {
+                        next = if (payment.hasProof && !payment.proofFailed) onOpenProof else onAddProof
+                        closing = true
+                    },
+                    variant = ButtonVariant.Tonal,
+                )
                 EvButton("Change amount", {
                     next = onChangeAmount
                     closing = true
                 }, variant = ButtonVariant.Tonal)
                 EvButton(
-                    when {
-                        confirmRemove -> "Remove this ${moneySubunits(payment.amountSubunits, currencyCode)} payment"
-                        payment.byMe -> "I didn't pay this"
-                        else -> "I didn't get this"
+                    if (confirmRemove) {
+                        "Yes, remove ${moneySubunits(payment.amountSubunits, currencyCode)}"
+                    } else {
+                        "Remove payment"
                     },
                     {
                         if (!confirmRemove) {
@@ -175,7 +189,7 @@ fun PaymentActionSheet(
                             closing = true
                         }
                     },
-                    variant = if (confirmRemove) ButtonVariant.Danger else ButtonVariant.Secondary,
+                    variant = ButtonVariant.Danger,
                 )
             }
         }
@@ -321,10 +335,13 @@ private fun PaymentEditSheetPreview() {
     }
 }
 
+/** How many payments a list shows before "Show all" where payments aren't the point of the screen. */
+const val PAYMENTS_COLLAPSED = 2
+
 /**
- * A list of payments, newest first, under [title]. Rows you're a party to say "Change" and open [onOpen]
- * (the round's rule: an edit is visibly offered, never hidden behind a bare row tap); the rest show no
- * control and do nothing.
+ * A list of payments, newest first, under [title]. Rows you're a party to carry a chevron and open [onOpen],
+ * where the change and screenshot actions are spelled out; the rest do nothing. A list longer than
+ * [collapsedCount] starts folded behind "Show all N"; null never folds.
  */
 @Composable
 fun PaymentListSection(
@@ -332,122 +349,90 @@ fun PaymentListSection(
     currencyCode: String,
     onOpen: (PaymentUi) -> Unit,
     onOpenProof: (PaymentUi) -> Unit = {},
-    onAddProof: (PaymentUi) -> Unit = {},
     title: String = "Payments",
+    collapsedCount: Int? = null,
 ) {
     if (payments.isEmpty()) return
     val c = EvenlyTheme.colors
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val folds = collapsedCount != null && payments.size > collapsedCount
+    val shown = if (folds && !expanded) payments.take(collapsedCount ?: 0) else payments
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         EvCard {
-            payments.forEachIndexed { i, p ->
+            shown.forEachIndexed { i, p ->
+                PaymentRow(p, currencyCode, divided = i > 0, onOpen = { onOpen(p) }, onOpenProof = { onOpenProof(p) })
+            }
+            if (folds) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .then(if (i > 0) Modifier.topHairline(c.border) else Modifier)
-                        .then(if (p.canEdit) Modifier.clickable { onOpen(p) } else Modifier)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .topHairline(c.border)
+                        .clickable(role = Role.Button) { expanded = !expanded }
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 ) {
-                    PaymentProofThumb(
-                        url = p.proofUrl,
-                        uploadingModel = p.proofUploadingModel,
-                        onOpen = { onOpenProof(p) },
-                        onAdd = if (p.canEdit) ({ onAddProof(p) }) else null,
+                    Text(
+                        if (expanded) "Show less" else "Show all ${payments.size}",
+                        color = c.blueText,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(p.title, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        val sub =
-                            listOfNotNull(
-                                p.app,
-                                p.dateLabel.ifBlank { null },
-                                if (p.billCount > 1) "${p.billCount} bills" else null,
-                            ).joinToString(" · ")
-                        if (sub.isNotEmpty()) Text(sub, color = c.ink2, fontSize = 12.sp)
-                    }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            moneySubunits(p.amountSubunits, p.currency.ifBlank { currencyCode }),
-                            color = c.ink,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = EvenlyTheme.monoFamily,
-                        )
-                        if (p.canEdit) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                EvIcon(EvIcons.Edit, size = 13.dp, tint = c.blueText)
-                                Text("Change", color = c.blueText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
+                    EvIcon(EvIcons.ChevD, size = 16.dp, tint = c.blueText, modifier = Modifier.rotate(if (expanded) 180f else 0f))
                 }
             }
         }
     }
 }
 
-/**
- * The proof line inside [PaymentActionSheet]: the screenshot (tap to open) or, for the two people in the
- * payment, a way to add one. A payment recorded without one can always get it later from here.
- */
 @Composable
-private fun PaymentProofRow(
-    payment: PaymentUi,
+private fun PaymentRow(
+    p: PaymentUi,
+    currencyCode: String,
+    divided: Boolean,
     onOpen: () -> Unit,
-    onAdd: () -> Unit,
+    onOpenProof: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
-    if (!payment.hasProof && !payment.canEdit) return
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(c.page)
-            .clickable(onClick = if (payment.proofUrl != null) onOpen else onAdd)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .then(if (divided) Modifier.topHairline(c.border) else Modifier)
+            .then(if (p.canEdit) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        PaymentProofThumb(payment.proofUrl, payment.proofUploadingModel, onOpen = onOpen, onAdd = onAdd, width = 36.dp, height = 48.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                when {
-                    payment.proofFailed -> "Screenshot did not upload"
-                    payment.proofUploadingModel != null -> "Screenshot uploading"
-                    payment.proofUrl != null -> "Screenshot"
-                    else -> "Add a screenshot"
-                },
-                color = c.ink,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                when {
-                    payment.proofFailed -> if (payment.proofUrl == null) "Tap to retry." else "The previous screenshot is still available."
-                    payment.proofUploadingModel != null -> "It finishes in the background."
-                    payment.proofUrl != null -> "Tap to see it full size."
-                    else -> "Optional. Shows the payment went through."
-                },
-                color = c.ink2,
-                fontSize = 12.sp,
-            )
+            Text(p.title, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            val sub =
+                listOfNotNull(
+                    p.app,
+                    p.dateLabel.ifBlank { null },
+                    if (p.billCount > 1) "${p.billCount} bills" else null,
+                ).joinToString(" · ")
+            if (sub.isNotEmpty()) Text(sub, color = c.ink2, fontSize = 12.sp)
+            if (p.proofFailed) Text("Screenshot did not upload", color = c.danger, fontSize = 12.sp)
         }
-        if (payment.proofUrl != null && payment.canEdit) {
-            Text(
-                "Replace",
-                color = c.blueText,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable(onClick = onAdd),
-            )
+        if (p.hasProof) {
+            PaymentProofThumb(p.proofUrl, p.proofUploadingModel, onOpen = onOpenProof, onAdd = null, width = 28.dp, height = 36.dp)
         }
+        Text(
+            moneySubunits(p.amountSubunits, p.currency.ifBlank { currencyCode }),
+            color = c.ink,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = EvenlyTheme.monoFamily,
+        )
+        if (p.canEdit) EvIcon(EvIcons.ChevR, size = 16.dp, tint = c.ink3)
     }
 }
 
 /**
  * A payment's screenshot full screen, captioned with the payment it belongs to. Only whoever added it may
- * delete it ([onRemove] null otherwise).
+ * delete it ([onRemove] null otherwise); either person in the payment may replace it ([onReplace]).
  */
 @Composable
 fun PaymentProofViewer(
@@ -455,8 +440,10 @@ fun PaymentProofViewer(
     currencyCode: String,
     onClose: () -> Unit,
     onRemove: (() -> Unit)?,
+    onReplace: (() -> Unit)? = null,
 ) {
-    val url = payment.proofUrl ?: return
+    // While a replacement uploads, the local copy is the current screenshot.
+    val url = payment.proofUploadingModel ?: payment.proofUrl ?: return
     ReceiptViewerScreen(
         receipts = listOf(ViewerReceipt(payment.proofId ?: payment.id, url, isPdf = false)),
         onClose = onClose,
@@ -468,5 +455,6 @@ fun PaymentProofViewer(
                 .joinToString(" · ")
                 .ifBlank { null },
         noun = "screenshot",
+        onReplace = onReplace,
     )
 }

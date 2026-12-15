@@ -47,11 +47,13 @@ back sheet).
 **Seeing**
 - The bill's Receipt card becomes "Receipt & payments" (or "Payment screenshots" with no receipt). Each
   screenshot is labelled "Who · amount on this bill".
-- Each payment row on the bill and on settle-up shows the screenshot thumbnail; for the two people in the
-  payment, a payment without one shows a dashed "+" and "No screenshot".
+- Each payment row shows the screenshot thumbnail. On the bill, a payment without one shows the two people in
+  it a dashed "+". In the payments lists (person page, settle-up, Payments) the row shows nothing; "Add
+  screenshot" is in the sheet the row opens.
 - A person's row in "who owes what" shows a paperclip when one of their payments here has a screenshot.
 - Tapping a screenshot opens the in-app viewer captioned with the payment ("You paid Andrew $24.00 · Zelle",
-  date and who recorded it). Only whoever added it may delete it.
+  date and who recorded it). Either person in the payment can replace it there; only whoever added it may
+  delete it.
 - The other person in the payment gets a push when a screenshot is attached ("Maya added a screenshot of
   the $24.00 they paid you"). A replacement is silent.
 

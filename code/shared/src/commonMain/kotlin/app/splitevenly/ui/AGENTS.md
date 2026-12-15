@@ -245,7 +245,9 @@ Nothing nets (D-02, `../domain/AGENTS.md`): one person can have a row in each se
 direction + person + currency (`DebtUi.key`). The settle screen lists those same lines as checkable
 targets, one side per direction ("Pay X" / "X paid you", `Route.SettlePerson.received`), and highlights the
 member's `preferredPaymentApp` as the default way to pay them. **Anywhere a payment can be recorded, it can
-be changed there, visibly:** `PaymentListSection` rows say "Change", and `PaymentEditOverlays`
+be changed there, visibly:** `PaymentListSection` rows carry a chevron into the sheet that names the actions
+(screenshot, Change amount, a red Remove payment; `design/brainstorm/payments-collapsed.html` option A), fold
+to the newest two outside the Payments screen, and show a screenshot only once there is one. `PaymentEditOverlays`
 (`settle/PaymentEditing.kt`) is the one action-sheet → edit-sheet path behind the Balances tab, the settle
 screen and the People person page. Reuse it for a new payments list rather than re-wiring the sheets.
 

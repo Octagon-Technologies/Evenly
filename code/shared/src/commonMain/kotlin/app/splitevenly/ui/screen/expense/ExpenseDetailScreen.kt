@@ -708,6 +708,15 @@ fun ExpenseDetailScreen(
                 } else {
                     null
                 },
+            onReplace =
+                if (live.canEdit) {
+                    {
+                        viewingProof = null
+                        onAddProof(live)
+                    }
+                } else {
+                    null
+                },
         )
     }
 

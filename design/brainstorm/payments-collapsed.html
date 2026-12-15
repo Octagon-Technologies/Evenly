@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payments: collapsed list, quieter rows</title><style>
+/* Tokens mirror ui/theme/Color.kt (light). Data is from the owner's screenshot, 2026-12-15. */
+:root{--page:#fff;--surface:#F6F8FB;--ink:#0B1220;--ink2:#5B6577;--ink3:#9AA3B2;--line:#E6EAF0;--blue:#2563EB;--tint:#EFF4FF;--green:#16A34A;--frame:#1B2133}
+*{box-sizing:border-box}
+body{margin:0;background:#EEF1F6;color:var(--ink);font:15px/1.5 "IBM Plex Sans",-apple-system,system-ui,sans-serif;padding:36px 16px 80px}
+.wrap{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:32px}
+h1{font-size:32px;line-height:1.15;margin:0}p{margin:0;color:var(--ink2);max-width:72ch}
+.phones{display:flex;flex-wrap:wrap;gap:32px}
+.col{width:340px;max-width:100%;display:flex;flex-direction:column;gap:12px}
+.col h2{font-size:18px;margin:0}.col p{font-size:13.5px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.phone{height:690px;border:8px solid var(--frame);border-radius:40px;background:var(--page);overflow:hidden;position:relative}
+.scroll{height:100%;overflow:auto;padding:36px 14px 28px}
+.top{display:flex;gap:18px;align-items:center;font-size:18px;font-weight:600;padding:0 6px 12px}
+.hero{border:1px solid var(--line);border-radius:16px;padding:13px 14px;display:flex;align-items:center;justify-content:space-between}
+.hero small{display:block;color:var(--ink3);font-size:13px}.hero b{color:var(--blue);font-size:21px;line-height:1.2}
+.pill{border:1px solid var(--line);border-radius:99px;color:var(--blue);font-weight:500;font-size:14px;padding:6px 13px}
+.lab{font-size:13px;font-weight:600;color:var(--ink2);margin:18px 2px 8px}
+.card{border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.item+.item,.more{border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;min-height:62px}
+.m{flex:1;min-width:0}.m b{display:block;font-size:14px;font-weight:600;line-height:1.35}.m span{font-size:12px;color:var(--ink2)}
+.a{font:600 15px "IBM Plex Mono",ui-monospace,Menlo,monospace;white-space:nowrap}
+.chev{width:8px;height:8px;border:solid var(--ink3);border-width:0 1.75px 1.75px 0;transform:rotate(-45deg);flex:none;margin-left:2px;transition:transform .18s}
+.chev.down{transform:translateY(-2px) rotate(45deg)}.open>.row .chev.down,.more.up .chev{transform:translateY(2px) rotate(225deg)}
+.shot{width:26px;height:36px;border-radius:5px;border:1px solid var(--line);background:linear-gradient(#6D1ED4 0 34%,#fff 34%);position:relative;flex:none}
+.shot:after{content:"";position:absolute;left:5px;right:5px;top:18px;height:9px;border:solid #CBD2DD;border-width:2px 0}
+.more{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:46px;color:var(--blue);font-size:14px;font-weight:600}
+.more .chev{border-color:var(--blue);transform:translateY(-2px) rotate(45deg);margin:0}
+.acts{display:none;gap:8px;padding:0 14px 14px}.open .acts{display:flex}
+.act{flex:1;height:40px;border-radius:99px;background:var(--tint);color:var(--blue);font-size:13px;font-weight:600;text-align:center;white-space:nowrap}
+.links{display:flex;gap:20px;padding:0 14px 4px;margin-top:-6px}.links button{color:var(--blue);font-size:13px;font-weight:600;min-height:36px}
+.dim{position:absolute;inset:0;background:transparent;display:none}.dim.on{display:block}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:22px 22px 0 0;box-shadow:0 -8px 30px rgba(11,18,32,.2);padding:8px 16px 24px;transform:translateY(110%);visibility:hidden;transition:transform .22s,visibility .22s;display:flex;flex-direction:column;gap:10px}
+.sheet.on{transform:none;visibility:visible}.grab{width:36px;height:5px;border-radius:9px;background:var(--line);margin:0 auto 6px}
+.sheet .hd{display:flex;justify-content:space-between;font-size:17px;font-weight:600}.sheet .sub{font-size:13px;color:var(--ink2);margin-top:-8px}
+.big{height:46px;border-radius:99px;text-align:center;font-weight:600;font-size:15px;background:var(--tint);color:var(--blue)}.big.o{background:#fff;border:1px solid var(--line)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main class="wrap">
+<header><h1>Payments: two rows, then expand</h1><p style="margin-top:10px">All three show the newest two payments with "Show all 9" under them. They differ in where changing a payment and adding a screenshot live. Tap the rows and the expander. The Zelle payment has a screenshot in this mock, so you can see that state after expanding.</p></header>
+<div class="phones" id="phones"></div></main>
+<script>
+const P=[["$341.86","Nov 28 · 15 bills"],["$29.51","Nov 28 · 2 bills"],["$20.02","Nov 26 · 2 bills"],["$43.25","Zelle · Nov 26",1],["KES 4,166.50","Nov 25"],["$72.97","Nov 25 · 3 bills"],["$107.84","Nov 25 · 3 bills"],["$12.60","Nov 25"],["$306.25","Nov 25 · 8 bills"]];
+const O=[["A","A. Tap for details (recommended)","The row is only the payment. Tapping it opens the sheet the app already has, with the screenshot and change actions labelled. A screenshot appears on the row only once there is one."],
+["B","B. Opens in place","Tapping a row unfolds two labelled buttons under it, one row at a time. No sheet for the first step, but a second kind of expanding inside an expanding list."],
+["C","C. Actions always visible","Both actions are spelled out under every payment. Nothing to discover, but each row is taller and the links repeat down the list."]];
+const all={A:0,B:0,C:0};let openB=-1;
+const shot=p=>p[2]?'<span class="shot" role="img" aria-label="Payment screenshot"></span>':'';
+const word=p=>p[2]?"View screenshot":"Add screenshot";
+function item(k,p,i){
+ const body=`<span class="m"><b>Purity paid you</b><span>${p[1]}</span></span>${shot(p)}<span class="a">${p[0]}</span>`;
+ if(k=="A")return `<div class="item"><button class="row" data-sheet="${i}">${body}<i class="chev"></i></button></div>`;
+ if(k=="B")return `<div class="item ${openB==i?"open":""}"><button class="row" data-b="${i}" aria-expanded="${openB==i}">${body}<i class="chev down"></i></button><div class="acts"><button class="act">${word(p)}</button><button class="act">Change payment</button></div></div>`;
+ return `<div class="item"><div class="row">${body}</div><div class="links"><button>Change</button><button>${word(p)}</button></div></div>`;}
+function list(k){const n=all[k]?P.length:2;
+ document.getElementById("l"+k).innerHTML=P.slice(0,n).map((p,i)=>item(k,p,i)).join("")+`<button class="more ${all[k]?"up":""}" data-more="${k}" aria-expanded="${!!all[k]}">${all[k]?"Show less":"Show all "+P.length}<i class="chev"></i></button>`;}
+phones.innerHTML=O.map(([k,t,d])=>`<section class="col"><h2>${t}</h2><div class="phone"><div class="scroll"><div class="top"><span>←</span>Purity</div><div class="hero"><span><small>You owe</small><b>$51.30</b></span><span class="pill">Pay Purity</span></div><div class="lab">Payments</div><div class="card" id="l${k}"></div><div class="lab">December</div><div class="card"><div class="row"><span class="m"><b>Groceries</b><span>You owe Purity · Dec 10</span></span><span class="a" style="color:var(--blue)">$51.30</span></div></div></div>${k=="A"?'<div class="dim" id="dim"></div><div class="sheet" id="sheet"></div>':""}</div><p>${d}</p></section>`).join("");
+["A","B","C"].forEach(list);
+function shut(){dim.classList.remove("on");sheet.classList.remove("on")}
+document.addEventListener("click",e=>{const q=s=>e.target.closest(s);let x;
+ if(x=q("[data-more]")){const k=x.dataset.more;all[k]=!all[k];openB=-1;list(k)}
+ else if(x=q("[data-b]")){openB=openB==x.dataset.b?-1:+x.dataset.b;list("B")}
+ else if(x=q("[data-sheet]")){const p=P[x.dataset.sheet];sheet.innerHTML=`<div class="grab"></div><div class="hd"><span>Purity paid you</span><span class="a" style="font-size:17px">${p[0]}</span></div><div class="sub">${p[1]}</div><button class="big">${word(p)}</button><button class="big">Change amount</button><button class="big o">I didn't get this</button>`;dim.classList.add("on");sheet.classList.add("on")}
+ else if(q("#dim"))shut();});
+</script></body></html>

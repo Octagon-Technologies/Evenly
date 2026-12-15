@@ -63,6 +63,17 @@ fun PaymentEditOverlays(
                 } else {
                     null
                 },
+            onReplace =
+                if (p.canEdit) {
+                    (
+                        {
+                            state.viewingProof = null
+                            onAddProof(p)
+                        }
+                    )
+                } else {
+                    null
+                },
         )
     }
     state.editing?.let { p ->
