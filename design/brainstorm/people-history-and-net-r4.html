@@ -162,13 +162,13 @@ p{margin:0;max-width:78ch}
 <header class="sec">
   <span class="eyebrow">Round 4 · mockup · nothing built</span>
   <h1>Net amount, and Both ways using the existing payment sheet</h1>
-  <p class="lede">Locked: list design B with <b>Separate / Net amount</b>, person page design 1, and the Both ways screen. Tap the switch and the scope bar on the list. On the settle screens, tap the button to open the sheet, and tap the grey area to close it.</p>
+  <p class="lede">Locked: list design B with <b>Raw / Balanced</b>, person page design 1, and the Both ways screen. Tap the switch and the scope bar on the list. On the settle screens, tap the button to open the sheet, and tap the grey area to close it.</p>
 </header>
 
 <section class="sec">
-  <span class="eyebrow">1 · People list · Separate / Net amount</span>
+  <span class="eyebrow">1 · People list · Raw / Balanced</span>
   <h2>The net total says which way it runs</h2>
-  <p>The math line under the total is gone. On All groups, Net amount merges each person's rows but keeps the two totals, since one overall number is rarely useful (round 2). Tap the scope bar to cycle Lisbon → Flat bills → All groups.</p>
+  <p>The math line under the total is gone. On All groups, Balanced merges each person's rows but keeps the two totals, since one overall number is rarely useful (round 2). Tap the scope bar to cycle Lisbon → Flat bills → All groups.</p>
   <div class="phones">
     <div class="col">
       <div class="phone">
@@ -178,7 +178,7 @@ p{margin:0;max-width:78ch}
         <div class="list" id="L0"></div>
         <div class="nav"><div>Groups</div><div class="on">People</div></div>
       </div>
-      <div class="cap"><b>Lisbon, Net amount on.</b> You're owed more than you owe, so: "Net amount owed to you".</div>
+      <div class="cap"><b>Lisbon, Balanced on.</b> You're owed more than you owe, so: "Net amount owed to you".</div>
     </div>
     <div class="col">
       <div class="phone">
@@ -188,7 +188,7 @@ p{margin:0;max-width:78ch}
         <div class="list" id="L1"></div>
         <div class="nav"><div>Groups</div><div class="on">People</div></div>
       </div>
-      <div class="cap"><b>Flat bills, Net amount on.</b> You owe more than you're owed, so: "Net amount you owe others".</div>
+      <div class="cap"><b>Flat bills, Balanced on.</b> You owe more than you're owed, so: "Net amount you owe others".</div>
     </div>
   </div>
 </section>
@@ -241,7 +241,7 @@ const r=(n,a,s,amt,out,tag)=>`<div class="card row">${av(n,a)}<div class="meta">
 const pr=p=>`<div class="card row past">${av(p[0],p[1])}<div class="meta"><div class="t">${p[0]}</div><div class="s">${p[2]}</div></div><div class="amt mut"><small>paid</small><b>${$(p[3])}</b></div></div>`;
 function list(i){
   const s=st[i], d=D[s.scope];
-  const ctl=`<div class="mini"><b data-i="${i}" data-v="0" class="${s.net?'':'on'}">Separate</b><b data-i="${i}" data-v="1" class="${s.net?'on':''}">Net amount</b></div>`;
+  const ctl=`<div class="mini"><b data-i="${i}" data-v="0" class="${s.net?'':'on'}">Raw</b><b data-i="${i}" data-v="1" class="${s.net?'on':''}">Balanced</b></div>`;
   let h;
   const diff=d.tot[0]-d.tot[1];
   if (s.net && s.scope!=="all") h=`<div class="card"><div style="font-size:12px;color:var(--ink3);font-weight:600">${diff>=0?'Net amount owed to you':'Net amount you owe others'}</div><div class="${diff>=0?'in':'out'}" style="font-size:26px;font-weight:800">${$(Math.abs(diff))}</div>${ctl}</div>`;
