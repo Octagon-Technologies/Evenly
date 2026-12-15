@@ -239,6 +239,13 @@ Same shape as the bill-scoped guest RPCs below: all **service-role only**, all t
   the request record after correction or void. Do not route an old, unkeyed retry to `record_web_payment`. Its result and the ledger
   write commit together. A lost response replays the original result, and screenshot retries target its ID.
   Applied to the hosted project 2026-11-30; the web-claim function and web bundle that call it still deploy after it.
+- **`settlements.link_id`** (netted balances): paying someone the difference writes one row per group and
+  direction, and those rows share a link. Clients treat them as ONE payment. It is set on insert and
+  `settlement_party_guard` keeps it fixed. The first linked row sends the only push, with no amount.
+  `record_web_net_payment_once` is the web writer: it cancels the smaller side in full, with the difference
+  as the ceiling. `edit_web_payment` refuses to re-amount a linked row (`LINKED`); 0 takes back every row.
+  Apply `rollouts/20261215_payment_links.sql` after all `20261213_*` files and before any build that sends
+  the column. Proof: `supabase/tests/payment_links.sql`.
 - **`create_web_expense`** writes EVEN/EXACT/PERCENT shares (PERCENT stores `share_percentage` and splits like Kotlin's `splitOwed`; EVEN through `_web_even_split`, which matches Kotlin's
   `allocate`: leftover pennies to the lowest ids in `collate "C"` order). ITEMIZED writes lines and
   `bill_participants` and **no shares**: the app re-derives an itemized bill's shares on every pull. A scanned

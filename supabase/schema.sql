@@ -257,6 +257,11 @@ create index if not exists settlements_group_idx on public.settlements (group_id
 alter table public.settlements add column if not exists original_settlement_id text;
 create index if not exists settlements_original_idx on public.settlements (original_settlement_id)
   where original_settlement_id is not null;
+-- Netted balances: paying a person the difference writes one payment per group and direction. The rows of
+-- one such payment share this id, so every client shows, edits and undoes them as ONE payment and the other
+-- person gets one push. Null when the payment is a single row. Set on insert and never changed after.
+alter table public.settlements add column if not exists link_id text;
+create index if not exists settlements_link_idx on public.settlements (link_id) where link_id is not null;
 
 -- Settlement allocations: how a payment applied to specific shares. These are the GROUND TRUTH for
 -- payments — the client derives each share's `remaining = owed - Σ applied` from them (and skips
@@ -3968,6 +3973,10 @@ begin
   if tg_op='UPDATE' and old.deleted_at is not null and new.deleted_at is null then
     return old;
   end if;
+  -- Which rows make up one payment is fixed when they are written; no later upsert can regroup them.
+  if tg_op='UPDATE' then
+    new.link_id := old.link_id;
+  end if;
   if tg_op='INSERT' and new.deleted_at is null then
     perform pg_advisory_xact_lock(hashtextextended(coalesce(new.original_settlement_id,new.id), 73));
     -- A legacy client may upload a replacement before the root in the same batch.
@@ -4171,6 +4180,33 @@ begin
   if v_old.from_user_id <> p_actor then
     return jsonb_build_object('ok', false, 'reason', 'NOT_YOURS', 'ceiling', 0);
   end if;
+  -- One row of a netted payment has no amount of its own to correct: the other rows cancelled against it.
+  -- It can only be taken back whole.
+  if v_old.link_id is not null then
+    if p_new_amount is distinct from 0 then
+      return jsonb_build_object('ok', false, 'reason', 'LINKED', 'ceiling', 0);
+    end if;
+    perform 1 from public.settlements
+     where link_id = v_old.link_id and deleted_at is null
+       and ((from_user_id, to_user_id) = (v_old.from_user_id, v_old.to_user_id)
+         or (from_user_id, to_user_id) = (v_old.to_user_id, v_old.from_user_id))
+     order by id for update;
+    with gone as (
+      update public.settlements
+         set deleted_at = p_now, updated_at = greatest(updated_at + 1, p_now), row_version = row_version + 1
+       where link_id = v_old.link_id and deleted_at is null
+         and ((from_user_id, to_user_id) = (v_old.from_user_id, v_old.to_user_id)
+           or (from_user_id, to_user_id) = (v_old.to_user_id, v_old.from_user_id))
+      returning id, group_id, from_user_id, payment_amount_subunits
+    )
+    insert into public.expense_history (id, expense_id, group_id, actor_user_id, type, detail, created_at)
+    select gen_random_uuid()::text, b.expense_id, g.group_id, p_actor, 'SETTLEMENT_REMOVED',
+           'removed:' || g.payment_amount_subunits || ':' || g.from_user_id, p_now
+      from gone g cross join lateral (
+        select distinct sh.expense_id from public.settlement_allocations sa join public.shares sh on sh.id = sa.share_id
+         where sa.settlement_id = g.id) b;
+    return jsonb_build_object('ok', true, 'settlement_id', null);
+  end if;
   select sh.id into v_share_id from public.shares sh
    where sh.expense_id = p_expense_id and sh.user_id = v_old.from_user_id and sh.deleted_at is null;
   select coalesce(sum(sa.applied_amount_subunits) filter (where sa.share_id = v_share_id), 0),
@@ -4309,7 +4345,8 @@ create trigger expenses_push_notify after insert on public.expenses
 
 -- A payment concerns its two parties, not the group: each party who did not record it gets one push,
 -- worded from their side. Edit replacements (original_settlement_id set) are skipped; the parties
--- already heard about that payment once.
+-- already heard about that payment once. A netted payment is several rows sharing `link_id`: the first
+-- one in sends the push, without an amount, because no single row holds what was actually paid.
 create or replace function public.notify_settlement_inserted()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare
@@ -4321,6 +4358,13 @@ begin
   if new.deleted_at is not null or new.original_settlement_id is not null then
     return new;
   end if;
+  if new.link_id is not null then
+    -- Rows of one payment can arrive in separate requests; only one may see itself as the first.
+    perform pg_advisory_xact_lock(hashtextextended('payment-link:' || new.link_id, 0));
+    if exists (select 1 from settlements s where s.link_id = new.link_id and s.id <> new.id) then
+      return new;
+    end if;
+  end if;
   select name into v_group from groups where id = new.group_id and deleted_at is null;
   if v_group is null then
     return new;
@@ -4329,6 +4373,18 @@ begin
   select coalesce(nullif(display_name, ''), 'Someone') into v_to   from users where id = new.to_user_id;
   v_amt := push_money(new.payment_amount_subunits, new.payment_currency);
 
+  if new.link_id is not null then
+    perform push_dispatch(jsonb_build_object(
+      'groupId',     new.group_id,
+      'title',       (case when new.created_by = new.to_user_id then v_to else v_from end) || ' recorded a payment with you',
+      'body',        'In ' || v_group,
+      'onlyUserIds', (select jsonb_agg(u) from unnest(array[new.from_user_id, new.to_user_id]) u
+                       where u is distinct from new.created_by),
+      'pref',        'payments',
+      'data',        jsonb_build_object('route', 'group', 'groupId', new.group_id, 'settlementId', new.id)
+    ));
+    return new;
+  end if;
   if new.to_user_id is distinct from new.created_by then
     perform push_dispatch(jsonb_build_object(
       'groupId',     new.group_id,
@@ -4401,6 +4457,9 @@ begin
                || ' payment';
   else
     return new;
+  end if;
+  if v_st.link_id is not null then
+    v_title := v_by || ' added a screenshot of a payment with you';
   end if;
   perform push_dispatch(jsonb_build_object(
     'groupId',     new.group_id,
@@ -4537,7 +4596,9 @@ revoke all on function public._web_even_split(bigint, text[]) from public, anon,
 -- ("Pay Mary back for Groceries"), like the app's per-expense settle sheet. A refusal is a result.
 -- [p_actor] is who recorded it: the payer ("I paid Joe") or, for "Bob paid me $20", the person paid. It
 -- is `created_by`, which is how `notify_settlement_inserted` knows to tell the OTHER side. Null = p_from.
+-- [p_link_id] marks it as one row of a netted payment (`record_web_net_payment_once`).
 drop function if exists public.record_web_group_payment(text, text, text, text, bigint, text, bigint, text);
+drop function if exists public.record_web_group_payment(text, text, text, text, bigint, text, bigint, text, text);
 create or replace function public.record_web_group_payment(
   p_group_id text,
   p_from text,
@@ -4547,7 +4608,8 @@ create or replace function public.record_web_group_payment(
   p_payment_app text,
   p_now bigint,
   p_expense_id text default null,
-  p_actor text default null
+  p_actor text default null,
+  p_link_id text default null
 ) returns jsonb
 language plpgsql
 security definer
@@ -4590,8 +4652,8 @@ begin
   end if;
 
   insert into public.settlements (id, group_id, from_user_id, to_user_id, payment_currency,
-    payment_amount_subunits, payment_app, deep_link_attempted, settled_at, created_by, created_at, updated_at)
-  values (v_id, p_group_id, p_from, p_to, p_currency, p_amount, p_payment_app, false, p_now, v_actor, p_now, p_now);
+    payment_amount_subunits, payment_app, deep_link_attempted, settled_at, created_by, created_at, updated_at, link_id)
+  values (v_id, p_group_id, p_from, p_to, p_currency, p_amount, p_payment_app, false, p_now, v_actor, p_now, p_now, p_link_id);
 
   v_left := p_amount;
   for r in select * from _web_pay_out order by ord loop
@@ -4607,7 +4669,7 @@ begin
   return jsonb_build_object('ok', true, 'settlement_id', v_id);
 end;
 $$;
-revoke all on function public.record_web_group_payment(text, text, text, text, bigint, text, bigint, text, text) from public, anon, authenticated;
+revoke all on function public.record_web_group_payment(text, text, text, text, bigint, text, bigint, text, text, text) from public, anon, authenticated;
 
 -- Record the result in the same transaction as the ledger write. Keep it after a payment is
 -- edited or voided so retrying a lost response cannot recreate the original payment.
@@ -4665,6 +4727,95 @@ $$;
 revoke all on function public.record_web_group_payment_once(text, text, text, text, bigint, text, bigint, text, text, uuid)
   from public, anon, authenticated;
 grant execute on function public.record_web_group_payment_once(text, text, text, text, bigint, text, bigint, text, text, uuid)
+  to service_role;
+
+-- "I paid Joe $32" when Joe also owed $10: the web twin of the app's `NetPayment`, within one group. What
+-- [p_to] owes [p_from] cancels in full, then the cash comes off what [p_from] owes, oldest bill first. Two
+-- rows sharing a link, or one plain payment when nothing cancels. [p_amount] is the cash, and can never be
+-- more than the difference. Same replay rule as `record_web_group_payment_once`.
+create or replace function public.record_web_net_payment_once(
+  p_group_id text, p_from text, p_to text, p_currency text, p_amount bigint,
+  p_payment_app text, p_now bigint, p_actor text, p_request_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  -- 'net' keeps a net attempt from replaying a one-bill attempt that reused its request id.
+  v_payload jsonb := jsonb_build_array('net', p_from, p_to, p_currency, p_amount, p_payment_app);
+  v_previous_payload jsonb;
+  v_result jsonb;
+  v_back jsonb;
+  v_owed bigint;
+  v_cancel bigint;
+  v_link text;
+begin
+  if p_request_id is null or p_actor is null or (p_actor <> p_from and p_actor <> p_to) or p_from = p_to
+     or not public._web_active_member(p_group_id, p_from) or not public._web_active_member(p_group_id, p_to) then
+    return jsonb_build_object('ok', false, 'reason', 'NOT_OWED', 'ceiling', 0);
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(
+    'web-payment-request:' || p_group_id || ':' || p_actor || ':' || p_request_id::text, 0));
+  select payload, result into v_previous_payload, v_result
+    from public.web_group_payment_requests
+    where group_id = p_group_id and actor_id = p_actor and request_id = p_request_id;
+  if found then
+    if v_previous_payload is distinct from v_payload then
+      return jsonb_build_object('ok', false, 'reason', 'INVALID',
+        'detail', 'This payment attempt already recorded a different amount or recipient');
+    end if;
+    return v_result;
+  end if;
+
+  -- Both directions, in an order that does not depend on who is paying, so two people settling with each
+  -- other at once wait instead of deadlocking.
+  perform pg_advisory_xact_lock(hashtextextended(
+    'web-pay:' || p_group_id || ':' || least(p_from, p_to) || ':' || greatest(p_from, p_to), 0));
+  perform pg_advisory_xact_lock(hashtextextended(
+    'web-pay:' || p_group_id || ':' || greatest(p_from, p_to) || ':' || least(p_from, p_to), 0));
+  perform 1 from public.expenses e
+    where e.group_id = p_group_id and e.deleted_at is null and e.payer_user_id in (p_from, p_to)
+      and e.currency = p_currency
+    order by e.id for update;
+
+  select coalesce(sum(r.remaining) filter (where r.debtor = p_from), 0),
+         coalesce(sum(r.remaining) filter (where r.debtor = p_to), 0)
+    into v_owed, v_cancel
+    from (
+      select s.user_id as debtor, greatest(public._share_remaining(s.id), 0) as remaining
+        from public.shares s join public.expenses e on e.id = s.expense_id
+       where e.group_id = p_group_id and e.deleted_at is null and s.deleted_at is null and e.currency = p_currency
+         and ((s.user_id = p_from and e.payer_user_id = p_to) or (s.user_id = p_to and e.payer_user_id = p_from))
+    ) r;
+  if p_amount is null or p_amount <= 0 or p_amount > v_owed - v_cancel then
+    return jsonb_build_object('ok', false, 'reason', 'ABOVE_CEILING', 'ceiling', greatest(v_owed - v_cancel, 0));
+  end if;
+
+  if v_cancel > 0 then
+    v_link := gen_random_uuid()::text;
+  end if;
+  v_result := public.record_web_group_payment(
+    p_group_id, p_from, p_to, p_currency, p_amount + v_cancel, p_payment_app, p_now, null, p_actor, v_link);
+  if not (v_result->>'ok')::boolean then
+    raise exception 'record_web_net_payment_once: refused after its own check (%)', v_result;
+  end if;
+  if v_cancel > 0 then
+    v_back := public.record_web_group_payment(
+      p_group_id, p_to, p_from, p_currency, v_cancel, null, p_now, null, p_actor, v_link);
+    if not (v_back->>'ok')::boolean then
+      raise exception 'record_web_net_payment_once: cancel-out refused (%)', v_back;
+    end if;
+  end if;
+  insert into public.web_group_payment_requests (group_id, actor_id, request_id, payload, result)
+  values (p_group_id, p_actor, p_request_id, v_payload, v_result);
+  return v_result;
+end;
+$$;
+revoke all on function public.record_web_net_payment_once(text, text, text, text, bigint, text, bigint, text, uuid)
+  from public, anon, authenticated;
+grant execute on function public.record_web_net_payment_once(text, text, text, text, bigint, text, bigint, text, uuid)
   to service_role;
 
 -- A guest adding someone else's name while creating an expense ("Bob was there too"). The §2.4 rule from
@@ -5371,7 +5522,7 @@ as $$
       select jsonb_agg(jsonb_build_object('id', st.id, 'fromUserId', st.from_user_id, 'toUserId', st.to_user_id,
                'amountSubunits', st.payment_amount_subunits, 'currency', st.payment_currency, 'settledAt', st.settled_at,
                'paymentApp', st.payment_app, 'createdBy', st.created_by,
-               'chainId', coalesce(st.original_settlement_id, st.id),
+               'chainId', coalesce(st.original_settlement_id, st.id), 'linkId', st.link_id,
                -- What this payment put on each bill, for a bill's per-person payment history.
                'applied', coalesce((
                  select jsonb_agg(jsonb_build_object('expenseId', sh.expense_id, 'subunits', sa.applied_amount_subunits))
@@ -6936,7 +7087,8 @@ returns jsonb language sql stable set search_path = pg_catalog, public as $$
       filter (where st.id is not null),0),0),
     'payments', coalesce(jsonb_agg(jsonb_build_object(
       'id', st.id, 'amountSubunits', st.payment_amount_subunits,
-      'hereSubunits', a.applied_amount_subunits, 'app', st.payment_app, 'settledAt', st.settled_at
+      'hereSubunits', a.applied_amount_subunits, 'app', st.payment_app, 'settledAt', st.settled_at,
+      'linked', st.link_id is not null
     ) order by st.settled_at desc, st.id) filter (where st.from_user_id=p_user_id),'[]'::jsonb)
   )
   from public.shares s
