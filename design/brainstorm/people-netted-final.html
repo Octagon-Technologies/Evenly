@@ -1,0 +1,223 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>People: one amount per person (final)</title><style>
+/* Mock for: (1) Current / All on People, (2) settled history on a person page, (3) net view + net settle,
+   (4) settle screen remembers the side you were on. Tokens mirror ui/theme/Color.kt (light):
+   blue #2563EB is also `owe`, green #16A34A is `settled` / owed to you. */
+:root{
+  --page:#FFFFFF; --surface:#F6F8FB; --ink:#0B1220; --ink2:#5B6577; --ink3:#9AA3B2; --line:#E6EAF0;
+  --blue:#2563EB; --blueTint:#EFF4FF; --green:#16A34A; --greenTint:#E7F4EC; --frame:#1B2133;
+  --body:-apple-system,"SF Pro Text",Inter,system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#EEF1F6;color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5;padding:36px 16px 80px}
+.wrap{max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:56px}
+h1{font-size:34px;line-height:1.1;margin:0}
+h2{font-size:23px;margin:0}
+p{margin:0;max-width:78ch}
+.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--blue);font-weight:700}
+.lede{color:var(--ink2);font-size:16.5px}
+.sec{display:flex;flex-direction:column;gap:14px}
+.phones{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:10px;width:320px}
+.cap{font-size:13px;color:var(--ink2)}
+.cap b{color:var(--ink)}
+.pick{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--blue);color:#fff;margin-left:6px;vertical-align:2px}
+.pick.alt{background:var(--ink3)}
+.qs{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 18px;max-width:900px}
+.qs li{margin:6px 0}
+
+/* phone */
+.phone{width:320px;height:660px;border-radius:40px;border:8px solid var(--frame);background:var(--page);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.sb{height:30px;flex:none}
+.title{display:flex;align-items:center;padding:4px 18px 10px}
+.title h3{flex:1;margin:0;font-size:26px;font-weight:800}
+.me{width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+.top{display:flex;align-items:center;gap:6px;padding:4px 14px 8px}
+.top .back{font-size:24px;color:var(--blue);line-height:1}
+.top h4{flex:1;margin:0;font-size:17px;text-align:center;padding-right:24px}
+.scope{margin:0 14px 8px;height:40px;border-radius:99px;border:1px solid var(--line);display:flex;align-items:center;padding:0 6px 0 16px;font-size:13.5px;font-weight:600;flex:none}
+.scope span{flex:1}
+.scope i{width:28px;height:28px;border-radius:50%;background:var(--blueTint);color:var(--blue);display:grid;place-items:center;font-style:normal;font-size:11px}
+.ctl{display:flex;align-items:center;gap:8px;padding:0 14px 10px;flex:none}
+.seg{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:3px}
+.seg b{font-size:12.5px;font-weight:600;padding:5px 14px;border-radius:99px;color:var(--ink2);cursor:pointer;user-select:none}
+.seg b.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(11,18,32,.14)}
+.seg.wide{flex:1}.seg.wide b{flex:1;text-align:center;padding:6px 4px;white-space:nowrap;font-size:12px}
+.net{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--ink2);cursor:pointer;user-select:none}
+.sw{width:34px;height:20px;border-radius:99px;background:var(--line);position:relative;transition:.2s}
+.sw:after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:.2s}
+.net.on .sw{background:var(--blue)}.net.on .sw:after{left:16px}
+.list{flex:1;overflow:auto;background:var(--surface);padding:10px 14px 18px;display:flex;flex-direction:column;gap:8px}
+.lbl{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);margin:8px 4px 0}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:11px 12px;flex:none}
+.row{display:flex;gap:10px;align-items:center}
+.av{width:34px;height:34px;border-radius:50%;background:#4B7BD8;color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;flex:none}
+.av.c{background:#C2557A}.av.m{background:#2E8C88}.av.d{background:#B8772A}.av.p{background:#8B5CF6}.av.k{background:#64748B}
+.meta{flex:1;min-width:0}
+.meta .t{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta .s{font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.amt{text-align:right;white-space:nowrap;line-height:1.3}
+.amt small{display:block;font-size:11px}
+.amt b{font-size:14px}
+.in{color:var(--green)}.out{color:var(--blue)}.mut{color:var(--ink3)}
+.past{opacity:.55}
+.past .av{filter:grayscale(1)}
+.pill{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:99px;background:var(--surface);color:var(--ink3);border:1px solid var(--line)}
+.pill.g{background:var(--greenTint);color:var(--green);border-color:transparent}
+.totals{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:none}
+.tot{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.tot .k{font-size:11px;color:var(--ink3);font-weight:600}
+.tot .v{font-size:21px;font-weight:800;margin-top:2px}
+.tot.full{grid-column:1/3}
+.math{font-size:11.5px;color:var(--ink2);margin-top:3px}
+.math b{font-weight:700}
+.nav{display:flex;border-top:1px solid var(--line);background:#fff;padding:9px 0 16px;flex:none}
+.nav div{flex:1;text-align:center;font-size:11px;color:var(--ink3);font-weight:600}
+.nav div.on{color:var(--blue)}
+.btn{display:block;text-align:center;font-size:13px;font-weight:700;padding:9px 12px;border-radius:12px;background:var(--blue);color:#fff;cursor:pointer}
+.btn.ton{background:var(--blueTint);color:var(--blue)}
+.btn.sm{display:inline-block;font-size:12px;padding:7px 12px;border-radius:99px}
+.hero2{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:none}
+.hero2 .card{display:flex;flex-direction:column;gap:6px}
+.hero2 .k{font-size:11px;color:var(--ink3);font-weight:600}
+.hero2 .v{font-size:20px;font-weight:800}
+.netbar{background:var(--blueTint);border-radius:14px;padding:11px 12px;flex:none;display:flex;align-items:center;gap:10px}
+.netbar .k{font-size:11px;color:var(--ink2);font-weight:600}
+.netbar .v{font-size:17px;font-weight:800}
+.ex{display:flex;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid var(--line)}
+.ex:first-child{border-top:0}
+.ex .d{width:30px;text-align:center;font-size:10.5px;color:var(--ink3);line-height:1.15;flex:none}
+.ex .d b{display:block;font-size:14px;color:var(--ink)}
+.ex.paid .t{color:var(--ink3);}
+.ex.paid .amt b{color:var(--ink3);text-decoration:line-through;font-weight:600}
+.tag{font-size:10px;font-weight:600;padding:1px 6px;border-radius:99px;background:var(--blueTint);color:var(--blue);margin-left:4px}
+.ex.pay .ico{width:30px;height:30px;border-radius:50%;background:var(--greenTint);color:var(--green);display:grid;place-items:center;font-size:14px;flex:none}
+.chk{width:20px;height:20px;border-radius:6px;background:var(--blue);color:#fff;font-size:12px;display:grid;place-items:center;flex:none}
+.chk.off{background:#fff;border:1.5px solid var(--line)}
+.foot{border-top:1px solid var(--line);background:#fff;padding:12px 14px 18px;display:flex;flex-direction:column;gap:8px;flex:none}
+.foot .c{font-size:11.5px;color:var(--ink3)}
+.eq{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;flex:none;font-size:13px}
+.eq .l{display:flex;justify-content:space-between;padding:3px 0}
+.eq .l.tot2{border-top:1px solid var(--line);margin-top:6px;padding-top:8px;font-weight:800;font-size:15px}
+.toast{position:absolute;left:14px;right:14px;bottom:86px;background:var(--ink);color:#fff;border-radius:12px;padding:10px 12px;font-size:12.5px;display:none}
+.hint{font-size:11.5px;color:var(--ink2);padding:0 4px}
+
+.seg.wide b{flex:1;text-align:center;padding:6px 4px;white-space:nowrap;font-size:12px}
+.icobtn{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--ink2);font-size:15px;cursor:pointer;flex:none;position:relative}
+.icobtn.dot:after{content:"";position:absolute;top:7px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--blue)}
+.scoperow{display:flex;gap:8px;margin:0 14px 8px;flex:none}
+.scoperow .scope{margin:0;flex:1;cursor:pointer}
+.mini{display:flex;background:var(--surface);border-radius:99px;padding:2px;margin-top:8px}
+.mini b{flex:1;text-align:center;font-size:11.5px;font-weight:600;padding:4px 6px;border-radius:99px;color:var(--ink2);cursor:pointer}
+.mini b.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(11,18,32,.14)}
+.both{font-size:10px;font-weight:700;color:var(--ink2);background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:1px 6px;margin-left:5px;vertical-align:1px}
+.fold{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);margin:8px 4px 0;cursor:pointer}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:22px 22px 0 0;box-shadow:0 -10px 30px rgba(11,18,32,.18);padding:8px 16px 26px;display:none;flex-direction:column;gap:12px;z-index:5}
+.sheet.open{display:flex}
+.sheet .grab{width:36px;height:5px;border-radius:9px;background:var(--line);margin:0 auto 4px}
+.sheet .k{font-size:12px;font-weight:700;color:var(--ink3);text-transform:uppercase;letter-spacing:.06em}
+.dim{position:absolute;inset:0;background:rgba(11,18,32,.25);display:none;z-index:4}
+.dim.open{display:block}
+.tag2{font-size:11px;font-weight:600;padding:4px 10px;border-radius:99px;background:var(--blueTint);color:var(--blue)}
+.big{font-size:30px;font-weight:800;line-height:1.1}
+.sub2{display:flex;justify-content:space-between;font-size:13px;padding:6px 0;border-top:1px solid var(--line)}
+.eqrow{display:flex;align-items:center;justify-content:center;gap:6px;font-size:14px;font-weight:700}
+.eqrow span.p{padding:5px 9px;border-radius:10px}
+.barv{height:14px;border-radius:99px;background:var(--surface);position:relative;overflow:hidden}
+.barv i{position:absolute;top:0;bottom:0;border-radius:99px}
+.names{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;max-width:900px;font-size:14px}
+.names td{padding:5px 14px 5px 0;vertical-align:top}
+.names th{text-align:left;font-size:12px;color:var(--ink3);padding-bottom:4px}
+
+.check{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;font-weight:600;cursor:pointer;user-select:none}
+.check .bx{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--line);display:grid;place-items:center;font-size:12px;color:#fff}
+.check.on .bx{background:var(--blue);border-color:var(--blue)}
+.amtin{display:flex;align-items:center;gap:4px;border:1.5px solid var(--blue);border-radius:10px;padding:2px 8px;background:#fff}
+.amtin input{width:70px;border:0;outline:0;font:inherit;font-weight:800;font-size:15px;color:var(--green);text-align:right;background:transparent}
+.left{font-size:12px;color:var(--ink2);display:flex;justify-content:space-between;padding-top:6px}
+.pbar{height:6px;border-radius:99px;background:var(--surface);overflow:hidden;margin-top:6px}
+.pbar i{display:block;height:100%;background:var(--green);border-radius:99px;transition:width .2s}
+.btn.sec{background:#fff;color:var(--blue);border:1px solid var(--line)}
+
+.dim{border-radius:0}
+.psheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:22px 22px 0 0;box-shadow:0 -10px 30px rgba(11,18,32,.18);padding:8px 16px 22px;display:flex;flex-direction:column;gap:12px;z-index:5;transform:translateY(105%);transition:transform .25s}
+.psheet.open{transform:none}
+.psheet .grab{width:36px;height:5px;border-radius:9px;background:var(--line);margin:0 auto 2px}
+.psheet h5{margin:0;font-size:17px;text-align:center}
+.psheet .sub{font-size:13px;color:var(--ink2);text-align:center;margin-top:-6px}
+.field{border:1.5px solid var(--blue);border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:6px;font-size:26px;font-weight:800}
+.field input{flex:1;border:0;outline:0;font:inherit;color:var(--ink);background:transparent;width:100%}
+.field span{color:var(--ink3);font-size:15px;font-weight:600}
+.dim{position:absolute;inset:0;background:rgba(11,18,32,.25);display:none;z-index:4}
+.dim.open{display:block}
+
+/* round 5 */
+.hdr{background:#fff;padding:0 14px 12px;display:flex;flex-direction:column;gap:8px;flex:none;border-bottom:1px solid var(--line)}
+.hdr .scope{margin:0}
+.body{flex:1;overflow:auto;background:var(--surface);padding:12px 14px 18px;display:flex;flex-direction:column;gap:8px}
+.body.white{background:#fff}
+.group{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;flex:none}
+.group .row{padding:10px 12px;border-top:1px solid var(--line)}
+.group .row:first-child{border-top:0}
+.ghead{display:flex;justify-content:space-between;align-items:baseline;margin:10px 4px 2px}
+.ghead .lbl{margin:0}
+.ghead b{font-size:13px}
+.joined{display:flex;gap:6px;align-items:center}
+.joined .scope{flex:1;min-width:0}
+.joined .scope span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg2{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:3px;flex:none}
+.seg2 b{font-size:12px;font-weight:600;padding:6px 11px;border-radius:99px;color:var(--ink2);cursor:pointer;user-select:none;white-space:nowrap}
+.seg2 b.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(11,18,32,.14)}
+.seg2.full b{flex:1;text-align:center}
+.sum{padding:2px 4px 4px}
+.sum .k{font-size:12px;color:var(--ink3);font-weight:600}
+.sum .v{font-size:30px;font-weight:800;line-height:1.15}
+.sum2{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:2px 4px 4px}
+.sum2 .k{font-size:12px;color:var(--ink3);font-weight:600}
+.sum2 .v{font-size:23px;font-weight:800}
+.flat .row{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:11px 2px}
+.hairsec{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);display:flex;justify-content:space-between;padding:14px 2px 4px;border-bottom:1px solid var(--line)}
+
+</style></head><body><div class="wrap">
+<header class="sec"><span class="eyebrow">Final · locked with owner 2026-12-15 · nothing built</span><h1>One amount per person, the breakdown on their page</h1>
+<p class="lede">No switch, and the list looks as it does today. The example: you owe Cynthia $100 and she owes you $50, so the list shows "You owe Cynthia $50" and her page shows how it got there.</p></header>
+<section class="sec"><span class="eyebrow">1 · People list</span><h2>One row per person</h2><div class="phones">
+<div class="col"><div class="phone"><div class="sb"></div><div class="title"><h3>People</h3><div class="me">A</div></div>
+<div class="scope"><span>All groups</span><i>▼</i></div>
+<div class="list"><div class="totals"><div class="tot"><div class="k">Owed to you</div><div class="v in">$63.00</div></div><div class="tot"><div class="k">You owe</div><div class="v out">$72.00</div></div></div>
+<div class="lbl">Owe you</div><div class="card row"><div class="av m">M</div><div class="meta"><div class="t">Marcus</div><div class="s">Lisbon, One-time</div></div><div class="amt in"><small>owes you</small><b>$45.00</b></div></div><div class="card row"><div class="av k">K</div><div class="meta"><div class="t">Kofi</div><div class="s">Flat bills</div></div><div class="amt in"><small>owes you</small><b>$18.00</b></div></div>
+<div class="lbl">You owe</div><div class="card row"><div class="av c">C</div><div class="meta"><div class="t">Cynthia</div><div class="s">Lisbon</div></div><div class="amt out"><small>you owe</small><b>$50.00</b></div></div><div class="card row"><div class="av d">D</div><div class="meta"><div class="t">Dan</div><div class="s">Flat bills</div></div><div class="amt out"><small>you owe</small><b>$22.00</b></div></div>
+<div class="lbl">Paid up</div><div class="card row past"><div class="av p">P</div><div class="meta"><div class="t">Purity</div><div class="s">Paid Dec 2</div></div><div class="amt mut"><small>paid</small><b>$120.00</b></div></div></div>
+<div class="nav"><div>Groups</div><div class="on">People</div></div></div><div class="cap"><b>Today's list, netted.</b> Cynthia appears once, under You owe, at $50.00. The totals add up the netted rows. Paid-up people stay greyed at the bottom.</div></div>
+</div></section>
+<section class="sec"><span class="eyebrow">2 · Cynthia's page · design A, locked</span><h2>Each expense, both totals, and what it comes to</h2><div class="phones">
+<div class="col"><div class="phone"><div class="sb"></div><div class="top"><span class="back">‹</span><h4>Cynthia</h4></div><div class="list">
+<div class="card" style="display:flex;flex-direction:column;gap:6px;padding:14px">
+<span style="font-size:12px;color:var(--ink3);font-weight:600">You owe Cynthia</span><span class="big out">$50.00</span>
+<div style="margin-top:6px"><div class="sub2"><span>You owe her</span><span class="out">$100.00</span></div><div class="sub2"><span>She owes you</span><span class="in">− $50.00</span></div></div>
+<span class="btn" style="margin-top:6px">Settle up</span></div>
+<div class="lbl">December</div><div class="card" style="padding:0"><div class="ex"><div class="d"><b>12</b>Dec</div><div class="meta"><div class="t">Dinner at Ramiro</div><div class="s">She owes you</div></div><div class="amt in"><b>$50.00</b></div></div><div class="ex"><div class="d"><b>10</b>Dec</div><div class="meta"><div class="t">Groceries</div><div class="s">You owe her</div></div><div class="amt out"><b>$30.00</b></div></div><div class="ex"><div class="d"><b>8</b>Dec</div><div class="meta"><div class="t">Hotel deposit</div><div class="s">You owe her</div></div><div class="amt out"><b>$70.00</b></div></div></div></div></div><div class="cap"><b>A. Result first.</b> The same layout as the design 1 you picked earlier. The answer is big, both totals sit under it as a small statement, and then the expenses come in date order, each saying which way it runs.</div></div>
+
+
+</div></section>
+<section class="sec"><span class="eyebrow">3 · Settle up</span><h2>Settle asks for the same $50</h2><div class="phones">
+<div class="col"><div class="phone"><div class="sb"></div><div class="top"><span class="back">‹</span><h4>Settle with Cynthia</h4></div>
+<div class="list"><div class="lbl">You owe her</div><div class="card" style="padding:0">
+<div class="ex"><span class="chk">✓</span><div class="meta"><div class="t">Groceries</div><div class="s">Dec 10</div></div><div class="amt out"><b>$30.00</b></div></div>
+<div class="ex"><span class="chk">✓</span><div class="meta"><div class="t">Hotel deposit</div><div class="s">Dec 8</div></div><div class="amt out"><b>$70.00</b></div></div></div>
+<div class="lbl">She owes you</div><div class="card" style="padding:0"><div class="ex"><span class="chk">✓</span><div class="meta"><div class="t">Dinner at Ramiro</div><div class="s">Dec 12</div></div><div class="amt in"><b>$50.00</b></div></div></div>
+<div class="eq"><div class="l"><span>You owe her</span><span class="out">$100.00</span></div><div class="l"><span>She owes you</span><span class="in">− $50.00</span></div><div class="l tot2"><span>You pay Cynthia</span><span class="out">$50.00</span></div></div></div>
+<div class="foot"><span class="btn" data-open="0">Pay Cynthia</span></div><div class="dim open" id="dm0" data-close="0"></div>
+<div class="psheet open" id="sh0"><div class="grab"></div><h5>You paid Cynthia</h5><div class="sub">You owe Cynthia $50.00 in all.</div>
+<div class="field"><span>$</span><input data-amt="0" data-max="50" value="30.00" inputmode="decimal"></div>
+<div><div class="pbar"><i id="bar0"></i></div><div class="left" id="st0"></div></div>
+<span class="btn">Save payment</span></div></div><div class="cap">Settle up opens the Both ways screen you approved, now without tabs, since one amount is the only amount. "Pay Cynthia" opens today's payment sheet with $50.00 filled in. It is shown open here with $30.00 typed, a part payment. Tap the grey area to close the sheet, and Pay Cynthia to reopen it. When the payment saves, the $50 she owes you cancels against your $100.</div></div>
+</div></section>
+</div><script>
+const $=v=>"$"+v.toFixed(2);
+document.addEventListener("click",e=>{const o=e.target.closest("[data-open]");if(o){sh0.classList.add("open");dm0.classList.add("open");return;}
+if(e.target.closest("[data-close]")){sh0.classList.remove("open");dm0.classList.remove("open");}});
+const inp=document.querySelector("[data-amt]");
+function u(){const max=50,v=parseFloat(inp.value)||0,left=max-v;bar0.style.width=Math.min(100,v/max*100)+"%";
+st0.innerHTML=v<=0?"<span>Enter an amount</span><span></span>":left<0?`<span style="color:#D23B3B">${$(-left)} over</span><span></span>`:`<span>${$(v)} of ${$(max)}</span><b>${left>0?$(left)+" left":"Adds up"}</b>`;}
+inp.addEventListener("input",u);u();
+</script></body></html>
