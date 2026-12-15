@@ -86,15 +86,21 @@
   });
   const opened = $derived(view?.expenses.find((e) => e.id === openId) ?? null);
 
-  /** The open expenses between the guest and [peer], both directions, for the card's breakdown. */
+  /** What is open between the guest and [peer], both directions, for the card's breakdown. Extra money has no date. */
   function linesFor(peer: string, currency: string) {
-    const out: Array<{ id: string; title: string; date: string; subunits: number; mine: boolean }> = [];
+    const out: Array<{ id: string; title: string; date: string | null; subunits: number; mine: boolean }> = [];
     for (const e of view?.expenses ?? []) {
       const mine = e.payerUserId === store.me;
       if ((!mine && e.payerUserId !== peer) || e.currency !== currency) continue;
       const debtor = mine ? peer : store.me;
       const left = e.shares.filter((s) => s.userId === debtor).reduce((t, s) => t + Math.max(s.remainingSubunits, 0), 0);
       if (left > 0) out.push({ id: e.id, title: e.title, date: e.date, subunits: left, mine });
+    }
+    for (const x of view?.extras ?? []) {
+      const mine = x.fromUserId === store.me && x.toUserId === peer;
+      if ((!mine && !(x.fromUserId === peer && x.toUserId === store.me)) || x.currency !== currency) continue;
+      const title = mine ? 'You paid extra' : `${store.name(peer)} paid extra`;
+      out.push({ id: 'extra', title, date: null, subunits: x.leftSubunits, mine });
     }
     return out;
   }
@@ -306,6 +312,7 @@
                       {@const peer = d.debtorUserId === store.me ? d.creditorUserId : d.debtorUserId}
                       {@const key = peer + d.currency}
                       {@const lines = linesFor(peer, d.currency)}
+                      {@const bills = lines.filter((l) => l.date !== null).length}
                       <div class="evcard">
                         <button
                           type="button"
@@ -317,9 +324,9 @@
                           <span class="grow">
                             <span class="baln">{store.name(peer)}</span>
                             <span class="bals">
-                              {lines.length === 0
-                                ? 'Tap to see details'
-                                : `${lines.length} ${lines.length === 1 ? 'expense' : 'expenses'} · tap to ${expanded[key] ? 'hide' : 'see'}`}
+                              {bills === 0
+                                ? (lines[0]?.title ?? 'Tap to see details')
+                                : `${bills} ${bills === 1 ? 'expense' : 'expenses'} · tap to ${expanded[key] ? 'hide' : 'see'}`}
                             </span>
                           </span>
                           {#if section.kind === 'even'}
@@ -343,6 +350,12 @@
                                   </div>
                                 {/if}
                                 {#each side as l (l.id)}
+                                  {#if l.date === null}
+                                    <div class="balline">
+                                      <span class="grow"><span class="balline-t">{l.title}</span></span>
+                                      <span class="mono balline-a">{money(l.subunits, d.currency)}</span>
+                                    </div>
+                                  {:else}
                                   <button type="button" class="balline" onclick={() => (openId = l.id)}>
                                     <span class="grow">
                                       <span class="balline-t">{l.title}</span>
@@ -350,6 +363,7 @@
                                     </span>
                                     <span class="mono balline-a">{money(l.subunits, d.currency)}</span>
                                   </button>
+                                  {/if}
                                 {/each}
                               {/if}
                             {/each}

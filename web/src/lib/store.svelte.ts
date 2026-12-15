@@ -521,7 +521,8 @@ export class ClaimStore {
     const view = this.myPayments;
     if (!view || !Array.isArray(view.payments) || view.owedSubunits !== this.myTotalSubunits || view.owedSubunits <= 0) return null;
     const paid = view.payments.reduce((sum, p) => sum + p.hereSubunits, 0);
-    return Number.isSafeInteger(paid) && paid >= 0 && Math.max(view.owedSubunits - paid, 0) === view.remainingSubunits
+    const covered = view.coveredSubunits ?? 0;
+    return Number.isSafeInteger(paid) && paid >= 0 && Math.max(view.owedSubunits - paid - covered, 0) === view.remainingSubunits
       ? view.remainingSubunits : null;
   }
 

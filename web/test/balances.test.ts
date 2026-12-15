@@ -48,6 +48,12 @@ test('a pair nets to its difference, and says what cancelled', () => {
   assert.deepEqual(netByPair(buildDirectedBalances([s('bob', 'tom', 10000), s('tom', 'bob', 5000)])), [net]);
 });
 
+test('money paid ahead is a debt the other way, and nets with what is owed', () => {
+  // Alice paid Joe $80 extra in this group and owes Joe nothing else; Joe owes her $30 for a bill as well.
+  const net = { debtorUserId: 'joe', creditorUserId: 'alice', currency: 'USD', amountSubunits: 11000, cancelledSubunits: 0 };
+  assert.deepEqual(netByPair(buildDirectedBalances([s('alice', 'joe', 3000), s('alice', 'joe', 8000)])), [net]);
+});
+
 test('netting never crosses currencies or three people', () => {
   assert.equal(netByPair(buildDirectedBalances([s('joe', 'alice', 100, 'USD'), s('alice', 'joe', 100, 'EUR')])).length, 2);
   assert.equal(netByPair(buildDirectedBalances([s('bob', 'alice', 100), s('joe', 'bob', 100)])).length, 2);

@@ -294,6 +294,9 @@
                 </div>
                 <div class="prog-s" class:prog-s--paid={cleared}><i style="width:{(cleared ? 1 : paidPart) * 100}%"></i></div>
                 <div class="sk mono">Paid {money(paid, expense.currency)} of {money(s.owedSubunits, expense.currency)}</div>
+                {#if (s.coveredSubunits ?? 0) > 0}
+                  <div class="sk">{money(s.coveredSubunits ?? 0, expense.currency)} came from extra {me ? 'you' : name} paid before</div>
+                {/if}
               </div>
             {/if}
           </div>

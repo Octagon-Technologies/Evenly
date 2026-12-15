@@ -58,6 +58,10 @@ export class GroupStore {
         open.push({ payerUserId: e.payerUserId, participantUserId: s.userId, currency: e.currency, remainingSubunits: s.remainingSubunits });
       }
     }
+    // Money paid ahead is a debt the other way until a bill uses it.
+    for (const x of this.view?.extras ?? []) {
+      open.push({ payerUserId: x.fromUserId, participantUserId: x.toUserId, currency: x.currency, remainingSubunits: x.leftSubunits });
+    }
     return myDebts(netByPair(buildDirectedBalances(open)), this.me);
   });
 
