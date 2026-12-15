@@ -6,6 +6,7 @@ import app.splitevenly.core.error.AppError
 import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.UserId
+import app.splitevenly.core.time.localIsoDate
 import app.splitevenly.core.time.localToday
 import app.splitevenly.core.time.nowEpochMillis
 import app.splitevenly.data.db.EvenlyDatabase
@@ -20,6 +21,7 @@ import app.splitevenly.domain.people.GroupLabel
 import app.splitevenly.domain.people.LinkKind
 import app.splitevenly.domain.people.NameLink
 import app.splitevenly.domain.people.PeopleLine
+import app.splitevenly.domain.people.PeoplePayment
 import app.splitevenly.domain.people.PeopleScope
 import app.splitevenly.domain.people.PeopleSummary
 import app.splitevenly.domain.people.Person
@@ -56,7 +58,8 @@ class PeopleRepositoryImpl(
             peopleDao.observeRoster(me.value),
             linkDao.observeLive(me.value),
             peopleDao.observeClaimedPlaceholders(me.value),
-        ) { lines, roster, links, claimed ->
+            peopleDao.observePayments(me.value),
+        ) { lines, roster, links, claimed, payments ->
             buildPeople(
                 me = me.value,
                 lines = lines.map { it.toPeopleLine() },
@@ -64,6 +67,19 @@ class PeopleRepositoryImpl(
                 links = links.map { it.toNameLink() },
                 claimedBy = claimed.associate { it.placeholderId to it.claimedBy },
                 scope = scope,
+                payments =
+                    payments.map {
+                        PeoplePayment(
+                            groupId = it.groupId,
+                            fromUserId = it.fromUserId,
+                            toUserId = it.toUserId,
+                            currency = it.currency,
+                            amountSubunits = it.amountSubunits,
+                            settledAt = it.settledAt,
+                            day = localIsoDate(it.settledAt),
+                        )
+                    },
+                today = LocalDate.parse(clock.localToday()),
             )
         }
 
@@ -215,6 +231,7 @@ private fun PeopleLineRow.toPeopleLine(): PeopleLine =
         creditorUserId = creditorUserId,
         // A double-recorded payment reads negative; for a balance that is paid back.
         remainingSubunits = remainingSubunits.coerceAtLeast(0L),
+        owedSubunits = owedSubunits,
     )
 
 private fun PersonLinkEntity.toNameLink(): NameLink =

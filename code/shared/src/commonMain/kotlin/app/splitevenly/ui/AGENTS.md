@@ -247,7 +247,11 @@ discount reads as a deduction (leading "−" plus caption), not a plain positive
 group (`GroupPeopleRoute`), so the two cannot disagree; Home and Overview read `observeBalances`, which is
 netted too. A person is under *Owe you* or *You owe*, never both in one currency. Never add a "both ways" tag
 or a net/gross switch (rounds 2 to 5, dropped by the owner): the breakdown lives on the person's page. A row
-opened to its groups shows what each adds, with "−" on a group that runs the other way. **Anywhere a payment can be recorded, it can
+opened to its groups shows what each adds, with "−" on a group that runs the other way. **Paid-up people stay
+on the list**, greyed under *Paid up*, newest payment first; quiet for over 30 days folds under *Earlier*. Their
+page opens on history (paid expenses struck through, plus the payments), and nobody's page is ever empty once
+they have dealt with you. Label directions by name ("Cynthia owes you"), never "she": the app does not know
+anyone's pronouns. **Anywhere a payment can be recorded, it can
 be changed there, visibly:** `PaymentListSection` rows say "Change", and `PaymentEditOverlays`
 (`settle/PaymentEditing.kt`) is the one action-sheet → edit-sheet path behind the Balances tab, the settle
 screen and the People person page. Reuse it for a new payments list rather than re-wiring the sheets.

@@ -38,6 +38,7 @@ import app.splitevenly.ui.screen.people.PeopleListScreen
 import app.splitevenly.ui.screen.people.PersonScreen
 import app.splitevenly.ui.screen.people.RecordPaymentSheet
 import app.splitevenly.ui.screen.people.knownPeopleFor
+import app.splitevenly.ui.screen.people.personNets
 import app.splitevenly.ui.theme.EvenlyTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -229,20 +230,15 @@ fun PersonRoute(
         PersonScreen(
             person = person,
             onBack = onBack,
-            onRecordPayment = {
-                val g = person?.groups?.firstOrNull()
-                if (peopleScope is PeopleScope.Group && g != null) {
-                    onSettleInGroup(g.groupId, g.memberUserId, g.currency, true)
+            onSettle = {
+                val net = person?.let(::personNets)?.firstOrNull()
+                val g =
+                    (if (net?.youOwe == true) person.youOweGroups else person?.groups.orEmpty())
+                        .firstOrNull { it.currency == net?.currency }
+                if (net != null && peopleScope is PeopleScope.Group && g != null) {
+                    onSettleInGroup(g.groupId, g.memberUserId, g.currency, !net.youOwe)
                 } else {
-                    paying = false
-                }
-            },
-            onPay = {
-                val g = person?.youOweGroups?.firstOrNull()
-                if (peopleScope is PeopleScope.Group && g != null) {
-                    onSettleInGroup(g.groupId, g.memberUserId, g.currency, false)
-                } else {
-                    paying = true
+                    paying = net?.youOwe
                 }
             },
             scopeOptions = options,

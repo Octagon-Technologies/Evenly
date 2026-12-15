@@ -18,6 +18,7 @@ data class PeopleLineRow(
     @ColumnInfo(name = "debtor_user_id") val debtorUserId: String,
     @ColumnInfo(name = "creditor_user_id") val creditorUserId: String,
     @ColumnInfo(name = "remaining_subunits") val remainingSubunits: Long,
+    @ColumnInfo(name = "owed_subunits") val owedSubunits: Long,
 )
 
 /** An ACTIVE member of one of the viewer's live groups, joined to its user row for the name. */
@@ -28,6 +29,16 @@ data class PeopleRosterRow(
     @ColumnInfo(name = "user_id") val userId: String,
     @ColumnInfo(name = "display_name") val displayName: String?,
     @ColumnInfo(name = "is_placeholder") val isPlaceholder: Boolean,
+)
+
+/** One live payment the viewer made or received, in any live group they are ACTIVE in. */
+data class PeoplePaymentRow(
+    @ColumnInfo(name = "group_id") val groupId: String,
+    @ColumnInfo(name = "from_user_id") val fromUserId: String,
+    @ColumnInfo(name = "to_user_id") val toUserId: String,
+    @ColumnInfo(name = "currency") val currency: String,
+    @ColumnInfo(name = "amount_subunits") val amountSubunits: Long,
+    @ColumnInfo(name = "settled_at") val settledAt: Long,
 )
 
 /** When the viewer last paid or was paid in one group, epoch millis. */

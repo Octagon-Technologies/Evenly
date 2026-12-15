@@ -6,6 +6,7 @@ import app.splitevenly.data.db.projection.BillPersonRow
 import app.splitevenly.data.db.projection.ClaimedPlaceholderRow
 import app.splitevenly.data.db.projection.LastPaymentRow
 import app.splitevenly.data.db.projection.PeopleLineRow
+import app.splitevenly.data.db.projection.PeoplePaymentRow
 import app.splitevenly.data.db.projection.PeopleRosterRow
 import kotlinx.coroutines.flow.Flow
 
@@ -19,7 +20,7 @@ interface PeopleDao {
      * Outstanding lines involving [me] in either direction, across every live group [me] is ACTIVE in.
      * Both directions are needed because a group's balance with someone nets inside that group, and the
      * People tab shows the same number the group does. Paid-back lines are included (remaining 0 or below)
-     * so someone who owed you and has paid it all shows under "All settled".
+     * so someone who has paid it all shows under "Paid up", with the expenses that were paid.
      */
     @Query(
         """
@@ -30,7 +31,8 @@ interface PeopleDao {
                    s.share_owed_subunits - COALESCE((
                        SELECT SUM(sa.applied_amount_subunits) FROM settlement_allocations sa
                        INNER JOIN settlements st ON st.id = sa.settlement_id
-                       WHERE sa.share_id = s.id AND st.deleted_at IS NULL), 0) AS remaining_subunits
+                       WHERE sa.share_id = s.id AND st.deleted_at IS NULL), 0) AS remaining_subunits,
+                   s.share_owed_subunits AS owed_subunits
             FROM shares s
             INNER JOIN expenses e ON e.id = s.expense_id
             INNER JOIN groups g ON g.id = e.group_id
@@ -73,6 +75,20 @@ interface PeopleDao {
         """,
     )
     fun observeClaimedPlaceholders(me: String): Flow<List<ClaimedPlaceholderRow>>
+
+    /** Every live payment [me] made or received, for when each person last paid up and how much. */
+    @Query(
+        """
+        SELECT st.group_id AS group_id, st.from_user_id AS from_user_id, st.to_user_id AS to_user_id,
+               st.payment_currency AS currency, st.payment_amount_subunits AS amount_subunits, st.settled_at AS settled_at
+        FROM settlements st
+        INNER JOIN groups g ON g.id = st.group_id
+        INNER JOIN members me ON me.group_id = st.group_id AND me.user_id = :me AND me.status = 'ACTIVE'
+        WHERE st.deleted_at IS NULL AND (st.from_user_id = :me OR st.to_user_id = :me)
+          AND g.deleted_at IS NULL AND g.merged_into_group_id IS NULL AND g.split_back_at IS NULL
+        """,
+    )
+    fun observePayments(me: String): Flow<List<PeoplePaymentRow>>
 
     /** The newest live payment [me] made or received in each of [me]'s groups: how long a settled group stays in the filter. */
     @Query(
