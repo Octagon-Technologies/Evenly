@@ -89,6 +89,13 @@ data class LinkCandidate(
     val owedByCurrency: Map<String, Long>,
 )
 
+/** One group's share of a person's netted amount. [owesYou] false: there, the viewer owes them. */
+data class GroupNet(
+    val group: PersonGroup,
+    val owesYou: Boolean,
+    val amountSubunits: Long,
+)
+
 data class Person(
     /** Stable id for navigation: the account id when there is one, otherwise the anchor name's id. */
     val key: String,
@@ -128,6 +135,25 @@ data class Person(
 
     /** What the viewer owes them on balance, per currency. A currency is in this or [netTotals], never both. */
     val netYouOweTotals: Map<String, Long> = net.filter { it.debtorUserId == VIEWER }.associate { it.currency to it.amountSubunits }
+
+    /**
+     * What each group adds to the netted amount, largest first. A group that comes out even is left out.
+     * Within a currency these add up, signed, to [netTotals] or [netYouOweTotals].
+     */
+    val netGroups: List<GroupNet> =
+        (groups + youOweGroups)
+            .distinctBy { it.groupId to it.currency }
+            .mapNotNull { g ->
+                fun inGroup(
+                    side: List<PersonGroup>,
+                    debtor: UserId,
+                    creditor: UserId,
+                ) = side
+                    .filter { it.groupId == g.groupId && it.currency == g.currency }
+                    .map { Debt(debtor, creditor, it.currency, it.amountSubunits) }
+                val debt = netByPair(inGroup(groups, THEM, VIEWER) + inGroup(youOweGroups, VIEWER, THEM)).singleOrNull()
+                debt?.let { GroupNet(g, owesYou = it.debtorUserId == THEM, amountSubunits = it.amountSubunits) }
+            }.sortedWith(compareByDescending<GroupNet> { it.amountSubunits }.thenBy { it.group.groupName })
 
     val owesYou: Boolean get() = netTotals.isNotEmpty()
 

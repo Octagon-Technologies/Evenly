@@ -77,8 +77,8 @@ data class GroupCardUi(
     /** Set for a quick split (a hidden one-bill group); Home draws it as a bill card. */
     val quick: QuickCardUi? = null,
     /**
-     * With [status] Owe, what you're also owed in this group. Balances are never netted (D-02), so a
-     * group where both directions are open shows both lines.
+     * With [status] Owe, what other people in this group owe you. Netting is per person, so a group can
+     * show both lines.
      */
     val alsoOwedAmount: Double? = null,
     val balances: List<HomeBalance> = emptyList(),

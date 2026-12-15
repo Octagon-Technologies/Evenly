@@ -33,7 +33,10 @@ interface ExpenseRepository {
      */
     fun observeExpensesWithShares(groupId: GroupId): Flow<List<ExpenseWithShares>>
 
-    /** Debts for the group (03 §2.2): one per direction and currency, never netted, never simplified. */
+    /**
+     * Who owes whom in the group at the difference between the two (D-02), in the group's base currency
+     * where a rate exists. For reading only: a payment lands on [observeOutstandingItems]' gross lines.
+     */
     fun observeBalances(groupId: GroupId): Flow<List<Debt>>
 
     /**

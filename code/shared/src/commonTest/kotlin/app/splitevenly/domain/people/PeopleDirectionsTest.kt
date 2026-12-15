@@ -56,6 +56,10 @@ class PeopleDirectionsTest {
 
         val purity = all.owing.single()
         assertEquals(mapOf("USD" to 4000L), purity.netTotals)
+        assertEquals(
+            listOf(Triple("nyc", true, 6000L), Triple("dc", false, 2000L)),
+            purity.netGroups.map { Triple(it.group.groupId, it.owesYou, it.amountSubunits) },
+        )
         assertTrue(all.youOwe.isEmpty())
         assertEquals(mapOf("USD" to 4000L), all.totals)
         assertTrue(all.youOweTotals.isEmpty())

@@ -79,12 +79,11 @@ class MoneyLoopTest {
     }
 
     /**
-     * The Nov 2026 tester case: Bob owes Tom $50 and Tom owes Bob $100. Balances must show both
-     * directions, and each must equal what its settle screen asks for (the outstanding lines in that
-     * direction, which `SettlePersonRoute` lists). Recording "Bob paid you" clears only Bob's direction.
+     * Bob owes Tom $50 and Tom owes Bob $100. Balances say Tom owes Bob $50, which must equal the
+     * difference between the two sides the settle screen lists (D-02).
      */
     @Test
-    fun opposing_debts_show_both_directions_and_each_matches_its_settle_amount() = runTest {
+    fun opposing_debts_show_the_difference_and_it_matches_the_settle_lines() = runTest {
         val tom = UserId("22222222-2222-2222-2222-222222222222")
         db.userDao().upsert(UserEntity(id = tom.value, displayName = "Tom", createdAt = 0, updatedAt = 0))
         val group = (groups.createGroup(NewGroup("Flat", "USD", tom, "🏠")) as AppResult.Ok).value
@@ -106,18 +105,17 @@ class MoneyLoopTest {
         )
 
         val debts = expenses.observeBalances(group.id).first()
-        assertEquals(2, debts.size, "both directions, never one net row")
-        val bobOwesTom = debts.single { it.debtorUserId == bob && it.creditorUserId == tom }
-        val tomOwesBob = debts.single { it.debtorUserId == tom && it.creditorUserId == bob }
-        assertEquals(5000, bobOwesTom.amountSubunits)
-        assertEquals(10000, tomOwesBob.amountSubunits)
+        assertEquals(listOf(Triple(tom, bob, 5000L)), debts.map { Triple(it.debtorUserId, it.creditorUserId, it.amountSubunits) })
 
-        // What each settle side would ask for: the outstanding lines in that one direction.
+        // The settle screen's two sides.
         val items = expenses.observeOutstandingItems(group.id).first()
         val settleTomPays = items.filter { it.debtorUserId == tom && it.creditorUserId == bob }
         val settleBobPaid = items.filter { it.debtorUserId == bob && it.creditorUserId == tom }
-        assertEquals(tomOwesBob.amountSubunits, settleTomPays.sumOf { it.remainingSubunits }, "Tom's Balances row == his Settle amount")
-        assertEquals(bobOwesTom.amountSubunits, settleBobPaid.sumOf { it.remainingSubunits }, "Bob's Balances row == Tom's 'Bob paid you' amount")
+        assertEquals(
+            debts.single().amountSubunits,
+            settleTomPays.sumOf { it.remainingSubunits } - settleBobPaid.sumOf { it.remainingSubunits },
+            "the Balances row is what settling both sides comes to",
+        )
 
         // Tom records "Bob paid you" for what Bob owes: a payment FROM Bob TO Tom.
         val received =

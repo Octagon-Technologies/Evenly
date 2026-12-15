@@ -242,12 +242,12 @@ other derives and the last-touched field is truth (`EditBillItemUi.driver`), so 
 in without dividing by hand. The extras card is deliberately lean: no per-line split choosers, and the
 discount reads as a deduction (leading "−" plus caption), not a plain positive.
 
-**Balances tab** is two sections (**You owe** / **Owes you**), each row expandable to its per-expense
-breakdown, fed by `ExpenseRepository.observeOutstandingItems` (derived remaining, per-expense currency).
-Nothing nets (D-02, `../domain/AGENTS.md`): one person can have a row in each section, so a row's key is
-direction + person + currency (`DebtUi.key`). The settle screen lists those same lines as checkable
-targets, one side per direction ("Pay X" / "X paid you", `Route.SettlePerson.received`), and highlights the
-member's `preferredPaymentApp` as the default way to pay them. **Anywhere a payment can be recorded, it can
+**Every list shows one amount per person, the difference** (D-02, `../domain/AGENTS.md`,
+`design/brainstorm/people-netted-final.html`). The group **Balances tab is the People list** fixed to one
+group (`GroupPeopleRoute`), so the two cannot disagree; Home and Overview read `observeBalances`, which is
+netted too. A person is under *Owe you* or *You owe*, never both in one currency. Never add a "both ways" tag
+or a net/gross switch (rounds 2 to 5, dropped by the owner): the breakdown lives on the person's page. A row
+opened to its groups shows what each adds, with "−" on a group that runs the other way. **Anywhere a payment can be recorded, it can
 be changed there, visibly:** `PaymentListSection` rows say "Change", and `PaymentEditOverlays`
 (`settle/PaymentEditing.kt`) is the one action-sheet → edit-sheet path behind the Balances tab, the settle
 screen and the People person page. Reuse it for a new payments list rather than re-wiring the sheets.

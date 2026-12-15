@@ -52,27 +52,6 @@ import app.splitevenly.ui.screen.settle.PaymentUi
 import app.splitevenly.ui.screen.settle.rememberPaymentEditState
 import app.splitevenly.ui.theme.EvenlyTheme
 
-/** One line behind a balance — a single expense the debt is made of (already formatted). */
-data class BalanceLineUi(val expenseId: String, val title: String, val date: String, val amount: String)
-
-/**
- * One direction between you and a person: what you owe them, or what they owe you. Never a net (D-02):
- * the same person can have a row in both sections. [amountText] is exactly what that row's settle screen
- * asks for; [lines] is the per-expense breakdown revealed on expand. [peerUserId] drives the settle
- * navigation.
- */
-data class DebtUi(
-    val peerUserId: String,
-    val peerName: String,
-    val amountText: String,
-    val owedToYou: Boolean,
-    val lines: List<BalanceLineUi> = emptyList(),
-    val currency: String = "",
-) {
-    /** Unique per row: a person can be in both sections, and in one section once per currency. */
-    val key: String get() = "${if (owedToYou) "in" else "out"}:$peerUserId:$currency"
-}
-
 data class CategorySpendUi(val icon: ImageVector, val label: String, val amount: Double, val fraction: Float, val color: Color)
 
 /**

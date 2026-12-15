@@ -28,10 +28,7 @@ import app.splitevenly.data.claim.PlaceholderClaimCoordinator
 import app.splitevenly.data.remote.supabase.HydrationTracker
 import app.splitevenly.data.remote.supabase.ListReadiness
 import app.splitevenly.domain.auth.AuthSession
-import app.splitevenly.domain.balance.Debt
-import app.splitevenly.domain.balance.OutstandingItem
 import app.splitevenly.domain.balance.Overpayment
-import app.splitevenly.domain.balance.outstandingDebts
 import app.splitevenly.domain.expense.ConflictSide
 import app.splitevenly.domain.group.InviteLink
 import app.splitevenly.domain.group.Member
@@ -60,52 +57,6 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
-
-/**
- * Maps the current user's [Debt]s to display rows (one per counterparty, direction and currency; a
- * person you owe who also owes you gets a row in each section, never a net, D-02),
- * attaching the per-expense breakdown ([items], filtered to the row's direction + currency). Only the
- * user's own balances are shown — what they owe or are owed — not the full who-owes-whom log. Each
- * breakdown line is in its own expense's currency, matched to the (per-currency) debt it belongs to.
- */
-fun buildBalances(
-    debts: List<Debt>,
-    items: List<OutstandingItem>,
-    members: List<Member>,
-    currentUserId: UserId?,
-    today: String,
-): List<DebtUi> {
-    val me = currentUserId ?: return emptyList()
-    val nameByUser = members.associate { it.userId.value to capitalizeName(it.displayName ?: "Someone") }
-
-    fun name(id: UserId): String = nameByUser[id.value] ?: "Someone"
-    return debts.filter { it.debtorUserId == me || it.creditorUserId == me }.map { d ->
-        val owedToYou = d.creditorUserId == me
-        val peer = if (owedToYou) d.debtorUserId else d.creditorUserId
-        val lines =
-            items
-                .filter {
-                    it.currency == d.currency &&
-                        it.debtorUserId == (if (owedToYou) peer else me) &&
-                        it.creditorUserId == (if (owedToYou) me else peer)
-                }.map {
-                    BalanceLineUi(
-                        it.expenseId.value,
-                        it.title,
-                        dayLabel(it.expenseDate, today),
-                        moneySubunits(it.remainingSubunits, it.currency),
-                    )
-                }
-        DebtUi(
-            peerUserId = peer.value,
-            peerName = name(peer),
-            amountText = moneySubunits(d.amountSubunits, d.currency),
-            owedToYou = owedToYou,
-            lines = lines,
-            currency = d.currency,
-        )
-    }
-}
 
 /**
  * Maps the viewer's over-paid pairs (P1 #9) to banner UI. For each pair the viewer is in, it attaches the

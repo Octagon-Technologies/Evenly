@@ -107,11 +107,6 @@ card), `ui/screen/settle`. `supabase/` and `web/` (O1, O2).
 | O3 | A cross-group cancel-out is recorded as paid in each group and names the other group ("cancelled out with Lisbon"). |
 | O4 | Merge `codex/evenly-correctness-dec13` before slice 4, so net payments are written on its payment saving and sync. |
 
----|---|---|
-| O1 | Link the two halves of a net payment so they show, edit and undo as one entry? | Add nullable `settlements.link_id` (server first, §4.4), group by it in `PaymentListSection`. Without it, the history shows two payments. |
-| O2 | The web group page (`web/src/lib/money/balances.ts`, `web/test/balances.test.ts`) shows both directions under D-02. Net it too? | Yes, so the web and app show the same number for the same pair. |
-| O3 | Cross-group cancel-out recorded as "paid in full" settlements in each group: acceptable on each group's own history? | Yes, labelled as a cancel-out with the other group named, once O1 lands. |
-
 ---
 
 ## 6. Test plan
