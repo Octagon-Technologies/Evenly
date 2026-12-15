@@ -32,6 +32,25 @@ interface ShareDao {
     @Query("SELECT * FROM shares WHERE expense_id = :expenseId AND deleted_at IS NULL")
     suspend fun getByExpense(expenseId: String): List<ShareEntity>
 
+    /** Reuse a moved identity only with a matching live payment and a verified ownership link.
+     * A fresh pull may have allocations and the placeholder link before any local derived share. */
+    @Query(
+        """
+        SELECT DISTINCT a.share_id FROM settlement_allocations a
+        JOIN settlements st ON st.id = a.settlement_id AND st.group_id = a.group_id
+        JOIN expenses e ON e.id = :expenseId AND e.group_id = a.group_id
+        WHERE st.deleted_at IS NULL AND st.from_user_id = :userId AND a.applied_currency = e.currency
+          AND (a.share_id = :remoteId OR a.share_id = :expenseId || '__' || :userId
+            OR EXISTS (SELECT 1 FROM shares s WHERE s.id = a.share_id AND s.expense_id = :expenseId AND s.user_id = :userId)
+            OR EXISTS (SELECT 1 FROM members m WHERE m.group_id = e.group_id AND m.placeholder_claimed_by = :userId
+              AND a.share_id = :expenseId || '__' || m.user_id))
+        """,
+    )
+    suspend fun paidIdentities(expenseId: String, userId: String, remoteId: String?): List<String>
+
+    @Query("SELECT * FROM shares WHERE expense_id = :expenseId")
+    suspend fun includingRemoved(expenseId: String): List<ShareEntity>
+
     /** Every local row (incl. tombstones) — the push side of sync. */
     @Query("SELECT * FROM shares")
     suspend fun allForSync(): List<ShareEntity>

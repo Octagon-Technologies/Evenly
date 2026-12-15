@@ -20,7 +20,12 @@ import kotlinx.coroutines.flow.StateFlow
  */
 const val PLAY_REVIEW_DEMO_EMAIL = "trial@split-evenly.app"
 
+/** Why a newly authenticated session could not take ownership of this installation. */
+enum class CacheIssue { PreviousAccount, UnattributedChanges, Unavailable }
+
 interface AuthSession {
+    val cacheIssue: kotlinx.coroutines.flow.Flow<CacheIssue?> get() = kotlinx.coroutines.flow.flowOf(null)
+
     /** The current user's id, or null when signed out. Data screens observe this. */
     val currentUserId: StateFlow<UserId?>
 

@@ -172,7 +172,7 @@ class SignOutWipeTest {
             seedAccountA()
             assertTrue(db.userDao().allForSync().isNotEmpty(), "sanity: the account was actually seeded")
 
-            db.signOutWipeDao().wipeSignedOutAccount()
+            db.signOutWipeDao().wipeSignedOutAccount("a")
 
             // Every source `SyncEngine.push` reads from. A table missing from the wipe shows up here as
             // account A's row still queued to go up under whoever signs in next.
@@ -193,7 +193,7 @@ class SignOutWipeTest {
         runTest {
             seedAccountA()
 
-            db.signOutWipeDao().wipeSignedOutAccount()
+            db.signOutWipeDao().wipeSignedOutAccount("a")
 
             assertTrue(db.rowSyncStateDao().forTable("users").isEmpty(), "row_sync_state")
             assertTrue(db.expenseSyncStateDao().all().isEmpty(), "expense_sync_state")
@@ -204,8 +204,8 @@ class SignOutWipeTest {
         runTest {
             seedAccountA()
 
-            db.signOutWipeDao().wipeSignedOutAccount()
-            db.signOutWipeDao().wipeSignedOutAccount()
+            db.signOutWipeDao().wipeSignedOutAccount("a")
+            db.signOutWipeDao().wipeSignedOutAccount("a")
 
             assertEquals(0, db.userDao().allForSync().size)
         }

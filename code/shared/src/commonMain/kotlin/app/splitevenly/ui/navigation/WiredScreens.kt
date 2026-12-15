@@ -21,6 +21,7 @@ import app.splitevenly.core.id.UserId
 import app.splitevenly.core.time.nowEpochMillis
 import app.splitevenly.core.time.shortDate
 import app.splitevenly.domain.auth.AuthSession
+import app.splitevenly.domain.auth.CacheIssue
 import app.splitevenly.domain.auth.NotificationPrefs
 import app.splitevenly.domain.auth.OAuthProvider
 import app.splitevenly.domain.auth.ThemeMode
@@ -86,6 +87,13 @@ import kotlin.time.Clock
  * `@Preview`s keep working.
  */
 
+private fun CacheIssue?.message(): String? = when (this) {
+    CacheIssue.PreviousAccount -> "There are unsaved changes on this phone. Sign in with the previous account and save them before switching."
+    CacheIssue.UnattributedChanges -> "Evenly couldn’t verify who owns unsaved changes on this phone. Keep the app installed and contact support."
+    CacheIssue.Unavailable -> "Couldn’t check saved changes on this phone. Try signing in again."
+    null -> null
+}
+
 /**
  * Sign-in entry: launches browser OAuth for Google/Apple/Facebook (the session arrives async via the
  * `splitevenly://login-callback` redirect → [AuthSession.currentUserId]) and routes Email to the
@@ -103,7 +111,8 @@ fun SignInRoute(
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(userId) { if (userId != null) onSignedIn() }
-    SignInScreen(error = error, onProvider = { provider ->
+    val issue by auth.cacheIssue.collectAsStateWithLifecycle(initialValue = null)
+    SignInScreen(error = issue.message() ?: error, onProvider = { provider ->
         error = null
         when (provider) {
             "mail" -> {
@@ -175,9 +184,10 @@ fun MagicLinkRoute(
     var email by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var verifying by remember { mutableStateOf(false) }
+    val issue by auth.cacheIssue.collectAsStateWithLifecycle(initialValue = null)
     MagicLinkScreen(
         state = state,
-        error = error,
+        error = issue.message() ?: error,
         verifying = verifying,
         allowPassword = isDebugBuild(),
         onBack = onBack,
@@ -289,6 +299,13 @@ fun OnboardingRoute(onFinished: () -> Unit) {
     val analytics = remember { koin.getOrNull<EvAnalytics>() }
     val scope = rememberCoroutineScope()
     val profile by profiles.observeProfile().collectAsStateWithLifecycle(null)
+    var savingProfile by remember { mutableStateOf(false) }
+    var profileFailed by remember { mutableStateOf(false) }
+    if (profileFailed) {
+        SaveIssue("Couldn't save your profile", "Your name and currency are still here. Check your connection and try again.") {
+            profileFailed = false
+        }
+    }
     OnboardingScreen(
         initialName = profile?.displayName?.takeIf { it.isNotBlank() && it != "You" } ?: "",
         initialCurrency = startingCurrency(profile?.baseCurrency, deviceCurrencyCode()),
@@ -308,9 +325,24 @@ fun OnboardingRoute(onFinished: () -> Unit) {
         },
         // Payment handles are no longer asked here: the ask moved to the first expense the user pays for
         // (PaymentHandleAskRoutes.kt), where "friends can pay you" has a real amount behind it.
-        onFinish = { name, currency ->
+        onFinish = finish@{ name, currency ->
+            if (savingProfile) return@finish
+            savingProfile = true
             scope.launch {
-                profiles.updateProfile(name, currency)
+                val saved = try {
+                    profiles.updateProfile(name, currency) is AppResult.Ok
+                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+                if (!saved) {
+                    savingProfile = false
+                    profileFailed = true
+                    val uid = koin.get<AuthSession>().currentUserId.value
+                    if (uid != null) koin.get<app.splitevenly.data.remote.supabase.HydrationTracker>().retry(uid.value)
+                    return@launch
+                }
                 if (!storage.contains(ONBOARDING_COMPLETED_KEY)) {
                     analytics?.capture(AnalyticsEvents.ONBOARDING_COMPLETED)
                     storage.putString(ONBOARDING_COMPLETED_KEY, "1")
@@ -358,6 +390,7 @@ fun HomeRoute(
     val profile by profiles.observeProfile().collectAsStateWithLifecycle(null)
     val name = profile?.displayName?.takeIf { it.isNotBlank() && it != "You" } ?: "there"
     val suggestion = rememberMakeGroupSuggestion(meId)
+    val checkInvite = rememberInviteCheck()
     HomeScreen(
         state = state,
         userName = name,
@@ -375,10 +408,13 @@ fun HomeRoute(
             if (!sharingGroup) {
                 sharingGroup = true
                 scope.launch {
-                    // Same message and sheet as the group's top-bar Share. The token lands with the
-                    // group's first sync; wait for it instead of dropping the tap.
-                    val (name, token) =
-                        groups.observeGroup(GroupId(id)).mapNotNull { g -> g?.inviteToken?.let { g.name to it } }.first()
+                    val gid = GroupId(id)
+                    val token = checkInvite(gid, true)
+                    if (token == null) {
+                        sharingGroup = false
+                        return@launch
+                    }
+                    val name = groups.observeGroup(gid).first()?.name ?: "our group"
                     // The first iOS share sheet of a launch loads every extension on the main thread;
                     // two frames first so the menu's dismissal finishes drawing.
                     repeat(2) { withFrameNanos { } }
@@ -529,24 +565,41 @@ fun NewGroupRoute(
     val profile by profiles.observeProfile().collectAsStateWithLifecycle(null)
     val storage = koinInject<SecureStorage>()
     val recentEmojis by rememberRecentEmojis(storage)
+    val creation = remember { GroupCreation() }
+    var creationFailed by remember { mutableStateOf(false) }
+    if (creationFailed) {
+        SaveIssue("Couldn't create this group", "Check your sign-in and try again. Your group details are still here.") {
+            creationFailed = false
+        }
+    }
     NewGroupSheet(
         onDismiss = onDismiss,
         currencies = currencies,
         initialCurrency = profile?.baseCurrency ?: "USD",
         recentEmojis = recentEmojis,
         onCreate = { name, emoji, baseCurrency ->
-            val uid = auth.currentUserId.value ?: return@NewGroupSheet
+            val uid = auth.currentUserId.value
+            if (uid == null) {
+                creationFailed = true
+                return@NewGroupSheet
+            }
             scope.launch {
                 val input = NewGroup(name = name.ifBlank { "New group" }, baseCurrency = baseCurrency, creatorUserId = uid, emoji = emoji)
-                when (val result = groups.createGroup(input)) {
+                when (val result = creation.submit { groups.createGroup(input) }) {
+                    null -> Unit
+                    is AppResult.Err -> creationFailed = true
                     is AppResult.Ok -> {
-                        storage.recordRecentEmoji(emoji)
-                        storage.queueShareTip(result.value.id.value)
-                        onCreated(result.value.id.value)
-                    }
-
-                    is AppResult.Err -> {
-                        Unit
+                        val id = result.value.id.value
+                        // Preferences must never turn a committed group into a failed Create.
+                        try {
+                            storage.recordRecentEmoji(emoji)
+                            storage.queueShareTip(id)
+                        } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            // The group and admin membership are already in Room.
+                        }
+                        onCreated(id)
                     }
                 }
             }

@@ -1,6 +1,8 @@
 package app.splitevenly.ui.screen.group
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,11 +83,13 @@ fun GroupOverviewTab(
     expenseCount: Int = 14,
     perPersonSubunits: Long = 18280L,
     currencyCode: String = "USD",
-    balances: List<Triple<String, String, Long>> =
+    currencies: List<String> = emptyList(),
+    onCurrency: (String) -> Unit = {},
+    balances: List<OverviewDebt> =
         listOf(
-            Triple("Bob", "You", 4200L),
-            Triple("Maya", "Andrew", 9800L),
-            Triple("Tyler", "You", 3100L),
+            OverviewDebt("Bob", "You", 4200L, "USD"),
+            OverviewDebt("Maya", "Andrew", 9800L, "USD"),
+            OverviewDebt("Tyler", "You", 3100L, "USD"),
         ),
     onBack: () -> Unit = {},
 ) {
@@ -115,7 +119,20 @@ fun GroupOverviewTab(
                             if (groupEmoji.isNotBlank()) Text(groupEmoji, fontSize = 26.sp)
                             Text(groupName, color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         }
-                        EvChip("May 21 – 27", variant = ChipVariant.Ghost)
+                        if (currencies.size <= 1) EvChip(currencyCode, variant = ChipVariant.Ghost)
+                    }
+                    if (currencies.size > 1) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            currencies.forEach { code ->
+                                val chosen = code == currencyCode
+                                EvChip(
+                                    code,
+                                    modifier = Modifier.selectable(selected = chosen) { onCurrency(code) },
+                                    variant = if (chosen) ChipVariant.Solid else ChipVariant.Neutral,
+                                    large = true,
+                                )
+                            }
+                        }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatChip("Total spend", moneySubunits(totalSubunits, currencyCode), Modifier.weight(1f))
@@ -313,11 +330,11 @@ fun GroupOverviewTab(
                     }
                 }
                 Column {
-                    EvSectionLabel("Resulting balances")
+                    EvSectionLabel("Balances in all currencies")
                     EvCard {
-                        balances.forEachIndexed { i, (debtor, creditor, amountSubunits) ->
+                        balances.forEachIndexed { i, (debtor, creditor, amountSubunits, code) ->
                             Box(if (i > 0) Modifier.topHairline(c.border) else Modifier) {
-                                EvDebtRow(debtor, creditor, moneySubunits(amountSubunits, currencyCode))
+                                EvDebtRow(debtor, creditor, moneySubunits(amountSubunits, code) + " " + code)
                             }
                         }
                     }

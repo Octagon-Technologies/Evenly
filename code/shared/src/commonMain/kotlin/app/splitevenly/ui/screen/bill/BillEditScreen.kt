@@ -231,6 +231,9 @@ fun BillEditScreen(
     // Writes a snapshot and returns the saved line ids in the order of [EditBillSubmit.items], or null when
     // the write failed. The ids let the editor update the same lines on the next auto-save instead of
     // creating them again.
+    pendingPageIds: Set<String> = emptySet(),
+    saveIssue: () -> String? = { null },
+    attachPages: suspend () -> Boolean = { true },
     onSave: suspend (EditBillSubmit) -> List<String>? = { null },
 ) {
     val c = EvenlyTheme.colors
@@ -258,7 +261,7 @@ fun BillEditScreen(
     var showUnverifiedNotice by remember { mutableStateOf(false) }
     // Null = "everyone" (the default, resilient to members loading async); an explicit set once the user
     // deselects. So a fresh bill defaults to the whole group and the creator pares it down.
-    var selected by remember { mutableStateOf(initialSelectedIds.takeIf { it.isNotEmpty() }) }
+    var selected by remember { mutableStateOf(initialSelectedIds.takeIf { editing || it.isNotEmpty() }) }
     val allIds = participants.mapTo(LinkedHashSet()) { it.userId }
     val effectiveSelected: Set<String> = selected ?: allIds
     var showAddDialog by remember { mutableStateOf(false) }
@@ -293,7 +296,7 @@ fun BillEditScreen(
         }
         val fresh = ids - prev
         if (fresh.isNotEmpty()) {
-            selected = selected?.plus(fresh)
+            if (!editing) selected = selected?.plus(fresh)
             memberBaseline = ids
             pendingPayerName?.let { name ->
                 participants.firstOrNull { it.userId in fresh && it.name.equals(name, ignoreCase = true) }?.let {
@@ -393,7 +396,9 @@ fun BillEditScreen(
         ids: List<Int>,
     ): Boolean =
         saveLock.withLock {
-            if (snap == lastSubmitted || snap.title.isEmpty() || snap.items.isEmpty()) return@withLock true
+            // A page-only edit must not rewrite the menu or generate history.
+            if (snap == lastSubmitted) return@withLock attachPages()
+            if (snap.title.isEmpty() || snap.items.isEmpty()) return@withLock pendingPageIds.isEmpty()
             val saved = onSave(snap) ?: return@withLock false
             val byIndex = ids.zip(saved).toMap()
             // Hand the new ids to the rows they belong to, but only if the row is still the same line.
@@ -405,18 +410,19 @@ fun BillEditScreen(
                 }
             lastSavedById = lastSavedById + snap.items.mapIndexedNotNull { k, r -> saved.getOrNull(k)?.let { it to r.copy(id = it) } }
             lastSubmitted = snap.copy(items = snap.items.mapIndexed { k, r -> r.copy(id = saved.getOrNull(k) ?: r.id) })
+            if (!attachPages()) return@withLock false
             savedPinned = scrollState.value > 0
             savedSignal++
             true
         }
 
-    LaunchedEffect(submit, title, participants.isNotEmpty()) {
+    LaunchedEffect(submit, title, participants.isNotEmpty(), pendingPageIds) {
         if (lastSubmitted == null && initial != null) {
             // Existing bill: the first stable snapshot is the baseline, not a change.
             if (participants.isNotEmpty() || initialSelectedIds.isNotEmpty()) lastSubmitted = submit
-            return@LaunchedEffect
+            if (lastSubmitted == null) return@LaunchedEffect
         }
-        if (submit == lastSubmitted || !canAutoSave(title, items)) return@LaunchedEffect
+        if ((submit == lastSubmitted && pendingPageIds.isEmpty()) || !canAutoSave(title, items)) return@LaunchedEffect
         delay(AUTO_SAVE_DEBOUNCE_MS)
         val snap = submit
         val idx = rows.map { it.first }
@@ -453,7 +459,7 @@ fun BillEditScreen(
                 onBack()
             } else {
                 leaving = false
-                leaveNoticeText = "Couldn't save this bill. Check the amounts and try again, or leave without these changes."
+                leaveNoticeText = saveIssue() ?: "Couldn't save this bill. Check the amounts and try again, or leave without these changes."
             }
         }
     }

@@ -141,7 +141,7 @@ fun GroupExpensesTab(
     onFilter: () -> Unit = {},
     onClearFilter: () -> Unit = {},
     onOpenDrafts: () -> Unit = {},
-    onCopyInvite: () -> Unit = {},
+    onCopyInvite: suspend () -> Boolean = { false },
     onShareInvite: () -> Unit = {},
     // True from a share tap until the OS share sheet is up; the Members sheet's share row shows progress.
     sharingInvite: Boolean = false,

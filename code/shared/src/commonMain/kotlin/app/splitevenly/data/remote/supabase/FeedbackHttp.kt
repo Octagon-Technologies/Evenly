@@ -40,6 +40,7 @@ sealed interface FeedbackPostResult {
 /** The one call [app.splitevenly.data.repository.FeedbackOutbox] needs, so tests can stand in for it. */
 interface FeedbackPoster {
     suspend fun post(
+        owner: String,
         type: String,
         category: String,
         message: String,
@@ -69,13 +70,14 @@ class FeedbackHttp(
     )
 
     override suspend fun post(
+        owner: String,
         type: String,
         category: String,
         message: String,
         appVersion: String?,
     ): FeedbackPostResult {
         if (!SupabaseConfig.isConfigured) return FeedbackPostResult.Unreachable
-        val token = accessTokenProvider?.token() ?: return FeedbackPostResult.Unauthenticated
+        val token = accessTokenProvider?.tokenFor(owner) ?: return FeedbackPostResult.Unauthenticated
         return try {
             val response =
                 http.post("${SupabaseConfig.URL}/functions/v1/feedback") {

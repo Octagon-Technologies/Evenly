@@ -1,5 +1,6 @@
 package app.splitevenly.data.repository
 
+import app.splitevenly.core.id.UserId
 import app.splitevenly.data.db.dao.FeedbackOutboxDao
 import app.splitevenly.data.db.entity.FeedbackOutboxEntity
 import app.splitevenly.data.remote.supabase.FeedbackPostResult
@@ -50,6 +51,7 @@ class FeedbackOutboxTest {
         val bodies = mutableListOf<String>()
 
         override suspend fun post(
+            owner: String,
             type: String,
             category: String,
             message: String,
@@ -70,11 +72,12 @@ class FeedbackOutboxTest {
     private fun TestScope.outbox(
         dao: FeedbackOutboxDao,
         poster: FeedbackPoster,
+        user: MutableStateFlow<UserId?> = MutableStateFlow(UserId("a")),
     ) = FeedbackOutbox(
         dao = dao,
         http = poster,
         connectivity = MutableStateFlow(NetworkStatus.Offline),
-        signedIn = MutableStateFlow(false),
+        currentUser = user,
         versionLabel = { "1.4.0 (218)" },
         scope = backgroundScope,
     )
@@ -85,6 +88,39 @@ class FeedbackOutboxTest {
             category = FeedbackCategory.Splitting,
             message = "  the balance is wrong  ",
         )
+
+    @Test
+    fun accountSwitchSkipsAnotherPersonsDraftUntilTheOriginalUserReturns() = runTest {
+        val dao = FakeDao()
+        val poster = FakePoster(FeedbackPostResult.Unreachable)
+        val user = MutableStateFlow<UserId?>(UserId("a"))
+        val box = outbox(dao, poster, user)
+        box.submit(draft)
+        val original = dao.rows.single()
+        assertEquals("a", original.ownerUserId)
+        poster.next = FeedbackPostResult.Accepted
+        user.value = UserId("b")
+        box.drain()
+        assertEquals(listOf(original), dao.rows)
+        assertEquals(1, poster.calls)
+        user.value = UserId("a")
+        box.drain()
+        assertEquals(2, poster.calls)
+        assertTrue(dao.rows.isEmpty())
+    }
+
+    @Test
+    fun legacyFeedbackWithUnknownOwnerIsQuarantined() = runTest {
+        val dao = FakeDao()
+        dao.rows += FeedbackOutboxEntity(
+            id = "unknown", type = "problem", category = "other", message = "private",
+            appVersion = null, createdAt = 1,
+        )
+        val poster = FakePoster(FeedbackPostResult.Accepted)
+        outbox(dao, poster).drain()
+        assertEquals(0, poster.calls)
+        assertEquals("private", dao.rows.single().message)
+    }
 
     @Test
     fun `an accepted ticket leaves no row behind`() =
@@ -186,6 +222,7 @@ class FeedbackOutboxTest {
             dao.rows +=
                 FeedbackOutboxEntity(
                     id = "stuck",
+                    ownerUserId = "a",
                     type = "problem",
                     category = "other",
                     message = "m",

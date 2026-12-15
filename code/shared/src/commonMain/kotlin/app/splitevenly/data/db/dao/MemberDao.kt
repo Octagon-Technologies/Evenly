@@ -61,6 +61,13 @@ interface MemberDao {
     )
     fun observeActiveMembersWithUser(groupId: String): Flow<List<MemberWithUserRow>>
 
+    /** Resolve old identities for edits without making departed members available on new expenses. */
+    @Query(
+        """SELECT m.user_id AS userId, u.display_name AS name FROM members m
+           JOIN users u ON u.id = m.user_id WHERE m.group_id = :groupId AND m.status = 'LEFT'""",
+    )
+    fun observeFormerNames(groupId: String): Flow<List<FormerMemberName>>
+
     /** Archive/unarchive a member's view of a group (04 §2.3 `set_archive`). */
     @Query(
         "UPDATE members SET archived_at = :archivedAt, updated_at = :ts, row_version = row_version + 1 WHERE group_id = :groupId AND user_id = :userId",
@@ -86,3 +93,5 @@ interface MemberDao {
     // to land in the same transaction as the money it retires, and a copy here would be a way to stamp it
     // without moving the history.
 }
+
+data class FormerMemberName(val userId: String, val name: String)

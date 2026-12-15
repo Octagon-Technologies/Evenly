@@ -14,6 +14,9 @@ import kotlinx.coroutines.flow.asStateFlow
  * directly.
  */
 object IosPushTokenHolder {
+    /** Installed by the host alongside the MessagingDelegate. */
+    var rotate: (() -> Unit)? = null
+
     private val _latest = MutableStateFlow<String?>(null)
     val latest: StateFlow<String?> = _latest.asStateFlow()
 
@@ -35,7 +38,7 @@ actual class PushService {
         AppResult.Ok(IosPushTokenHolder.latest.value)
 
     actual suspend fun deleteToken(): AppResult<Unit> {
-        IosPushTokenHolder.update(null)
+        IosPushTokenHolder.rotate?.invoke()
         return AppResult.Ok(Unit)
     }
 

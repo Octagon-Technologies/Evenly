@@ -42,6 +42,38 @@ class PendingLocalWritesTest {
     @AfterTest
     fun tearDown() = db.close()
 
+    @Test
+    fun signOutSeesReceiptAndProofOutboxesEvenWithACleanLedger() = runTest {
+        for (n in 1..2) {
+            db.receiptUploadDao().upsert(
+                app.splitevenly.data.db.entity.ReceiptUploadEntity(
+                    id = "job$n", expenseId = "e", groupId = "g", uploadedBy = "owner",
+                    settlementId = if (n == 2) "payment" else null,
+                    fileName = "receipt", mimeType = "image/jpeg", storagePath = "g/$n", localPath = "local/$n",
+                    sizeBytes = 200, status = if (n == 1) "FAILED" else "UPLOADING", createdAt = 1, updatedAt = 2,
+                ),
+            )
+        }
+        assertEquals(2, engine.countPendingLocalWrites())
+        val other = db.receiptUploadDao().all().first().copy(id = "job3", uploadedBy = "other")
+        db.receiptUploadDao().upsert(other)
+        for (owner in listOf("owner", "other", null)) {
+            db.feedbackOutboxDao().insert(
+                app.splitevenly.data.db.entity.FeedbackOutboxEntity(
+                    id = "ticket-$owner", ownerUserId = owner, type = "problem", category = "other",
+                    message = "draft", appVersion = null, createdAt = 1,
+                ),
+            )
+        }
+        val pending = engine.closeForSignOut("owner") { engine.countPendingLocalWrites("owner") }
+        assertEquals(3, pending)
+        assertEquals(setOf("job1", "job2", "job3"), db.receiptUploadDao().all().map { it.id }.toSet())
+        engine.reopenSync("owner")
+        engine.closeForSignOut("owner") { db.signOutWipeDao().wipeSignedOutAccount("owner") }
+        assertEquals(listOf(other), db.receiptUploadDao().all())
+        assertEquals(setOf("other", null), db.feedbackOutboxDao().pending().map { it.ownerUserId }.toSet())
+    }
+
     private fun expense(rowVersion: Long) =
         ExpenseEntity(
             id = "e1",

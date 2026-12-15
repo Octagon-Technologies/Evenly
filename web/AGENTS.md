@@ -134,6 +134,13 @@ fixture behind `?mock` and is dead code in a build.
 `App.svelte`. Putting it back on `#app` itself reintroduces a 480px cap on the marketing pages —
 found once already; don't reintroduce it.
 
+## Ledger scale
+
+Stored amounts use hundredths for every currency, including JPY. Whole yen can hide trailing zeros,
+but uneven splits must display their fractional amount. Browser requests carry `ledgerScale: 2`.
+Keep rejecting incompatible unversioned amounts in web-claim. Older bundles used ISO exponents.
+Never rescale historical rows without evidence of how they were entered.
+
 ## The money port is a copy, and the copy is gated
 
 `src/lib/money/` is a hand-port of the Kotlin split math — `allocate.ts` ← `Allocator.kt`,

@@ -31,6 +31,7 @@ import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.UserId
 import app.splitevenly.core.time.localToday
+import app.splitevenly.data.remote.supabase.HydrationTracker
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.group.GroupKind
 import app.splitevenly.domain.group.NewGroup
@@ -184,11 +185,25 @@ fun QuickSplitRoute(
     val groups = koinInject<GroupRepository>()
     val expenses = koinInject<ExpenseRepository>()
     val gid = remember(groupId) { GroupId(groupId) }
-    LaunchedEffect(gid, justCreated) {
-        val bill = expenses.observeExpenses(gid).first().minByOrNull { it.createdAt }
+    val auth = koinInject<AuthSession>()
+    val hydration = koinInject<HydrationTracker>()
+    var request by remember(gid) { mutableStateOf(0) }
+    var failed by remember(gid) { mutableStateOf(false) }
+    LaunchedEffect(gid, justCreated, request) {
+        val viewer = auth.currentUserId.value
         val here = Route.QuickSplit(groupId, justCreated)
-        if (bill == null) {
-            navController.navigate(Route.AddExpense(groupId)) { popUpTo(here) { inclusive = true } }
+        var loaded = expenses.observeExpenses(gid).first().minByOrNull { it.createdAt }
+        if (loaded == null && viewer != null) {
+            if (!justCreated && groups.isOwnQuickDraft(gid, viewer)) {
+                navController.navigate(Route.AddExpense(groupId)) { popUpTo(here) { inclusive = true } }
+                return@LaunchedEffect
+            }
+            hydration.retry(viewer.value)
+            loaded = expenses.observeExpenses(gid).first().minByOrNull { it.createdAt }
+        }
+        val bill = loaded
+        if (bill == null || viewer == null || auth.currentUserId.value != viewer) {
+            failed = true
             return@LaunchedEffect
         }
         val group = groups.observeGroup(gid).first()
@@ -199,6 +214,17 @@ fun QuickSplitRoute(
         if (justCreated) navController.navigate(Route.ShareBillLink(groupId, bill.id.value))
     }
     Box(Modifier.fillMaxSize().background(EvenlyTheme.colors.page))
+    if (failed) {
+        SaveIssue(
+            "Couldn't open this bill",
+            "The bill hasn't downloaded yet. Check your connection and try again.",
+            retry = {
+                failed = false
+                request++
+            },
+            dismiss = { navController.popBackStack() },
+        )
+    }
 }
 
 /**

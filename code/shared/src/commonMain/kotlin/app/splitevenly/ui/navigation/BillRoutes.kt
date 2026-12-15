@@ -172,6 +172,11 @@ fun BillEditRoute(
 
     // For edit, wait until the bill loads so the editor's initial state is correct.
     if (expenseId != null && existing == null) return
+    var opened by remember(expenseId) { mutableStateOf(existing) }
+    var saveIssue by remember { mutableStateOf<String?>(null) }
+    val formerNames by remember(gid) { groups.observeFormerNames(gid) }.collectAsStateWithLifecycle(emptyMap())
+    val originalPeople = opened?.participants.orEmpty().map { it.userId } + listOfNotNull(opened?.expense?.payerUserId)
+
 
     // Run the pick → OCR round-trip as a cancellable job, mapping the typed ScanOutcome to sheet state.
     fun runScan(
@@ -260,6 +265,7 @@ fun BillEditRoute(
 
     suspend fun saveBill(submit: EditBillSubmit): List<String>? {
         val me = userId ?: return null
+        saveIssue = null
         val extras =
             BillExtrasInput(
                 taxSubunits = submit.taxSubunits,
@@ -300,6 +306,7 @@ fun BillEditRoute(
                     bills.editBill(
                         eid,
                         EditBill(
+                            opened = opened,
                             title = submit.title,
                             expenseDate =
                                 submit.expenseDate ?: before?.expense?.expenseDate ?: existing?.expense?.expenseDate
@@ -312,21 +319,18 @@ fun BillEditRoute(
                         ),
                     )
                 // A rejected edit must not light up "Changes saved"; the editor keeps the state and retries.
-                if (result is AppResult.Err) return null
+                if (result is AppResult.Err) {
+                    if ((result.error as? app.splitevenly.core.error.AppError.Validation)?.fieldErrors?.containsKey("stale") == true) {
+                        saveIssue = "This bill changed. Reopen it to review the latest items and split."
+                    }
+                    return null
+                }
                 eid
             }
-        // Hand any newly staged pages to the upload pipeline exactly once.
-        val fresh = attachedReceipts.filter { it.id !in attachedIds }
-        if (fresh.isNotEmpty()) {
-            attachedIds += fresh.map { it.id }
-            uploadManager?.attach(saved, gid, fresh)
-        }
+        val committed = bills.observeBill(saved).first() ?: return null
+        opened = committed
         lastSubmit = submit
-        return bills
-            .observeBill(saved)
-            .first()
-            ?.items
-            ?.map { it.id }
+        return committed.items.map { it.id }
     }
 
     BillEditScreen(
@@ -386,7 +390,7 @@ fun BillEditRoute(
             }
         },
         participants =
-            members.map {
+            (members.map {
                 ParticipantChipUi(
                     it.userId.value,
                     if (it.userId ==
@@ -398,7 +402,11 @@ fun BillEditRoute(
                     },
                     it.userId == userId,
                 )
-            },
+            } + originalPeople.mapIndexed { index, id ->
+                val label = formerNames[id.value]?.let { capitalizeName(it) } ?: "Original member ${index + 1}"
+                ParticipantChipUi(id.value, label, id == userId)
+            }).distinctBy { it.userId },
+        saveIssue = { saveIssue },
         initialSelectedIds = existing?.participants?.mapTo(HashSet()) { it.userId.value } ?: emptySet(),
         // A new bill is paid by whoever is entering it, which is who is holding the receipt.
         initialPayerId = existing?.expense?.payerUserId?.value ?: userId?.value.orEmpty(),
@@ -438,6 +446,14 @@ fun BillEditRoute(
         onRetryScan = { scanSource?.let { runScan(scanFiles, it, restage = false) } },
         onDismissScan = { scanState = ScanUiState.Idle },
         onAddPerson = { name -> scope.launch { groups.addPlaceholder(gid, name, createdBy = userId) } },
+        pendingPageIds = attachedReceipts.filter { it.id !in attachedIds }.mapTo(mutableSetOf()) { it.id },
+        attachPages = {
+            attachPendingPages(attachedReceipts.map { it.id }, attachedIds) { pageId ->
+                val page = attachedReceipts.first { it.id == pageId }
+                val savedId = billId
+                savedId != null && uploadManager?.attach(ExpenseId(savedId), gid, listOf(page)) is AppResult.Ok
+            }
+        },
         onSave = { submit -> saveBill(submit) },
     )
 
@@ -486,4 +502,24 @@ private fun BillView.claimedItemsByUser(): Map<String, Int> {
     claims.forEach { lines.getOrPut(it.userId.value) { HashSet() }.add(it.itemId) }
     shares.forEach { lines.getOrPut(it.userId.value) { HashSet() }.add(it.itemId) }
     return lines.mapValues { (_, items) -> items.size }
+}
+
+/** A failed queue insert keeps this page staged for retry or an explicit discard. */
+internal suspend fun attachPendingPages(
+    ids: List<String>,
+    attached: MutableSet<String>,
+    enqueue: suspend (String) -> Boolean,
+): Boolean {
+    for (id in ids) {
+        if (id in attached) continue
+        try {
+            if (!enqueue(id)) return false
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return false
+        }
+        attached += id
+    }
+    return true
 }

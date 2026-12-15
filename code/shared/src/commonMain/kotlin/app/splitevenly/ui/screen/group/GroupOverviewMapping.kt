@@ -11,6 +11,8 @@ import app.splitevenly.domain.people.capitalizeName
  * Aggregates for the Overview tab — pure, so it is unit-testable without Compose. All money is in
  * subunits; the screen formats with [app.splitevenly.ui.components.moneySubunits].
  */
+data class OverviewDebt(val debtor: String, val creditor: String, val amount: Long, val currency: String)
+
 data class GroupOverviewUi(
     val groupName: String,
     val groupEmoji: String,
@@ -20,7 +22,7 @@ data class GroupOverviewUi(
     val expenseCount: Int,
     val perPersonSubunits: Long,
     val currencyCode: String,
-    val balances: List<Triple<String, String, Long>>,
+    val balances: List<OverviewDebt>,
 )
 
 /**
@@ -38,32 +40,35 @@ fun buildOverview(
     members: List<Member>,
     balances: List<Debt>,
     today: String,
+    selectedCurrency: String? = null,
 ): GroupOverviewUi {
     val name = group?.name ?: ""
     val emoji = group?.emoji ?: "💸"
-    val currency = group?.baseCurrency ?: "USD"
+    val currency = selectedCurrency ?: group?.baseCurrency?.takeIf { code -> expenses.any { it.currency == code } }
+        ?: expenses.firstOrNull()?.currency ?: group?.baseCurrency ?: "USD"
+    val filtered = expenses.filter { it.currency == currency }
     val nameByUser = members.associate { it.userId.value to capitalizeName(it.displayName ?: "Someone") }
 
     val byDay =
-        expenses
+        filtered
             .groupBy { it.expenseDate }
             .map { (date, list) -> dayLabel(date, today) to list.sumOf { it.amountSubunits } }
 
     val byMember =
-        expenses
+        filtered
             .groupBy { it.payerUserId }
             .map { (payer, list) ->
                 val label = payerName(payer, nameByUser)
                 label to list.sumOf { it.amountSubunits }
             }
 
-    val total = expenses.sumOf { it.amountSubunits }
-    val count = expenses.size
+    val total = filtered.sumOf { it.amountSubunits }
+    val count = filtered.size
     val perPerson = total / maxOf(1, members.size)
 
     val balanceRows =
         balances.map { d ->
-            Triple(memberName(d.debtorUserId, nameByUser), memberName(d.creditorUserId, nameByUser), d.amountSubunits)
+            OverviewDebt(memberName(d.debtorUserId, nameByUser), memberName(d.creditorUserId, nameByUser), d.amountSubunits, d.currency)
         }
 
     return GroupOverviewUi(

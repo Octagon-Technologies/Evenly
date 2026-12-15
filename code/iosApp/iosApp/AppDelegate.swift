@@ -38,7 +38,20 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         #endif
 
         #if canImport(FirebaseMessaging)
-        Messaging.messaging().delegate = self
+        if FirebaseApp.app() != nil {
+            Messaging.messaging().delegate = self
+            IosPushTokenHolder.shared.rotate = {
+                DispatchQueue.main.async {
+                    Messaging.messaging().deleteToken { error in
+                        guard error == nil else { return }
+                        IosPushTokenHolder.shared.update(token: nil)
+                        Messaging.messaging().token { token, error in
+                            if error == nil { IosPushTokenHolder.shared.update(token: token) }
+                        }
+                    }
+                }
+            }
+        }
         #endif
 
         UNUserNotificationCenter.current().delegate = self
@@ -62,7 +75,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {
         #if canImport(FirebaseMessaging)
-        Messaging.messaging().apnsToken = deviceToken
+        if FirebaseApp.app() != nil { Messaging.messaging().apnsToken = deviceToken }
         #endif
     }
 

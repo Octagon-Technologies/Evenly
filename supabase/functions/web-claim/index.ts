@@ -17,7 +17,12 @@
 // edit (§3.6) IS implemented here; approving/rejecting it is not.
 
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { compatibleScale } from "./moneyScale.ts";
 import { callerIp, isRateLimited, recordSubmission } from "../_shared/rateLimit.ts";
+
+function refreshForMoney(): Response {
+  return err("BAD_REQUEST", 409, "Reload this page to use the correct currency amounts.");
+}
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -228,7 +233,7 @@ const MAX_WRITES_PER_MINUTE = 120;
 const MAX_PLACEHOLDERS_PER_GROUP = 40; // spec says "per bill"; placeholders are group-scoped in the
                                         // schema (users.placeholder_group_id), so this enforces the
                                         // nearest real boundary — see supabase/AGENTS.md.
-const MAX_ITEMS_PER_BILL = 200;
+
 /** How long a `web_claim_write_log` row is worth keeping — a small multiple of the 60s window the rate
  *  check reads, enough that a clock skew between edge invocations can't prune a row still being counted. */
 const RATE_LOG_RETENTION_MS = 5 * 60_000;
@@ -328,6 +333,7 @@ async function buildHeader(sb: SupabaseClient, ctx: LinkContext) {
 async function actionResolve(sb: SupabaseClient, body: { token?: string; sessionToken?: string }): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   const header = await buildHeader(sb, ctx);
 
   const session = await resolveSession(sb, ctx.link.group_id, body.sessionToken);
@@ -507,6 +513,7 @@ async function actionClaimPlaceholder(
 async function actionBill(sb: SupabaseClient, body: { token?: string }): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return json(await buildBill(sb, ctx));
 }
 
@@ -632,6 +639,7 @@ async function actionClaim(
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return withWriteGuard(sb, ctx, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
@@ -681,6 +689,7 @@ async function actionShare(
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return withWriteGuard(sb, ctx, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
@@ -727,6 +736,7 @@ async function actionServings(
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return withWriteGuard(sb, ctx, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
@@ -768,6 +778,7 @@ async function actionLeave(
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return withWriteGuard(sb, ctx, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
@@ -799,6 +810,7 @@ async function actionJoin(
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return withWriteGuard(sb, ctx, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
@@ -835,11 +847,12 @@ async function actionEdit(
   sb: SupabaseClient,
   body: {
     token?: string; sessionToken?: string; kind?: string; itemId?: string;
-    label?: string; quantity?: number; unitPriceSubunits?: number;
+    label?: string; quantity?: number; unitPriceSubunits?: number; requestId?: string;
   },
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return withWriteGuard(sb, ctx, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
@@ -847,13 +860,15 @@ async function actionEdit(
     if (!kind || !["ADD", "RELABEL", "REPRICE", "REQUANTITY", "REMOVE"].includes(kind)) return err("BAD_REQUEST", 400, "invalid kind");
     if (kind !== "ADD" && !body.itemId) return err("BAD_REQUEST", 400, "itemId required");
 
-    // An unapproved ADD used to be a proposal with no line, so the cap had to count proposals too.
-    // They are real lines now, and counting them twice would cap a bill at half its limit.
     if (kind === "ADD") {
-      const { count: itemCount } = await sb.from("expense_items")
-        .select("id", { count: "exact", head: true })
-        .eq("expense_id", ctx.link.expense_id).is("deleted_at", null);
-      if ((itemCount ?? 0) >= MAX_ITEMS_PER_BILL) return err("EXPIRED", 410, "too many items");
+      if (!body.requestId) return err("BAD_REQUEST", 409, "Reload this bill to add a dish.");
+      const { data, error } = await sb.rpc("add_web_dish_once", {
+        p_group_id: ctx.link.group_id, p_expense_id: ctx.link.expense_id, p_actor: session.user_id,
+        p_request_id: body.requestId, p_label: body.label ?? null, p_quantity: body.quantity ?? 1,
+        p_unit_price_subunits: body.unitPriceSubunits ?? null, p_now: Date.now(),
+      });
+      if (error) return err(error.code === "22023" ? "BAD_REQUEST" : "BACKEND", error.code === "22023" ? 400 : 500);
+      return json({ ok: true, editId: data.edit_id, itemId: data.item_id });
     }
 
     // `previous_*` are captured inside the RPC, from the row as it stands at that instant, rather than
@@ -1240,61 +1255,51 @@ async function actionInviteClaim(
 
 /** What the session's person has paid back on this bill, and what they still owe on it. */
 async function myPaymentsOnBill(sb: SupabaseClient, expenseId: string, userId: string) {
-  const { data: share } = await sb.from("shares").select("id, share_owed_subunits")
-    .eq("expense_id", expenseId).eq("user_id", userId).is("deleted_at", null).maybeSingle();
-  if (!share) return { owedSubunits: 0, remainingSubunits: 0, payments: [] as unknown[] };
-  const { data: allocs } = await sb.from("settlement_allocations")
-    .select("settlement_id, applied_amount_subunits").eq("share_id", share.id);
-  const ids = Array.from(new Set((allocs ?? []).map((a) => a.settlement_id as string)));
-  const { data: rows } = ids.length
-    ? await sb.from("settlements").select("id, from_user_id, payment_amount_subunits, payment_app, settled_at, deleted_at")
-      .in("id", ids).is("deleted_at", null)
-    : { data: [] as Array<Record<string, unknown>> };
-  const live = new Set((rows ?? []).map((r) => r.id as string));
-  const hereBy: Record<string, number> = {};
-  for (const a of allocs ?? []) {
-    if (live.has(a.settlement_id as string)) {
-      hereBy[a.settlement_id as string] = (hereBy[a.settlement_id as string] ?? 0) + Number(a.applied_amount_subunits);
-    }
-  }
-  const paid = Object.values(hereBy).reduce((x, y) => x + y, 0);
-  const payments = (rows ?? [])
-    .filter((r) => r.from_user_id === userId)
-    .map((r) => ({
-      id: r.id, amountSubunits: Number(r.payment_amount_subunits), hereSubunits: hereBy[r.id as string] ?? 0,
-      app: r.payment_app ?? null, settledAt: Number(r.settled_at),
-    }))
-    .sort((a, b) => b.settledAt - a.settledAt);
-  const owed = Number(share.share_owed_subunits);
-  return { owedSubunits: owed, remainingSubunits: Math.max(owed - paid, 0), payments };
+  const { data, error } = await sb.rpc("web_bill_payments", {
+    p_expense_id: expenseId, p_user_id: userId,
+  });
+  // Never let an older summary interpret a missing row or failed read as a paid bill.
+  if (error || !data) throw new Error("Payment balance unavailable");
+  return data;
+
 }
 
 /** POST /web-claim/payments — the guest's own payments on this bill. A read, so no write guard. */
 async function actionPayments(sb: SupabaseClient, body: { token?: string; sessionToken?: string }): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   const session = await resolveSession(sb, ctx.link.group_id, body.sessionToken);
   if (!session) return err("SESSION_REQUIRED", 401);
   return json(await myPaymentsOnBill(sb, ctx.link.expense_id, session.user_id));
 }
 
-/** POST /web-claim/pay — "I paid {payer}" for some or all of the guest's share of this bill. */
+/** POST /web-claim/pay-once — "I paid {payer}" for some or all of the guest's share of this bill. */
 async function actionPay(
   sb: SupabaseClient,
-  body: { token?: string; sessionToken?: string; amountSubunits?: number; app?: string | null },
+  body: {
+    token?: string; sessionToken?: string; amountSubunits?: number; app?: string | null;
+    requestId?: string; payerUserId?: string; currency?: string;
+  },
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return withWriteGuard(sb, ctx, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
-    if (!Number.isInteger(body.amountSubunits)) return err("BAD_REQUEST", 400, "amountSubunits required");
-    const { data, error } = await sb.rpc("record_web_payment", {
-      p_expense_id: ctx.link.expense_id,
-      p_from_user_id: session.user_id,
-      p_amount: body.amountSubunits,
-      p_payment_app: body.app ?? null,
-      p_now: Date.now(),
+    if (!Number.isSafeInteger(body.amountSubunits) || typeof body.requestId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId) ||
+        !body.payerUserId || !body.currency) {
+      return err("BAD_REQUEST", 409, "Reload the bill before recording a payment.");
+    }
+    // The request ledger outlives voids and corrections. On first use the allocator locks
+    // the expense and checks the displayed recipient and currency against its current split.
+    const { data, error } = await sb.rpc("record_web_group_payment_once", {
+      p_group_id: ctx.link.group_id, p_expense_id: ctx.link.expense_id,
+      p_actor: session.user_id, p_from: session.user_id,
+      p_to: body.payerUserId, p_currency: body.currency, p_request_id: body.requestId,
+      p_amount: body.amountSubunits, p_payment_app: body.app ?? null, p_now: Date.now(),
     });
     if (error) return err("BACKEND", 500, error.message);
     return json({ ok: data.ok, reason: data.reason ?? null, ceilingSubunits: data.ceiling ?? null,
@@ -1310,6 +1315,7 @@ async function actionPaymentEdit(
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
+  if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return withWriteGuard(sb, ctx, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
@@ -1420,6 +1426,7 @@ async function actionGroupView(sb: SupabaseClient, body: { token?: string; sessi
       .map((p) => ({ ...p, applied: (p.applied ?? []).filter((a) => a.expenseId === only) }));
     view.edits = ((snap.edits ?? []) as Array<{ expenseId: string }>).filter((x) => x.expenseId === only);
   }
+  if (view.expenses.some((e: { currency: string }) => !compatibleScale(body, e.currency))) return refreshForMoney();
   return json({
     header: { groupName: ctx.group.name, emoji: ctx.group.emoji, baseCurrency: g?.base_currency ?? "USD" },
     me: { userId: session.user_id, name: me?.name ?? "You" },
@@ -1480,6 +1487,7 @@ async function actionHome(sb: SupabaseClient, body: { entries?: Array<{ token?: 
       let expenses = (snap.expenses ?? []) as SnapExpense[];
       const only = ctx.onlyExpenseId;
       if (only) expenses = expenses.filter((e) => e.id === only);
+      if (expenses.some((e) => !compatibleScale(body, e.currency))) return { token, ok: false, reason: "reload" };
       const me = session.user_id;
       const iOwe: HomeAmount[] = [];
       const owedToMe: HomeAmount[] = [];
@@ -1528,6 +1536,7 @@ async function actionGroupPay(
   },
 ): Promise<Response> {
   return withGroupWriter(sb, body, async ({ ctx, session }) => {
+    if (!compatibleScale(body, body.currency)) return refreshForMoney();
     if (!body.toUserId === !body.fromUserId || !body.currency || !Number.isInteger(body.amountSubunits)) {
       return err("BAD_REQUEST", 400, "one of toUserId or fromUserId, plus currency and amountSubunits, required");
     }
@@ -1730,6 +1739,7 @@ async function actionGroupExpenseCreate(
   },
 ): Promise<Response> {
   return withGroupWriter(sb, body, async ({ ctx, session }) => {
+    if (!compatibleScale(body, body.currency)) return refreshForMoney();
     if (!body.splitMode || !SPLIT_MODES.has(body.splitMode) || !Array.isArray(body.people)) {
       return err("BAD_REQUEST", 400, "splitMode and people required");
     }
@@ -1780,6 +1790,12 @@ async function actionGroupExpenseEdit(
 ): Promise<Response> {
   return withGroupWriter(sb, body, async ({ ctx, session }) => {
     if (!body.expenseId) return err("BAD_REQUEST", 400, "expenseId required");
+    if (!("ledgerScale" in body) || body.ledgerScale !== 2) {
+      const { data, error } = await sb.from("expenses").select("currency")
+        .eq("group_id", ctx.group.id).eq("id", body.expenseId).maybeSingle();
+      if (error) return err("BACKEND", 500, error.message);
+      if (!compatibleScale(body, data?.currency)) return refreshForMoney();
+    }
     const more: Record<string, string | number> = {};
     if (typeof body.date === "string") more.date = body.date;
     if (typeof body.categoryId === "string") more.category = body.categoryId;
@@ -1791,7 +1807,7 @@ async function actionGroupExpenseEdit(
       if (resolved instanceof Response) return resolved;
       people = resolved;
     }
-    const { data, error } = await sb.rpc("write_web_expense_with_people", { p_create: false, p_write: {
+    const { data, error } = await sb.rpc("edit_web_expense_checked", { p_write: {
       p_expense_id: body.expenseId,
       p_group_id: ctx.group.id,
       p_actor: session.user_id,
@@ -1862,10 +1878,12 @@ const ACTIONS: Record<string, (sb: SupabaseClient, body: any, req: Request) => P
   servings: actionServings,
   leave: actionLeave,
   edit: actionEdit,
+  "add-once": actionEdit,
   undo: actionUndoEdit,
   payer: actionSetPayer,
   payments: actionPayments,
-  pay: actionPay,
+  pay: actionPay, // An old tab without a replay ID must refresh before writing.
+  "pay-once": actionPay,
   payment: actionPaymentEdit,
   done: actionDone,
   release: actionRelease,

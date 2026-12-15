@@ -71,7 +71,9 @@ class ItemizedBillState {
             subtotalSubunits + priceToSubunits(taxText) + priceToSubunits(gratuityText) +
                 priceToSubunits(otherChargesText) + priceToSubunits(tipText) - priceToSubunits(discountText)
 
-    /** Save is gated on this: a bill needs at least one named line. */
+    val unnamedPrice: Boolean
+        get() = items.any { it.label.isBlank() && (it.totalText.isNotBlank() || it.eachText.isNotBlank()) }
+
     val hasItem: Boolean get() = items.any { it.label.trim().isNotEmpty() }
 
     /**
@@ -81,7 +83,7 @@ class ItemizedBillState {
     val totalProblem: BillTotalProblem?
         get() =
             billTotalProblem(
-                namedItems().map { priceToSubunits(it.totalText) },
+                items.map { priceToSubunits(it.totalText) },
                 BillExtrasInput(
                     taxSubunits = priceToSubunits(taxText),
                     gratuitySubunits = priceToSubunits(gratuityText),
@@ -112,8 +114,9 @@ class ItemizedBillState {
         payerUserId: String,
         expenseDate: String,
         next: BillNext,
-    ): EditBillSubmit =
-        EditBillSubmit(
+    ): EditBillSubmit {
+        require(!unnamedPrice) { "Name every priced item before saving" }
+        return EditBillSubmit(
             title = title,
             items = namedItems(),
             taxSubunits = priceToSubunits(taxText),
@@ -126,6 +129,7 @@ class ItemizedBillState {
             expenseDate = expenseDate,
             next = next,
         )
+    }
 }
 
 @Composable
@@ -204,6 +208,7 @@ fun ItemizedExpenseBody(
     val itemsHint =
         when {
             !showErrors -> null
+            state.unnamedPrice -> "Give each priced item a name or remove its price"
             !state.hasItem -> "Add at least one item with a name"
             state.totalProblem == BillTotalProblem.NonPositiveTotal -> "Add a price so the bill comes to more than 0"
             state.totalProblem == BillTotalProblem.DiscountExceedsItems -> "The discount is more than the items add up to"

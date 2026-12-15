@@ -399,12 +399,13 @@ private fun PaymentProofRow(
 ) {
     val c = EvenlyTheme.colors
     if (!payment.hasProof && !payment.canEdit) return
+    val choose = proofPickerWithConsent(onAdd)
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(c.page)
-            .clickable(onClick = if (payment.proofUrl != null) onOpen else onAdd)
+            .clickable(onClick = if (payment.proofUrl != null) onOpen else choose)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -427,7 +428,7 @@ private fun PaymentProofRow(
                     payment.proofFailed -> if (payment.proofUrl == null) "Tap to retry." else "The previous screenshot is still available."
                     payment.proofUploadingModel != null -> "It finishes in the background."
                     payment.proofUrl != null -> "Tap to see it full size."
-                    else -> "Optional. Shows the payment went through."
+                    else -> "Optional. The whole group can see it."
                 },
                 color = c.ink2,
                 fontSize = 12.sp,

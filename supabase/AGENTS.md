@@ -75,6 +75,19 @@ someone turned off is never minted again here; the answer carries its `revoked_a
 needs nothing here. A new table a bill needs on the server before it can be claimed goes in both that list and
 `SyncEngine.saveBill`. Test: `tests/save_bill.sql`.
 
+When the server rejects a menu as superseded, return its item, claim, portion and participant rows
+including tombstones in `canonical`. Do not write the losing children. Older clients ignore this extra
+response member. Keep `tests/bill_conflicts.sql` and the mobile `SyncTransportTest` in step.
+
+## Payments and group departure
+
+New mobile payments use `save_payment` for the header and all allocations. Keep the per-row guards for
+older clients. Check the ledger for incomplete headers before retrying a legacy payment. The
+`leave_group` caller sends the pending handoff only after ledger sync. The five-argument function
+applies pending group and successor fields under caller RLS. The locked function checks the signed-in
+membership, its joining time and the server's current roster. Run `tests/leave_group.sql` for a stale
+request, rollback and replay. Ship both RPCs before upgrading mobile.
+
 ## `claim_placeholder` — first claim wins
 
 `claim_placeholder(p_group_id, p_placeholder_user_id, p_claimer_user_id, p_now)` stamps
@@ -183,6 +196,10 @@ two live sessions, so `supabase/tests/races/races.sh` runs against a throwaway d
 **no `auth.uid()`**, so a guest changing a bill's money needs its own path. Three `security definer`
 RPCs, all **service-role only** (`revoke ... from anon, authenticated`), sharing `_reprice_web_bill`:
 
+- **`add_web_dish_once`** takes the bill lock, checks the private replay journal before the item
+  limit, then calls `apply_web_bill_edit` and writes the guest's solo claim in the same transaction.
+  Use `add-once` with the same request ID across browser retries. A second call must never reclaim a dish
+  the guest subsequently unclaimed.
 - **`apply_web_bill_edit`** — writes `expense_items` *and* the `pending_item_edits` log row in one
   transaction, stamped `APPLIED`. Captures `previous_*` server-side (they are what Undo restores, so a
   client-supplied value could restore the wrong price) and writes the created line's id back into
@@ -201,6 +218,13 @@ on top, and the guest's edit would revert with nothing to show it ever happened.
 Nothing in the app calls these. The payer's own undo is a local-first Room write that reaches the server
 through `merge_expense` like every other in-app money edit.
 
+## Ledger scale
+
+Stored amounts use hundredths for every currency, including JPY. Whole yen can hide trailing zeros,
+but uneven splits must display their fractional amount. Browser requests carry `ledgerScale: 2`.
+Keep rejecting incompatible unversioned amounts in web-claim. Older bundles used ISO exponents.
+Never rescale historical rows without evidence of how they were entered.
+
 ## Web group page (`docs/features/web-group-page.md`) — the guest's group-wide writes
 
 Same shape as the bill-scoped guest RPCs below: all **service-role only**, all take the actor from the
@@ -210,7 +234,9 @@ Same shape as the bill-scoped guest RPCs below: all **service-role only**, all t
   first, ceiling = what `from` owes `to` in that currency. An advisory lock per pair keeps two taps from
   both passing the ceiling. `p_actor` (default `from`) is `created_by`: a guest recording "Bob paid me" passes
   themselves as actor and `to`, so `notify_settlement_inserted` tells Bob. A guest is always one side.
-  Current web callers use `record_web_group_payment_once` with a stable request UUID. Its result and the ledger
+  Both group and bill callers use `record_web_group_payment_once` with a stable request UUID.
+  The bill action `pay-once` pins its expense to the link and payer to the displayed recipient. Retain
+  the request record after correction or void. Do not route an old, unkeyed retry to `record_web_payment`. Its result and the ledger
   write commit together. A lost response replays the original result, and screenshot retries target its ID.
   Applied to the hosted project 2026-11-30; the web-claim function and web bundle that call it still deploy after it.
 - **`create_web_expense`** writes EVEN/EXACT/PERCENT shares (PERCENT stores `share_percentage` and splits like Kotlin's `splitOwed`; EVEN through `_web_even_split`, which matches Kotlin's
@@ -572,7 +598,7 @@ A soft-deleted `receipts` row best-effort deletes its Storage object
 | --------------------------- | ---------------------------------------------------------- |
 | `extract-receipt`           | Live — Claude vision → structured bill draft (multi-page)  |
 | `web-claim`                 | Live — the web claim security boundary; `verify_jwt = false` (own token auth) |
-| `push-notify`               | Wired to expense/payment insert triggers; delivers nothing until `FCM_SERVICE_ACCOUNT` is set |
+| `push-notify`               | Send a generic update only, without amounts, names or record IDs. Device-token ownership can be stale. Delivers nothing until `FCM_SERVICE_ACCOUNT` is set |
 | `dispatch_push`             | **Directory is EMPTY — never written or deployed**          |
 | `export_group`              | Live — free group CSV export; membership-gated server-side  |
 | `refresh_fx_rates`          | **Directory is EMPTY — never written or deployed**          |
@@ -680,3 +706,11 @@ leave or removal is a status change. The full production data-safety
 ruleset (audit log, soft-delete cascade, PITR, irreversible
 -operation headers) lives in the client-side `data/AGENTS.md`; it is gated on the app going live, but Rule 2
 above applies now.
+
+### Itemized payable shares
+
+Changes to lines, claims, portions, participants and extras derive the payment ceiling in
+`private.refresh_itemized_shares`. Preserve paid IDs when updating a split. Inconsistent headers or
+overclaims withhold the ceiling until corrected. Keep `private.itemized_split` aligned with BillSplit.kt
+and run both itemized SQL suites when changing either implementation. See the read-only review query
+in rollouts before enabling payments for older, untouched bills.
