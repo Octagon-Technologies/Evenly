@@ -180,6 +180,7 @@ fun ExpenseDetailScreen(
     // Shows a dismissible banner inviting the author to review the current split (never a two-sided card).
     supersededNotice: Boolean = false,
     onDismissSupersededNotice: () -> Unit = {},
+    deleteBody: String = DELETE_BILL_BODY,
     onDelete: () -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
@@ -658,7 +659,7 @@ fun ExpenseDetailScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Delete this bill?", color = c.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        DELETE_BILL_BODY,
+                        deleteBody,
                         color = c.ink2,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
@@ -667,7 +668,7 @@ fun ExpenseDetailScreen(
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     EvButton("Delete bill", onDelete, variant = ButtonVariant.Danger, leadingIcon = EvIcons.Trash)
-                    EvButton("Cancel", { confirmDelete = false }, variant = ButtonVariant.Dismiss)
+                    EvButton("Cancel", { confirmDelete = false }, Modifier.fillMaxWidth(), variant = ButtonVariant.Text)
                 }
             }
         }

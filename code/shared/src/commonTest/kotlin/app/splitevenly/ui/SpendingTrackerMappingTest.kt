@@ -63,11 +63,10 @@ class SpendingTrackerMappingTest {
     }
 
     @Test
-    fun expenseDeletionDoesNotPromiseTheGroupRecoveryFlow() {
-        for (warning in listOf(DELETE_BILL_BODY, DELETE_QUICK_SPLIT_BODY)) {
-            assertTrue("can't restore" in warning)
-            assertTrue("Recently deleted" !in warning && "30 days" !in warning)
-        }
+    fun onlyAOneTimeSplitPromisesRecentlyDeleted() {
+        assertTrue("can't undo" in DELETE_BILL_BODY)
+        assertTrue("Recently deleted" !in DELETE_BILL_BODY && "30 days" !in DELETE_BILL_BODY)
+        assertTrue("Recently deleted" in DELETE_QUICK_SPLIT_BODY)
     }
 
     @Test

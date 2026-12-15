@@ -117,7 +117,7 @@ internal fun OverpaymentBanner(o: OverpaymentUi, onVoid: (String) -> Unit, onDis
         EvButton(
             if (open) "Hide payments" else "Review payments",
             onClick = { open = !open },
-            variant = ButtonVariant.Tonal,
+            variant = ButtonVariant.Secondary,
             leadingIcon = if (open) EvIcons.ChevU else EvIcons.ChevD,
             small = true,
             fillMaxWidth = false,

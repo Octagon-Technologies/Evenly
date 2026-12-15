@@ -53,7 +53,14 @@ import app.splitevenly.ui.theme.EvenlyTheme
  * - [Dismiss]: backs out of the action stacked directly above it ("Cancel", "Keep editing").
  *   Plain text on iOS, which is Apple's own sheet and setup-screen pattern; outlined on Android.
  *   In a side-by-side row use [Secondary] instead, or the row reads as one button and a stray label.
- * - [Tonal], [Text], [Danger]: soft fill, label only, red outline.
+ * - [Tonal]: our blue tint, pressing to the deeper tint. Only for a second action that should be easy
+ *   to spot without competing with the screen's main one ("Pick your items").
+ * - [Text]: label only.
+ * - [Danger]: red fill, white label, the one red style (design/brainstorm/button-states-v2.html). It is
+ *   used both for a button that opens a destructive confirm and for the final tap inside it.
+ *
+ * Pressing: a fill gets a 10% white layer (Android) or darkens (iOS). Outlined and plain buttons get a
+ * neutral ink layer, never a wash of their own blue, which blurred the blue label.
  *
  * No variant casts a shadow. Neither guideline puts elevation on a button, and Compose's shadow
  * on iOS draws as a hard grey rim rather than a lift.
@@ -94,6 +101,10 @@ fun EvButton(
 ) {
     val c = EvenlyTheme.colors
     val ios = remember { isIOS() }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    // Tonal presses by deepening its own tint rather than with a layer on top.
+    val pressedTonal = pressed && enabled && variant == ButtonVariant.Tonal
     val outline = BtnStyle(Color.Transparent, if (enabled) c.blueText else c.disabledInk, c.borderStrong, 1.dp)
     val style =
         when (variant) {
@@ -116,7 +127,7 @@ fun EvButton(
             // Deep CTA blue sinks into the dark tonal surface, so the label goes white there.
             ButtonVariant.Tonal -> {
                 BtnStyle(
-                    c.blueTint,
+                    if (pressedTonal) c.blueTint2 else c.blueTint,
                     if (!enabled) {
                         c.disabledInk
                     } else if (c.isDark) {
@@ -133,7 +144,11 @@ fun EvButton(
             }
 
             ButtonVariant.Danger -> {
-                BtnStyle(Color.Transparent, c.danger, c.danger.copy(alpha = 0.3f), 1.dp)
+                if (enabled) {
+                    BtnStyle(c.dangerFill, c.onAccent, filled = true)
+                } else {
+                    BtnStyle(c.surface, c.disabledInk, c.border, 1.dp)
+                }
             }
         }
     val height =
@@ -149,19 +164,20 @@ fun EvButton(
             else -> 40.dp // M3 small (default) button
         }
 
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     // M3 Expressive: pressing morphs a round button toward square (8dp at the small size). iOS keeps the capsule.
     val corner by animateDpAsState(if (pressed && !ios) 8.dp else height / 2, label = "buttonCorner")
     val shape = RoundedCornerShape(corner)
-    // Pressed feedback per platform: M3 lays a 10% label-colored state layer over every style. iOS darkens a
-    // filled button, deepens a shaped one, and dims a plain label.
+    // Pressed feedback per platform. A fill gets M3's 10% label-colored layer on Android and darkens on iOS.
+    // Tonal deepens its tint (above). Outlined and plain buttons get a neutral ink layer: a wash of their
+    // own blue under a blue label blurred the two together (button-states-v2). iOS dims a plain label.
     val pressLayer =
         when {
             !pressed -> Color.Transparent
+            variant == ButtonVariant.Tonal -> Color.Transparent
             ios && style.filled -> Color.Black.copy(alpha = 0.18f)
             ios && style.plain -> Color.Transparent
-            else -> style.fg.copy(alpha = 0.10f)
+            style.filled -> style.fg.copy(alpha = 0.10f)
+            else -> c.ink.copy(alpha = if (c.isDark) 0.10f else 0.07f)
         }
     val focusManager = LocalFocusManager.current
     // Dismiss stays full width even when plain: the label centers under the button above and the whole

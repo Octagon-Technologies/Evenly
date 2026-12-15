@@ -180,7 +180,7 @@ class SignOutFlow internal constructor(
                     EvButton(
                         "Stay signed in",
                         { if (!busy) unsynced = null },
-                        variant = ButtonVariant.Tonal,
+                        variant = ButtonVariant.Dismiss,
                     )
                 }
                 EvButton(
