@@ -34,7 +34,9 @@ import app.splitevenly.domain.expense.ConflictSide
 import app.splitevenly.domain.group.InviteLink
 import app.splitevenly.domain.group.Member
 import app.splitevenly.domain.group.someoneElseJoined
+import app.splitevenly.domain.people.PeopleScope
 import app.splitevenly.domain.people.capitalizeName
+import app.splitevenly.domain.people.key
 import app.splitevenly.domain.repository.BillRepository
 import app.splitevenly.domain.repository.ExpenseRepository
 import app.splitevenly.domain.repository.GroupRepository
@@ -51,6 +53,7 @@ import app.splitevenly.ui.navigation.rememberKnownPeople
 import app.splitevenly.ui.navigation.rememberPaymentProofs
 import app.splitevenly.ui.navigation.savePaymentEdit
 import app.splitevenly.ui.navigation.takeShareTip
+import app.splitevenly.ui.screen.expense.paymentMethodLabel
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -60,74 +63,64 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 /**
- * Maps the viewer's over-paid pairs (P1 #9) to banner UI. For each pair the viewer is in, it attaches the
- * payments between the two of them (from the group's settlements) so the "Review payments" expansion can
- * offer to void the duplicate. [youOverpaid] is true when the viewer is the over-paying debtor.
+ * The cards for extra money between the viewer and someone in this group: one per bill whose share went down,
+ * then one for what is left, which is a possible double payment until the viewer says both are real
+ * ([confirmedReal] holds the keys of those they said it about).
  */
 fun buildOverpayments(
     overpayments: List<Overpayment>,
     settlements: List<SettlementRecord>,
     members: List<Member>,
     currentUserId: UserId?,
-    coveredTitles: Map<SettlementId, List<String>> = emptyMap(),
+    confirmedReal: Set<String> = emptySet(),
 ): List<OverpaymentUi> {
     val me = currentUserId ?: return emptyList()
     val nameByUser = members.associate { it.userId.value to capitalizeName(it.displayName ?: "Someone") }
 
     fun name(id: UserId): String = nameByUser[id.value] ?: "Someone"
-    return overpayments.mapNotNull { o ->
-        if (o.debtorUserId != me && o.creditorUserId != me) return@mapNotNull null
-        val youOverpaid = o.debtorUserId == me
-        val peer = if (youOverpaid) o.creditorUserId else o.debtorUserId
-        val payments =
+    return overpayments.filter { it.debtorUserId == me || it.creditorUserId == me }.flatMap { o ->
+        val youPaid = o.debtorUserId == me
+        val peer = if (youPaid) o.creditorUserId else o.debtorUserId
+
+        fun money(subunits: Long) = moneySubunits(subunits, o.currency)
+        // Once later bills have used some of it, a bill's own figure no longer says what is still extra.
+        val lowered = o.loweredBills.takeIf { bills -> bills.sumOf { it.extraSubunits } <= o.overpaidSubunits }.orEmpty()
+        val rest = o.overpaidSubunits - lowered.sumOf { it.extraSubunits }
+        val lastTwo =
             settlements
-                .filter {
-                    it.paymentCurrency == o.currency &&
-                        ((it.fromUserId == me && it.toUserId == peer) || (it.fromUserId == peer && it.toUserId == me))
-                }.map { s ->
-                    val fromMe = s.fromUserId == me
-                    // "Who entered this" is what tells two duplicate payments apart, so lead the caption with
-                    // it, then when, then which app was used.
-                    val loggedBy =
-                        when {
-                            s.createdBy == null -> null
-                            s.createdBy == me -> "you"
-                            else -> name(s.createdBy)
-                        }
-                    val app =
-                        s.paymentApp
-                            ?.lowercase()
-                            ?.replaceFirstChar { it.uppercase() }
-                            ?.takeIf { it.isNotBlank() }
-                    val sub =
-                        listOfNotNull(
-                            loggedBy?.let { "Added by $it" },
-                            shortDate(s.settledAt),
-                            app,
-                        ).joinToString(" · ")
-                    // What the payment paid toward, so the user can see whether the two look like the same debt.
-                    val titles = coveredTitles[s.id].orEmpty()
-                    val covers =
-                        when {
-                            titles.isEmpty() -> ""
-                            titles.size <= 3 -> "For ${titles.joinToString(", ")}"
-                            else -> "For ${titles.take(2).joinToString(", ")} +${titles.size - 2} more"
+                .filter { it.fromUserId == o.debtorUserId && it.toUserId == o.creditorUserId && it.paymentCurrency == o.currency }
+                .sortedByDescending { it.settledAt }
+                .take(2)
+                .map { s ->
+                    val by =
+                        when (s.createdBy) {
+                            null -> ""
+                            me -> ", added by you"
+                            else -> ", added by ${name(s.createdBy)}"
                         }
                     PaymentReviewUi(
                         settlementId = s.id.value,
-                        label = if (fromMe) "You paid ${name(peer)}" else "${name(peer)} paid you",
-                        sub = sub,
-                        amountText = moneySubunits(s.paymentAmountSubunits, s.paymentCurrency),
-                        covers = covers,
+                        label = shortDate(s.settledAt) + by,
+                        sub = paymentMethodLabel(s.paymentApp).orEmpty(),
+                        amountText = money(s.paymentAmountSubunits),
                     )
                 }
-        OverpaymentUi(
-            peerUserId = peer.value,
-            peerName = name(peer),
-            overpaidText = moneySubunits(o.overpaidSubunits, o.currency),
-            youOverpaid = youOverpaid,
-            payments = payments,
-        )
+        val twice =
+            OverpaymentUi
+                .Twice(peer.value, name(peer), youPaid, money(rest), lastTwo)
+                .takeIf { o.repeatedPayment && lastTwo.size == 2 && it.key !in confirmedReal }
+        lowered.map {
+            OverpaymentUi.ShareWentDown(
+                peerUserId = peer.value,
+                peerName = name(peer),
+                youPaid = youPaid,
+                extraText = money(it.extraSubunits),
+                expenseId = it.expenseId.value,
+                title = it.title,
+                paidText = money(it.owedSubunits + it.extraSubunits),
+                owesText = money(it.owedSubunits),
+            )
+        } + listOfNotNull((twice ?: OverpaymentUi.PaidExtra(peer.value, name(peer), youPaid, money(rest))).takeIf { rest > 0L })
     }
 }
 
@@ -418,6 +411,7 @@ fun GroupBalancesRoute(
     onSeeAllGroups: () -> Unit = {},
     onOpenPerson: (personKey: String, scope: String) -> Unit = { _, _ -> },
     onOpenPayments: (scope: String) -> Unit = {},
+    onOpenExpense: (expenseId: String) -> Unit = {},
 ) {
     val expenses = koinInject<ExpenseRepository>()
     val groups = koinInject<GroupRepository>()
@@ -428,14 +422,26 @@ fun GroupBalancesRoute(
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
     val overpaymentsRaw by remember(gid, userId) { expenses.observeOverpayments(gid, userId) }.collectAsStateWithLifecycle(emptyList())
     val settlementList by remember(gid) { settlements.observeSettlements(gid) }.collectAsStateWithLifecycle(emptyList())
-    val coveredTitles by remember(gid) { settlements.observeCoveredExpenseTitles(gid) }.collectAsStateWithLifecycle(emptyMap())
     val group by remember(gid) { groups.observeGroup(gid) }.collectAsStateWithLifecycle(null)
-    val overpayments = buildOverpayments(overpaymentsRaw, settlementList, members, userId, coveredTitles)
     val scope = rememberCoroutineScope()
-    // Session-local: "Both are correct, dismiss" hides a banner until you leave and come back. The overpayment
-    // is derived, so there is nothing to store, and it re-derives away the moment a payment is removed.
-    var dismissed by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val alerts = overpayments.filter { it.peerUserId !in dismissed }
+    val storage = koinInject<SecureStorage>()
+    // Null until read, so a pair already answered for does not flash its question.
+    var confirmedReal by remember(groupId) { mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(groupId) {
+        confirmedReal = storage.getString(BOTH_REAL_PREFIX + groupId).orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
+    }
+    val alerts = confirmedReal?.let { buildOverpayments(overpaymentsRaw, settlementList, members, userId, it) }.orEmpty()
+    val actions =
+        OverpaymentActions(
+            onVoid = { id -> scope.launch { settlements.voidSettlement(SettlementId(id), userId) } },
+            onBothReal = { twice ->
+                val keys = confirmedReal.orEmpty() + twice.key
+                confirmedReal = keys
+                scope.launch { storage.putString(BOTH_REAL_PREFIX + groupId, keys.joinToString(",")) }
+            },
+            onSeePayments = { onOpenPayments(PeopleScope.Group(groupId).key()) },
+            onSeeBill = onOpenExpense,
+        )
     GroupPeopleRoute(
         groupId = groupId,
         groupName = group?.name.orEmpty(),
@@ -448,17 +454,16 @@ fun GroupBalancesRoute(
             if (alerts.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     alerts.forEach { o ->
-                        OverpaymentBanner(
-                            o,
-                            onVoid = { id -> scope.launch { settlements.voidSettlement(SettlementId(id), userId) } },
-                            onDismiss = { dismissed = dismissed + o.peerUserId },
-                        )
+                        OverpaymentCard(o, actions)
                     }
                 }
             }
         },
     )
 }
+
+/** The double payments someone said were both real, per group and on this phone only. */
+private const val BOTH_REAL_PREFIX = "both_payments_real_"
 
 /** Conflicts tab content, wired: streams parked edit collisions; each card keeps one side. */
 @Composable

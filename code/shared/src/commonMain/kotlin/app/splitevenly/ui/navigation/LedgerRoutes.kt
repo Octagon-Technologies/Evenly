@@ -674,6 +674,7 @@ fun ExpenseDetailRoute(
                 owedSubunits = s.owedSubunits,
                 paidSubunits = s.owedSubunits - s.remainingSubunits,
                 remainingSubunits = s.remainingSubunits,
+                coveredSubunits = s.coveredSubunits,
                 me = s.userId == userId,
                 payer = s.userId == e.payerUserId,
                 userId = s.userId.value,

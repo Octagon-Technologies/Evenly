@@ -26,7 +26,7 @@ interface PeopleDao {
         """
         SELECT * FROM (
             SELECT e.group_id AS group_id, g.name AS group_name, g.emoji AS group_emoji, g.kind AS group_kind,
-                   e.id AS expense_id, e.title AS title, e.expense_date AS expense_date,
+                   s.id AS share_id, e.id AS expense_id, e.title AS title, e.expense_date AS expense_date,
                    e.currency AS currency, s.user_id AS debtor_user_id, e.payer_user_id AS creditor_user_id,
                    s.share_owed_subunits - COALESCE((
                        SELECT SUM(sa.applied_amount_subunits) FROM settlement_allocations sa
@@ -81,7 +81,8 @@ interface PeopleDao {
         """
         SELECT st.group_id AS group_id, st.from_user_id AS from_user_id, st.to_user_id AS to_user_id,
                st.payment_currency AS currency, st.payment_amount_subunits AS amount_subunits, st.settled_at AS settled_at,
-               st.link_id AS link_id
+               st.link_id AS link_id, st.extra_subunits AS extra_subunits,
+               g.name AS group_name, g.emoji AS group_emoji, g.kind AS group_kind
         FROM settlements st
         INNER JOIN groups g ON g.id = st.group_id
         INNER JOIN members me ON me.group_id = st.group_id AND me.user_id = :me AND me.status = 'ACTIVE'

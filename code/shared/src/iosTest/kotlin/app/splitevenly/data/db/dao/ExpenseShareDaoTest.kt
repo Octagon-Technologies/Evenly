@@ -196,7 +196,7 @@ class ExpenseShareDaoTest {
         }
 
     @Test
-    fun observeOutstandingShares_joinsExpense_excludesSettledPayerAndDeleted() =
+    fun observeDebts_joinsExpense_excludesPayerAndDeleted() =
         runTest {
             expenseDao.upsertAll(
                 listOf(
@@ -207,19 +207,18 @@ class ExpenseShareDaoTest {
             shareDao.upsertAll(
                 listOf(
                     share("s1", "e1", "u2", owed = 1000), // outstanding
-                    share("s2", "e1", "u3", owed = 1000), // will be fully paid ⇒ dropped
+                    share("s2", "e1", "u3", owed = 1000), // will be fully paid
                     share("s-payer", "e1", "u1", owed = 1000), // payer's own share ⇒ never outstanding
                     share("s3", "e2", "u1", owed = 500), // on deleted expense ⇒ dropped
                 ),
             )
             pay("s2", 1000) // settle s2 fully
-            val rows = shareDao.observeOutstandingShares("g1").first()
-            assertEquals(1, rows.size)
-            val row = rows.single()
-            assertEquals("u2", row.participantUserId)
-            assertEquals("u1", row.payerUserId)
+            val rows = shareDao.observeDebts("g1").first()
+            assertEquals(listOf("s1" to 1000L, "s2" to 0L), rows.map { it.shareId to it.remainingSubunits })
+            val row = rows.first()
+            assertEquals("u2", row.debtorUserId)
+            assertEquals("u1", row.creditorUserId)
             assertEquals("USD", row.currency)
-            assertEquals(1000, row.remainingSubunits)
         }
 
     /**

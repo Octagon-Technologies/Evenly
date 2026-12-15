@@ -47,12 +47,9 @@ interface ExpenseRepository {
     fun observeOutstandingItems(groupId: GroupId): Flow<List<OutstandingItem>>
 
     /**
-     * Over-paid pairs the [viewer] is party to (P1 #9) — a debtor→creditor pair whose derived remaining
-     * has gone negative AND whose last two payments were for the same amount, i.e. the same payment was
-     * recorded twice. The amount match rules out the false positive of two different real payments that
-     * simply sum past what was owed. Drives the "possible double payment" banner on the Balances tab.
-     * Empty when nothing is over-paid; clears the instant the extra payment is voided (it's derived,
-     * never stored). Pass a null viewer to see every over-paid pair in the group.
+     * Extra money between [viewer] and anyone else in the group that no bill has used yet, and whether it looks
+     * like one payment recorded twice. Derived, so it clears as soon as a bill uses it, it is paid back, or the
+     * payment is removed. A null viewer sees every pair.
      */
     fun observeOverpayments(groupId: GroupId, viewer: UserId?): Flow<List<Overpayment>>
 

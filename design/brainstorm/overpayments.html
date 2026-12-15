@@ -1,0 +1,277 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paying more than you owe (mockup)</title><style>
+
+/* Mock for: (1) Current / All on People, (2) settled history on a person page, (3) net view + net settle,
+   (4) settle screen remembers the side you were on. Tokens mirror ui/theme/Color.kt (light):
+   blue #2563EB is also `owe`, green #16A34A is `settled` / owed to you. */
+:root{
+  --page:#FFFFFF; --surface:#F6F8FB; --ink:#0B1220; --ink2:#5B6577; --ink3:#9AA3B2; --line:#E6EAF0;
+  --blue:#2563EB; --blueTint:#EFF4FF; --green:#16A34A; --greenTint:#E7F4EC; --frame:#1B2133;
+  --body:-apple-system,"SF Pro Text",Inter,system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#EEF1F6;color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5;padding:36px 16px 80px}
+.wrap{max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:56px}
+h1{font-size:34px;line-height:1.1;margin:0}
+h2{font-size:23px;margin:0}
+p{margin:0;max-width:78ch}
+.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--blue);font-weight:700}
+.lede{color:var(--ink2);font-size:16.5px}
+.sec{display:flex;flex-direction:column;gap:14px}
+.phones{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:10px;width:320px}
+.cap{font-size:13px;color:var(--ink2)}
+.cap b{color:var(--ink)}
+.pick{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--blue);color:#fff;margin-left:6px;vertical-align:2px}
+.pick.alt{background:var(--ink3)}
+.qs{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 18px;max-width:900px}
+.qs li{margin:6px 0}
+
+/* phone */
+.phone{width:320px;height:660px;border-radius:40px;border:8px solid var(--frame);background:var(--page);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.sb{height:30px;flex:none}
+.title{display:flex;align-items:center;padding:4px 18px 10px}
+.title h3{flex:1;margin:0;font-size:26px;font-weight:800}
+.me{width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+.top{display:flex;align-items:center;gap:6px;padding:4px 14px 8px}
+.top .back{font-size:24px;color:var(--blue);line-height:1}
+.top h4{flex:1;margin:0;font-size:17px;text-align:center;padding-right:24px}
+.scope{margin:0 14px 8px;height:40px;border-radius:99px;border:1px solid var(--line);display:flex;align-items:center;padding:0 6px 0 16px;font-size:13.5px;font-weight:600;flex:none}
+.scope span{flex:1}
+.scope i{width:28px;height:28px;border-radius:50%;background:var(--blueTint);color:var(--blue);display:grid;place-items:center;font-style:normal;font-size:11px}
+.ctl{display:flex;align-items:center;gap:8px;padding:0 14px 10px;flex:none}
+.seg{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:3px}
+.seg b{font-size:12.5px;font-weight:600;padding:5px 14px;border-radius:99px;color:var(--ink2);cursor:pointer;user-select:none}
+.seg b.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(11,18,32,.14)}
+.seg.wide{flex:1}.seg.wide b{flex:1;text-align:center;padding:6px 4px;white-space:nowrap;font-size:12px}
+.net{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--ink2);cursor:pointer;user-select:none}
+.sw{width:34px;height:20px;border-radius:99px;background:var(--line);position:relative;transition:.2s}
+.sw:after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:.2s}
+.net.on .sw{background:var(--blue)}.net.on .sw:after{left:16px}
+.list{flex:1;overflow:auto;background:var(--surface);padding:10px 14px 18px;display:flex;flex-direction:column;gap:8px}
+.lbl{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);margin:8px 4px 0}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:11px 12px;flex:none}
+.row{display:flex;gap:10px;align-items:center}
+.av{width:34px;height:34px;border-radius:50%;background:#4B7BD8;color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;flex:none}
+.av.c{background:#C2557A}.av.m{background:#2E8C88}.av.d{background:#B8772A}.av.p{background:#8B5CF6}.av.k{background:#64748B}
+.meta{flex:1;min-width:0}
+.meta .t{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta .s{font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.amt{text-align:right;white-space:nowrap;line-height:1.3}
+.amt small{display:block;font-size:11px}
+.amt b{font-size:14px}
+.in{color:var(--green)}.out{color:var(--blue)}.mut{color:var(--ink3)}
+.past{opacity:.55}
+.past .av{filter:grayscale(1)}
+.pill{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:99px;background:var(--surface);color:var(--ink3);border:1px solid var(--line)}
+.pill.g{background:var(--greenTint);color:var(--green);border-color:transparent}
+.totals{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:none}
+.tot{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.tot .k{font-size:11px;color:var(--ink3);font-weight:600}
+.tot .v{font-size:21px;font-weight:800;margin-top:2px}
+.tot.full{grid-column:1/3}
+.math{font-size:11.5px;color:var(--ink2);margin-top:3px}
+.math b{font-weight:700}
+.nav{display:flex;border-top:1px solid var(--line);background:#fff;padding:9px 0 16px;flex:none}
+.nav div{flex:1;text-align:center;font-size:11px;color:var(--ink3);font-weight:600}
+.nav div.on{color:var(--blue)}
+.btn{display:block;text-align:center;font-size:13px;font-weight:700;padding:9px 12px;border-radius:12px;background:var(--blue);color:#fff;cursor:pointer}
+.btn.ton{background:var(--blueTint);color:var(--blue)}
+.btn.sm{display:inline-block;font-size:12px;padding:7px 12px;border-radius:99px}
+.hero2{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:none}
+.hero2 .card{display:flex;flex-direction:column;gap:6px}
+.hero2 .k{font-size:11px;color:var(--ink3);font-weight:600}
+.hero2 .v{font-size:20px;font-weight:800}
+.netbar{background:var(--blueTint);border-radius:14px;padding:11px 12px;flex:none;display:flex;align-items:center;gap:10px}
+.netbar .k{font-size:11px;color:var(--ink2);font-weight:600}
+.netbar .v{font-size:17px;font-weight:800}
+.ex{display:flex;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid var(--line)}
+.ex:first-child{border-top:0}
+.ex .d{width:30px;text-align:center;font-size:10.5px;color:var(--ink3);line-height:1.15;flex:none}
+.ex .d b{display:block;font-size:14px;color:var(--ink)}
+.ex.paid .t{color:var(--ink3);}
+.ex.paid .amt b{color:var(--ink3);text-decoration:line-through;font-weight:600}
+.tag{font-size:10px;font-weight:600;padding:1px 6px;border-radius:99px;background:var(--blueTint);color:var(--blue);margin-left:4px}
+.ex.pay .ico{width:30px;height:30px;border-radius:50%;background:var(--greenTint);color:var(--green);display:grid;place-items:center;font-size:14px;flex:none}
+.chk{width:20px;height:20px;border-radius:6px;background:var(--blue);color:#fff;font-size:12px;display:grid;place-items:center;flex:none}
+.chk.off{background:#fff;border:1.5px solid var(--line)}
+.foot{border-top:1px solid var(--line);background:#fff;padding:12px 14px 18px;display:flex;flex-direction:column;gap:8px;flex:none}
+.foot .c{font-size:11.5px;color:var(--ink3)}
+.eq{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;flex:none;font-size:13px}
+.eq .l{display:flex;justify-content:space-between;padding:3px 0}
+.eq .l.tot2{border-top:1px solid var(--line);margin-top:6px;padding-top:8px;font-weight:800;font-size:15px}
+.toast{position:absolute;left:14px;right:14px;bottom:86px;background:var(--ink);color:#fff;border-radius:12px;padding:10px 12px;font-size:12.5px;display:none}
+.hint{font-size:11.5px;color:var(--ink2);padding:0 4px}
+
+.seg.wide b{flex:1;text-align:center;padding:6px 4px;white-space:nowrap;font-size:12px}
+.icobtn{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--ink2);font-size:15px;cursor:pointer;flex:none;position:relative}
+.icobtn.dot:after{content:"";position:absolute;top:7px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--blue)}
+.scoperow{display:flex;gap:8px;margin:0 14px 8px;flex:none}
+.scoperow .scope{margin:0;flex:1;cursor:pointer}
+.mini{display:flex;background:var(--surface);border-radius:99px;padding:2px;margin-top:8px}
+.mini b{flex:1;text-align:center;font-size:11.5px;font-weight:600;padding:4px 6px;border-radius:99px;color:var(--ink2);cursor:pointer}
+.mini b.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(11,18,32,.14)}
+.both{font-size:10px;font-weight:700;color:var(--ink2);background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:1px 6px;margin-left:5px;vertical-align:1px}
+.fold{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);margin:8px 4px 0;cursor:pointer}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:22px 22px 0 0;box-shadow:0 -10px 30px rgba(11,18,32,.18);padding:8px 16px 26px;display:none;flex-direction:column;gap:12px;z-index:5}
+.sheet.open{display:flex}
+.sheet .grab{width:36px;height:5px;border-radius:9px;background:var(--line);margin:0 auto 4px}
+.sheet .k{font-size:12px;font-weight:700;color:var(--ink3);text-transform:uppercase;letter-spacing:.06em}
+.dim{position:absolute;inset:0;background:rgba(11,18,32,.25);display:none;z-index:4}
+.dim.open{display:block}
+.tag2{font-size:11px;font-weight:600;padding:4px 10px;border-radius:99px;background:var(--blueTint);color:var(--blue)}
+.big{font-size:30px;font-weight:800;line-height:1.1}
+.sub2{display:flex;justify-content:space-between;font-size:13px;padding:6px 0;border-top:1px solid var(--line)}
+.eqrow{display:flex;align-items:center;justify-content:center;gap:6px;font-size:14px;font-weight:700}
+.eqrow span.p{padding:5px 9px;border-radius:10px}
+.barv{height:14px;border-radius:99px;background:var(--surface);position:relative;overflow:hidden}
+.barv i{position:absolute;top:0;bottom:0;border-radius:99px}
+.names{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;max-width:900px;font-size:14px}
+.names td{padding:5px 14px 5px 0;vertical-align:top}
+.names th{text-align:left;font-size:12px;color:var(--ink3);padding-bottom:4px}
+
+.check{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;font-weight:600;cursor:pointer;user-select:none}
+.check .bx{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--line);display:grid;place-items:center;font-size:12px;color:#fff}
+.check.on .bx{background:var(--blue);border-color:var(--blue)}
+.amtin{display:flex;align-items:center;gap:4px;border:1.5px solid var(--blue);border-radius:10px;padding:2px 8px;background:#fff}
+.amtin input{width:70px;border:0;outline:0;font:inherit;font-weight:800;font-size:15px;color:var(--green);text-align:right;background:transparent}
+.left{font-size:12px;color:var(--ink2);display:flex;justify-content:space-between;padding-top:6px}
+.pbar{height:6px;border-radius:99px;background:var(--surface);overflow:hidden;margin-top:6px}
+.pbar i{display:block;height:100%;background:var(--green);border-radius:99px;transition:width .2s}
+.btn.sec{background:#fff;color:var(--blue);border:1px solid var(--line)}
+
+.dim{border-radius:0}
+.psheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:22px 22px 0 0;box-shadow:0 -10px 30px rgba(11,18,32,.18);padding:8px 16px 22px;display:flex;flex-direction:column;gap:12px;z-index:5;transform:translateY(105%);transition:transform .25s}
+.psheet.open{transform:none}
+.psheet .grab{width:36px;height:5px;border-radius:9px;background:var(--line);margin:0 auto 2px}
+.psheet h5{margin:0;font-size:17px;text-align:center}
+.psheet .sub{font-size:13px;color:var(--ink2);text-align:center;margin-top:-6px}
+.field{border:1.5px solid var(--blue);border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:6px;font-size:26px;font-weight:800}
+.field input{flex:1;border:0;outline:0;font:inherit;color:var(--ink);background:transparent;width:100%}
+.field span{color:var(--ink3);font-size:15px;font-weight:600}
+.dim{position:absolute;inset:0;background:rgba(11,18,32,.25);display:none;z-index:4}
+.dim.open{display:block}
+
+/* round 5 */
+.hdr{background:#fff;padding:0 14px 12px;display:flex;flex-direction:column;gap:8px;flex:none;border-bottom:1px solid var(--line)}
+.hdr .scope{margin:0}
+.body{flex:1;overflow:auto;background:var(--surface);padding:12px 14px 18px;display:flex;flex-direction:column;gap:8px}
+.body.white{background:#fff}
+.group{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;flex:none}
+.group .row{padding:10px 12px;border-top:1px solid var(--line)}
+.group .row:first-child{border-top:0}
+.ghead{display:flex;justify-content:space-between;align-items:baseline;margin:10px 4px 2px}
+.ghead .lbl{margin:0}
+.ghead b{font-size:13px}
+.joined{display:flex;gap:6px;align-items:center}
+.joined .scope{flex:1;min-width:0}
+.joined .scope span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg2{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:3px;flex:none}
+.seg2 b{font-size:12px;font-weight:600;padding:6px 11px;border-radius:99px;color:var(--ink2);cursor:pointer;user-select:none;white-space:nowrap}
+.seg2 b.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(11,18,32,.14)}
+.seg2.full b{flex:1;text-align:center}
+.sum{padding:2px 4px 4px}
+.sum .k{font-size:12px;color:var(--ink3);font-weight:600}
+.sum .v{font-size:30px;font-weight:800;line-height:1.15}
+.sum2{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:2px 4px 4px}
+.sum2 .k{font-size:12px;color:var(--ink3);font-weight:600}
+.sum2 .v{font-size:23px;font-weight:800}
+.flat .row{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:11px 2px}
+.hairsec{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);display:flex;justify-content:space-between;padding:14px 2px 4px;border-bottom:1px solid var(--line)}
+
+:root{--credit:#C2410C;--creditTint:#FFF1E6}
+.cr{color:var(--credit)!important}
+.rules{background:#fff;border:1px solid var(--line);border-radius:14px;border-spacing:0;max-width:960px;font-size:14px}
+.rules th{text-align:left;font-size:12px;color:var(--ink2);padding:12px 16px 6px}.rules td{padding:10px 16px;border-top:1px solid var(--line);vertical-align:top}
+.try{display:flex;flex-wrap:wrap;gap:10px}.try .seg2{background:#fff}.try .seg2 b.on{background:var(--blueTint);color:var(--blue);box-shadow:none}
+.hero{display:flex;flex-direction:column;gap:6px;padding:14px}.hk{font-size:12px;color:var(--ink2);font-weight:600}
+.note{font-size:12px;color:var(--ink2)}
+.meta .s{color:var(--ink2);white-space:normal}.sub2{border-top:1px solid var(--line)}
+.cap2{font:inherit;font-size:15px;font-weight:600;border:0;border-radius:99px;height:44px;padding:0 16px;background:var(--blue);color:#fff;width:100%;cursor:pointer}
+.cap2.outl{background:transparent;color:var(--blue);border:1px solid #CBD3DF}.cap2.plain{background:transparent;color:var(--blue)}
+.cap2.sm{height:36px;font-size:12.5px;padding:0 8px}.two{display:flex;gap:8px}.two .cap2{flex:1}
+.via{font-size:13px;color:var(--ink2);display:flex;gap:8px;align-items:center}.via b{background:var(--surface);border-radius:99px;padding:6px 12px;color:var(--ink)}
+.field.warn{border-color:var(--credit)}
+.warnbox{background:var(--creditTint);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--ink)}.warnbox b{display:block;color:var(--credit)}
+.else{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--surface);border-radius:12px;padding:10px 12px;font-size:12.5px;color:var(--ink2)}.else b{color:var(--blue);white-space:nowrap}
+.quiet{font-size:13px;color:var(--ink2)}
+.alert{background:#fff;border:1px solid #F0B999;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:9px;font-size:13px;flex:none}.alert>b{font-size:14.5px}.alert p{color:var(--ink2)}
+.alert.calm{border-color:var(--line)}
+.mini2{display:flex;justify-content:space-between;background:var(--surface);border-radius:10px;padding:8px 11px;font-size:12.5px}
+button:focus-visible,.seg2 b:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.qs{padding:14px 18px 14px 36px}
+@media(max-width:700px){body{padding:20px 12px 60px}h1{font-size:27px}.phones{justify-content:center}.rules th,.rules td{padding:9px 10px;font-size:13px}.seg2 b{padding:6px 9px}}
+</style></head><body>
+<div class="wrap">
+<header class="sec"><span class="eyebrow">Decisions made 2026-12-15, nothing built</span><h1>Paying someone more than you owe</h1>
+<p class="lede">When you settle from a group or from People, paying extra is allowed, with a warning. A single bill still stops at what is left on it. The extra counts towards your balance with that person, so they owe you the difference until a later bill uses it up or they pay you back.</p>
+<table class="rules"><tr><th>What you enter</th><th>What Evenly says</th><th>Can you go on?</th></tr>
+<tr><td>Up to what you owe</td><td>Nothing. This stays true when it matches your last payment, such as $20 of a $40 debt, twice.</td><td>Yes</td></tr>
+<tr><td>More than you owe, and a <b>different</b> amount from your last payment</td><td><b class="cr">Overpayment.</b> Says how much extra, and that they will owe it to you.</td><td>Yes</td></tr>
+<tr><td>More than you owe, and the <b>same</b> amount as your last payment</td><td><b class="cr">Possible double payment.</b> Shows the earlier one.</td><td>Yes</td></tr></table></header>
+
+<section class="sec"><span class="eyebrow">1. Recording the payment</span><h2>A warning, never a wall</h2>
+<p>Try it: choose a starting point, then type or tap an amount.</p>
+<div class="try"><div class="seg2" id="start"><b class="on" data-s="owe">You owe $20</b><b data-s="paid">You already paid the $20</b></div><div class="seg2" id="amts"><b data-a="20">$20</b><b data-a="30">$30</b><b data-a="100">$100</b></div></div>
+<div class="phones">
+<div class="col"><div class="phone"><div class="sb"></div><div class="top"><span class="back">‹</span><h4>Cynthia</h4></div><div class="list"><div class="card hero"><span class="hk" id="hk"></span><span class="big" id="hv"></span></div></div><div class="dim open"></div>
+<div class="psheet open"><div class="grab"></div><h5>You paid Cynthia</h5><div class="field" id="fld"><span>$</span><input id="amt" aria-label="Amount paid" value="100.00" inputmode="decimal"></div>
+<div id="msg" aria-live="polite"></div><div class="via">Via <b>Venmo ▾</b> On <b>Today ▾</b></div><button class="cap2" id="go"></button></div></div>
+<div class="cap"><b>The button always works.</b> The warning appears as you type, says what will happen, and the button changes to "Record anyway". There is no second pop-up.</div></div>
+
+<div class="col"><div class="phone"><div class="sb"></div><div class="top"><span class="back">‹</span><h4>Cynthia</h4></div><div class="list"><div class="card hero"><span class="hk">Cynthia</span><span class="big" style="font-size:24px">You're even</span><button class="cap2 outl">Record payment</button></div>
+<div class="lbl">December</div><div class="card" style="padding:0"><div class="ex pay"><div class="ico">✓</div><div class="meta"><div class="t">You paid Cynthia</div><div class="s">Dec 14, Venmo</div></div><div class="amt"><b>$20.00</b></div></div><div class="ex paid"><div class="d"><b>10</b>Dec</div><div class="meta"><div class="t">Groceries</div><div class="s">Paid</div></div><div class="amt"><b>$20.00</b></div></div></div></div></div>
+<div class="cap"><b>Paying ahead from zero.</b> Today you can't record anything once you're even. The button stays, so you can send $100 for a trip that hasn't started.</div></div>
+</div></section>
+
+<section class="sec"><span class="eyebrow">2. After you record $100 on a $20 debt</span><h2>The extra $80 shows everywhere the person does</h2><div class="phones">
+<div class="col"><div class="phone"><div class="sb"></div><div class="title"><h3>People</h3><div class="me">A</div></div><div class="scope"><span>All groups</span><i>▼</i></div><div class="list"><div class="totals"><div class="tot"><div class="k">Owed to you</div><div class="v in">$125.00</div></div><div class="tot"><div class="k">You owe</div><div class="v out">$22.00</div></div></div>
+<div class="lbl">Owe you</div><div class="card row"><div class="av c">C</div><div class="meta"><div class="t">Cynthia</div><div class="s cr">You paid extra</div></div><div class="amt in"><small>owes you</small><b>$80.00</b></div></div><div class="card row"><div class="av m">M</div><div class="meta"><div class="t">Marcus</div><div class="s">Lisbon</div></div><div class="amt in"><small>owes you</small><b>$45.00</b></div></div><div class="lbl">You owe</div><div class="card row"><div class="av d">D</div><div class="meta"><div class="t">Dan</div><div class="s">Flat bills</div></div><div class="amt out"><small>you owe</small><b>$22.00</b></div></div></div><div class="nav"><div>Groups</div><div class="on">People</div></div></div>
+<div class="cap"><b>One row, one number.</b> Same list you locked. "You paid extra" explains why someone owes you without a bill.</div></div>
+
+<div class="col"><div class="phone"><div class="sb"></div><div class="top"><span class="back">‹</span><h4>Cynthia</h4></div><div class="list"><div class="card hero"><span class="hk">Cynthia owes you</span><span class="big in">$80.00</span><div><div class="sub2"><span>You paid extra</span><span class="in">$80.00</span></div></div><p class="note">This will be subtracted the next time you owe Cynthia money.</p><button class="cap2">Settle up</button></div>
+<div class="lbl">December</div><div class="card" style="padding:0"><div class="ex pay"><div class="ico">✓</div><div class="meta"><div class="t">You paid Cynthia</div><div class="s cr">$20.00 for bills, $80.00 extra</div></div><div class="amt"><b>$100.00</b></div></div><div class="ex paid"><div class="d"><b>10</b>Dec</div><div class="meta"><div class="t">Groceries</div><div class="s">Paid</div></div><div class="amt"><b>$20.00</b></div></div></div></div></div>
+<div class="cap"><b>Your side.</b> The payment stays one $100 entry, so it matches Venmo. Settle up is for when Cynthia sends the $80 back.</div></div>
+
+<div class="col"><div class="phone"><div class="sb"></div><div class="top"><span class="back">‹</span><h4>Andrew</h4></div><div class="list"><div class="card hero"><span class="hk">You owe Andrew</span><span class="big out">$80.00</span><div><div class="sub2"><span>Andrew paid extra</span><span class="out">$80.00</span></div></div><p class="note">This will be subtracted the next time Andrew owes you money.</p><button class="cap2">Pay Andrew</button></div>
+<div class="lbl">December</div><div class="card" style="padding:0"><div class="ex pay"><div class="ico">✓</div><div class="meta"><div class="t">Andrew paid you</div><div class="s cr">$20.00 for bills, $80.00 extra</div></div><div class="amt"><b>$100.00</b></div></div><div class="ex paid"><div class="d"><b>10</b>Dec</div><div class="meta"><div class="t">Groceries</div><div class="s">Paid</div></div><div class="amt"><b>$20.00</b></div></div></div></div></div>
+<div class="cap"><b>Cynthia's side.</b> Nothing to confirm: the extra counts straight away. If the payment is wrong, either person can change or remove it, as today.</div></div>
+</div></section>
+
+<section class="sec"><span class="eyebrow">3. The next bill arrives</span><h2>The extra gets used first</h2><div class="phones">
+<div class="col"><div class="phone"><div class="sb"></div><div class="top"><span class="back">‹</span><h4>Cynthia</h4></div><div class="list"><div class="card hero"><span class="hk">Cynthia owes you</span><span class="big in">$20.00</span><div><div class="sub2"><span>You paid extra</span><span class="in">$80.00</span></div><div class="sub2"><span>Used on Train tickets</span><span>− $60.00</span></div></div><button class="cap2">Settle up</button></div>
+<div class="lbl">December</div><div class="card" style="padding:0"><div class="ex paid"><div class="d"><b>18</b>Dec</div><div class="meta"><div class="t">Train tickets</div><div class="s cr">Paid from your extra</div></div><div class="amt"><b>$60.00</b></div></div><div class="ex pay"><div class="ico">✓</div><div class="meta"><div class="t">You paid Cynthia</div><div class="s">$80.00 for bills, $20.00 extra</div></div><div class="amt"><b>$100.00</b></div></div><div class="ex paid"><div class="d"><b>10</b>Dec</div><div class="meta"><div class="t">Groceries</div><div class="s">Paid</div></div><div class="amt"><b>$20.00</b></div></div></div></div></div>
+<div class="cap"><b>Nothing to tap.</b> Your $60 share of the tickets is paid the moment the bill is added. If it had been $100, you would owe $20.</div></div>
+
+<div class="col"><div class="phone"><div class="sb"></div><div class="top"><span class="back">‹</span><h4>Train tickets</h4></div><div class="list"><div class="card hero" style="background:var(--greenTint)"><span class="hk">Your share, $60.00</span><span class="big in" style="font-size:22px">You're all settled up</span></div><div class="lbl">What each person owes</div><div class="card" style="padding:0"><div class="ex"><div class="av">Y</div><div class="meta"><div class="t">You</div><div class="s cr">Paid from your extra</div></div><span class="pill g">settled</span></div><div class="ex"><div class="av m">M</div><div class="meta"><div class="t">Marcus</div><div class="s">Paid $0.00 of $60.00</div></div><div class="amt out"><b>$60.00 left</b></div></div></div></div></div>
+<div class="cap"><b>On the bill itself.</b> It says where the money came from, so a settled bill you never paid isn't a mystery.</div></div>
+</div></section>
+
+<section class="sec"><span class="eyebrow">4. Already recorded</span><h2>Each case gets its own card in the group's Balances tab</h2><div class="phones">
+<div class="col"><div class="alert out2"><b>Possible double payment</b><p>A $20.00 payment to Cynthia is here twice, and you only owed $20.00.</p><div class="mini2"><span>Dec 14, added by you</span><b>$20.00</b></div><div class="mini2"><span>Dec 14, added by Cynthia</span><b>$20.00</b></div><div class="two"><button class="cap2 outl sm">Review payments</button><button class="cap2 plain sm">Both are real</button></div></div><div class="cap"><b>Same amount twice.</b> You can remove one. "Both are real" turns it into ordinary extra money: Cynthia owes you $20.</div></div>
+<div class="col"><div class="alert calm"><b>You paid Cynthia $80.00 extra</b><p>This will be subtracted the next time you owe Cynthia money.</p><button class="cap2 outl sm">See payments</button></div><div class="cap"><b>Different amounts.</b> No mention of duplicates and nothing to fix, because you were already warned when you recorded it.</div></div>
+<div class="col"><div class="alert calm"><b>Your share of Dinner went down</b><p>You paid $20.00 and now owe $15.00. Cynthia owes you the extra $5.00.</p><button class="cap2 outl sm">See bill</button></div><div class="cap"><b>A bill edited after you paid.</b> Today that $5 only shows on the bill. Now it joins your balance like any other extra.</div></div>
+</div></section>
+
+<section class="sec" id="where"><span class="eyebrow">5. Where you settle from</span><h2>You always settle the number you're looking at</h2>
+<p>The example: you owe Cynthia $20 for Groceries and $30 for the hotel, both in Lisbon, plus $30 in Flat bills.</p>
+<table class="rules"><tr><th>You start from</th><th>It settles</th><th>Can you pay extra?</th></tr>
+<tr><td><b>One bill</b></td><td>That bill only, $20</td><td>No. It stops at $20, with today's error message.</td></tr>
+<tr><td><b>A group's Balances</b></td><td>That group only, $50</td><td>Yes. The extra stays in that group.</td></tr>
+<tr><td><b>People</b></td><td>Everything with Cynthia, $80. If People is filtered to one group, that group only.</td><td>Yes. The extra goes to the group you shared a bill in most recently.</td></tr></table><div class="phones"><div class="col"><div class="phone"><div class="sb"></div><div class="top"><span class="back">‹</span><h4>Groceries</h4></div><div class="list"><div class="card hero"><span class="hk">You still owe</span><span class="big out">$20.00</span></div></div><div class="dim open"></div><div class="psheet open"><div class="grab"></div><h5>You paid Cynthia</h5><div class="field"><span>$</span>25.00</div><div class="quiet" style="color:#D23B3B">That's more than the $20.00 left.</div><div class="via">Via <b>Venmo ▾</b> On <b>Today ▾</b></div><button class="cap2">Record payment</button></div></div><div class="cap"><b>One bill.</b> It opens at $20.00, and you can pay part of it. Here $25 was typed, so tapping the button shows the error the app already has and records nothing.</div></div><div class="col"><div class="phone"><div class="sb"></div><div class="top"><span class="back">‹</span><h4>Lisbon</h4></div><div class="list"><div class="card hero"><span class="hk">You owe Cynthia in Lisbon</span><span class="big out">$50.00</span></div></div><div class="dim open"></div><div class="psheet open"><div class="grab"></div><h5>You paid Cynthia</h5><div class="field"><span>$</span>50.00</div><div class="quiet">Clears what you owe in Lisbon.</div><div class="via">Via <b>Venmo ▾</b> On <b>Today ▾</b></div><button class="cap2">Record payment</button></div></div><div class="cap"><b>One group.</b> Only Lisbon changes. It says nothing about other groups.</div></div><div class="col"><div class="phone"><div class="sb"></div><div class="top"><span class="back">‹</span><h4>Cynthia</h4></div><div class="list"><div class="card hero"><span class="hk">You owe Cynthia</span><span class="big out">$80.00</span></div></div><div class="dim open"></div><div class="psheet open"><div class="grab"></div><h5>You paid Cynthia</h5><div class="field"><span>$</span>80.00</div><div class="via">Via <b>Venmo ▾</b> On <b>Today ▾</b></div><button class="cap2">Record payment</button></div></div><div class="cap"><b>People.</b> Still one amount and one button. The list of groups is gone from the sheet. A smaller payment clears the oldest group first.</div></div></div></section>
+<section class="sec"><span class="eyebrow">Decided</span><h2>How extra money behaves</h2><ol class="qs">
+<li><b>No confirmation.</b> Extra money counts as soon as it's recorded. The other person isn't asked to approve it.</li>
+<li><b>It pays the next bill by itself,</b> oldest bill first, as drawn in section 3.</li>
+<li><b>Deleting a bill cancels what was paid on it.</b> That money does not become extra. If one payment covered several bills, only the part for the deleted bill stops counting.</li>
+<li><b>Extra money comes back.</b> If your extra paid for a bill by itself and that bill is deleted, the money goes back to your extra.</li>
+<li><b>Where you settle from sets the limit.</b> A bill settles up to what is left on it, a group settles that group, and People settles everything with that person.</li></ol></section>
+</div>
+<script>
+const $=v=>"$"+v.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}),q=i=>document.getElementById(i);let st="owe";
+function u(){const owe=st==="owe"?20:0,last=st==="paid"?20:null,v=parseFloat(q("amt").value.replace(/,/g,""))||0,x=Math.round((v-owe)*100)/100,over=v>0&&x>0,dup=over&&v===last;
+q("hk").textContent=owe?"You owe Cynthia":"Cynthia";q("hv").textContent=owe?$(owe):"You're even";q("hv").className="big"+(owe?" out":"");
+q("fld").classList.toggle("warn",over);
+q("msg").innerHTML=v<=0?'<div class="quiet">Enter how much was paid.</div>':dup?'<div class="warnbox"><b>Possible double payment</b>You already recorded '+$(v)+' to Cynthia today. If this is a new payment, Cynthia will owe you '+$(x)+'.</div>':over?'<div class="warnbox"><b>'+$(x)+' more than you owe</b>Cynthia will owe you '+$(x)+'. This will be subtracted the next time you owe Cynthia money.</div>':'<div class="quiet">'+(x===0?"Clears what you owe.":$(-x)+" left after this.")+'</div>';
+q("go").textContent=over?"Record anyway":"Record payment";
+document.querySelectorAll("#amts b").forEach(b=>b.classList.toggle("on",+b.dataset.a===v));document.querySelectorAll("#start b").forEach(b=>b.classList.toggle("on",b.dataset.s===st));}
+q("start").onclick=e=>{if(e.target.dataset.s){st=e.target.dataset.s;u()}};q("amts").onclick=e=>{if(e.target.dataset.a){q("amt").value=(+e.target.dataset.a).toFixed(2);u()}};q("amt").oninput=u;u();
+</script></body></html>

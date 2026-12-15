@@ -1425,6 +1425,7 @@ async function actionGroupView(sb: SupabaseClient, body: { token?: string; sessi
       .filter((p) => (p.applied ?? []).some((a) => a.expenseId === only))
       .map((p) => ({ ...p, applied: (p.applied ?? []).filter((a) => a.expenseId === only) }));
     view.edits = ((snap.edits ?? []) as Array<{ expenseId: string }>).filter((x) => x.expenseId === only);
+    view.extras = [];
   }
   if (view.expenses.some((e: { currency: string }) => !compatibleScale(body, e.currency))) return refreshForMoney();
   return json({
@@ -1503,6 +1504,12 @@ async function actionHome(sb: SupabaseClient, body: { entries?: Array<{ token?: 
           if (share.userId === me) addNet(e.payerUserId, e.currency, -share.remainingSubunits);
           else if (e.payerUserId === me) addNet(share.userId, e.currency, share.remainingSubunits);
         }
+      }
+      // Money paid ahead is owed back until a bill uses it. A bill link shows its own bill and nothing else.
+      type SnapExtra = { fromUserId: string; toUserId: string; currency: string; leftSubunits: number };
+      for (const x of only ? [] : (snap.extras ?? []) as SnapExtra[]) {
+        if (x.fromUserId === me) addNet(x.toUserId, x.currency, x.leftSubunits);
+        else if (x.toUserId === me) addNet(x.fromUserId, x.currency, -x.leftSubunits);
       }
       for (const { currency, subunits } of net.values()) {
         if (subunits < 0) addAmount(iOwe, currency, -subunits);

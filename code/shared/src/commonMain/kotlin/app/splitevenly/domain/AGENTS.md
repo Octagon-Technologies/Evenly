@@ -90,6 +90,13 @@ is always 0. An expense is settled iff every share's derived remaining is 0. All
 within whatever set the payment is scoped to. There is no stored "settled" flag to go stale — do not add one.
 The persistence consequences are in `../data/AGENTS.md`.
 
+**Money paid beyond what was owed is `extra`, and what it pays for is derived too.** `spreadExtra`
+(`settlement/ExtraMoney.kt`) hands it to the payer's own open bills, oldest first, on every read; what is left is
+a debt line the other way with `isExtra` set. So `remaining` after allocations alone is not the answer, and it is
+never negative once it leaves the data layer. Its SQL twin is `_group_ledger`: change both together. Only the
+group and People settles may create extra, through `CashPlan`; one bill keeps its limit
+(`docs/features/overpayments.md`).
+
 ## Everything a person reads is netted per pair (D-02, reversed 2026-12-15)
 
 If Tom owes Bob $100 and Bob owes Tom $50, every screen says Tom owes Bob $50, once, and Settle asks for that

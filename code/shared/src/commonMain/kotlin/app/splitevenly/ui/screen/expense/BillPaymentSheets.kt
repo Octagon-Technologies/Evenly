@@ -508,16 +508,10 @@ private fun ShareLine(
 internal fun BalanceChip(
     label: String,
     cleared: Boolean,
-    overpaid: Boolean,
     onClick: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
-    val (bg, fg) =
-        when {
-            overpaid -> c.creditTint to c.credit
-            cleared -> c.settledTint to c.settled
-            else -> c.blueTint to c.blueText
-        }
+    val (bg, fg) = if (cleared) c.settledTint to c.settled else c.blueTint to c.blueText
     Row(
         Modifier
             .clip(

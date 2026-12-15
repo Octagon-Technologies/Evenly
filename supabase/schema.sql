@@ -262,6 +262,13 @@ create index if not exists settlements_original_idx on public.settlements (origi
 -- person gets one push. Null when the payment is a single row. Set on insert and never changed after.
 alter table public.settlements add column if not exists link_id text;
 create index if not exists settlements_link_idx on public.settlements (link_id) where link_id is not null;
+-- Money a payment holds beyond what was owed (docs/features/overpayments.md). Stated by whoever records the
+-- payment, never inferred from its allocations, so a payment whose allocations have not arrived yet cannot
+-- read as paid ahead. What it pays for is derived by `_group_ledger` on every read and never stored.
+alter table public.settlements add column if not exists extra_subunits bigint not null default 0;
+alter table public.settlements drop constraint if exists settlements_extra_range;
+alter table public.settlements add constraint settlements_extra_range
+  check (extra_subunits >= 0 and extra_subunits <= payment_amount_subunits);
 
 -- Settlement allocations: how a payment applied to specific shares. These are the GROUND TRUTH for
 -- payments — the client derives each share's `remaining = owed - Σ applied` from them (and skips
@@ -3976,6 +3983,8 @@ begin
   -- Which rows make up one payment is fixed when they are written; no later upsert can regroup them.
   if tg_op='UPDATE' then
     new.link_id := old.link_id;
+    -- An old build's full-row upsert does not know this column, and an edit writes a new row.
+    new.extra_subunits := old.extra_subunits;
   end if;
   if tg_op='INSERT' and new.deleted_at is null then
     perform pg_advisory_xact_lock(hashtextextended(coalesce(new.original_settlement_id,new.id), 73));
@@ -3996,6 +4005,10 @@ begin
     -- A replacement is an edit, so it carries the same rule. A brand-new payment does not.
     if new.original_settlement_id is not null and v_uid not in (new.from_user_id, new.to_user_id) then
       raise exception 'only the two people in a payment can change it' using errcode = '42501';
+    end if;
+    -- Extra counts straight away and has no share behind it to check it against.
+    if new.extra_subunits > 0 and v_uid not in (new.from_user_id, new.to_user_id) then
+      raise exception 'only the two people in a payment can pay ahead' using errcode = '42501';
     end if;
     return new;
   end if;
@@ -4082,8 +4095,64 @@ drop trigger if exists settlement_chain_last_wins on public.settlements;
 create trigger settlement_chain_last_wins after insert on public.settlements
   for each row execute function public.settlement_chain_last_wins();
 
--- What a share still owes: owed minus every live payment's allocation. Mirrors the client's
--- `derivedRemainingForShare`; the two web payment RPCs below are its only callers.
+-- What everyone in a group owes once extra money has been used: the SQL twin of `spreadExtra`
+-- (domain/settlement/ExtraMoney.kt). One row per share of a bill someone else paid, oldest bill first, then one
+-- row with a null share for extra no bill has used, which its receiver owes back. Summing `remaining` by
+-- debtor and creditor is therefore the whole balance. Ids compare as bytes, the way Kotlin compares them.
+create or replace function public._group_ledger(p_group_id text)
+returns table (share_id text, expense_id text, debtor_user_id text, creditor_user_id text, currency text,
+               remaining bigint, covered bigint)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with paid as (
+    select sa.share_id, sum(sa.applied_amount_subunits) as applied
+      from public.settlement_allocations sa join public.settlements st on st.id = sa.settlement_id
+     where st.deleted_at is null and st.group_id = p_group_id
+     group by sa.share_id
+  ), debt as (
+    select s.id, e.id as expense_id, s.user_id as debtor, e.payer_user_id as creditor, e.currency, e.expense_date,
+           (s.share_owed_subunits - coalesce(p.applied, 0))::bigint as raw
+      from public.shares s join public.expenses e on e.id = s.expense_id left join paid p on p.share_id = s.id
+     where e.group_id = p_group_id and e.deleted_at is null and s.deleted_at is null
+       and e.payer_user_id is not null and s.user_id <> e.payer_user_id
+  ), extra as (
+    select st.from_user_id as giver, st.to_user_id as taker, st.payment_currency as currency, st.extra_subunits as amount
+      from public.settlements st
+     where st.group_id = p_group_id and st.deleted_at is null and st.extra_subunits > 0
+       and st.from_user_id <> st.to_user_id
+    -- A share lowered after it was paid: what it no longer needs.
+    union all select debtor, creditor, currency, -raw from debt where raw < 0
+  ), pool as (
+    -- The two directions cancel first, so paying someone's extra back is an ordinary payment the other way.
+    select x.giver, x.taker, x.currency, sum(x.amount)::bigint as amount
+      from (select giver, taker, currency, amount from extra
+            union all select taker, giver, currency, -amount from extra) x
+     group by 1, 2, 3 having sum(x.amount) > 0
+  ), spread as (
+    select d.*, greatest(d.raw, 0) as owed, coalesce(p.amount, 0) as pool,
+           coalesce(sum(greatest(d.raw, 0)) over (
+             partition by d.debtor, d.creditor, d.currency
+             order by d.expense_date collate "C", d.expense_id collate "C", d.id collate "C"
+             rows between unbounded preceding and 1 preceding), 0) as before
+      from debt d left join pool p on p.giver = d.debtor and p.taker = d.creditor and p.currency = d.currency
+  ), used as (
+    select sp.*, least(sp.owed, greatest(sp.pool - sp.before, 0))::bigint as covered from spread sp
+  )
+  select u.id, u.expense_id, u.debtor, u.creditor, u.currency, u.owed - u.covered, u.covered from used u
+  union all
+  select null, null, p.taker, p.giver, p.currency, p.amount - coalesce(c.covered, 0)::bigint, 0
+    from pool p left join (
+      select debtor, creditor, u.currency, sum(u.covered) as covered from used u group by 1, 2, 3
+    ) c on c.debtor = p.giver and c.creditor = p.taker and c.currency = p.currency
+   where p.amount > coalesce(c.covered, 0);
+$$;
+revoke all on function public._group_ledger(text) from public, anon, authenticated;
+
+-- What one share still owes once payments and extra money are counted, or null when nobody is owed it. It reads
+-- the whole group, so anything that loops over shares joins `_group_ledger` instead.
 create or replace function public._share_remaining(p_share_id text)
 returns bigint
 language sql
@@ -4091,11 +4160,9 @@ stable
 security definer
 set search_path = public
 as $$
-  select sh.share_owed_subunits - coalesce((
-    select sum(sa.applied_amount_subunits) from public.settlement_allocations sa
-    join public.settlements st on st.id = sa.settlement_id
-    where sa.share_id = sh.id and st.deleted_at is null), 0)
-  from public.shares sh where sh.id = p_share_id;
+  select l.remaining from public.shares sh join public.expenses e on e.id = sh.expense_id
+    cross join lateral public._group_ledger(e.group_id) l
+   where sh.id = p_share_id and l.share_id = sh.id;
 $$;
 revoke all on function public._share_remaining(text) from public, anon, authenticated;
 
@@ -4220,7 +4287,8 @@ begin
   if p_new_amount is null or p_new_amount < 0 or p_new_amount > v_room then
     return jsonb_build_object('ok', false, 'reason', 'ABOVE_CEILING', 'ceiling', v_room);
   end if;
-  v_new_total := v_others + p_new_amount;
+  -- One bill's edit never touches the part that was paid ahead.
+  v_new_total := v_others + p_new_amount + v_old.extra_subunits;
 
   update public.settlements
      set deleted_at = p_now, updated_at = greatest(updated_at + 1, p_now), row_version = row_version + 1
@@ -4229,10 +4297,11 @@ begin
   if v_new_total > 0 then
     insert into public.settlements (id, group_id, from_user_id, to_user_id, payment_currency,
       payment_amount_subunits, payment_app, deep_link_attempted, deep_link_succeeded, settled_at, notes,
-      created_by, created_at, updated_at, original_settlement_id)
+      created_by, created_at, updated_at, original_settlement_id, extra_subunits)
     values (v_new_id, v_old.group_id, v_old.from_user_id, v_old.to_user_id, v_old.payment_currency,
       v_new_total, v_old.payment_app, v_old.deep_link_attempted, v_old.deep_link_succeeded, p_now, v_old.notes,
-      p_actor, p_now, p_now, coalesce(v_old.original_settlement_id, v_old.id));
+      p_actor, p_now, p_now, coalesce(v_old.original_settlement_id, v_old.id),
+      v_old.extra_subunits);
     insert into public.settlement_allocations (id, settlement_id, group_id, share_id, applied_amount_subunits,
       applied_currency, fx_rate_used, fx_rate_date, created_at)
     select gen_random_uuid()::text, v_new_id, sa.group_id, sa.share_id,
@@ -4617,6 +4686,7 @@ set search_path = public
 as $$
 declare
   v_total bigint := 0;
+  v_extra bigint := 0;
   v_left bigint;
   v_id text := gen_random_uuid()::text;
   r record;
@@ -4638,25 +4708,27 @@ begin
   create temp table if not exists _web_pay_out (share_id text, expense_id text, remaining bigint, ord bigint) on commit drop;
   truncate _web_pay_out;
   insert into _web_pay_out
-  select s.id, e.id, public._share_remaining(s.id),
-         row_number() over (order by e.expense_date, e.id, s.id)
-    from public.shares s join public.expenses e on e.id = s.expense_id
-   where e.group_id = p_group_id and e.deleted_at is null and s.deleted_at is null
-     and e.payer_user_id = p_to and s.user_id = p_from and e.currency = p_currency
-     and (p_expense_id is null or e.id = p_expense_id);
+  select l.share_id, l.expense_id, l.remaining,
+         row_number() over (order by e.expense_date, e.id, l.share_id)
+    from public._group_ledger(p_group_id) l left join public.expenses e on e.id = l.expense_id
+   where l.creditor_user_id = p_to and l.debtor_user_id = p_from and l.currency = p_currency
+     and (p_expense_id is null or l.expense_id = p_expense_id);
   delete from _web_pay_out where remaining <= 0;
-  select coalesce(sum(remaining), 0) into v_total from _web_pay_out;
+  select coalesce(sum(remaining), 0), coalesce(sum(remaining) filter (where share_id is null), 0)
+    into v_total, v_extra from _web_pay_out;
 
   if p_amount is null or p_amount <= 0 or p_amount > v_total then
     return jsonb_build_object('ok', false, 'reason', 'ABOVE_CEILING', 'ceiling', v_total);
   end if;
 
   insert into public.settlements (id, group_id, from_user_id, to_user_id, payment_currency,
-    payment_amount_subunits, payment_app, deep_link_attempted, settled_at, created_by, created_at, updated_at, link_id)
-  values (v_id, p_group_id, p_from, p_to, p_currency, p_amount, p_payment_app, false, p_now, v_actor, p_now, p_now, p_link_id);
+    payment_amount_subunits, payment_app, deep_link_attempted, settled_at, created_by, created_at, updated_at, link_id, extra_subunits)
+  values (v_id, p_group_id, p_from, p_to, p_currency, p_amount, p_payment_app, false, p_now, v_actor, p_now, p_now, p_link_id,
+    -- Giving back what [p_to] paid ahead comes after the bills and has no share to land on.
+    greatest(p_amount - (v_total - v_extra), 0));
 
   v_left := p_amount;
-  for r in select * from _web_pay_out order by ord loop
+  for r in select * from _web_pay_out where share_id is not null order by ord loop
     exit when v_left <= 0;
     v_apply := least(v_left, r.remaining);
     insert into public.settlement_allocations (id, settlement_id, group_id, share_id, applied_amount_subunits,
@@ -4780,15 +4852,10 @@ begin
       and e.currency = p_currency
     order by e.id for update;
 
-  select coalesce(sum(r.remaining) filter (where r.debtor = p_from), 0),
-         coalesce(sum(r.remaining) filter (where r.debtor = p_to), 0)
+  select coalesce(sum(l.remaining) filter (where l.debtor_user_id = p_from and l.creditor_user_id = p_to), 0),
+         coalesce(sum(l.remaining) filter (where l.debtor_user_id = p_to and l.creditor_user_id = p_from), 0)
     into v_owed, v_cancel
-    from (
-      select s.user_id as debtor, greatest(public._share_remaining(s.id), 0) as remaining
-        from public.shares s join public.expenses e on e.id = s.expense_id
-       where e.group_id = p_group_id and e.deleted_at is null and s.deleted_at is null and e.currency = p_currency
-         and ((s.user_id = p_from and e.payer_user_id = p_to) or (s.user_id = p_to and e.payer_user_id = p_from))
-    ) r;
+    from public._group_ledger(p_group_id) l where l.currency = p_currency;
   if p_amount is null or p_amount <= 0 or p_amount > v_owed - v_cancel then
     return jsonb_build_object('ok', false, 'reason', 'ABOVE_CEILING', 'ceiling', greatest(v_owed - v_cancel, 0));
   end if;
@@ -5463,7 +5530,7 @@ revoke all on function public.undo_web_expense_edit(text, text, text, bigint) fr
 
 -- Everything the web group page shows, in one read (the browser has no Supabase client, and an `in (...)`
 -- over hundreds of expense ids does not fit in a PostgREST query string). `remaining` is derived exactly
--- as the client does it (`derivedRemainingForShare`): owed minus live allocations, and 0 for the payer's
+-- as the client does it (`_group_ledger`): owed minus live allocations and extra money, and 0 for the payer's
 -- own share. Include the same complete ledger as the oldest-first payment allocator.
 create or replace function public.web_group_snapshot(p_group_id text, p_user_id text)
 returns jsonb
@@ -5476,11 +5543,8 @@ as $$
     select * from public.expenses
      where group_id = p_group_id and deleted_at is null and status = 'ACTIVE'
      order by expense_date desc, created_at desc, id
-  ), alloc as (
-    select sa.share_id, sum(sa.applied_amount_subunits) as paid
-      from public.settlement_allocations sa join public.settlements st on st.id = sa.settlement_id
-     where sa.group_id = p_group_id and st.deleted_at is null
-     group by sa.share_id
+  ), ledger as (
+    select * from public._group_ledger(p_group_id)
   )
   select jsonb_build_object(
     'members', coalesce((
@@ -5499,8 +5563,9 @@ as $$
           select jsonb_agg(jsonb_build_object('userId', s.user_id, 'owedSubunits', s.share_owed_subunits,
                    'exactSubunits', s.share_exact_subunits, 'percent', s.share_percentage,
                    'remainingSubunits', case when s.user_id = e.payer_user_id then 0
-                                             else s.share_owed_subunits - coalesce(a.paid, 0) end))
-            from public.shares s left join alloc a on a.share_id = s.id
+                                             else coalesce(l.remaining, s.share_owed_subunits) end,
+                   'coveredSubunits', coalesce(l.covered, 0)))
+            from public.shares s left join ledger l on l.share_id = s.id
            where s.expense_id = e.id and s.deleted_at is null), '[]'::jsonb),
         'participantIds', coalesce((
           select jsonb_agg(bp.user_id) from public.bill_participants bp
@@ -5518,6 +5583,11 @@ as $$
                    order by c.created_at)
             from public.comments c where c.expense_id = e.id and c.deleted_at is null), '[]'::jsonb)
       ) order by e.expense_date desc, e.created_at desc) from ex e), '[]'::jsonb),
+    -- Paid beyond what was owed and not used by a bill yet: [toUserId] owes it back to [fromUserId].
+    'extras', coalesce((
+      select jsonb_agg(jsonb_build_object('fromUserId', l.creditor_user_id, 'toUserId', l.debtor_user_id,
+               'currency', l.currency, 'leftSubunits', l.remaining))
+        from ledger l where l.share_id is null), '[]'::jsonb),
     'payments', coalesce((
       select jsonb_agg(jsonb_build_object('id', st.id, 'fromUserId', st.from_user_id, 'toUserId', st.to_user_id,
                'amountSubunits', st.payment_amount_subunits, 'currency', st.payment_currency, 'settledAt', st.settled_at,
@@ -6137,7 +6207,11 @@ begin
      or exists (select 1 from public.settlement_allocations a
                   join public.shares s on s.id = a.share_id
                  where a.group_id = p_group_id
-                 group by a.settlement_id having count(distinct s.expense_id) > 1) then
+                 group by a.settlement_id having count(distinct s.expense_id) > 1)
+     -- A payment that is all extra names no bill, so nothing says which one-time split it goes back to.
+     or exists (select 1 from public.settlements st
+                 where st.group_id = p_group_id and st.extra_subunits > 0
+                   and not exists (select 1 from public.settlement_allocations a where a.settlement_id = st.id)) then
     return jsonb_build_object('ok', false, 'code', 'IN_USE');
   end if;
 
@@ -6733,19 +6807,15 @@ begin
     continue when public._identity_offerable_group(v_offer.placeholder_user_id) is distinct from v_offer.group_id;
     v_voucher := public._identity_offer_voucher(v_offer);
     continue when v_voucher is null;
-    -- What the name owes: its shares on bills someone else paid. What it is owed: others' shares on bills it paid.
+    -- What the name owes, and what it is owed: its net-of-payments rows on each side of the group's ledger.
     select coalesce(jsonb_object_agg(cur, amt), '{}'::jsonb) into v_owes from (
-      select e.currency as cur, sum(public._share_remaining(s.id)) as amt
-        from public.shares s join public.expenses e on e.id = s.expense_id
-       where e.group_id = v_offer.group_id and e.deleted_at is null and s.deleted_at is null
-         and s.user_id = v_offer.placeholder_user_id and e.payer_user_id is distinct from v_offer.placeholder_user_id
-       group by e.currency having sum(public._share_remaining(s.id)) > 0) x;
+      select l.currency as cur, sum(l.remaining) as amt from public._group_ledger(v_offer.group_id) l
+       where l.debtor_user_id = v_offer.placeholder_user_id
+       group by l.currency having sum(l.remaining) > 0) x;
     select coalesce(jsonb_object_agg(cur, amt), '{}'::jsonb) into v_owed from (
-      select e.currency as cur, sum(public._share_remaining(s.id)) as amt
-        from public.shares s join public.expenses e on e.id = s.expense_id
-       where e.group_id = v_offer.group_id and e.deleted_at is null and s.deleted_at is null
-         and e.payer_user_id = v_offer.placeholder_user_id and s.user_id <> v_offer.placeholder_user_id
-       group by e.currency having sum(public._share_remaining(s.id)) > 0) y;
+      select l.currency as cur, sum(l.remaining) as amt from public._group_ledger(v_offer.group_id) l
+       where l.creditor_user_id = v_offer.placeholder_user_id
+       group by l.currency having sum(l.remaining) > 0) y;
     select count(distinct e.id) into v_count
       from public.expenses e
       left join public.shares s on s.expense_id = e.id and s.deleted_at is null
@@ -7083,8 +7153,9 @@ create or replace function public.web_bill_payments(p_expense_id text,p_user_id 
 returns jsonb language sql stable set search_path = pg_catalog, public as $$
   select jsonb_build_object(
     'owedSubunits', s.share_owed_subunits,
-    'remainingSubunits', greatest(s.share_owed_subunits-coalesce(sum(a.applied_amount_subunits)
-      filter (where st.id is not null),0),0),
+    'remainingSubunits', coalesce(l.remaining, greatest(s.share_owed_subunits-coalesce(sum(a.applied_amount_subunits)
+      filter (where st.id is not null),0),0)),
+    'coveredSubunits', coalesce(l.covered,0),
     'payments', coalesce(jsonb_agg(jsonb_build_object(
       'id', st.id, 'amountSubunits', st.payment_amount_subunits,
       'hereSubunits', a.applied_amount_subunits, 'app', st.payment_app, 'settledAt', st.settled_at,
@@ -7092,10 +7163,12 @@ returns jsonb language sql stable set search_path = pg_catalog, public as $$
     ) order by st.settled_at desc, st.id) filter (where st.from_user_id=p_user_id),'[]'::jsonb)
   )
   from public.shares s
+  join public.expenses e on e.id=s.expense_id
+  left join lateral (select g.remaining,g.covered from public._group_ledger(e.group_id) g where g.share_id=s.id) l on true
   left join public.settlement_allocations a on a.share_id=s.id
   left join public.settlements st on st.id=a.settlement_id and st.deleted_at is null
   where s.expense_id=p_expense_id and s.user_id=p_user_id and s.deleted_at is null
-  group by s.id
+  group by s.id,l.remaining,l.covered
 $$;
 revoke all on function public.web_bill_payments(text,text) from public, anon, authenticated;
 grant execute on function public.web_bill_payments(text,text) to service_role;
@@ -7158,7 +7231,7 @@ begin
   end if;
   if new.applied_amount_subunits<=0 or new.applied_currency<>st.payment_currency
     or (select sum(applied_amount_subunits) from public.settlement_allocations where settlement_id=st.id)
-      > st.payment_amount_subunits then
+      > st.payment_amount_subunits-st.extra_subunits then
     raise exception 'Invalid payment allocation' using errcode='23514';
   end if;
   -- Preserve voided history, including a payment created and corrected offline.
@@ -7196,18 +7269,23 @@ begin
   if auth.uid() is null or auth.uid()::text not in (h.from_user_id,h.to_user_id) then
     raise exception 'Only payment parties may submit' using errcode='42501';
   end if;
-  if h.payment_amount_subunits<=0 or jsonb_typeof(p_allocations) is distinct from 'array'
-    or (select sum((r->>'applied_amount_subunits')::bigint) from jsonb_array_elements(p_allocations) r)
-      is distinct from h.payment_amount_subunits then
+  -- A build from before extra money sends no such key. It must be able to re-send a payment that has some.
+  if h.extra_subunits is null then
+    select st.extra_subunits into h.extra_subunits from public.settlements st where st.id=h.id;
+    h.extra_subunits := coalesce(h.extra_subunits,0);
+  end if;
+  if h.payment_amount_subunits<=0 or h.extra_subunits<0 or jsonb_typeof(p_allocations) is distinct from 'array'
+    or (select coalesce(sum((r->>'applied_amount_subunits')::bigint),0) from jsonb_array_elements(p_allocations) r)
+      is distinct from h.payment_amount_subunits-h.extra_subunits then
     raise exception 'Incomplete allocation set' using errcode='23514';
   end if;
   insert into public.settlements as st select h.*
     on conflict (id) do update set
       deleted_at=coalesce(st.deleted_at,excluded.deleted_at),updated_at=greatest(st.updated_at,excluded.updated_at),
       row_version=greatest(st.row_version,excluded.row_version)
-    where (st.group_id,st.from_user_id,st.to_user_id,st.payment_amount_subunits,st.payment_currency,st.original_settlement_id)
+    where (st.group_id,st.from_user_id,st.to_user_id,st.payment_amount_subunits,st.payment_currency,st.original_settlement_id,st.extra_subunits)
       is not distinct from (excluded.group_id,excluded.from_user_id,excluded.to_user_id,excluded.payment_amount_subunits,
-        excluded.payment_currency,excluded.original_settlement_id)
+        excluded.payment_currency,excluded.original_settlement_id,excluded.extra_subunits)
     returning * into saved;
   if not found then raise exception 'Conflicting payment identity' using errcode='23514'; end if;
   for a in select * from jsonb_populate_recordset(null::public.settlement_allocations,p_allocations)

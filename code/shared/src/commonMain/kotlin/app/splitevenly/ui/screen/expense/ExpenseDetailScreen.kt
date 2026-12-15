@@ -88,6 +88,8 @@ data class DetailShareUi(
     val owedSubunits: Long,
     val paidSubunits: Long,
     val remainingSubunits: Long,
+    /** The part of [paidSubunits] that came out of extra money paid before. */
+    val coveredSubunits: Long = 0L,
     val me: Boolean = false,
     val payer: Boolean = false,
     val userId: String = "",
@@ -288,8 +290,7 @@ fun ExpenseDetailScreen(
                             PersonalStatusBand(
                                 myRow = myRow,
                                 othersOwedSubunits = debtors.sumOf { it.owedSubunits },
-                                othersRemainingSubunits = debtors.sumOf { it.remainingSubunits.coerceAtLeast(0L) },
-                                creditsSubunits = debtors.sumOf { -it.remainingSubunits.coerceAtMost(0L) },
+                                othersRemainingSubunits = debtors.sumOf { it.remainingSubunits },
                                 currencyCode = currencyCode,
                                 modifier = Modifier.padding(top = 14.dp),
                             )
@@ -446,10 +447,6 @@ fun ExpenseDetailScreen(
                                         // A participant who actually owes: name + what's left, a progress bar, and
                                         // (for your own share) an inline settle action. Green once fully settled.
                                         val cleared = s.remainingSubunits == 0L
-                                        // Overpaid (a split edited *down* after payment): show it as an in-credit
-                                        // "you're owed back" row — orange outline + orange number, calm not alarming.
-                                        val overpaid = s.remainingSubunits < 0L
-                                        val rowShape = RoundedCornerShape(12.dp)
                                         // The whole row opens this person's payments, not just the chip: testers
                                         // tapped the name and got nothing (docs/features/feedback-round-nov-2026.md
                                         // W2). The chip stays as the visual cue. Rows you can't record on stay inert.
@@ -473,23 +470,12 @@ fun ExpenseDetailScreen(
                                                 Modifier
                                             }
                                         val rowMod =
-                                            if (overpaid) {
-                                                Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(10.dp)
-                                                    .clip(rowShape)
-                                                    .background(c.page)
-                                                    .border(1.5.dp, c.credit, rowShape)
-                                                    .then(openPayments)
-                                                    .padding(horizontal = 14.dp, vertical = 12.dp)
-                                            } else {
-                                                Modifier
-                                                    .fillMaxWidth()
-                                                    .then(divider)
-                                                    .then(mineRail)
-                                                    .then(openPayments)
-                                                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                                            }
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .then(divider)
+                                                .then(mineRail)
+                                                .then(openPayments)
+                                                .padding(horizontal = 16.dp, vertical = 14.dp)
                                         Row(
                                             rowMod,
                                             verticalAlignment = Alignment.Top,
@@ -514,21 +500,16 @@ fun ExpenseDetailScreen(
                                                     )
                                                     val balance =
                                                         when {
-                                                            overpaid -> moneySubunits(-s.remainingSubunits, currencyCode) + " back"
                                                             cleared -> "settled"
                                                             else -> moneySubunits(s.remainingSubunits, currencyCode) + " left"
                                                         }
                                                     if (s.canRecord) {
-                                                        BalanceChip(balance, cleared = cleared, overpaid = overpaid) { recordFor = s }
+                                                        BalanceChip(balance, cleared = cleared) { recordFor = s }
                                                     } else {
                                                         Text(
                                                             balance,
                                                             color =
-                                                                when {
-                                                                    overpaid -> c.credit
-                                                                    cleared -> c.settled
-                                                                    else -> c.ink
-                                                                },
+if (cleared) c.settled else c.ink,
                                                             fontSize = 14.sp,
                                                             fontWeight = FontWeight.SemiBold,
                                                             fontFamily = EvenlyTheme.monoFamily,
@@ -545,17 +526,13 @@ fun ExpenseDetailScreen(
                                                     },
                                                     Modifier.fillMaxWidth(),
                                                     fill =
-                                                        if (overpaid) {
-                                                            c.credit
-                                                        } else if (cleared) {
+                                                        if (cleared) {
                                                             c.settled
                                                         } else {
                                                             c.blue
                                                         },
                                                     track =
-                                                        if (overpaid) {
-                                                            c.creditTint
-                                                        } else if (cleared) {
+                                                        if (cleared) {
                                                             c.settledTint2
                                                         } else {
                                                             c.blueTint2
@@ -575,6 +552,20 @@ fun ExpenseDetailScreen(
                                                         fontSize = 12.sp,
                                                         fontFamily = EvenlyTheme.monoFamily,
                                                         modifier = Modifier.weight(1f),
+                                                    )
+                                                }
+                                                if (s.coveredSubunits > 0L) {
+                                                    val part =
+                                                        if (s.coveredSubunits == s.paidSubunits) {
+                                                            "This"
+                                                        } else {
+                                                            "${moneySubunits(s.coveredSubunits, currencyCode)} of this"
+                                                        }
+                                                    Text(
+                                                        "$part came from extra " +
+                                                            "${if (s.me) "you" else capitalizeName(s.name)} paid before",
+                                                        color = c.ink2,
+                                                        fontSize = 12.sp,
                                                     )
                                                 }
                                             }
@@ -745,7 +736,6 @@ private fun PersonalStatusBand(
     myRow: DetailShareUi?,
     othersOwedSubunits: Long,
     othersRemainingSubunits: Long,
-    creditsSubunits: Long,
     currencyCode: String,
     modifier: Modifier = Modifier,
 ) {
@@ -753,90 +743,54 @@ private fun PersonalStatusBand(
     if (myRow == null) return
     val state =
         if (myRow.payer) {
-            if (othersOwedSubunits == 0L && creditsSubunits == 0L) return // solo expense — no one to collect from
+            if (othersOwedSubunits == 0L) return // solo expense — no one to collect from
             val collected = othersOwedSubunits - othersRemainingSubunits
-            val refundOnly = othersRemainingSubunits == 0L && creditsSubunits > 0L
-            val done = othersRemainingSubunits == 0L && !refundOnly
+            val done = othersRemainingSubunits == 0L
             BandState(
-                label = when {
-                    refundOnly -> "You owe back"
-                    done -> "Everyone paid you back"
-                    else -> "You're owed back"
-                },
-                amount = if (done) null else moneySubunits(if (refundOnly) creditsSubunits else othersRemainingSubunits, currencyCode),
-                fraction = collected.toFloat() / othersOwedSubunits.coerceAtLeast(1L),
-                caption = when {
-                    refundOnly -> "Review the overpayments below"
-                    creditsSubunits > 0L -> "You also owe ${moneySubunits(creditsSubunits, currencyCode)} back"
-                    else -> "Collected ${moneySubunits(collected, currencyCode)} of ${moneySubunits(othersOwedSubunits, currencyCode)}"
-                },
+                label = if (done) "Everyone paid you back" else "You're owed back",
+                amount = if (done) null else moneySubunits(othersRemainingSubunits, currencyCode),
+                fraction = collected.toFloat() / othersOwedSubunits,
+                caption = "Collected ${moneySubunits(collected, currencyCode)} of ${moneySubunits(othersOwedSubunits, currencyCode)}",
                 done = done,
-                owedToYou = !done && !refundOnly,
+                owedToYou = !done,
             )
         } else {
-            if (myRow.owedSubunits == 0L && myRow.remainingSubunits == 0L) return
-            // Negative remaining = you paid more than you now owe (a split edited down after you paid) → in credit.
-            val overpaid = myRow.remainingSubunits < 0L
+            if (myRow.owedSubunits == 0L) return
             val done = myRow.remainingSubunits == 0L
             BandState(
-                label =
-                    when {
-                        overpaid -> "You're owed back"
-                        done -> "You're all settled up"
-                        else -> "You still owe"
-                    },
-                amount =
-                    when {
-                        overpaid -> moneySubunits(-myRow.remainingSubunits, currencyCode)
-                        done -> null
-                        else -> moneySubunits(myRow.remainingSubunits, currencyCode)
-                    },
-                fraction = myRow.paidSubunits.toFloat() / myRow.owedSubunits.coerceAtLeast(1L),
+                label = if (done) "You're all settled up" else "You still owe",
+                amount = if (done) null else moneySubunits(myRow.remainingSubunits, currencyCode),
+                fraction = myRow.paidSubunits.toFloat() / myRow.owedSubunits,
                 caption = "Paid ${moneySubunits(
                     myRow.paidSubunits,
                     currencyCode,
                 )} of your ${moneySubunits(myRow.owedSubunits, currencyCode)} share",
                 done = done,
-                credit = overpaid,
             )
         }
-    // Owing → calm blue (action); owed to you and fully settled → green; overpaid → warm amber "in credit".
+    // Owing → calm blue (action); owed to you and fully settled → green.
     val accent =
-        when {
-            state.credit -> c.credit
-            state.done || state.owedToYou -> c.settled
-            else -> c.blue
-        }
+        if (state.done || state.owedToYou) c.settled else c.blue
     val fill =
-        when {
-            state.credit -> c.page
-            state.done || state.owedToYou -> c.settledTint
-            else -> c.blueTint
-        }
+        if (state.done || state.owedToYou) c.settledTint else c.blueTint
     val track =
-        when {
-            state.credit -> c.creditTint
-            state.done || state.owedToYou -> c.settledTint2
-            else -> c.blueTint2
-        }
+        if (state.done || state.owedToYou) c.settledTint2 else c.blueTint2
     // Keep the semantic accent on the progress bar, but do not use the deep fill-blue for prominent
     // text on a dark tinted surface. The state is already explicit in the label, so white is clearer.
-    val prominentContent = if (c.isDark && !state.credit && !state.done) c.onAccent else accent
+    val prominentContent = if (c.isDark && !state.done) c.onAccent else accent
     val bandShape = RoundedCornerShape(12.dp)
     Column(
         modifier
             .fillMaxWidth()
             .clip(bandShape)
             .background(fill)
-            .then(if (state.credit) Modifier.border(1.5.dp, c.credit, bandShape) else Modifier)
             .padding(horizontal = 13.dp, vertical = 11.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (state.done) EvIcon(EvIcons.Check, size = 16.dp, tint = prominentContent)
-                // Label stays ink on the credit band — only the amount is orange.
-                Text(state.label, color = if (state.credit) c.ink else prominentContent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(state.label, color = prominentContent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
             state.amount?.let {
                 Text(it, color = prominentContent, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, fontFamily = EvenlyTheme.monoFamily)
@@ -868,7 +822,6 @@ private data class BandState(
     val fraction: Float,
     val caption: String,
     val done: Boolean,
-    val credit: Boolean = false,
     val owedToYou: Boolean = false,
 )
 

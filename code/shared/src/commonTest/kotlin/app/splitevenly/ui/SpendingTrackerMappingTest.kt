@@ -20,6 +20,7 @@ import app.splitevenly.ui.screen.group.buildPersonalCategorySpend
 import app.splitevenly.ui.screen.group.buildPersonalHistory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Pure mapping checks for the Personal/Group spending tracker (Overview tab). */
@@ -46,11 +47,11 @@ class SpendingTrackerMappingTest {
     }
 
     @Test
-    fun creditDoesNotCancelAThirdPersonsDebt() {
+    fun aPaidShareLeavesAThirdPersonsDebtToThePayer() {
         val bill = expense("u", "Dinner", 6000, "food")
         val shares = listOf(
             ExpenseShare("mine", me, 2000, 0),
-            ExpenseShare("credit", other, 2000, -1000),
+            ExpenseShare("paid", other, 2000, 0),
             ExpenseShare("debt", UserId("third"), 2000, 1000),
         )
         fun item(who: UserId) = buildGroupExpenses(
@@ -58,8 +59,7 @@ class SpendingTrackerMappingTest {
         ).days.single().items.single()
         assertEquals("$10.00", item(me).stakeAmount)
         assertTrue(item(me).stakeOwedToYou)
-        assertEquals("$10.00", item(other).stakeAmount)
-        assertTrue(item(other).stakeOwedToYou)
+        assertNull(item(other).stakeAmount)
     }
 
     @Test

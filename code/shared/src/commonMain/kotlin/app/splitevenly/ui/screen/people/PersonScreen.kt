@@ -65,6 +65,7 @@ fun PersonScreen(
     onUnlink: (String) -> Unit,
     onLinkOtherNames: () -> Unit,
     onOpenExpense: (PersonExpense) -> Unit,
+    onRecordPayment: (() -> Unit)? = null,
     // Payments between you and this person in any group, newest first, each with a visible "Change".
     payments: List<PaymentUi> = emptyList(),
     previewPayment: suspend (PaymentUi, Long) -> PaymentPreviewUi = { _, _ -> PaymentPreviewUi() },
@@ -96,8 +97,9 @@ fun PersonScreen(
             val scopeName = scopeOptions.firstOrNull { it.scope == scope }?.let(::scopeLabel)
             val inScope = if (scope == PeopleScope.All || scopeName == null) "" else " in $scopeName"
             val name = capitalizeName(person.name)
-            val owed = person.owesYou || person.youOweThem
-            val open = person.expenses + person.youOweExpenses
+            val open = (person.expenses + person.youOweExpenses).filterNot { it.isExtra }
+            // With only extra money open there is no expense to list, so the history explains it instead.
+            val owed = (person.owesYou || person.youOweThem) && open.isNotEmpty()
             val timeline =
                 if (owed) personTimeline(open) else personTimeline(open + person.paidExpenses, payments)
             val showGroup = scope !is PeopleScope.Group
@@ -140,7 +142,7 @@ fun PersonScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item(key = "hero") { PersonHero(person, inScope, onSettle) }
+                item(key = "hero") { PersonHero(person, inScope, onSettle, onRecordPayment) }
                 if (namesFirst) names()
                 rows(timeline, "t")
                 if (owed && payments.isNotEmpty()) {

@@ -17,8 +17,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.splitevenly.core.time.shortDate
 import app.splitevenly.domain.people.Person
+import app.splitevenly.domain.people.PersonExtra
 import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.AvatarSize
+import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvAvatar
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
@@ -55,19 +57,27 @@ internal fun owesLabel(
     youOwe: Boolean,
 ): String = if (youOwe) "You owe $name" else "$name owes you"
 
+/** Why someone owes money with no expense behind it. */
+internal fun paidExtraLabel(
+    name: String,
+    fromViewer: Boolean,
+): String = if (fromViewer) "You paid extra" else "$name paid extra"
+
 /** The answer first, then the two sides it comes from, then the one thing to do about it (N4). */
 @Composable
 internal fun PersonHero(
     person: Person,
     inScope: String,
     onSettle: () -> Unit,
+    /** Paying ahead with nothing owed. Null when there is no group to record it in. */
+    onRecordPayment: (() -> Unit)?,
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
     val name = capitalizeName(person.name)
     val nets = personNets(person)
     if (nets.isEmpty()) {
-        EvCard(padded = true) {
+        EvCard(Modifier.fillMaxWidth(), padded = true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 EvAvatar(person.name, size = AvatarSize.Md)
                 Spacer(Modifier.width(12.dp))
@@ -87,11 +97,15 @@ internal fun PersonHero(
                     )
                 }
             }
+            if (onRecordPayment != null) {
+                Spacer(Modifier.height(14.dp))
+                EvButton("Record payment", onRecordPayment, variant = ButtonVariant.Secondary)
+            }
         }
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        EvCard(padded = true) {
+        EvCard(Modifier.fillMaxWidth(), padded = true) {
             nets.forEachIndexed { i, net ->
                 if (i > 0) Spacer(Modifier.height(16.dp))
                 Text(
@@ -106,11 +120,48 @@ internal fun PersonHero(
                     Spacer(Modifier.height(8.dp))
                     NetStatement(name, net.youOwe, net.youOweSubunits, net.theyOweSubunits, net.currency)
                 }
+                person.extras.filter { it.currency == net.currency }.forEach { ExtraStatement(name, it, onlyExtra(person, it)) }
             }
         }
         EvButton("Settle up", onSettle)
     }
 }
+
+/** Nothing but [extra] is open in its currency, so it is the whole reason for the amount above it. */
+private fun onlyExtra(
+    person: Person,
+    extra: PersonExtra,
+): Boolean = (person.expenses + person.youOweExpenses).none { !it.isExtra && it.currency == extra.currency }
+
+@Composable
+private fun ExtraStatement(
+    name: String,
+    extra: PersonExtra,
+    isWholeAmount: Boolean,
+) {
+    val c = EvenlyTheme.colors
+    val t = EvenlyTheme.text
+
+    fun money(subunits: Long) = moneySubunits(subunits, extra.currency)
+    Spacer(Modifier.height(8.dp))
+    if (!isWholeAmount) {
+        val who = if (extra.fromViewer) "you" else name
+        Text("Includes ${money(extra.leftSubunits)} $who paid extra.", style = t.caption.copy(color = c.ink2))
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        StatementLine(paidExtraLabel(name, extra.fromViewer), money(extra.paidSubunits), c.ink)
+        val used = extra.usedOn
+        if (used.size > MAX_USED_ON) {
+            StatementLine("Used on ${used.size} expenses", "− " + money(used.sumOf { it.coveredSubunits }), c.ink2)
+        } else {
+            used.forEach { StatementLine("Used on ${it.title}", "− " + money(it.coveredSubunits), c.ink2) }
+        }
+        Text(subtractedNextTime(name, extra.fromViewer), style = t.caption.copy(color = c.ink3))
+    }
+}
+
+private const val MAX_USED_ON = 3
 
 /** The two sides, larger first, the smaller one marked as coming off it. */
 @Composable

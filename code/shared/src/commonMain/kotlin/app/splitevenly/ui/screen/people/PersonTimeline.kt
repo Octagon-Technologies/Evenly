@@ -20,6 +20,7 @@ import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.moneySubunits
 import app.splitevenly.ui.screen.settle.PaymentUi
+import app.splitevenly.ui.screen.settle.extraNote
 import app.splitevenly.ui.theme.EvenlyTheme
 
 /** One row of a person's timeline: an expense between the two of you, or a payment that cleared some. */
@@ -49,7 +50,11 @@ fun personTimeline(
     payments: List<PaymentUi> = emptyList(),
 ): Map<String, List<TimelineRow>> =
     (payments.map { TimelineRow.Payment(it) } + expenses.map { TimelineRow.Expense(it) })
-        .sortedWith(compareByDescending<TimelineRow> { it.day.take(10) }.thenBy { it is TimelineRow.Expense }.thenBy { it.key })
+        .sortedWith(
+            compareByDescending<TimelineRow> { it.day.take(10) }.thenBy { it is TimelineRow.Expense }
+                .thenByDescending { (it as? TimelineRow.Payment)?.payment?.settledAt ?: 0L }
+                .thenBy { it.key },
+        )
         .groupBy { monthLabel(it.day) }
 
 @Composable
@@ -91,9 +96,18 @@ internal fun TimelineExpenseRow(
                     } else {
                         e.groupName
                     }
-                val direction = if (e.paid) "Paid" else owesLabel(name, e.youOwe)
+                val whose = if (e.youOwe) "your" else "$name's"
+                val covered = moneySubunits(e.coveredSubunits, e.currency)
+                val direction =
+                    when {
+                        !e.paid -> owesLabel(name, e.youOwe)
+                        e.coveredSubunits == 0L -> "Paid"
+                        e.coveredSubunits == e.amountSubunits -> "Paid from $whose extra"
+                        else -> "Paid, $covered from $whose extra"
+                    }
+                val partly = if (!e.paid && e.coveredSubunits > 0L) "$covered paid from $whose extra" else null
                 Text(
-                    listOfNotNull(direction, where, e.alias?.let { "as ${capitalizeName(it)}" }).joinToString(" · "),
+                    listOfNotNull(direction, partly, where, e.alias?.let { "as ${capitalizeName(it)}" }).joinToString(" · "),
                     style = t.caption.copy(color = c.ink3),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -128,7 +142,7 @@ internal fun TimelinePaymentRow(
             Column(Modifier.weight(1f)) {
                 Text(p.title, style = t.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    listOfNotNull("Payment", p.app).joinToString(" · "),
+                    listOfNotNull(p.extraNote(p.currency) ?: "Payment", p.app).joinToString(" · "),
                     style = t.caption.copy(color = c.ink3),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

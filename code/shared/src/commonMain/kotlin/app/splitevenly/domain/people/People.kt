@@ -259,6 +259,16 @@ fun buildPeople(
                 it.toExpense(norm, youOwe, nameOf).copy(amountSubunits = it.owedSubunits, paid = true)
             }.sortedWith(NEWEST_EXPENSE_FIRST)
 
+    /** A one-time split never gets another expense to use the money on, so any real group comes first. */
+    fun extraHome(
+        ids: Set<String>,
+        key: String,
+    ): ExtraHome? =
+        moneyLines
+            .filter { !it.isExtra && (inDirection(it, ids, toViewer = true) || inDirection(it, ids, toViewer = false)) }
+            .maxWithOrNull(compareBy<PeopleLine> { !it.isQuick }.thenBy { it.expenseDate }.thenBy { it.expenseId })
+            ?.let { l -> ExtraHome(l.groupId, ids.firstOrNull { l.groupId in groupsOf[it].orEmpty() } ?: key, l.currency) }
+
     val paymentsInScope =
         payments
             .filter {
@@ -307,6 +317,7 @@ fun buildPeople(
             youOweGroups = youOweGroups,
             youOweExpenses = directionExpenses(ids, norm, toViewer = false),
             paidExpenses = paidExpenses(ids, norm),
+            extraHome = extraHome(ids, key),
             lastPayment = foldLinked(me, ids.flatMap { paymentsInScope[it].orEmpty() }).maxByOrNull { it.settledAt },
         )
     }
@@ -374,6 +385,8 @@ private fun PeopleLine.toExpense(
         amountSubunits = remainingSubunits,
         alias = nameOf[if (youOwe) creditorUserId else debtorUserId]?.takeIf { n -> normalizeName(n) != norm },
         youOwe = youOwe,
+        isExtra = isExtra,
+        coveredSubunits = coveredSubunits,
     )
 
 private fun sharesGroup(

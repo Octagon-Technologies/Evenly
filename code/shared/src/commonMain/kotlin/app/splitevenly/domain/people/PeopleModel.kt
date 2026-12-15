@@ -27,6 +27,10 @@ data class PeopleLine(
     val remainingSubunits: Long,
     /** The share before any payment: what a paid-back line shows, since its remaining is 0. */
     val owedSubunits: Long = remainingSubunits,
+    /** Extra money nobody has used yet, owed back by [debtorUserId], rather than a share of an expense. */
+    val isExtra: Boolean = false,
+    /** The part of the share that extra money paid. */
+    val coveredSubunits: Long = 0L,
 )
 
 /** One live payment the viewer made or received. */
@@ -97,7 +101,30 @@ data class PersonExpense(
     val youOwe: Boolean = false,
     /** Fully paid back. [amountSubunits] is then what was owed. */
     val paid: Boolean = false,
+    /** Extra money to pay back, not an expense: there is no bill to open. */
+    val isExtra: Boolean = false,
+    /** How much of it extra money paid. */
+    val coveredSubunits: Long = 0L,
 )
+
+/** Where money paid ahead goes: the group the two last shared an expense in. */
+data class ExtraHome(
+    val groupId: String,
+    val memberUserId: String,
+    val currency: String,
+)
+
+/** Extra money between the viewer and a person in one currency, while some of it is still unused. */
+data class PersonExtra(
+    val currency: String,
+    /** The viewer paid it. */
+    val fromViewer: Boolean,
+    val leftSubunits: Long,
+    /** Open and paid expenses it went to, newest first. */
+    val usedOn: List<PersonExpense>,
+) {
+    val paidSubunits: Long get() = leftSubunits + usedOn.sumOf { it.coveredSubunits }
+}
 
 /** A name in one group, for the "Same name elsewhere" card and the Link other names pool. */
 data class LinkCandidate(
@@ -140,7 +167,17 @@ data class Person(
     val paidExpenses: List<PersonExpense> = emptyList(),
     /** The newest payment between the two in scope. */
     val lastPayment: PeoplePayment? = null,
+    /** Null when the two have never shared an expense in scope, so there is nowhere to record paying ahead. */
+    val extraHome: ExtraHome? = null,
 ) {
+    val extras: List<PersonExtra> =
+        (expenses + youOweExpenses).filter { it.isExtra }.groupBy { it.currency to !it.youOwe }.map { (key, left) ->
+            val (currency, fromViewer) = key
+            // Whoever paid ahead is the one whose own shares it covers.
+            val used = (expenses + youOweExpenses + paidExpenses).filter { it.coveredSubunits > 0 && it.currency == currency && it.youOwe == fromViewer }
+            PersonExtra(currency, fromViewer, left.sumOf { it.amountSubunits }, used.sortedByDescending { it.expenseDate })
+        }
+
     /** Open expenses both ways that cancel to nothing: even, but not paid. */
     val isEven: Boolean get() = !owesYou && !youOweThem && (expenses.isNotEmpty() || youOweExpenses.isNotEmpty())
 

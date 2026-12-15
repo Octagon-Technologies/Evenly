@@ -20,6 +20,7 @@ import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.people.GroupLabel
 import app.splitevenly.domain.people.PeopleScope
 import app.splitevenly.domain.people.PeopleSummary
+import app.splitevenly.domain.people.Person
 import app.splitevenly.domain.people.PersonExpense
 import app.splitevenly.domain.people.ScopeOption
 import app.splitevenly.domain.people.capitalizeName
@@ -30,13 +31,13 @@ import app.splitevenly.domain.people.peopleScopeOf
 import app.splitevenly.domain.people.sameNameCards
 import app.splitevenly.domain.repository.PeopleRepository
 import app.splitevenly.domain.repository.ProfileRepository
+import app.splitevenly.domain.settlement.NetPayment
 import app.splitevenly.ui.screen.people.InGroupBalances
 import app.splitevenly.ui.screen.people.KnownPersonUi
 import app.splitevenly.ui.screen.people.LinkNamesScreen
 import app.splitevenly.ui.screen.people.PaymentsScreen
 import app.splitevenly.ui.screen.people.PeopleListScreen
 import app.splitevenly.ui.screen.people.PersonScreen
-import app.splitevenly.ui.screen.people.RecordPaymentSheet
 import app.splitevenly.ui.screen.people.knownPeopleFor
 import app.splitevenly.ui.screen.people.personNets
 import app.splitevenly.ui.theme.EvenlyTheme
@@ -217,6 +218,8 @@ fun PersonRoute(
                 is PeopleScope.Group -> s.groupId in person?.groupIds.orEmpty()
             }
         }
+    // Nothing is owed, so this is money paid ahead; frozen at open like the Settle sheet.
+    var payingAhead by remember { mutableStateOf<Person?>(null) }
     val ids = person?.memberIds.orEmpty()
     val payments =
         rememberViewerPayments(
@@ -250,6 +253,7 @@ fun PersonRoute(
             },
             onLinkOtherNames = onLinkOtherNames,
             onOpenExpense = onOpenExpense,
+            onRecordPayment = person?.takeIf { it.extraHome != null }?.let { p -> { payingAhead = p } },
             payments = payments.list,
             previewPayment = payments.preview,
             onSavePayment = payments.save,
@@ -257,6 +261,18 @@ fun PersonRoute(
             onAddProof = payments.addProof,
             onRemoveProof = payments.removeProof,
         )
+        payingAhead?.let { p ->
+            val nothing = remember { NetPayment(emptyList()) }
+            PersonPaymentSheet(
+                person = p,
+                currency = p.extraHome?.currency ?: "USD",
+                ticked = nothing,
+                all = nothing,
+                viewerPays = true,
+                onDismiss = { payingAhead = null },
+                onSaved = { payingAhead = null },
+            )
+        }
     }
 }
 

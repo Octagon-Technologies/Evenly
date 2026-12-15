@@ -132,7 +132,7 @@ class PaymentEditRepositoryTest {
         }
 
     @Test
-    fun totalEdit_aboveWhatIsOwed_isRefusedAndKeepsTheOriginal() =
+    fun totalEdit_aboveWhatIsOwed_becomesExtra_andComesOffFirst() =
         runTest {
             bill("Groceries", "2026-11-12", 900)
             bill("Internet", "2026-11-15", 600)
@@ -140,12 +140,16 @@ class PaymentEditRepositoryTest {
 
             val preview = settlements.previewSettlementEdit(paid.id, 1600)
             assertTrue(preview is AppResult.Ok)
-            assertEquals(PaymentEditRefusal.AboveCeiling, preview.value.refusal)
-            assertEquals(1500, preview.value.ceilingSubunits)
+            assertNull(preview.value.refusal)
+            assertEquals(100, preview.value.extraSubunits)
 
-            val r = settlements.editSettlement(paid.id, 1600, actor = alice)
-            assertTrue(r is AppResult.Err)
-            assertEquals(listOf(paid.id.value), liveSettlements().map { it.id })
+            val more = settlements.editSettlement(paid.id, 1600, actor = alice)
+            assertTrue(more is AppResult.Ok)
+            assertEquals(100, more.value.extraSubunits)
+            val less = settlements.editSettlement(more.value.id, 1500, actor = alice)
+            assertTrue(less is AppResult.Ok)
+            assertEquals(0, less.value.extraSubunits)
+            assertEquals(1500, liveSettlements().single().paymentAmountSubunits)
         }
 
     @Test
@@ -387,15 +391,14 @@ class PaymentEditRepositoryTest {
         }
 
     @Test
-    fun linkedEdit_ceilingIsInCash_andRefusalChangesNothing() =
+    fun linkedEdit_aboveWhatIsOwed_becomesExtraOnTheCashSide() =
         runTest {
             val (_, _, rows) = netPayment()
             val over = settlements.previewSettlementEdit(rows.last().id, 901, actor = alice)
             assertTrue(over is AppResult.Ok)
-            assertEquals(PaymentEditRefusal.AboveCeiling, over.value.refusal)
-            assertEquals(900, over.value.ceilingSubunits)
-            assertTrue(settlements.editSettlement(rows.last().id, 901, actor = alice) is AppResult.Err)
-            assertEquals(rows.map { it.id.value }.toSet(), liveSettlements().map { it.id }.toSet())
+            assertEquals(1, over.value.extraSubunits)
+            assertTrue(settlements.editSettlement(rows.last().id, 901, actor = alice) is AppResult.Ok)
+            assertEquals(1, liveSettlements().sumOf { it.extraSubunits })
         }
 
     @Test

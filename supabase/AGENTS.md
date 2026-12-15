@@ -246,6 +246,13 @@ Same shape as the bill-scoped guest RPCs below: all **service-role only**, all t
   as the ceiling. `edit_web_payment` refuses to re-amount a linked row (`LINKED`); 0 takes back every row.
   Apply `rollouts/20261215_payment_links.sql` after all `20261213_*` files and before any build that sends
   the column. Proof: `supabase/tests/payment_links.sql`.
+- **`settlements.extra_subunits`** (money paid beyond what was owed, `docs/features/overpayments.md`): allocations
+  plus extra equal the payment, checked in `save_payment`, so a payment can have no allocations at all.
+  `_group_ledger(group)` is the SQL twin of `spreadExtra`, and the only place the server works out what is still
+  owed. Never subtract allocations from a share yourself: a bill that extra money paid for would read as open.
+  Apply `rollouts/20261215_extra_money.sql` after `20261215_payment_links.sql` and before any build that sends
+  the column. Its rollback keeps `save_payment`, because the older one writes null into the new column.
+  The web can pay extra back but not pay ahead. Proof: `supabase/tests/extra_money.sql`.
 - **`create_web_expense`** writes EVEN/EXACT/PERCENT shares (PERCENT stores `share_percentage` and splits like Kotlin's `splitOwed`; EVEN through `_web_even_split`, which matches Kotlin's
   `allocate`: leftover pennies to the lowest ids in `collate "C"` order). ITEMIZED writes lines and
   `bill_participants` and **no shares**: the app re-derives an itemized bill's shares on every pull. A scanned

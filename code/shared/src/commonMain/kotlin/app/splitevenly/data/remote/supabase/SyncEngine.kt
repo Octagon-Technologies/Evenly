@@ -848,7 +848,7 @@ class SyncEngine(
                 failedChains += chain
                 val allocations = db.settlementDao().allocationsForSettlement(payment.id)
                 if (payment.deletedAt == null && (payment.id !in known || dirtyCredits.containsKey(payment.id))) {
-                    check(allocations.isNotEmpty()) { "Payment missing allocations" }
+                    check(allocations.isNotEmpty() || payment.extraSubunits > 0L) { "Payment missing allocations" }
                     client.postgrest.rpc("save_payment", PaymentParams(payment, allocations))
                     credits.markSynced(states, allocations)
                 } else {

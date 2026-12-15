@@ -109,4 +109,32 @@ class NetPaymentTest {
             assertEquals(if (net.viewerPays) net.theyOweSubunits else net.youOweSubunits, paidByOther, "run $run")
         }
     }
+
+    @Test
+    fun cashAboveTheNetIsPaidAhead() {
+        val legs = cynthia.legs(oldestFirst(5000, cynthia.targets), extraSubunits = 8000, extraGroupId = "lisbon")
+        assertEquals(NetLeg("lisbon", true, 18000, listOf("groceries", "hotel"), 8000), legs.single { it.viewerPays })
+    }
+
+    @Test
+    fun payingAheadInAnotherGroupIsItsOwnLeg() {
+        val legs = cynthia.legs(oldestFirst(5000, cynthia.targets), extraSubunits = 8000, extraGroupId = "flat")
+        assertEquals(NetLeg("flat", true, 8000, emptyList(), 8000), legs.last())
+    }
+
+    @Test
+    fun payingAheadWithNothingOwedIsOnePlainPayment() {
+        val legs = NetPayment(emptyList()).legs(emptyMap(), 10000, "lisbon", extraFromViewer = true)
+        assertEquals(listOf(NetLeg("lisbon", true, 10000, emptyList(), 10000)), legs)
+    }
+
+    /** Cynthia owes $30 for a bill and $80 the viewer paid ahead: her cash clears the bill first. */
+    @Test
+    fun payingExtraBackHasNoBillUnderIt() {
+        val extra = theirs("extra-1", 8000).copy(isExtra = true)
+        val net = NetPayment(listOf(theirs("dinner", 3000), extra))
+        assertEquals(NetLeg("lisbon", false, 11000, listOf("dinner"), 8000), net.pay(11000).single())
+        assertEquals(NetLeg("lisbon", false, 2000, listOf("dinner"), 0), net.pay(2000).single())
+        assertEquals(NetLeg("lisbon", false, 8000, emptyList(), 8000), NetPayment(listOf(extra)).pay(8000).single())
+    }
 }

@@ -11,6 +11,8 @@ data class NetLine(
     /** The viewer owes this one; false when the person owes the viewer. */
     val youOwe: Boolean,
     val amountSubunits: Long,
+    /** Extra money waiting to be paid back, not an expense; [expenseId] is then only a key. */
+    val isExtra: Boolean = false,
 )
 
 /** One settlement to write: money in one direction, in one group, confined to [expenseIds]. */
@@ -20,7 +22,35 @@ data class NetLeg(
     val viewerPays: Boolean,
     val amountSubunits: Long,
     val expenseIds: List<String>,
+    /** The part of [amountSubunits] that goes to no bill: paid ahead, or paying someone's extra back. */
+    val extraSubunits: Long = 0,
 )
+
+/**
+ * How a typed amount is recorded on a person or group settle, where paying more than is owed is allowed.
+ *
+ * Up to what is ticked it pays the ticked lines. Above that it pays everything open, oldest first, and only what
+ * is past all of it is paid ahead.
+ */
+class CashPlan(
+    ticked: NetPayment,
+    all: NetPayment,
+    viewerPays: Boolean,
+    val paidSubunits: Long,
+) {
+    private val everything = all.viewerPays == viewerPays && all.netSubunits > 0
+
+    /** The payer is paying other lines than the ones they ticked, because the amount is past those. */
+    val beyondTicked: Boolean = paidSubunits > ticked.netSubunits && all.lines.size > ticked.lines.size
+
+    val net: NetPayment = if (beyondTicked && everything) all else ticked
+
+    /** Paid ahead: more than [net] needs. */
+    val extraSubunits: Long = (paidSubunits - net.netSubunits).coerceAtLeast(0L)
+
+    /** What the other person owes the payer afterwards, when anything. */
+    val owedBackSubunits: Long = (paidSubunits - if (everything || all.netSubunits == 0L) all.netSubunits else -all.netSubunits).coerceAtLeast(0L)
+}
 
 /**
  * What settling [lines] comes to (D-02): the smaller side cancels out in full, and only the difference is
@@ -48,7 +78,16 @@ class NetPayment(
     ) {
         val amount = lines.sumOf { it.amountSubunits }
         val oldestDate = lines.minOf { it.expenseDate }
-        val expenseIds = lines.map { it.expenseId }
+        private val bills = lines.filterNot { it.isExtra }
+
+        /** Bills first; whatever is left pays extra money back, which takes a payment with nothing under it. */
+        fun leg(
+            viewerPays: Boolean,
+            amountSubunits: Long,
+        ): NetLeg {
+            val extra = (amountSubunits - bills.sumOf { it.amountSubunits }).coerceAtLeast(0L)
+            return NetLeg(groupId, viewerPays, amountSubunits, if (extra == amountSubunits) emptyList() else bills.map { it.expenseId }, extra)
+        }
     }
 
     private fun sides(youOwe: Boolean): List<Side> =
@@ -85,11 +124,27 @@ class NetPayment(
     /**
      * The settlements for paying [cash] (group id to amount, within [targets]). The smaller side is always
      * cleared in full, however small the cash is.
+     *
+     * Cash above [netSubunits] goes in [extraSubunits]: it is recorded as paid ahead in [extraGroupId], by the
+     * viewer when [extraFromViewer], on that group's own leg when it has one.
      */
-    fun legs(cash: Map<String, Long>): List<NetLeg> =
-        smaller.map { NetLeg(it.groupId, !viewerPays, it.amount, it.expenseIds) } +
-            larger.mapNotNull { side ->
-                val amount = cancelled.getValue(side.groupId) + (cash[side.groupId] ?: 0L).coerceAtLeast(0L)
-                if (amount > 0) NetLeg(side.groupId, viewerPays, amount, side.expenseIds) else null
-            }
+    fun legs(
+        cash: Map<String, Long>,
+        extraSubunits: Long = 0L,
+        extraGroupId: String? = null,
+        extraFromViewer: Boolean = viewerPays,
+    ): List<NetLeg> {
+        val legs =
+            smaller.map { it.leg(!viewerPays, it.amount) } +
+                larger.mapNotNull { side ->
+                    val amount = cancelled.getValue(side.groupId) + (cash[side.groupId] ?: 0L).coerceAtLeast(0L)
+                    if (amount > 0) side.leg(viewerPays, amount) else null
+                }
+        if (extraSubunits <= 0L || extraGroupId == null) return legs
+        val at = legs.indexOfFirst { it.groupId == extraGroupId && it.viewerPays == extraFromViewer }
+        if (at < 0) return legs + NetLeg(extraGroupId, extraFromViewer, extraSubunits, emptyList(), extraSubunits)
+        return legs.mapIndexed { i, leg ->
+            if (i != at) leg else leg.copy(amountSubunits = leg.amountSubunits + extraSubunits, extraSubunits = leg.extraSubunits + extraSubunits)
+        }
+    }
 }
