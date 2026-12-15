@@ -210,6 +210,13 @@ Do not reintroduce a stored remaining or a stored SETTLED status; that is the st
 removes. A payment scopes three ways in `NewSettlement`: `expenseId` (one expense), `expenseIds` (a chosen
 subset), or neither (all outstanding to that creditor). Allocation runs oldest-first *within* the chosen set.
 
+**A netted payment is several `settlements` rows sharing `link_id`, and is always handled whole.**
+`PeopleRepository.recordPayment` sets it when it writes more than one row. `voidSettlement` takes every row
+back and `editSettlement` takes the new *cash* amount: only the cash-direction rows move, the cancel-out
+stays. A single-bill edit is refused (`PaymentEditRefusal.Linked`). To list payments, fold rows with
+`recordedPayments`; a raw `observeSettlements` list shows one payment twice. Never write `link_id` after insert:
+the server ignores it.
+
 ## Itemized bills: shares are a derived materialization
 
 An itemized expense (`split_mode = "ITEMIZED"`) keeps line items in the synced `expense_items` table and

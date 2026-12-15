@@ -3,6 +3,7 @@ package app.splitevenly.domain.people
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
+import kotlin.math.abs
 
 /** Case and spacing never make two names different. */
 fun normalizeName(name: String): String =
@@ -306,7 +307,7 @@ fun buildPeople(
             youOweGroups = youOweGroups,
             youOweExpenses = directionExpenses(ids, norm, toViewer = false),
             paidExpenses = paidExpenses(ids, norm),
-            lastPayment = ids.flatMap { paymentsInScope[it].orEmpty() }.maxByOrNull { it.settledAt },
+            lastPayment = foldLinked(me, ids.flatMap { paymentsInScope[it].orEmpty() }).maxByOrNull { it.settledAt },
         )
     }
 
@@ -326,6 +327,21 @@ fun buildPeople(
     val cutoff = today?.minus(DatePeriod(days = RECENTLY_SETTLED_DAYS))?.toString()
     val earlier = if (cutoff == null) emptyList() else settled.filter { it.lastActiveDay() < cutoff }
     return PeopleSummary(owing, settled, people.sortedBy { it.name.lowercase() }, youOwe, scope, earlier)
+}
+
+/** Each netted payment as one entry holding the cash that changed hands, not the larger row it was written as. */
+private fun foldLinked(
+    me: String,
+    payments: List<PeoplePayment>,
+): List<PeoplePayment> {
+    val (linked, plain) = payments.partition { it.linkId != null }
+    return plain +
+        linked.groupBy { it.linkId }.values.map { rows ->
+            val net = rows.sumOf { if (it.fromUserId == me) it.amountSubunits else -it.amountSubunits }
+            val cashRows = rows.filter { (it.fromUserId == me) == (net > 0) }.ifEmpty { rows }
+            val main = cashRows.maxBy { it.amountSubunits }
+            if (net == 0L) main else main.copy(amountSubunits = abs(net))
+        }
 }
 
 /**

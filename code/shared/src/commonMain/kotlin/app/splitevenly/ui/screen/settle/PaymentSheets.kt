@@ -79,6 +79,14 @@ data class PaymentUi(
     val proofFailed: Boolean = false,
     /** The payment's own currency, for a list that spans groups; blank means the list's currency. */
     val currency: String = "",
+    /** One row of a netted payment: it can't be changed on its own from a bill's screen. */
+    val linked: Boolean = false,
+    /** Replaces [title] when no cash moved in this filter ("Cancelled out with Lisbon"). */
+    val titleOverride: String? = null,
+    /** "$20.00 cancelled out with Flat bills". */
+    val cancelNote: String? = null,
+    /** The whole payment, when this row only shows one group's part of it. The sheets always act on this. */
+    val whole: PaymentUi? = null,
 ) {
     val hasProof: Boolean get() = proofUrl != null || proofUploadingModel != null
 
@@ -88,6 +96,7 @@ data class PaymentUi(
     val title: String
         get() =
             when {
+                titleOverride != null -> titleOverride
                 byMe -> "You paid ${payeeName.ifBlank { "them" }}"
                 toMe -> "$payerName paid you"
                 payeeName.isNotBlank() -> "$payerName paid $payeeName"
@@ -154,6 +163,7 @@ fun PaymentActionSheet(
                     if (payment.dateTimeLabel.isNotBlank()) Text(payment.dateTimeLabel, color = c.ink2, fontSize = 13.sp)
                     if (payment.recordedBy.isNotBlank()) Text("recorded by ${payment.recordedBy}", color = c.ink3, fontSize = 13.sp)
                 }
+                payment.cancelNote?.let { Text(it, color = c.ink2, fontSize = 13.sp) }
             }
             PaymentProofRow(payment, onOpen = onOpenProof, onAdd = onAddProof)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -345,7 +355,7 @@ fun PaymentListSection(
                     Modifier
                         .fillMaxWidth()
                         .then(if (i > 0) Modifier.topHairline(c.border) else Modifier)
-                        .then(if (p.canEdit) Modifier.clickable { onOpen(p) } else Modifier)
+                        .then(if (p.canEdit) Modifier.clickable { onOpen(p.whole ?: p) } else Modifier)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -353,8 +363,8 @@ fun PaymentListSection(
                     PaymentProofThumb(
                         url = p.proofUrl,
                         uploadingModel = p.proofUploadingModel,
-                        onOpen = { onOpenProof(p) },
-                        onAdd = if (p.canEdit) ({ onAddProof(p) }) else null,
+                        onOpen = { onOpenProof(p.whole ?: p) },
+                        onAdd = if (p.canEdit) ({ onAddProof(p.whole ?: p) }) else null,
                     )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(p.title, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -365,6 +375,7 @@ fun PaymentListSection(
                                 if (p.billCount > 1) "${p.billCount} bills" else null,
                             ).joinToString(" · ")
                         if (sub.isNotEmpty()) Text(sub, color = c.ink2, fontSize = 12.sp)
+                        p.cancelNote?.let { Text(it, color = c.ink2, fontSize = 12.sp) }
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(

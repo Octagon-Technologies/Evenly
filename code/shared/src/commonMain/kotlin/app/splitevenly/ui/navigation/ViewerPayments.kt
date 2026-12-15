@@ -11,7 +11,10 @@ import app.splitevenly.core.id.SettlementId
 import app.splitevenly.core.id.UserId
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.repository.SettlementRepository
+import app.splitevenly.domain.settlement.RecordedPayment
+import app.splitevenly.domain.settlement.ScopedPayment
 import app.splitevenly.domain.settlement.SettlementRecord
+import app.splitevenly.domain.settlement.recordedPayments
 import app.splitevenly.ui.screen.settle.PaymentPreviewUi
 import app.splitevenly.ui.screen.settle.PaymentUi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,19 +34,23 @@ internal class ViewerPayments(
 )
 
 /**
- * Every live payment in [groupIds] that the viewer made or received and that [include] keeps, newest first,
- * each with the same action sheet and edit sheet as the settle screen. Payments between two other people are
- * never listed (O7): they can't be changed from here, and a list where most rows do nothing reads as broken.
+ * Every live payment the viewer made or received that touched [inScope], newest first, each with the same
+ * action sheet and edit sheet as the settle screen. Payments between two other people are never listed (O7):
+ * they can't be changed from here, and a list where most rows do nothing reads as broken.
  *
- * [groupLabel], when set, is added after the date so a list spanning several groups says where each one is.
+ * A netted payment is several ledger rows and always shows as one ([RecordedPayment]), so [groupIds] must
+ * name every group it could reach, not only the ones in the filter. [withPeople] keeps one person's payments.
+ * [showGroup] adds the group after the date, for a list that spans several.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
 internal fun rememberViewerPayments(
     groupIds: List<String>,
     nameOf: (UserId) -> String,
-    include: (SettlementRecord) -> Boolean = { true },
-    groupLabel: ((String) -> String?)? = null,
+    groupName: (String) -> String? = { null },
+    inScope: (groupId: String) -> Boolean = { true },
+    withPeople: Set<String>? = null,
+    showGroup: Boolean = false,
 ): ViewerPayments {
     val settlements = koinInject<SettlementRepository>()
     val auth = koinInject<AuthSession>()
@@ -69,43 +76,60 @@ internal fun rememberViewerPayments(
     // A screenshot hangs off its group's proofs, so keep one per group.
     val proofsByGroup = ids.associateWith { gid -> key(gid) { rememberPaymentProofs(GroupId(gid), me) } }
     val viewer = me
-    val mine =
-        records
-            .filter { (it.fromUserId == viewer || it.toUserId == viewer) && include(it) }
-            .sortedByDescending { it.settledAt }
-    val groupOf = mine.associate { it.id.value to it.groupId.value }
-    val currencyOf = mine.associate { it.id.value to it.paymentCurrency }
-    val list =
-        mine.map { s ->
-            val base =
-                paymentUi(s, viewer, s.paymentAmountSubunits, covered[s.id]?.size ?: 1) { id ->
-                    if (id == null) {
-                        "Someone"
-                    } else if (id == viewer) {
-                        "You"
-                    } else {
-                        nameOf(id)
-                    }
-                }.copy(currency = s.paymentCurrency)
-            val where = groupLabel?.invoke(s.groupId.value)
-            val ui =
-                if (where ==
-                    null
-                ) {
-                    base
-                } else {
-                    base.copy(dateLabel = listOf(base.dateLabel, where).filter { it.isNotBlank() }.joinToString(" · "))
+    val groupOfChain = records.associate { it.chainId to it.groupId.value }
+
+    fun withProof(
+        ui: PaymentUi,
+        rows: List<SettlementRecord>,
+    ): PaymentUi {
+        val onRow = rows.map { r -> proofsByGroup[r.groupId.value]?.decorate(ui.copy(chainId = r.chainId)) ?: ui }
+        return onRow.firstOrNull { it.hasProof || it.proofFailed } ?: onRow.firstOrNull { it.chainId == ui.chainId } ?: ui
+    }
+
+    fun uiFor(
+        payment: RecordedPayment,
+        scoped: ScopedPayment,
+        shownRows: List<SettlementRecord>,
+    ): PaymentUi {
+        val base =
+            paymentUi(payment.primary, viewer, scoped.amountSubunits, shownRows.sumOf { covered[it.id]?.size ?: 1 }) { id ->
+                when (id) {
+                    null -> "Someone"
+                    viewer -> "You"
+                    else -> nameOf(id)
                 }
-            proofsByGroup[s.groupId.value]?.decorate(ui) ?: ui
-        }
+            }
+        val where = if (showGroup) shownRows.mapNotNull { groupName(it.groupId.value) }.distinct().joinToString(", ") else ""
+        val (title, note) = cancelOutText(scoped, payment.primary.paymentCurrency, groupName)
+        return withProof(
+            base.copy(
+                currency = payment.primary.paymentCurrency,
+                totalSubunits = scoped.amountSubunits,
+                dateLabel = listOf(base.dateLabel, where).filter { it.isNotBlank() }.joinToString(" · "),
+                titleOverride = title,
+                cancelNote = note,
+            ),
+            payment.rows,
+        )
+    }
+    val list =
+        recordedPayments(records, viewer?.value.orEmpty())
+            .filter { p -> withPeople == null || p.rows.any { it.fromUserId.value in withPeople || it.toUserId.value in withPeople } }
+            .mapNotNull { p ->
+                val scoped = p.within(inScope) ?: return@mapNotNull null
+                val here = p.rows.filter { inScope(it.groupId.value) }
+                val ui = uiFor(p, scoped, here)
+                // The sheets act on the whole payment, so they have to say the whole amount.
+                if (here.size == p.rows.size) ui else ui.copy(whole = p.within { true }?.let { uiFor(p, it, p.rows) })
+            }
     return ViewerPayments(
         list = list,
-        preview = { p, amount -> paymentPreview(settlements, p.id, amount, currencyOf[p.id] ?: p.currency, scopeExpenseId = null) },
+        preview = { p, amount -> paymentPreview(settlements, p.id, amount, p.currency, scopeExpenseId = null, viewer = viewer) },
         save = { p, amount -> savePaymentEdit(settlements, p.id, amount, viewer, scopeExpenseId = null) },
         remove = { p -> scope.launch { settlements.voidSettlement(SettlementId(p.id), viewer) } },
-        addProof = { p -> proofsByGroup[groupOf[p.id]]?.let { proofs -> scope.launch { proofs.pickAndAttach(p.chainId) } } },
+        addProof = { p -> proofsByGroup[groupOfChain[p.chainId]]?.let { proofs -> scope.launch { proofs.pickAndAttach(p.chainId) } } },
         removeProof = { p ->
-            val proofs = proofsByGroup[groupOf[p.id]]
+            val proofs = proofsByGroup[groupOfChain[p.chainId]]
             val proofId = p.proofId
             if (proofs != null && proofId != null) scope.launch { proofs.remove(proofId) }
         },

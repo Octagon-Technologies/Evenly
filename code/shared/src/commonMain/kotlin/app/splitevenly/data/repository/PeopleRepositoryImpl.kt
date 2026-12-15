@@ -36,6 +36,7 @@ import app.splitevenly.domain.settlement.NetLeg
 import app.splitevenly.domain.settlement.NewSettlement
 import app.splitevenly.domain.settlement.SettlementRecord
 import app.splitevenly.newId
+import app.splitevenly.newId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -80,6 +81,7 @@ class PeopleRepositoryImpl(
                             amountSubunits = it.amountSubunits,
                             settledAt = it.settledAt,
                             day = localIsoDate(it.settledAt),
+                            linkId = it.linkId,
                         )
                     },
                 today = LocalDate.parse(clock.localToday()),
@@ -195,6 +197,7 @@ class PeopleRepositoryImpl(
         paymentApp: String?,
     ): AppResult<List<SettlementRecord>> {
         // Only the side that moved cash went through the app; the other legs are the cancel-out.
+        val linkId = if (legs.size > 1) newId() else null
         val viewerPaidCash = legs.sumOf { if (it.viewerPays) it.amountSubunits else -it.amountSubunits } > 0
         return db.useWriterConnection { writer ->
             writer.immediateTransaction<AppResult<List<SettlementRecord>>> {
@@ -218,6 +221,7 @@ class PeopleRepositoryImpl(
                                     paymentApp = app,
                                     deepLinkAttempted = app != null,
                                     deepLinkSucceeded = if (app != null) true else null,
+                                    linkId = linkId,
                                 ),
                             )
                         when (result) {

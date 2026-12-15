@@ -39,6 +39,7 @@ data class PeoplePaymentRow(
     @ColumnInfo(name = "currency") val currency: String,
     @ColumnInfo(name = "amount_subunits") val amountSubunits: Long,
     @ColumnInfo(name = "settled_at") val settledAt: Long,
+    @ColumnInfo(name = "link_id") val linkId: String?,
 )
 
 /** When the viewer last paid or was paid in one group, epoch millis. */

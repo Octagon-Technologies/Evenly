@@ -169,6 +169,8 @@ class SettlementRepositoryTest {
             val saved = people.recordPayment(UserId("u1"), person, "USD", net.legs(mapOf("g1" to 3000L)), "VENMO")
 
             assertTrue(saved is AppResult.Ok)
+            assertEquals(1, saved.value.map { it.linkId }.distinct().size, "one payment")
+            assertTrue(saved.value.all { it.linkId != null })
             assertEquals(0L, remaining(hotel.id))
             assertEquals(2000L, remaining(groceries.id))
             assertEquals(0L, remaining(dinner.id))

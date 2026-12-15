@@ -40,6 +40,8 @@ data class PeoplePayment(
     val settledAt: Long,
     /** [settledAt] as the viewer's calendar day, ISO. */
     val day: String,
+    /** Shared by the rows of one netted payment. */
+    val linkId: String? = null,
 )
 
 /** One ACTIVE member of one of the viewer's groups. */

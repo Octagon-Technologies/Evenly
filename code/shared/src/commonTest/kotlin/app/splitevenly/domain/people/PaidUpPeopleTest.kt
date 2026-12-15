@@ -76,6 +76,15 @@ class PaidUpPeopleTest {
     }
 
     @Test
+    fun aNettedPaymentShowsTheCashNotItsLargestRow() {
+        val lines = listOf(line("ann", me, remaining = 0, owed = 2000), line(me, "ann", remaining = 0, owed = 5200))
+        val rows = listOf(payment("ann", me, "2026-12-02", amount = 2000), payment(me, "ann", "2026-12-02", amount = 5200))
+        val ann = people(lines, rows.map { it.copy(linkId = "L") }).settled.single()
+        assertEquals(3200L, ann.lastPayment?.amountSubunits)
+        assertEquals(me, ann.lastPayment?.fromUserId)
+    }
+
+    @Test
     fun openExpensesThatCancelOutAreEvenNotPaid() {
         val ann = people(listOf(line("ann", me, 2000), line(me, "ann", 2000, date = "2026-11-21"))).settled.single()
         assertTrue(ann.isEven)

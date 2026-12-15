@@ -258,6 +258,11 @@ Payments. **Settle** (`SettlePersonScreen`) opens only from the person page, kee
 that page's amount: both directions with ticks, one fixed total, one button. Paying less happens on
 `RecordPaymentSheet`, never by editing the total. Reuse it for a new payments list rather than re-wiring the sheets.
 
+**A netted payment reads as one entry.** The row shows the cash, with "$20.00 cancelled out" under it. In one
+group's filter it names the other group ("$20.00 cancelled out with Flat bills"), and a group with none of the
+cash reads "Cancelled out with Lisbon". When several groups shared the cash the split is unknown, so say "Part
+cancelled out" and no number. Tapping any of these opens the whole payment (`PaymentUi.whole`).
+
 **Receipt scans are unlimited and free.** Every scan entry point goes directly to source selection and
 the OCR request. There is no local allowance, meter, upgrade prompt, or paid fallback. A server 429 is
 still a short abuse-protection cooldown and must be explained as a retry-later state, never as a quota.

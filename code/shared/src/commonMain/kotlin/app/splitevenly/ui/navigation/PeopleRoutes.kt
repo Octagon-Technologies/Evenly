@@ -98,6 +98,8 @@ private fun rememberGroupLabels(): Map<String, GroupLabel> {
     return labels
 }
 
+private fun GroupLabel.paymentLabel(): String = if (isQuick) "One-time" else name
+
 /** Whether a payment in [groupId] belongs to [scope]. */
 private fun inScope(
     scope: PeopleScope,
@@ -150,9 +152,11 @@ fun PeopleTabRoute(
     val labels = rememberGroupLabels()
     val names = remember(summary) { namesOf(summary) }
     val payments =
-        rememberViewerPayments(labels.keys.toList(), nameOf = { names[it.value] ?: "Someone" }, include = {
-            inScope(peopleScope, it.groupId.value, labels)
-        })
+        rememberViewerPayments(
+            labels.keys.toList(),
+            nameOf = { names[it.value] ?: "Someone" },
+            inScope = { inScope(peopleScope, it, labels) },
+        )
     // Cards answered on this screen leave at once, before the link rows round-trip through Room.
     val answered = remember { mutableStateListOf<String>() }
     val cards =
@@ -218,7 +222,9 @@ fun PersonRoute(
         rememberViewerPayments(
             person?.groupIds.orEmpty().toList(),
             nameOf = { person?.name ?: "Someone" },
-            include = { (it.fromUserId.value in ids || it.toUserId.value in ids) && inScope(peopleScope, it.groupId.value, labels) },
+            groupName = { labels[it]?.paymentLabel() },
+            inScope = { inScope(peopleScope, it, labels) },
+            withPeople = ids,
         )
     Box(Modifier.fillMaxSize()) {
         PersonScreen(
@@ -335,14 +341,10 @@ fun PaymentsRoute(
         rememberViewerPayments(
             labels.keys.toList(),
             nameOf = { names[it.value] ?: "Someone" },
-            include = { inScope(peopleScope, it.groupId.value, labels) },
+            groupName = { labels[it]?.paymentLabel() },
+            inScope = { inScope(peopleScope, it, labels) },
             // On All groups each row says where it was; filtered, the bar already does.
-            groupLabel =
-                if (peopleScope == PeopleScope.All) {
-                    { gid -> labels[gid]?.let { if (it.isQuick) "One-time" else it.name } }
-                } else {
-                    null
-                },
+            showGroup = peopleScope == PeopleScope.All,
         )
     PaymentsScreen(
         payments = payments.list,

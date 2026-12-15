@@ -124,4 +124,5 @@ internal fun SettlementEntity.toDomain(): SettlementRecord =
         paymentApp = paymentApp,
         createdBy = UserId(createdBy),
         originalSettlementId = originalSettlementId?.let { SettlementId(it) },
+        linkId = linkId,
     )

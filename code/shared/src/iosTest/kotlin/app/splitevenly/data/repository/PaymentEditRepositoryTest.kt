@@ -327,4 +327,95 @@ class PaymentEditRepositoryTest {
             assertEquals("MPESA", moved.value.paymentApp)
             assertEquals(listOf(moved.value.id.value), liveSettlements().map { it.id })
         }
+
+    // --- Netted payments: several linked rows, one payment -------------------------------------
+
+    /** Alice owes Bob $9 + $6 in g1; Bob owes Alice $4 there and $2 in g2. Alice pays the $9 difference. */
+    private suspend fun netPayment(): Triple<Expense, Expense, List<SettlementRecord>> {
+        val groceries = bill("Groceries", "2026-11-12", 900)
+        val internet = bill("Internet", "2026-11-15", 600)
+        suspend fun bobOwes(
+            group: String,
+            amount: Long,
+        ) {
+            val r =
+                expenses.addExpense(
+                    NewExpense(
+                        groupId = GroupId(group),
+                        title = "Taxi",
+                        amountSubunits = amount,
+                        currency = "USD",
+                        expenseDate = "2026-11-10",
+                        payerUserId = alice,
+                        splitMode = "EXACT",
+                        createdBy = alice,
+                        shares = listOf(NewShare(bob, amount)),
+                    ),
+                )
+            assertTrue(r is AppResult.Ok)
+        }
+        bobOwes("g1", 400)
+        bobOwes("g2", 200)
+        val rows =
+            listOf(Triple("g1", bob, 400L), Triple("g2", bob, 200L), Triple("g1", alice, 1500L)).map { (g, from, amount) ->
+                val r =
+                    settlements.applySettlement(
+                        NewSettlement(GroupId(g), from, if (from == alice) bob else alice, "USD", amount, createdBy = alice, linkId = "L"),
+                    )
+                assertTrue(r is AppResult.Ok)
+                r.value
+            }
+        return Triple(groceries, internet, rows)
+    }
+
+    @Test
+    fun linkedEdit_takesTheCash_andLeavesTheCancelOutAlone() =
+        runTest {
+            val (groceries, internet, rows) = netPayment()
+            // Any row names the payment, whichever side it is on.
+            val preview = settlements.previewSettlementEdit(rows.first().id, 500, actor = bob)
+            assertTrue(preview is AppResult.Ok)
+            assertEquals(900, preview.value.oldTotalSubunits)
+            assertEquals(500, preview.value.newTotalSubunits)
+
+            val r = settlements.editSettlement(rows.first().id, 500, actor = bob)
+            assertTrue(r is AppResult.Ok)
+            assertEquals("L", r.value.linkId)
+            assertEquals(900, paidOn(groceries))
+            assertEquals(200, paidOn(internet), "the cut comes off the newest bill")
+            assertEquals(listOf(200L, 400L, 1100L), liveSettlements().map { it.paymentAmountSubunits }.sorted())
+        }
+
+    @Test
+    fun linkedEdit_ceilingIsInCash_andRefusalChangesNothing() =
+        runTest {
+            val (_, _, rows) = netPayment()
+            val over = settlements.previewSettlementEdit(rows.last().id, 901, actor = alice)
+            assertTrue(over is AppResult.Ok)
+            assertEquals(PaymentEditRefusal.AboveCeiling, over.value.refusal)
+            assertEquals(900, over.value.ceilingSubunits)
+            assertTrue(settlements.editSettlement(rows.last().id, 901, actor = alice) is AppResult.Err)
+            assertEquals(rows.map { it.id.value }.toSet(), liveSettlements().map { it.id }.toSet())
+        }
+
+    @Test
+    fun linkedEdit_fromOneBill_isRefused() =
+        runTest {
+            val (groceries, _, rows) = netPayment()
+            val p = settlements.previewSettlementEdit(rows.last().id, 100, scopeExpenseId = groceries.id)
+            assertTrue(p is AppResult.Ok)
+            assertEquals(PaymentEditRefusal.Linked, p.value.refusal)
+            assertTrue(settlements.editSettlement(rows.last().id, 100, actor = alice, scopeExpenseId = groceries.id) is AppResult.Err)
+        }
+
+    @Test
+    fun linkedVoid_undoesEveryRow_andOnlyForAParty() =
+        runTest {
+            val (groceries, internet, rows) = netPayment()
+            assertTrue(settlements.voidSettlement(rows[1].id, actor = steve) is AppResult.Err)
+            assertEquals(3, liveSettlements().size)
+            assertTrue(settlements.voidSettlement(rows[1].id, actor = alice) is AppResult.Ok)
+            assertTrue(liveSettlements().isEmpty())
+            assertEquals(0, paidOn(groceries) + paidOn(internet))
+        }
 }

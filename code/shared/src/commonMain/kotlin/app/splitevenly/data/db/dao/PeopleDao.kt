@@ -80,7 +80,8 @@ interface PeopleDao {
     @Query(
         """
         SELECT st.group_id AS group_id, st.from_user_id AS from_user_id, st.to_user_id AS to_user_id,
-               st.payment_currency AS currency, st.payment_amount_subunits AS amount_subunits, st.settled_at AS settled_at
+               st.payment_currency AS currency, st.payment_amount_subunits AS amount_subunits, st.settled_at AS settled_at,
+               st.link_id AS link_id
         FROM settlements st
         INNER JOIN groups g ON g.id = st.group_id
         INNER JOIN members me ON me.group_id = st.group_id AND me.user_id = :me AND me.status = 'ACTIVE'
