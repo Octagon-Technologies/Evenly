@@ -63,6 +63,8 @@ import app.splitevenly.ui.screen.bill.scanEditStats
 import app.splitevenly.ui.screen.expense.AddExpensePrefill
 import app.splitevenly.ui.screen.expense.AddExpenseScreen
 import app.splitevenly.ui.screen.expense.AddParticipantUi
+import app.splitevenly.ui.screen.expense.DELETE_BILL_BODY
+import app.splitevenly.ui.screen.expense.DELETE_QUICK_SPLIT_BODY
 import app.splitevenly.ui.screen.expense.DetailShareUi
 import app.splitevenly.ui.screen.expense.ExpenseDetailScreen
 import app.splitevenly.ui.screen.expense.ExpenseDetailState
@@ -787,7 +789,20 @@ fun ExpenseDetailRoute(
         onEditBill = if (isItemized) onEditBill else null,
         supersededNotice = supersededNotice,
         onDismissSupersededNotice = { scope.launch { expenses.dismissSupersededNotice(eid) } },
-        onDelete = { scope.launch { if (expenses.deleteExpense(eid) is AppResult.Ok) onDeleted() } },
+        deleteBody = if (quickSplit) DELETE_QUICK_SPLIT_BODY else DELETE_BILL_BODY,
+        // A one-time split goes as a whole, as it does from Home: deleting only its bill would leave the
+        // hidden group behind as an empty "Not finished yet" card, with nothing in Recently deleted.
+        onDelete = {
+            scope.launch {
+                val deleted =
+                    if (quickSplit) {
+                        userId?.let { groups.deleteGroup(gid, it) }
+                    } else {
+                        expenses.deleteExpense(eid)
+                    }
+                if (deleted is AppResult.Ok) onDeleted()
+            }
+        },
     )
 }
 

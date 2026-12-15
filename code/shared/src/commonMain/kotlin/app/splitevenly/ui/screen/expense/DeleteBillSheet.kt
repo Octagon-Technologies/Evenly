@@ -32,8 +32,11 @@ import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.theme.EvenlyTheme
 
-/** What deleting a bill from a list costs, said the same way the bill's own screen says it. */
-internal const val DELETE_BILL_BODY = "It will move to Recently deleted for 30 days. Balances will update for everyone in the group."
+/**
+ * A bill inside a group. Recently deleted holds whole groups and one-time splits only, so nothing in the
+ * app brings a single bill back, and the sheet must not promise that it can.
+ */
+internal const val DELETE_BILL_BODY = "You can't undo this. Balances will update for everyone in the group."
 
 /** Deleting a one-time split removes its card for everyone in it, not just the bill inside. */
 internal const val DELETE_QUICK_SPLIT_BODY = "It will move to Recently deleted for 30 days and disappear for everyone splitting it."

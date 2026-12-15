@@ -180,6 +180,7 @@ fun ExpenseDetailScreen(
     // Shows a dismissible banner inviting the author to review the current split (never a two-sided card).
     supersededNotice: Boolean = false,
     onDismissSupersededNotice: () -> Unit = {},
+    deleteBody: String = DELETE_BILL_BODY,
     onDelete: () -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
@@ -657,7 +658,7 @@ fun ExpenseDetailScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Delete this bill?", color = c.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        "It will move to Recently deleted for 30 days. Balances will update for everyone in the group.",
+                        deleteBody,
                         color = c.ink2,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
