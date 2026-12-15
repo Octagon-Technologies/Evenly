@@ -112,7 +112,6 @@ class SettlementRepositoryTest {
                             PersonGroup(it, "u2", it, "💸", false, "USD", 600, null, "2026-06-01")
                         },
                     expenses = emptyList(),
-                    offsets = emptyList(),
                     sameNameMatches = emptyList(),
                 )
             val people = PeopleRepositoryImpl(db.peopleDao(), db.personLinkDao(), settlements, db)

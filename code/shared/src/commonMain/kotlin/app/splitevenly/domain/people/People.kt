@@ -1,5 +1,9 @@
 package app.splitevenly.domain.people
 
+import app.splitevenly.core.id.UserId
+import app.splitevenly.domain.balance.Debt
+import app.splitevenly.domain.balance.netByPair
+
 /**
  * The People tab's model: who owes the viewer, across every group, with names the viewer has linked
  * treated as one person (`docs/features/people-tab.md`).
@@ -43,8 +47,8 @@ data class NameLink(
 )
 
 /**
- * One direction between the viewer and a person in one group, in one currency. In [Person.groups] it is
- * what they owe the viewer (that group's "Owes you" row); in [Person.youOweGroups], what the viewer owes them.
+ * One direction between the viewer and a person in one group, in one currency, before netting. In
+ * [Person.groups] it is what they owe the viewer; in [Person.youOweGroups], what the viewer owes them.
  */
 data class PersonGroup(
     val groupId: String,
@@ -74,14 +78,6 @@ data class PersonExpense(
     val alias: String?,
 )
 
-/** In a group where they owe you, what you also owe them there. Shown beside, never subtracted (D-02). */
-data class PersonOffset(
-    val groupId: String,
-    val groupName: String,
-    val currency: String,
-    val amountSubunits: Long,
-)
-
 /** A name in one group, for the "Same name elsewhere" card and the Link other names pool. */
 data class LinkCandidate(
     val userId: String,
@@ -89,7 +85,7 @@ data class LinkCandidate(
     val groupId: String,
     val groupName: String,
     val groupEmoji: String,
-    /** What this name owes the viewer, per currency. */
+    /** What this name owes the viewer on balance, per currency. */
     val owedByCurrency: Map<String, Long>,
 )
 
@@ -106,50 +102,68 @@ data class Person(
     val otherNames: List<LinkCandidate>,
     val groups: List<PersonGroup>,
     val expenses: List<PersonExpense>,
-    val offsets: List<PersonOffset>,
     /** Exact same-name matches waiting for a Link or No. */
     val sameNameMatches: List<LinkCandidate>,
-    /** What the viewer owes them, per group and currency. Never netted against [groups] (D-02). */
+    /** What the viewer owes them, per group and currency, before netting. */
     val youOweGroups: List<PersonGroup> = emptyList(),
     /** The expenses behind [youOweGroups]. */
     val youOweExpenses: List<PersonExpense> = emptyList(),
 ) {
-    /** Total owed per currency. Never summed across currencies. */
+    /** Everything they owe the viewer per currency, before netting. Never summed across currencies. */
     val totals: Map<String, Long> =
         groups.groupBy { it.currency }.mapValues { (_, g) -> g.sumOf { it.amountSubunits } }
 
-    /** What the viewer owes them, per currency. */
+    /** Everything the viewer owes them per currency, before netting. */
     val youOweTotals: Map<String, Long> =
         youOweGroups.groupBy { it.currency }.mapValues { (_, g) -> g.sumOf { it.amountSubunits } }
 
-    val owesYou: Boolean get() = groups.isNotEmpty()
+    private val net: List<Debt> =
+        netByPair(
+            totals.map { (currency, amount) -> Debt(THEM, VIEWER, currency, amount) } +
+                youOweTotals.map { (currency, amount) -> Debt(VIEWER, THEM, currency, amount) },
+        )
 
-    val youOweThem: Boolean get() = youOweGroups.isNotEmpty()
+    /** What they owe the viewer on balance, per currency: the figure to show and to settle (D-02). */
+    val netTotals: Map<String, Long> = net.filter { it.debtorUserId == THEM }.associate { it.currency to it.amountSubunits }
+
+    /** What the viewer owes them on balance, per currency. A currency is in this or [netTotals], never both. */
+    val netYouOweTotals: Map<String, Long> = net.filter { it.debtorUserId == VIEWER }.associate { it.currency to it.amountSubunits }
+
+    val owesYou: Boolean get() = netTotals.isNotEmpty()
+
+    val youOweThem: Boolean get() = netYouOweTotals.isNotEmpty()
+
+    private companion object {
+        // Stand-ins so a person's linked names net as one side of one pair.
+        val THEM = UserId("them")
+        val VIEWER = UserId("viewer")
+    }
 }
 
 /**
- * The People tab for one [scope]. A person can be in both [owing] and [youOwe]: the two directions are
- * never netted (D-02), across groups or inside one.
+ * The People tab for one [scope], each person at the difference between the two directions (D-02). Someone
+ * is in both [owing] and [youOwe] only when they owe in one currency and are owed in another.
  */
 data class PeopleSummary(
-    /** People who owe the viewer something in [scope]. */
+    /** People who owe the viewer on balance in [scope]. */
     val owing: List<Person>,
-    /** People with history in [scope] and nothing outstanding in either direction. */
+    /** People with history in [scope] who come out even, open expenses on both sides or none. */
     val settled: List<Person>,
     /** Everyone in the viewer's groups, owing or not: the "People you know" source when adding someone. */
     val everyone: List<Person> = owing + settled,
-    /** People the viewer owes something in [scope]. */
+    /** People the viewer owes on balance in [scope]. */
     val youOwe: List<Person> = emptyList(),
     val scope: PeopleScope = PeopleScope.All,
 ) {
-    /** Owed to the viewer, per currency. */
-    val totals: Map<String, Long> =
-        owing.flatMap { it.groups }.groupBy { it.currency }.mapValues { (_, g) -> g.sumOf { it.amountSubunits } }
+    /** The netted [owing] rows added up, per currency. */
+    val totals: Map<String, Long> = sumByCurrency(owing.map { it.netTotals })
 
-    /** Owed by the viewer, per currency. */
-    val youOweTotals: Map<String, Long> =
-        youOwe.flatMap { it.youOweGroups }.groupBy { it.currency }.mapValues { (_, g) -> g.sumOf { it.amountSubunits } }
+    /** The netted [youOwe] rows added up, per currency. */
+    val youOweTotals: Map<String, Long> = sumByCurrency(youOwe.map { it.netYouOweTotals })
 }
+
+private fun sumByCurrency(totals: List<Map<String, Long>>): Map<String, Long> =
+    totals.flatMap { it.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, amounts) -> amounts.sum() }
 
 /** Case and spacing never make two names different. */
 fun normalizeName(name: String): String =
@@ -209,12 +223,9 @@ private class UnionFind {
 /**
  * Builds the People tab. [me] is the viewer.
  *
- * A person's amount in a group is what they owe the viewer there in that currency, so it always equals
- * that group's "Owes you" row; what the viewer owes them is [Person.youOweGroups], the "You owe" row.
- * Nothing is netted (D-02): not inside a group and not across groups.
- *
- * [scope] narrows every amount, list and total to one group or to one-time splits. Who is the same person
- * is still decided over every group, so a filtered view never splits someone the All view keeps whole.
+ * [scope] narrows every amount, list and total to one group or to one-time splits, and so decides what
+ * nets: across every group on All, only that group's balances when filtered. Who is the same person is
+ * still decided over every group, so a filtered view never splits someone the All view keeps whole.
  *
  * [claimedBy] maps a typed-in name to the account that claimed it. A claim moves the name's history to the
  * claimer but leaves the viewer's links pointing at the old placeholder id, so every link is read through
@@ -322,7 +333,8 @@ fun buildPeople(
     fun owedByCurrency(id: String): Map<String, Long> {
         val out = mutableMapOf<String, Long>()
         for ((k, v) in owedToMe[id].orEmpty()) out[k.currency] = (out[k.currency] ?: 0L) + v
-        return out
+        for ((k, v) in iOwe[id].orEmpty()) out[k.currency] = (out[k.currency] ?: 0L) - v
+        return out.filterValues { it > 0L }
     }
 
     fun candidate(
@@ -409,13 +421,6 @@ fun buildPeople(
         val norm = normalizeName(name)
         val groups = directionGroups(ids, key, norm, toViewer = true)
         val youOweGroups = directionGroups(ids, key, norm, toViewer = false)
-        // The older People screen shows what you owe them beside a group where they owe you. Kept until
-        // the screen reads youOweGroups instead.
-        val offsets =
-            groups.mapNotNull { g ->
-                val reverse = ids.sumOf { iOwe[it]?.get(Key(g.groupId, g.currency)) ?: 0L }
-                if (reverse > 0) PersonOffset(g.groupId, g.groupName, g.currency, reverse) else null
-            }
 
         val otherNames =
             ids
@@ -444,7 +449,6 @@ fun buildPeople(
             otherNames = otherNames,
             groups = groups,
             expenses = directionExpenses(ids, norm, toViewer = true),
-            offsets = offsets,
             sameNameMatches = matches,
             youOweGroups = youOweGroups,
             youOweExpenses = directionExpenses(ids, norm, toViewer = false),
@@ -454,11 +458,11 @@ fun buildPeople(
     val people = components.map(::buildPerson)
     val owing =
         people.filter { it.owesYou }.sortedWith(
-            compareByDescending<Person> { it.totals.values.maxOrNull() ?: 0L }.thenBy { it.name },
+            compareByDescending<Person> { it.netTotals.values.maxOrNull() ?: 0L }.thenBy { it.name },
         )
     val youOwe =
         people.filter { it.youOweThem }.sortedWith(
-            compareByDescending<Person> { it.youOweTotals.values.maxOrNull() ?: 0L }.thenBy { it.name },
+            compareByDescending<Person> { it.netYouOweTotals.values.maxOrNull() ?: 0L }.thenBy { it.name },
         )
     val settled =
         people
@@ -496,7 +500,7 @@ fun linkPool(
                     groupId = g.groupId,
                     groupName = g.groupName,
                     groupEmoji = g.groupEmoji,
-                    owedByCurrency = other.totals,
+                    owedByCurrency = other.netTotals,
                 )
             }
         }.sortedWith(compareBy<LinkCandidate> { it.groupName }.thenBy { it.name })

@@ -12,7 +12,7 @@ data class GroupLabel(
 data class SameNameMember(
     val personKey: String,
     val groups: List<GroupLabel>,
-    /** What they owe the viewer, per currency; empty when nothing. */
+    /** What they owe the viewer on balance, per currency; empty when nothing. */
     val owedByCurrency: Map<String, Long>,
 )
 
@@ -70,7 +70,7 @@ fun sameNameCards(
             .filter { matched.containsKey(it.key) }
             .sortedWith(
                 compareByDescending<Person> { it.hasAccount }
-                    .thenByDescending { it.totals.values.maxOrNull() ?: 0L }
+                    .thenByDescending { it.netTotals.values.maxOrNull() ?: 0L }
                     .thenBy { it.name.lowercase() }
                     .thenBy { it.key },
             )
@@ -94,7 +94,7 @@ fun sameNameCards(
                         SameNameMember(
                             personKey = p.key,
                             groups = p.groupIds.mapNotNull { labels[it] }.sortedBy { it.name.lowercase() },
-                            owedByCurrency = p.totals,
+                            owedByCurrency = p.netTotals,
                         )
                     },
             )

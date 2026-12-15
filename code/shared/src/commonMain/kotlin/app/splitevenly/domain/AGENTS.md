@@ -90,17 +90,25 @@ is always 0. An expense is settled iff every share's derived remaining is 0. All
 within whatever set the payment is scoped to. There is no stored "settled" flag to go stale — do not add one.
 The persistence consequences are in `../data/AGENTS.md`.
 
-## Balances are never netted, not even inside a pair (D-02)
+## Everything a person reads is netted per pair (D-02, reversed 2026-12-15)
 
-`buildDirectedBalances` (`balance/BilateralBalance.kt`) returns one `Debt` per (debtor, creditor, currency)
-direction. If Bob owes Tom $50 and Tom owes Bob $100, both rows exist. Every reader shows these figures
-as they are: the Balances tab, the Overview card, the Home group card (both directions, never one net),
-the People tab (`people/People.kt`: *Owe you* and *You owe* per group, gross, with one person in both when
-money runs both ways; a `PeopleScope` filter narrows both to one group or to one-time splits) and the web group page. The
-reason is that each figure must equal what its Settle screen asks for, and Settle pays one direction. A
-pairwise net once showed "$50" on Balances while Settle asked for $100. Don't reintroduce a `forward -
-reverse` anywhere a person reads a balance. `balances.ts` in `web/src/lib/money/` is the TS twin; it has
-no vector file, so `web/test/balances.test.ts` mirrors `BilateralBalanceTest` case for case.
+If Tom owes Bob $100 and Bob owes Tom $50, every screen says Tom owes Bob $50, once, and Settle asks for that
+same $50. **One number per pair everywhere is the rule**; the old "never net" version of D-02 protected the same
+thing, after Balances said $50 while Settle asked for $100. So never net on one screen and not another
+(`docs/features/netted-balances.md`).
+
+- `buildDirectedBalances` (`balance/BilateralBalance.kt`) is the **ledger view**: both directions, because a
+  payment lands on one direction's shares. Don't show its output to a person.
+- `netByPair` is the **only** place the subtraction happens. Every reader goes through it: the People tab and
+  the group Balances tab (the same screen, `Person.netTotals` / `netYouOweTotals`), Home and Overview. No
+  `forward - reverse` anywhere else.
+- **The scope of the input decides what nets.** People on All groups nets across groups; a group filter, the
+  Balances tab and Home's group card net inside one group. Linked names net as one person.
+- Currencies never net against each other, and triangles are never simplified.
+- A pair that comes out even is *Paid up*, though its expenses can still be open on both sides.
+
+`balances.ts` in `web/src/lib/money/` is the TS twin of `buildDirectedBalances`. It has no vector file, so
+`web/test/balances.test.ts` mirrors `BilateralBalanceTest` case for case.
 
 ## This math is implemented twice. Changing it here is half the job.
 

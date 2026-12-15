@@ -1,6 +1,6 @@
 # Netted balances: one amount per person, the breakdown on their page
 
-**Status:** design locked, not started (`claude/nice-ptolemy-d9y57w` holds the mockups)
+**Status:** in progress on `claude/nice-ptolemy-d9y57w`
 **Owner agent/session:** design session 2026-12-15 (remote); build needs a session with a Mac (iOS gate)
 **Mockup:** `design/brainstorm/people-netted-final.html` (locked). Rounds 1 to 6 in
 `design/brainstorm/people-history-and-net*.html` hold the rejected options and why.
@@ -34,7 +34,7 @@ commit as the domain change.
 
 **Platforms and systems affected.** Android, iOS. Layers: `domain/balance`, `domain/people`, `data/`
 (settlement writes), `ui/screen/people`, `ui/screen/group` (Balances tab, Overview), `ui/screen/home` (group
-card), `ui/screen/settle`. Possibly `supabase/` and `web/` (open questions O1, O2).
+card), `ui/screen/settle`. `supabase/` and `web/` (O1, O2).
 
 ---
 
@@ -98,10 +98,16 @@ card), `ui/screen/settle`. Possibly `supabase/` and `web/` (open questions O1, O
 
 ---
 
-## 5. Open questions
+## 5. Answered questions (owner, 2026-12-15)
 
-| # | Question | Recommendation |
-|---|---|---|
+| # | Decision |
+|---|---|
+| O1 | Add nullable `settlements.link_id`. The two halves show, edit and undo as one payment, and send one push. **The owner applies the migration**, before any build that syncs the column runs. |
+| O2 | The web group page nets in this work too, and so does its Settle sheet: it pays through the server, so it needs a server function that writes the net payment. Nothing is deployed without the owner. |
+| O3 | A cross-group cancel-out is recorded as paid in each group and names the other group ("cancelled out with Lisbon"). |
+| O4 | Merge `codex/evenly-correctness-dec13` before slice 4, so net payments are written on its payment saving and sync. |
+
+---|---|---|
 | O1 | Link the two halves of a net payment so they show, edit and undo as one entry? | Add nullable `settlements.link_id` (server first, §4.4), group by it in `PaymentListSection`. Without it, the history shows two payments. |
 | O2 | The web group page (`web/src/lib/money/balances.ts`, `web/test/balances.test.ts`) shows both directions under D-02. Net it too? | Yes, so the web and app show the same number for the same pair. |
 | O3 | Cross-group cancel-out recorded as "paid in full" settlements in each group: acceptable on each group's own history? | Yes, labelled as a cancel-out with the other group named, once O1 lands. |
@@ -127,4 +133,4 @@ card), `ui/screen/settle`. Possibly `supabase/` and `web/` (open questions O1, O
 2. UI readers: People list, Balances tab, Overview, Home card. `ui/AGENTS.md` Balances paragraph rewritten.
 3. Person page design A + history view (N4, N5, N6).
 4. Settle: two-direction ticks, fixed net, one button, sheet prefill, net payment write (N7 to N9).
-5. O1 link column (server first), if agreed. O2 web, if agreed.
+5. O1 link column (server first). O2 web display and web settle.
