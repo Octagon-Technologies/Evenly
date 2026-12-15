@@ -245,7 +245,7 @@ Same shape as the bill-scoped guest RPCs below: all **service-role only**, all t
   `record_web_net_payment_once` is the web writer: it cancels the smaller side in full, with the difference
   as the ceiling. `edit_web_payment` refuses to re-amount a linked row (`LINKED`); 0 takes back every row.
   Apply `rollouts/20261215_payment_links.sql` after all `20261213_*` files and before any build that sends
-  the column. Proof: `supabase/tests/payment_links.sql`.
+  the column, in the order in `docs/release/netted-balances-rollout.md`. Proof: `supabase/tests/payment_links.sql`.
 - **`create_web_expense`** writes EVEN/EXACT/PERCENT shares (PERCENT stores `share_percentage` and splits like Kotlin's `splitOwed`; EVEN through `_web_even_split`, which matches Kotlin's
   `allocate`: leftover pennies to the lowest ids in `collate "C"` order). ITEMIZED writes lines and
   `bill_participants` and **no shares**: the app re-derives an itemized bill's shares on every pull. A scanned
