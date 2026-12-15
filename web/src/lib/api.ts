@@ -54,6 +54,8 @@ export interface MyPayment {
   hereSubunits: number;
   app: string | null;
   settledAt: number;
+  /** Part of a netted payment over several bills: it can be removed whole, but not changed here. */
+  linked?: boolean;
 }
 
 export interface MyPayments {
@@ -64,7 +66,7 @@ export interface MyPayments {
 
 export interface PaymentWriteResult extends MyPayments {
   ok: boolean;
-  reason: 'ABOVE_CEILING' | 'NOT_OWED' | 'NOT_COVERED' | 'GONE' | null;
+  reason: 'ABOVE_CEILING' | 'NOT_OWED' | 'NOT_COVERED' | 'GONE' | 'LINKED' | null;
   ceilingSubunits: number | null;
 }
 
@@ -448,6 +450,8 @@ export interface GroupPayment {
   createdBy: string;
   /** The first payment of its edit chain: what a screenshot hangs off. */
   chainId: string;
+  /** Shared by the two rows of one netted payment. */
+  linkId?: string | null;
   /** What this payment put on each bill. */
   applied: Array<{ expenseId: string; subunits: number }>;
   proof: PaymentProof | null;
@@ -598,7 +602,8 @@ export const groupApi = {
   scan: (token: string, sessionToken: string, files: ScanPage[], mode: 'summary' | null) =>
     post<ScanResponse>('group-receipt-scan', { token, sessionToken, files, mode }),
   view: (token: string, sessionToken: string) => post<GroupView>('group-view', { token, sessionToken }),
-  /** Exactly one of `to` ("I paid them") or `from` ("they paid me"); the guest is the other side. */
+  /** With no `expenseId`, `amountSubunits` is the cash on the pair's difference and the server cancels the
+   *  smaller side. Exactly one of `to` ("I paid them") or `from` ("they paid me"); the guest is the other side. */
   pay: (
     token: string,
     sessionToken: string,
@@ -607,7 +612,10 @@ export const groupApi = {
     amountSubunits: number,
     expenseId: string | null,
     requestId: string,
-  ) => post<GroupWriteResult>('group-pay', { token, sessionToken, ...party, currency, amountSubunits, expenseId, requestId }),
+  ) => post<GroupWriteResult>('group-pay', {
+    token, sessionToken, ...party, currency, amountSubunits, expenseId, requestId,
+    ...(expenseId === null ? { net: true } : {}),
+  }),
   create: (token: string, sessionToken: string, expense: NewExpense) =>
     post<GroupWriteResult>('group-expense-create', { token, sessionToken, ...expense }),
   edit: (token: string, sessionToken: string, edit: ExpenseEdit) =>

@@ -6,7 +6,7 @@
    * Two tabs on a bottom bar, as the app's `GroupHomeScreen` (Overview needs an account, so it is left
    * out): **Expenses** is `GroupExpensesTab` (Active / All / Settled, day bands, expense cards, the
    * "Needs your pick" section, the Add expense button) and **Balances** is `GroupBalancesTab` (You owe /
-   * Owes you, one card per person that opens to the expenses behind it).
+   * Owes you, one card per person at the difference, opening to the expenses on both sides).
    *
    * The left-edge strip marks every expense the guest is part of, and nothing on the page explains it:
    * repetition teaches it, the same rule as the app's expense rows.
@@ -20,7 +20,7 @@
   import { category, dayLabel, tint } from '../../lib/category.ts';
   import { GroupStore } from '../../lib/group.svelte.ts';
   import type { GroupExpense } from '../../lib/api.ts';
-  import type { Debt } from '../../lib/money/balances.ts';
+  import type { NetDebt } from '../../lib/money/balances.ts';
   import SettleSheet from './SettleSheet.svelte';
   import ExpenseSheet from './ExpenseSheet.svelte';
   import ExpenseForm from './ExpenseForm.svelte';
@@ -41,7 +41,7 @@
   let settledOpen = $state<Record<string, boolean>>({});
   let picksOpen = $state(true);
   let expanded = $state<Record<string, boolean>>({});
-  let settling = $state<Debt | null | 'pick'>(null);
+  let settling = $state<NetDebt | null | 'pick'>(null);
   let adding = $state(false);
   let addingMember = $state(false);
   /** A By-items bill just saved: the app's Finish splitting chooser comes next. */
@@ -86,18 +86,24 @@
   });
   const opened = $derived(view?.expenses.find((e) => e.id === openId) ?? null);
 
-  /** The expenses behind one person's balance with the guest, for the card's breakdown. */
-  function linesFor(peer: string, owedToMe: boolean, currency: string) {
-    const out: Array<{ id: string; title: string; date: string; subunits: number; currency: string }> = [];
+  /** The open expenses between the guest and [peer], both directions, for the card's breakdown. */
+  function linesFor(peer: string, currency: string) {
+    const out: Array<{ id: string; title: string; date: string; subunits: number; mine: boolean }> = [];
     for (const e of view?.expenses ?? []) {
-      const payer = owedToMe ? store.me : peer;
-      const debtor = owedToMe ? peer : store.me;
-      if (e.payerUserId !== payer || e.currency !== currency) continue;
+      const mine = e.payerUserId === store.me;
+      if ((!mine && e.payerUserId !== peer) || e.currency !== currency) continue;
+      const debtor = mine ? peer : store.me;
       const left = e.shares.filter((s) => s.userId === debtor).reduce((t, s) => t + Math.max(s.remainingSubunits, 0), 0);
-      if (left > 0) out.push({ id: e.id, title: e.title, date: e.date, subunits: left, currency: e.currency });
+      if (left > 0) out.push({ id: e.id, title: e.title, date: e.date, subunits: left, mine });
     }
     return out;
   }
+
+  const sections = $derived([
+    { kind: 'out', label: 'You owe', rows: store.debts.iOwe },
+    { kind: 'in', label: 'Owes you', rows: store.debts.owedToMe },
+    { kind: 'even', label: 'Even', rows: store.debts.even },
+  ] as const);
 
   function flash(message: string) {
     if (!message) return;
@@ -283,7 +289,7 @@
         <div style="height:88px"></div>
       {:else}
         <!-- GroupBalancesTab -->
-        {#if store.debts.iOwe.length === 0 && store.debts.owedToMe.length === 0}
+        {#if sections.every((x) => x.rows.length === 0)}
           <div class="empty">
             <span class="empty-ic" style="color:var(--green)"><Icon name="checkCircle" size={28} /></span>
             <div class="h2">All settled here 🎉</div>
@@ -291,15 +297,15 @@
           </div>
         {:else}
           <div class="bal">
-            {#each [{ label: 'You owe', rows: store.debts.iOwe, owedToMe: false }, { label: 'Owes you', rows: store.debts.owedToMe, owedToMe: true }] as section (section.label)}
+            {#each sections as section (section.kind)}
               {#if section.rows.length > 0}
                 <section>
                   <div class="sec">{section.label}</div>
                   <div class="balcards">
                     {#each section.rows as d (d.creditorUserId + d.debtorUserId + d.currency)}
-                      {@const peer = section.owedToMe ? d.debtorUserId : d.creditorUserId}
-                      {@const key = (section.owedToMe ? 'in:' : 'out:') + peer + d.currency}
-                      {@const lines = linesFor(peer, section.owedToMe, d.currency)}
+                      {@const peer = d.debtorUserId === store.me ? d.creditorUserId : d.debtorUserId}
+                      {@const key = peer + d.currency}
+                      {@const lines = linesFor(peer, d.currency)}
                       <div class="evcard">
                         <button
                           type="button"
@@ -316,25 +322,40 @@
                                 : `${lines.length} ${lines.length === 1 ? 'expense' : 'expenses'} · tap to ${expanded[key] ? 'hide' : 'see'}`}
                             </span>
                           </span>
-                          <span class="tag mono" class:tag--owed={section.owedToMe} class:tag--owe={!section.owedToMe}
-                            >{money(d.amountSubunits, d.currency)}</span
-                          >
+                          {#if section.kind === 'even'}
+                            <span class="bals">You're even</span>
+                          {:else}
+                            <span class="tag mono" class:tag--owed={section.kind === 'in'} class:tag--owe={section.kind === 'out'}
+                              >{money(d.amountSubunits, d.currency)}</span
+                            >
+                          {/if}
                           <span style="color:var(--ink-3)"><Icon name={expanded[key] ? 'chevU' : 'chevD'} size={18} /></span>
                         </button>
                         {#if expanded[key]}
                           <div class="balbd">
-                            {#each lines as l (l.id)}
-                              <button type="button" class="balline" onclick={() => (openId = l.id)}>
-                                <span class="grow">
-                                  <span class="balline-t">{l.title}</span>
-                                  <span class="balline-d">{shortDate(l.date)}</span>
-                                </span>
-                                <span class="mono balline-a">{money(l.subunits, l.currency)}</span>
-                              </button>
+                            {#each [section.kind === 'in', section.kind !== 'in'] as mine (mine)}
+                              {@const side = lines.filter((l) => l.mine === mine)}
+                              {#if side.length > 0}
+                                {#if d.cancelledSubunits > 0}
+                                  <div class="balside">
+                                    <span>{mine ? `${store.name(peer)} owes you` : `You owe ${store.name(peer)}`}</span>
+                                    <span class="mono">{money(side.reduce((t, l) => t + l.subunits, 0), d.currency)}</span>
+                                  </div>
+                                {/if}
+                                {#each side as l (l.id)}
+                                  <button type="button" class="balline" onclick={() => (openId = l.id)}>
+                                    <span class="grow">
+                                      <span class="balline-t">{l.title}</span>
+                                      <span class="balline-d">{shortDate(l.date)}</span>
+                                    </span>
+                                    <span class="mono balline-a">{money(l.subunits, d.currency)}</span>
+                                  </button>
+                                {/each}
+                              {/if}
                             {/each}
-                            {#if !view.readOnly}
+                            {#if !view.readOnly && section.kind !== 'even'}
                               <button type="button" class="btn" style="margin:4px 0 8px" onclick={() => (settling = d)}>
-                                {section.owedToMe ? `${store.name(peer)} paid me` : `Settle up with ${store.name(peer)}`}
+                                {section.kind === 'in' ? `${store.name(peer)} paid me` : `Settle up with ${store.name(peer)}`}
                               </button>
                             {/if}
                           </div>
@@ -716,6 +737,14 @@
   .balbd {
     background: var(--surface);
     padding: 8px 16px;
+  }
+  .balside {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0 4px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-2);
   }
   .balline {
     display: flex;

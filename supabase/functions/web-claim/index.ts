@@ -1463,8 +1463,8 @@ function addAmount(into: HomeAmount[], currency: string, subunits: number) {
  * per entry, never the whole answer: `gone` (revoked link, deleted group or bill) or `session` (released
  * or removed), so the page can explain or drop that one row.
  *
- * The totals are `web/src/lib/money/balances.ts`'s directed debts summed per direction: what the guest
- * owes everyone and what everyone owes the guest, per currency, never netted (spec D-02).
+ * Each person counts once per currency, at the difference (`netByPair` in `web/src/lib/money/balances.ts`,
+ * D-02), so these totals match the group page's Balances tab.
  */
 async function actionHome(sb: SupabaseClient, body: { entries?: Array<{ token?: string; sessionToken?: string }> }): Promise<Response> {
   const entries = Array.isArray(body.entries) ? body.entries.slice(0, HOME_MAX_ENTRIES) : [];
@@ -1491,13 +1491,22 @@ async function actionHome(sb: SupabaseClient, body: { entries?: Array<{ token?: 
       const me = session.user_id;
       const iOwe: HomeAmount[] = [];
       const owedToMe: HomeAmount[] = [];
+      const net = new Map<string, HomeAmount>();
+      const addNet = (other: string, currency: string, subunits: number) => {
+        const key = JSON.stringify([other, currency]);
+        net.set(key, { currency, subunits: (net.get(key)?.subunits ?? 0) + subunits });
+      };
       for (const e of expenses) {
         if (!e.payerUserId) continue;
         for (const share of e.shares ?? []) {
           if (share.userId === e.payerUserId || share.remainingSubunits <= 0) continue;
-          if (share.userId === me) addAmount(iOwe, e.currency, share.remainingSubunits);
-          else if (e.payerUserId === me) addAmount(owedToMe, e.currency, share.remainingSubunits);
+          if (share.userId === me) addNet(e.payerUserId, e.currency, -share.remainingSubunits);
+          else if (e.payerUserId === me) addNet(share.userId, e.currency, share.remainingSubunits);
         }
+      }
+      for (const { currency, subunits } of net.values()) {
+        if (subunits < 0) addAmount(iOwe, currency, -subunits);
+        else if (subunits > 0) addAmount(owedToMe, currency, subunits);
       }
       const bill = only ? expenses[0] : undefined;
       return {
@@ -1527,12 +1536,14 @@ async function actionHome(sb: SupabaseClient, body: { entries?: Array<{ token?: 
 /** POST /web-claim/group-pay — `{ token, sessionToken, toUserId | fromUserId, currency, amountSubunits, app?, expenseId? }`.
  *  `toUserId` is "I paid them"; `fromUserId` is "they paid me", recorded by the person paid (a partial
  *  payment on a bill the guest paid for). Exactly one, and the guest is always one side: a guest never
- *  records a payment between two other people. With `expenseId` the payment pays down that one bill only. */
+ *  records a payment between two other people. With `expenseId` the payment pays down that one bill only.
+ *  With `net: true` the amount is cash on the pair's difference and the smaller side cancels in full; that
+ *  needs a `requestId`. Without either (pages loaded before netting), it pays one direction, oldest first. */
 async function actionGroupPay(
   sb: SupabaseClient,
   body: {
     token?: string; sessionToken?: string; toUserId?: string; fromUserId?: string; currency?: string;
-    amountSubunits?: number; app?: string | null; expenseId?: string | null; requestId?: string;
+    amountSubunits?: number; app?: string | null; expenseId?: string | null; requestId?: string; net?: boolean;
   },
 ): Promise<Response> {
   return withGroupWriter(sb, body, async ({ ctx, session }) => {
@@ -1546,12 +1557,19 @@ async function actionGroupPay(
     }
     const from = body.fromUserId ?? session.user_id;
     const to = body.toUserId ?? session.user_id;
-    const { data, error } = await sb.rpc(body.requestId ? "record_web_group_payment_once" : "record_web_group_payment", {
+    if (body.net && (!body.requestId || body.expenseId != null)) {
+      return err("BAD_REQUEST", 400, "a net payment needs a requestId and no expenseId");
+    }
+    const payment = {
       p_group_id: ctx.group.id, p_from: from, p_to: to, p_currency: body.currency,
-      p_amount: body.amountSubunits, p_payment_app: body.app ?? null, p_now: Date.now(),
-      p_expense_id: body.expenseId ?? null, p_actor: session.user_id,
-      ...(body.requestId ? { p_request_id: body.requestId } : {}),
-    });
+      p_amount: body.amountSubunits, p_payment_app: body.app ?? null, p_now: Date.now(), p_actor: session.user_id,
+    };
+    const { data, error } = body.net
+      ? await sb.rpc("record_web_net_payment_once", { ...payment, p_request_id: body.requestId })
+      : await sb.rpc(body.requestId ? "record_web_group_payment_once" : "record_web_group_payment", {
+        ...payment, p_expense_id: body.expenseId ?? null,
+        ...(body.requestId ? { p_request_id: body.requestId } : {}),
+      });
     if (error) return err("BACKEND", 500, error.message);
     return json({
       ok: data.ok, reason: data.reason ?? null, detail: data.detail ?? null, ceilingSubunits: data.ceiling ?? null,

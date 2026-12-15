@@ -219,11 +219,15 @@ const groupState = {
     { id: 'gx-uber', title: 'Airport Uber', date: '2026-11-18', createdAt: 2, amountSubunits: 4960, currency: 'USD',
       payerUserId: 'u-andrew', splitMode: 'EVEN', splitVersion: 1, createdBy: 'u-andrew',
       shares: evenShares(4960, ['u-andrew', 'u-purity', 'u-mo', 'u-kim']), participantIds: [], lineCount: 0 },
+    // Purity and Mary owe each other (Groceries the other way), so Balances shows the difference.
+    { id: 'gx-coffee', title: 'Coffee run', date: '2026-11-17', createdAt: 1, amountSubunits: 1800, currency: 'USD',
+      payerUserId: 'u-purity', splitMode: 'EVEN', splitVersion: 1, createdBy: 'u-purity',
+      shares: evenShares(1800, ['u-purity', 'u-mary']), participantIds: [], lineCount: 0 },
   ] as MockExpense[],
   edits: [] as Array<{ id: string; expenseId: string; actorUserId: string; before: unknown; after: unknown; createdAt: number; undone: boolean; snapshot: MockExpense }>,
   payments: [] as Array<{
     id: string; fromUserId: string; toUserId: string; amountSubunits: number; currency: string; settledAt: number;
-    paymentApp: string | null; createdBy: string; chainId: string; applied: Array<{ expenseId: string; subunits: number }>;
+    paymentApp: string | null; createdBy: string; chainId: string; linkId?: string; applied: Array<{ expenseId: string; subunits: number }>;
     proof: { id: string; url: string; uploadedBy: string } | null;
   }>,
   comments: {} as Record<string, Array<{ id: string; userId: string; body: string; createdAt: number }>>,
@@ -739,27 +743,34 @@ export function installMockTransport(): void {
         const me = state.me ?? 'u-purity';
         // "They paid me" (fromUserId) flips who owes whom; the guest is always one side.
         const from = body.fromUserId ? String(body.fromUserId) : me;
-        const to = body.fromUserId ? me : body.toUserId;
-        let left = Number(body.amountSubunits);
-        const open = groupState.expenses
-          .filter((e) => e.payerUserId === to && (!body.expenseId || e.id === body.expenseId))
-          .flatMap((e) => e.shares.filter((s) => s.userId === from && s.owedSubunits - s.paid > 0))
+        const to = body.fromUserId ? me : String(body.toUserId);
+        const openShares = (debtor: string, payer: string) => groupState.expenses
+          .filter((e) => e.payerUserId === payer && (!body.expenseId || e.id === body.expenseId))
+          .flatMap((e) => e.shares.filter((s) => s.userId === debtor && s.owedSubunits - s.paid > 0))
           .reverse();
-        const ceiling = open.reduce((t, s) => t + s.owedSubunits - s.paid, 0);
-        if (left > ceiling) return { ok: false, reason: 'ABOVE_CEILING', ceilingSubunits: ceiling };
-        const applied: Array<{ expenseId: string; subunits: number }> = [];
-        for (const s of open) {
-          const apply = Math.min(left, s.owedSubunits - s.paid);
-          s.paid += apply;
-          left -= apply;
-          const e = groupState.expenses.find((x) => x.shares.includes(s))!;
-          if (apply > 0) applied.push({ expenseId: e.id, subunits: apply });
-        }
+        const total = (list: MockShare[]) => list.reduce((t, s) => t + s.owedSubunits - s.paid, 0);
+        const cancel = body.net ? total(openShares(to, from)) : 0;
+        const cash = Number(body.amountSubunits);
+        const ceiling = Math.max(total(openShares(from, to)) - cancel, 0);
+        if (!(cash > 0) || cash > ceiling) return { ok: false, reason: 'ABOVE_CEILING', ceilingSubunits: ceiling };
         const id = `gp-${Date.now()}`;
-        groupState.payments.push({
-          id, fromUserId: me, toUserId: String(body.toUserId), amountSubunits: Number(body.amountSubunits), currency: 'USD',
-          settledAt: Date.now(), paymentApp: null, createdBy: me, chainId: id, applied, proof: null,
-        });
+        const record = (rowId: string, debtor: string, payer: string, amount: number) => {
+          const applied: Array<{ expenseId: string; subunits: number }> = [];
+          let left = amount;
+          for (const s of openShares(debtor, payer)) {
+            const apply = Math.min(left, s.owedSubunits - s.paid);
+            s.paid += apply;
+            left -= apply;
+            const e = groupState.expenses.find((x) => x.shares.includes(s))!;
+            if (apply > 0) applied.push({ expenseId: e.id, subunits: apply });
+          }
+          groupState.payments.push({
+            id: rowId, fromUserId: debtor, toUserId: payer, amountSubunits: amount, currency: 'USD', settledAt: Date.now(),
+            paymentApp: null, createdBy: me, chainId: rowId, linkId: cancel > 0 ? id : undefined, applied, proof: null,
+          });
+        };
+        record(id, from, to, cash + cancel);
+        if (cancel > 0) record(`${id}-back`, to, from, cancel);
         return { ok: true, reason: null, settlementId: id };
       }
 

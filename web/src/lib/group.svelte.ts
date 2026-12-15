@@ -21,7 +21,7 @@ import {
   type ScanSummary,
 } from './api.ts';
 import { toScanPage } from './receiptImage.ts';
-import { buildDirectedBalances, myDebts, type Debt, type OpenShare } from './money/balances.ts';
+import { buildDirectedBalances, myDebts, netByPair, type Debt, type NetDebt, type OpenShare } from './money/balances.ts';
 import { capture } from './analytics.ts';
 
 export type GroupPhase = 'loading' | 'ready' | 'gone' | 'failed';
@@ -49,7 +49,7 @@ export class GroupStore {
 
   names = $derived(new Map((this.view?.members ?? []).map((m) => [m.userId, m.name])));
 
-  debts = $derived.by<{ iOwe: Debt[]; owedToMe: Debt[] }>(() => {
+  debts = $derived.by<{ iOwe: NetDebt[]; owedToMe: NetDebt[]; even: NetDebt[] }>(() => {
     const open: OpenShare[] = [];
     for (const e of this.view?.expenses ?? []) {
       if (!e.payerUserId) continue;
@@ -58,7 +58,7 @@ export class GroupStore {
         open.push({ payerUserId: e.payerUserId, participantUserId: s.userId, currency: e.currency, remainingSubunits: s.remainingSubunits });
       }
     }
-    return myDebts(buildDirectedBalances(open), this.me);
+    return myDebts(netByPair(buildDirectedBalances(open)), this.me);
   });
 
   /** Itemized bills that list the viewer and that they have not claimed anything on yet (scenario 4). */
@@ -116,9 +116,16 @@ export class GroupStore {
     return out;
   }
 
+  /** The smaller side of a netted payment: no money moved on it, so it has no screenshot of its own. */
+  cancelRow(p: GroupPayment): boolean {
+    return !!p.linkId && (this.view?.payments ?? []).some(
+      (x) => x.linkId === p.linkId && x.fromUserId === p.toUserId && x.amountSubunits > p.amountSubunits,
+    );
+  }
+
   /** Only the two people in a payment may attach or change its screenshot (same rule as the app). */
   inPayment(p: GroupPayment): boolean {
-    return !this.view?.readOnly && (p.fromUserId === this.me || p.toUserId === this.me);
+    return !this.cancelRow(p) && !this.view?.readOnly && (p.fromUserId === this.me || p.toUserId === this.me);
   }
 
   async load(): Promise<void> {
@@ -149,7 +156,7 @@ export class GroupStore {
 
   #paymentRequestKey(debt: Debt, amountSubunits: number, expenseId: string | null): string {
     return 'evenly:group-payment:' + JSON.stringify(
-      [this.token, debt.debtorUserId, debt.creditorUserId, debt.currency, amountSubunits, expenseId],
+      [this.token, debt.debtorUserId, debt.creditorUserId, debt.currency, amountSubunits, expenseId ?? 'net'],
     );
   }
 
@@ -157,7 +164,7 @@ export class GroupStore {
     try { return sessionStorage.getItem(key); } catch { return null; }
   }
 
-  /** Record the ledger entry. The screenshot belongs to a separate write against its saved ID. */
+  /** Record the ledger entry: one bill's payment, or with no [expenseId] the pair's difference. The screenshot belongs to a separate write against its saved ID. */
   async pay(
     debt: Debt, amountSubunits: number, expenseId: string | null, requestId: string,
   ): Promise<{ problem: string | null; settlementId: string | null }> {

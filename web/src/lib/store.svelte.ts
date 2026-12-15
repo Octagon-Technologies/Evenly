@@ -575,6 +575,7 @@ export class ClaimStore {
       if (res.reason === 'ABOVE_CEILING' && res.ceilingSubunits !== null) {
         return `It can't be more than ${money(res.ceilingSubunits, this.currency)}, what you owe on this bill.`;
       }
+      if (res.reason === 'LINKED') return 'This payment settled more than one bill, so it can only be removed whole.';
       if (res.reason === 'NOT_OWED') return "You don't owe anything on this bill.";
       return 'That payment changed. Check it and try again.';
     }, "Couldn't save that. Check your connection and try again.");

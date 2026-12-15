@@ -41,6 +41,9 @@ test('group payment writes stay separate from screenshots and reject overlapping
   const saving = store.pay(debt, 2000, null, requestId);
   assert.equal((await store.pay(debt, 2000, null, requestId)).settlementId, null);
   assert.equal(calls.filter((call) => call.action === 'group-pay').length, 1);
+  const sent = calls.find((call) => call.action === 'group-pay')!.body;
+  assert.equal(sent.net, true);
+  assert.equal(sent.expenseId, null);
   finish({ ok: true, settlementId: 'paid' });
   assert.deepEqual(await saving, { problem: null, settlementId: 'paid' });
 
@@ -63,6 +66,9 @@ test('group payment writes stay separate from screenshots and reject overlapping
     calls.filter((call) => call.action === 'group-pay').map((call) => call.body.requestId),
     [requestId, lostRequestId, lostRequestId],
   );
+
+  await store.pay(debt, 500, 'bill-1', store.paymentRequestId(debt, 500, 'bill-1'));
+  assert.equal(calls.filter((call) => call.action === 'group-pay').at(-1)!.body.net, undefined);
 
   denyAccess = true;
   assert.ok((await store.pay(debt, 2000, null, crypto.randomUUID())).problem);

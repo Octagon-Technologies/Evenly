@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
    * "Settle up" from the group page: pick who, confirm how much, record it. The money moves however the
-   * two of them usually pay; this only records it, oldest bill first, never more than is owed
-   * (`record_web_group_payment`). The person paid gets a push and can remove it from the app.
+   * two of them usually pay; this only records it. The amount is the difference between the two of them:
+   * the smaller side cancels, then the rest comes off oldest bill first (`record_web_net_payment_once`). The person paid gets a push and can remove it from the app.
    *
    * Opened with a debt owed TO the guest, it records the other direction: "Bob paid me $20" against one
    * bill the guest paid for. Any amount up to what is left is fine, so a partial payment is just a number.
@@ -12,7 +12,7 @@
   import Avatar from '../../components/Avatar.svelte';
   import { amount, money, parseAmount, symbol } from '../../lib/format.ts';
   import type { GroupStore } from '../../lib/group.svelte.ts';
-  import type { Debt } from '../../lib/money/balances.ts';
+  import type { Debt, NetDebt } from '../../lib/money/balances.ts';
   import type { ProofFile } from '../../lib/api.ts';
   import ProofPicker from '../../components/ProofPicker.svelte';
 
@@ -23,7 +23,7 @@
     /** One expense instead of the whole balance: the debt is that bill's remainder, either direction. */
     forExpense?: { id: string; title: string; debt: Debt };
     /** One person's whole balance, from their card on the Balances tab. Either direction. */
-    forDebt?: Debt;
+    forDebt?: NetDebt;
   }
 
   const { store, onclose, ondone, forExpense, forDebt }: Props = $props();
@@ -39,16 +39,17 @@
           ? store.debts.iOwe[0]
           : null,
   );
-  let picked = $state<Debt | null>(first);
+  let picked = $state<Debt | NetDebt | null>(first);
   let text = $state(first ? amount(first.amountSubunits, first.currency) : '');
   let problem = $state<string | null>(null);
   let saving = $state(false);
   let proof = $state<ProofFile | null>(null);
   // "They paid me": the guest is the one owed, so the other person is the debtor.
   const received = $derived(!!picked && picked.creditorUserId === store.me);
+  const cancelled = $derived(picked && 'cancelledSubunits' in picked ? picked.cancelledSubunits : 0);
   const other = $derived(picked ? store.name(received ? picked.debtorUserId : picked.creditorUserId) : '');
 
-  function pick(d: Debt) {
+  function pick(d: Debt | NetDebt) {
     picked = d;
     text = amount(d.amountSubunits, d.currency);
     problem = null;
@@ -105,6 +106,12 @@
           You owe <b class="mono">{money(picked.amountSubunits, picked.currency)}</b>{forExpense ? ` for ${forExpense.title}` : ''}
         {/if}
       </div>
+      {#if cancelled > 0}
+        <div class="who-s">
+          {money(picked.amountSubunits + cancelled, picked.currency)} minus the {money(cancelled, picked.currency)}
+          {received ? 'you owe' : `${other} owes you`}
+        </div>
+      {/if}
     </div>
   {/if}
   {#if debts.length > 1}

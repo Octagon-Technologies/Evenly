@@ -392,7 +392,7 @@ export const ARTICLES: HelpArticle[] = [
       {
         steps: [
           'Tap **People** at the bottom of the home screen.',
-          'The top shows **Owed to you** and **You owe**. They are never netted against each other.',
+          'The top shows **Owed to you** and **You owe**. If you and a friend owe each other, you see one amount for that friend: the difference.',
           'Tap a person to see every expense and payment between you, in any group.',
           'To narrow it down, tap the bar at the top and pick one group or one-time splits.',
         ],

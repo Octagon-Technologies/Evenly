@@ -73,11 +73,15 @@
     {#each store.myPayments?.payments ?? [] as p (p.id)}
       {#if action?.kind === 'edit' && action.payment.id === p.id}
         <div class="mp-sub">You recorded {money(p.hereSubunits, store.currency)} at {time(p.settledAt)}.</div>
-        <input class="inp mono" type="text" inputmode="decimal" aria-label="What you paid" bind:value={text} />
+        {#if p.linked}
+          <div class="mp-sub">It was part of one payment that settled more than one bill. Removing it puts every one of them back as owed.</div>
+        {:else}
+          <input class="inp mono" type="text" inputmode="decimal" aria-label="What you paid" bind:value={text} />
+        {/if}
         {#if problem}<div class="note note--amber" role="alert">{problem}</div>{/if}
-        <button type="button" class="btn" disabled={store.busy} onclick={save}>Save</button>
+        {#if !p.linked}<button type="button" class="btn" disabled={store.busy} onclick={save}>Save</button>{/if}
         <button type="button" class="link mp-remove" disabled={store.busy} onclick={remove}>
-          {confirmRemove ? `Remove this ${money(p.hereSubunits, store.currency)} payment` : "I didn't pay this"}
+          {confirmRemove ? (p.linked ? 'Remove the whole payment' : `Remove this ${money(p.hereSubunits, store.currency)} payment`) : "I didn't pay this"}
         </button>
         <button type="button" class="link" onclick={cancel}>Cancel</button>
       {:else}
