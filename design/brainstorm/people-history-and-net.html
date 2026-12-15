@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>People: past balances, net view, remembered settle side</title>
+<style>
+/* Mock for: (1) Current / All on People, (2) settled history on a person page, (3) net view + net settle,
+   (4) settle screen remembers the side you were on. Tokens mirror ui/theme/Color.kt (light):
+   blue #2563EB is also `owe`, green #16A34A is `settled` / owed to you. */
+:root{
+  --page:#FFFFFF; --surface:#F6F8FB; --ink:#0B1220; --ink2:#5B6577; --ink3:#9AA3B2; --line:#E6EAF0;
+  --blue:#2563EB; --blueTint:#EFF4FF; --green:#16A34A; --greenTint:#E7F4EC; --frame:#1B2133;
+  --body:-apple-system,"SF Pro Text",Inter,system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#EEF1F6;color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5;padding:36px 16px 80px}
+.wrap{max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:56px}
+h1{font-size:34px;line-height:1.1;margin:0}
+h2{font-size:23px;margin:0}
+p{margin:0;max-width:78ch}
+.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--blue);font-weight:700}
+.lede{color:var(--ink2);font-size:16.5px}
+.sec{display:flex;flex-direction:column;gap:14px}
+.phones{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:10px;width:320px}
+.cap{font-size:13px;color:var(--ink2)}
+.cap b{color:var(--ink)}
+.pick{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--blue);color:#fff;margin-left:6px;vertical-align:2px}
+.pick.alt{background:var(--ink3)}
+.qs{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 18px;max-width:900px}
+.qs li{margin:6px 0}
+
+/* phone */
+.phone{width:320px;height:660px;border-radius:40px;border:8px solid var(--frame);background:var(--page);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.sb{height:30px;flex:none}
+.title{display:flex;align-items:center;padding:4px 18px 10px}
+.title h3{flex:1;margin:0;font-size:26px;font-weight:800}
+.me{width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+.top{display:flex;align-items:center;gap:6px;padding:4px 14px 8px}
+.top .back{font-size:24px;color:var(--blue);line-height:1}
+.top h4{flex:1;margin:0;font-size:17px;text-align:center;padding-right:24px}
+.scope{margin:0 14px 8px;height:40px;border-radius:99px;border:1px solid var(--line);display:flex;align-items:center;padding:0 6px 0 16px;font-size:13.5px;font-weight:600;flex:none}
+.scope span{flex:1}
+.scope i{width:28px;height:28px;border-radius:50%;background:var(--blueTint);color:var(--blue);display:grid;place-items:center;font-style:normal;font-size:11px}
+.ctl{display:flex;align-items:center;gap:8px;padding:0 14px 10px;flex:none}
+.seg{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:3px}
+.seg b{font-size:12.5px;font-weight:600;padding:5px 14px;border-radius:99px;color:var(--ink2);cursor:pointer;user-select:none}
+.seg b.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(11,18,32,.14)}
+.seg.wide{flex:1}.seg.wide b{flex:1;text-align:center;padding:6px 4px;white-space:nowrap;font-size:12px}
+.net{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--ink2);cursor:pointer;user-select:none}
+.sw{width:34px;height:20px;border-radius:99px;background:var(--line);position:relative;transition:.2s}
+.sw:after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:.2s}
+.net.on .sw{background:var(--blue)}.net.on .sw:after{left:16px}
+.list{flex:1;overflow:auto;background:var(--surface);padding:10px 14px 18px;display:flex;flex-direction:column;gap:8px}
+.lbl{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);margin:8px 4px 0}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:11px 12px;flex:none}
+.row{display:flex;gap:10px;align-items:center}
+.av{width:34px;height:34px;border-radius:50%;background:#4B7BD8;color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center;flex:none}
+.av.c{background:#C2557A}.av.m{background:#2E8C88}.av.d{background:#B8772A}.av.p{background:#8B5CF6}.av.k{background:#64748B}
+.meta{flex:1;min-width:0}
+.meta .t{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta .s{font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.amt{text-align:right;white-space:nowrap;line-height:1.3}
+.amt small{display:block;font-size:11px}
+.amt b{font-size:14px}
+.in{color:var(--green)}.out{color:var(--blue)}.mut{color:var(--ink3)}
+.past{opacity:.55}
+.past .av{filter:grayscale(1)}
+.pill{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:99px;background:var(--surface);color:var(--ink3);border:1px solid var(--line)}
+.pill.g{background:var(--greenTint);color:var(--green);border-color:transparent}
+.totals{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:none}
+.tot{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.tot .k{font-size:11px;color:var(--ink3);font-weight:600}
+.tot .v{font-size:21px;font-weight:800;margin-top:2px}
+.tot.full{grid-column:1/3}
+.math{font-size:11.5px;color:var(--ink2);margin-top:3px}
+.math b{font-weight:700}
+.nav{display:flex;border-top:1px solid var(--line);background:#fff;padding:9px 0 16px;flex:none}
+.nav div{flex:1;text-align:center;font-size:11px;color:var(--ink3);font-weight:600}
+.nav div.on{color:var(--blue)}
+.btn{display:block;text-align:center;font-size:13px;font-weight:700;padding:9px 12px;border-radius:12px;background:var(--blue);color:#fff;cursor:pointer}
+.btn.ton{background:var(--blueTint);color:var(--blue)}
+.btn.sm{display:inline-block;font-size:12px;padding:7px 12px;border-radius:99px}
+.hero2{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:none}
+.hero2 .card{display:flex;flex-direction:column;gap:6px}
+.hero2 .k{font-size:11px;color:var(--ink3);font-weight:600}
+.hero2 .v{font-size:20px;font-weight:800}
+.netbar{background:var(--blueTint);border-radius:14px;padding:11px 12px;flex:none;display:flex;align-items:center;gap:10px}
+.netbar .k{font-size:11px;color:var(--ink2);font-weight:600}
+.netbar .v{font-size:17px;font-weight:800}
+.ex{display:flex;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid var(--line)}
+.ex:first-child{border-top:0}
+.ex .d{width:30px;text-align:center;font-size:10.5px;color:var(--ink3);line-height:1.15;flex:none}
+.ex .d b{display:block;font-size:14px;color:var(--ink)}
+.ex.paid .t{color:var(--ink3);}
+.ex.paid .amt b{color:var(--ink3);text-decoration:line-through;font-weight:600}
+.tag{font-size:10px;font-weight:600;padding:1px 6px;border-radius:99px;background:var(--blueTint);color:var(--blue);margin-left:4px}
+.ex.pay .ico{width:30px;height:30px;border-radius:50%;background:var(--greenTint);color:var(--green);display:grid;place-items:center;font-size:14px;flex:none}
+.chk{width:20px;height:20px;border-radius:6px;background:var(--blue);color:#fff;font-size:12px;display:grid;place-items:center;flex:none}
+.chk.off{background:#fff;border:1.5px solid var(--line)}
+.foot{border-top:1px solid var(--line);background:#fff;padding:12px 14px 18px;display:flex;flex-direction:column;gap:8px;flex:none}
+.foot .c{font-size:11.5px;color:var(--ink3)}
+.eq{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;flex:none;font-size:13px}
+.eq .l{display:flex;justify-content:space-between;padding:3px 0}
+.eq .l.tot2{border-top:1px solid var(--line);margin-top:6px;padding-top:8px;font-weight:800;font-size:15px}
+.toast{position:absolute;left:14px;right:14px;bottom:86px;background:var(--ink);color:#fff;border-radius:12px;padding:10px 12px;font-size:12.5px;display:none}
+.hint{font-size:11.5px;color:var(--ink2);padding:0 4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="sec">
+  <span class="eyebrow">Mockup · for owner review · nothing built yet</span>
+  <h1>People: past balances, a net view, and a settle screen that remembers</h1>
+  <p class="lede">Four changes, each shown as phones you can tap. The toggles work. Data: you owe Cynthia $30 and she owes you $100 (Lisbon). Marcus owes you $45. You owe Dan $22. Purity and Kofi are fully paid up.</p>
+</header>
+
+<!-- ============ 1 ============ -->
+<section class="sec">
+  <span class="eyebrow">1 · People list</span>
+  <h2>Seeing who you've already settled with</h2>
+  <p>Today a paid-up person drops into a closed "All settled" section, and a group settled over 30 days ago leaves the filter. Both options below keep them on screen.</p>
+  <div class="phones">
+
+    <div class="col">
+      <div class="phone" id="pA">
+        <div class="sb"></div>
+        <div class="title"><h3>People</h3><div class="me">A</div></div>
+        <div class="scope"><span>All groups</span><i>▼</i></div>
+        <div class="ctl">
+          <div class="seg" data-seg="A"><b class="on" data-v="cur">Current</b><b data-v="all">All</b></div>
+          <div class="net" data-net="A"><span>Net</span><div class="sw"></div></div>
+        </div>
+        <div class="list" id="listA"></div>
+        <div class="nav"><div>Groups</div><div class="on">People</div></div>
+      </div>
+      <div class="cap"><b>A. Current / All chips</b><span class="pick">Recommended</span><br>
+        <b>Current</b> (default) is today's list. <b>All</b> adds everyone you've ever split with, settled people greyed with "Paid up" and when the last payment was. Tap the chips. The <b>Net</b> switch is section 3.</div>
+    </div>
+
+    <div class="col">
+      <div class="phone">
+        <div class="sb"></div>
+        <div class="title"><h3>People</h3><div class="me">A</div></div>
+        <div class="scope"><span>All groups</span><i>▼</i></div>
+        <div class="list">
+          <div class="totals">
+            <div class="tot"><div class="k">Owed to you</div><div class="v in">$145.00</div></div>
+            <div class="tot"><div class="k">You owe</div><div class="v out">$52.00</div></div>
+          </div>
+          <div class="lbl">Owe you</div>
+          <div class="card row"><div class="av c">C</div><div class="meta"><div class="t">Cynthia</div><div class="s">Lisbon</div></div><div class="amt in"><small>owes you</small><b>$100.00</b></div></div>
+          <div class="card row"><div class="av m">M</div><div class="meta"><div class="t">Marcus</div><div class="s">Lisbon, One-time</div></div><div class="amt in"><small>owes you</small><b>$45.00</b></div></div>
+          <div class="lbl">You owe</div>
+          <div class="card row"><div class="av c">C</div><div class="meta"><div class="t">Cynthia</div><div class="s">Lisbon</div></div><div class="amt out"><small>you owe</small><b>$30.00</b></div></div>
+          <div class="card row"><div class="av d">D</div><div class="meta"><div class="t">Dan</div><div class="s">Flat bills</div></div><div class="amt out"><small>you owe</small><b>$22.00</b></div></div>
+          <div class="lbl">Paid up</div>
+          <div class="card row past"><div class="av p">P</div><div class="meta"><div class="t">Purity</div><div class="s">Last paid Nov 30</div></div><div class="amt mut"><small>was</small><b>$120.00</b></div></div>
+          <div class="card row past"><div class="av k">K</div><div class="meta"><div class="t">Kofi</div><div class="s">Last paid Sep 4</div></div><div class="amt mut"><small>was</small><b>$64.50</b></div></div>
+        </div>
+        <div class="nav"><div>Groups</div><div class="on">People</div></div>
+      </div>
+      <div class="cap"><b>B. Always shown, greyed below</b><span class="pick alt">Not recommended</span><br>No control at all, but as your history grows the list gets long and current balances get pushed out of view. You flagged this yourself.</div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ============ 2 ============ -->
+<section class="sec">
+  <span class="eyebrow">2 · Person page</span>
+  <h2>A paid-up person still has a history</h2>
+  <p>Today Purity's page is empty after she pays, because it only lists expenses with money still owed. The same Current / All chips go here. All shows paid expenses struck through and greyed, plus the payments that cleared them, on one timeline.</p>
+  <div class="phones">
+    <div class="col">
+      <div class="phone">
+        <div class="sb"></div>
+        <div class="top"><span class="back">‹</span><h4>Purity</h4></div>
+        <div class="ctl"><div class="seg wide" data-seg="P"><b data-v="cur">Current</b><b class="on" data-v="all">All</b></div></div>
+        <div class="list" id="listP"></div>
+      </div>
+      <div class="cap"><b>Purity, All.</b> Tap Current to see the empty state with a way to the history. Opening a paid-up person from the list starts on All, since there's nothing current.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 3 ============ -->
+<section class="sec">
+  <span class="eyebrow">3 · Net view</span>
+  <h2>Do the subtraction for me</h2>
+  <p>By default, balances stay separate (both directions shown). The net view does the math, per person and in total, so you never need a calculator. Separate stays the default because each amount there is exactly what its own Pay button asks for.</p>
+  <div class="phones">
+
+    <div class="col">
+      <div class="phone" id="pN">
+        <div class="sb"></div>
+        <div class="title"><h3>People</h3><div class="me">A</div></div>
+        <div class="scope"><span>All groups</span><i>▼</i></div>
+        <div class="ctl">
+          <div class="seg" data-seg="N"><b class="on" data-v="cur">Current</b><b data-v="all">All</b></div>
+          <div class="net on" data-net="N"><span>Net</span><div class="sw"></div></div>
+        </div>
+        <div class="list" id="listN"></div>
+        <div class="nav"><div>Groups</div><div class="on">People</div></div>
+      </div>
+      <div class="cap"><b>People list, Net on.</b> One row per person with the subtraction written under the name. One total: "Overall, you're owed $93". The switch is remembered. Currencies are never netted together: a person with USD and KES gets one net line for each.</div>
+    </div>
+
+    <div class="col">
+      <div class="phone">
+        <div class="sb"></div>
+        <div class="top"><span class="back">‹</span><h4>Cynthia</h4></div>
+        <div class="ctl"><div class="seg wide"><b class="on">Current</b><b>All</b></div></div>
+        <div class="list">
+          <div class="hero2">
+            <div class="card"><span class="k">Owes you</span><span class="v in">$100.00</span><span class="btn sm ton">Record payment</span></div>
+            <div class="card"><span class="k">You owe</span><span class="v out">$30.00</span><span class="btn sm ton">Pay Cynthia</span></div>
+          </div>
+          <div class="netbar">
+            <div style="flex:1"><div class="k">Net · $100.00 − $30.00</div><div class="v in">Cynthia owes you $70.00</div></div>
+            <span class="btn sm">Settle net</span>
+          </div>
+          <div class="lbl">December</div>
+          <div class="card" style="padding:0">
+            <div class="ex"><div class="d"><b>12</b>Dec</div><div class="meta"><div class="t">Dinner at Ramiro<span class="tag">Lisbon</span></div><div class="s">She owes you</div></div><div class="amt in"><b>$60.00</b></div></div>
+            <div class="ex"><div class="d"><b>10</b>Dec</div><div class="meta"><div class="t">Groceries<span class="tag">Lisbon</span></div><div class="s">You owe her</div></div><div class="amt out"><b>$30.00</b></div></div>
+            <div class="ex"><div class="d"><b>9</b>Dec</div><div class="meta"><div class="t">Airport taxi<span class="tag">Lisbon</span></div><div class="s">She owes you</div></div><div class="amt in"><b>$40.00</b></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>Person page.</b> When money runs both ways, a net bar sits under the two cards, always (no switch needed here). The two single-direction buttons still work as they do today.</div>
+    </div>
+
+    <div class="col">
+      <div class="phone">
+        <div class="sb"></div>
+        <div class="top"><span class="back">‹</span><h4>Settle with Cynthia</h4></div>
+        <div class="ctl"><div class="seg wide"><b>You pay</b><b>She paid you</b><b class="on">Net</b></div></div>
+        <div class="list">
+          <div class="hint">Everything between you, both ways. Untick anything you're leaving for later.</div>
+          <div class="lbl">She owes you</div>
+          <div class="card" style="padding:0">
+            <div class="ex"><span class="chk">✓</span><div class="meta"><div class="t">Dinner at Ramiro</div><div class="s">Dec 12</div></div><div class="amt in"><b>$60.00</b></div></div>
+            <div class="ex"><span class="chk">✓</span><div class="meta"><div class="t">Airport taxi</div><div class="s">Dec 9</div></div><div class="amt in"><b>$40.00</b></div></div>
+          </div>
+          <div class="lbl">You owe her</div>
+          <div class="card" style="padding:0">
+            <div class="ex"><span class="chk">✓</span><div class="meta"><div class="t">Groceries</div><div class="s">Dec 10</div></div><div class="amt out"><b>$30.00</b></div></div>
+          </div>
+          <div class="eq">
+            <div class="l"><span>She owes you</span><span class="in">$100.00</span></div>
+            <div class="l"><span>You owe her</span><span class="out">− $30.00</span></div>
+            <div class="l tot2"><span>Cynthia pays you</span><span class="in">$70.00</span></div>
+          </div>
+        </div>
+        <div class="foot">
+          <span class="btn">Record $70.00 from Cynthia</span>
+          <span class="c">This clears all 3 ticked expenses, both ways.</span>
+        </div>
+      </div>
+      <div class="cap"><b>Net settle.</b> A third side on the settle screen. It lists both directions and shows the subtraction. If the net runs your way, the button becomes "Pay $X with Venmo" like today. One tap clears both sides.</div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ============ 4 ============ -->
+<section class="sec">
+  <span class="eyebrow">4 · Settle screen</span>
+  <h2>It reopens on the side you left it on</h2>
+  <p>Today: open Settle with Cynthia, switch to "You pay Cynthia", go back, open it again, and it's on "Cynthia paid you" again. Fix: remember the last side for each person on this phone (You pay, She paid you, or Net) and reopen there. With no saved side, it opens on the row you tapped, as it does now.</p>
+  <div class="phones">
+    <div class="col">
+      <div class="phone" id="pS">
+        <div class="sb"></div>
+        <div class="top"><span class="back" id="sBack" style="cursor:pointer">‹</span><h4>Settle with Cynthia</h4></div>
+        <div class="ctl"><div class="seg wide" data-seg="S"><b data-v="pay">You pay</b><b class="on" data-v="recv">She paid you</b><b data-v="net">Net</b></div></div>
+        <div class="list" id="listS"></div>
+        <div class="toast" id="sToast"></div>
+      </div>
+      <div class="cap"><b>Try it.</b> Pick "You pay", tap ‹ back, and the screen reopens on "You pay".</div>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <span class="eyebrow">Open questions</span>
+  <h2>Your call before I build</h2>
+  <ol class="qs">
+    <li><b>List: A (Current / All chips) or B (greyed below)?</b> I recommend A. Should the group Balances tab get the same chips? I'd say yes, since it's the same screen.</li>
+    <li><b>Net switch placement.</b> The switch sits next to the chips on the list and the person page always shows a net bar. Or would you rather the list stays separate-only and net lives only on the person page?</li>
+    <li><b>How a net payment is saved.</b> Cash moved: $70. On the books, $100 and $30 are both cleared. My plan is two linked payments (Cynthia → you $100, you → Cynthia $30) labelled "Net, $70 changed hands", shown and undone as one entry. That needs no database change. Is that OK, or should the payment history just say "$70"?</li>
+    <li><b>Remembered side:</b> once you've used a side, should it win even when you tap a specific "you owe" or "owes you" row? I made the row you tap win, and the memory applies when you open Settle from the person page or the group.</li>
+    <li><b>Net across groups.</b> If Cynthia owes you in Lisbon and you owe her in Flat bills, Net (on All groups) covers both and records one payment per group. Filtered to one group, Net only covers that group.</li>
+  </ol>
+</section>
+
+</div>
+
+<script>
+const P = {
+  owe: [
+    {n:"Cynthia",a:"c",g:"Lisbon",v:100},
+    {n:"Marcus",a:"m",g:"Lisbon, One-time",v:45},
+  ],
+  youOwe: [
+    {n:"Cynthia",a:"c",g:"Lisbon",v:30},
+    {n:"Dan",a:"d",g:"Flat bills",v:22},
+  ],
+  past: [
+    {n:"Purity",a:"p",s:"Last paid Nov 30 · New York",v:120},
+    {n:"Kofi",a:"k",s:"Last paid Sep 4 · Accra 2025",v:64.5},
+  ],
+};
+const $ = v => "$" + v.toFixed(2);
+const row = (p, dir) => `<div class="card row"><div class="av ${p.a}">${p.n[0]}</div><div class="meta"><div class="t">${p.n}</div><div class="s">${p.g}</div></div><div class="amt ${dir?'out':'in'}"><small>${dir?'you owe':'owes you'}</small><b>${$(p.v)}</b></div></div>`;
+const pastRow = p => `<div class="card row past"><div class="av ${p.a}">${p.n[0]}</div><div class="meta"><div class="t">${p.n} <span class="pill g">Paid up</span></div><div class="s">${p.s}</div></div><div class="amt mut"><small>settled</small><b>${$(p.v)}</b></div></div>`;
+
+function people(all, net){
+  let h = "";
+  if (!net){
+    h += `<div class="totals"><div class="tot"><div class="k">Owed to you</div><div class="v in">$145.00</div></div><div class="tot"><div class="k">You owe</div><div class="v out">$52.00</div></div></div>`;
+    h += `<div class="lbl">Owe you</div>` + P.owe.map(p=>row(p,false)).join("");
+    h += `<div class="lbl">You owe</div>` + P.youOwe.map(p=>row(p,true)).join("");
+  } else {
+    h += `<div class="totals"><div class="tot full"><div class="k">Overall, after subtracting what you owe</div><div class="v in">You're owed $93.00</div><div class="math">$145.00 owed to you − $52.00 you owe</div></div></div>`;
+    h += `<div class="lbl">Owe you (net)</div>`;
+    h += `<div class="card row"><div class="av c">C</div><div class="meta"><div class="t">Cynthia</div><div class="s">$100.00 − $30.00 you owe</div></div><div class="amt in"><small>owes you</small><b>$70.00</b></div></div>`;
+    h += `<div class="card row"><div class="av m">M</div><div class="meta"><div class="t">Marcus</div><div class="s">Lisbon, One-time</div></div><div class="amt in"><small>owes you</small><b>$45.00</b></div></div>`;
+    h += `<div class="lbl">You owe (net)</div>`;
+    h += `<div class="card row"><div class="av d">D</div><div class="meta"><div class="t">Dan</div><div class="s">Flat bills</div></div><div class="amt out"><small>you owe</small><b>$22.00</b></div></div>`;
+  }
+  if (all) h += `<div class="lbl">Paid up</div>` + P.past.map(pastRow).join("");
+  else h += `<div class="hint" style="margin-top:6px">2 people paid up. <span style="color:var(--blue);font-weight:600">Show all</span></div>`;
+  return h;
+}
+
+function purity(all){
+  if (!all) return `<div style="text-align:center;padding:60px 18px;color:var(--ink2);font-size:13.5px"><div style="font-size:30px">✓</div><b style="display:block;font-size:17px;color:var(--ink);margin:6px 0 4px">You and Purity are even</b>Nothing owed either way.<br><span style="color:var(--blue);font-weight:600;cursor:pointer" onclick="setSeg('P','all')">See past expenses</span></div>`;
+  return `<div class="card row"><div class="meta"><div class="t">All paid up</div><div class="s">$120.00 settled across 3 expenses</div></div><span class="pill g">Even</span></div>
+  <div class="lbl">November</div>
+  <div class="card" style="padding:0">
+    <div class="ex pay"><span class="ico">✓</span><div class="meta"><div class="t">Purity paid you</div><div class="s">Nov 30 · Venmo</div></div><div class="amt in"><b>$120.00</b></div></div>
+    <div class="ex paid"><div class="d"><b>22</b>Nov</div><div class="meta"><div class="t">Broadway tickets<span class="tag">New York</span></div><div class="s">Paid</div></div><div class="amt"><b>$80.00</b></div></div>
+    <div class="ex paid"><div class="d"><b>21</b>Nov</div><div class="meta"><div class="t">Uber to JFK<span class="tag">New York</span></div><div class="s">Paid</div></div><div class="amt"><b>$15.00</b></div></div>
+    <div class="ex paid"><div class="d"><b>20</b>Nov</div><div class="meta"><div class="t">Bagels<span class="tag">New York</span></div><div class="s">Paid</div></div><div class="amt"><b>$25.00</b></div></div>
+  </div>`;
+}
+
+function settle(side){
+  const lists = {
+    pay: {h:"Tick what you're paying off.", rows:[["Groceries","Dec 10",30,"out"]], btn:"Pay $30.00 with Venmo", c:"Either one clears the ticked expense with Cynthia.", extra:`<span class="btn ton">Mark as paid</span>`},
+    recv:{h:"Tick what Cynthia paid you for.", rows:[["Dinner at Ramiro","Dec 12",60,"in"],["Airport taxi","Dec 9",40,"in"]], btn:"Record $100.00 from Cynthia", c:"This clears the ticked expenses Cynthia owes you."},
+    net: {h:"Both ways. She owes you $100.00, you owe her $30.00.", rows:[["Dinner at Ramiro","Dec 12",60,"in"],["Airport taxi","Dec 9",40,"in"],["Groceries","Dec 10",30,"out"]], btn:"Record $70.00 from Cynthia", c:"This clears all 3 ticked expenses, both ways."},
+  }[side];
+  return `<div class="hint">${lists.h}</div><div class="card" style="padding:0">${lists.rows.map(r=>`<div class="ex"><span class="chk">✓</span><div class="meta"><div class="t">${r[0]}</div><div class="s">${r[1]}</div></div><div class="amt ${r[3]}"><b>${$(r[2])}</b></div></div>`).join("")}</div>
+  <div style="flex:1"></div><span class="btn">${lists.btn}</span>${lists.extra||""}<div class="hint" style="color:var(--ink3)">${lists.c}</div>`;
+}
+
+const state = {A:{seg:"cur",net:false}, N:{seg:"cur",net:true}, P:{seg:"all"}, S:{seg:"recv", saved:null}};
+function render(){
+  document.getElementById("listA").innerHTML = people(state.A.seg==="all", state.A.net);
+  document.getElementById("listN").innerHTML = people(state.N.seg==="all", state.N.net);
+  document.getElementById("listP").innerHTML = purity(state.P.seg==="all");
+  document.getElementById("listS").innerHTML = settle(state.S.seg);
+  document.querySelectorAll("[data-seg]").forEach(s=>s.querySelectorAll("b").forEach(b=>b.classList.toggle("on", b.dataset.v===state[s.dataset.seg].seg)));
+  document.querySelectorAll("[data-net]").forEach(n=>n.classList.toggle("on", state[n.dataset.net].net));
+}
+function setSeg(k,v){ state[k].seg=v; render(); }
+document.querySelectorAll("[data-seg]").forEach(s=>s.addEventListener("click",e=>{ if(e.target.dataset.v){ setSeg(s.dataset.seg, e.target.dataset.v); if(s.dataset.seg==="S") state.S.saved=e.target.dataset.v; }}));
+document.querySelectorAll("[data-net]").forEach(n=>n.addEventListener("click",()=>{ state[n.dataset.net].net=!state[n.dataset.net].net; render(); }));
+document.getElementById("sBack").addEventListener("click",()=>{
+  const t=document.getElementById("sToast");
+  t.style.display="block"; t.textContent="Back on Cynthia's page… reopening Settle";
+  document.getElementById("listS").style.opacity=.2;
+  setTimeout(()=>{ state.S.seg = state.S.saved || "recv"; render(); document.getElementById("listS").style.opacity=1;
+    t.textContent = state.S.saved ? `Reopened on "${({pay:"You pay",recv:"She paid you",net:"Net"})[state.S.saved]}", where you left it` : "Nothing saved yet, so it opens as today";
+    setTimeout(()=>t.style.display="none",1800); }, 700);
+});
+render();
+</script>
+</body>
+</html>
