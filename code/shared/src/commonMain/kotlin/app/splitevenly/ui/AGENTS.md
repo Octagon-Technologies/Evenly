@@ -252,7 +252,9 @@ on the list**, greyed under *Paid up*, newest payment first; quiet for over 30 d
 page opens on history (paid expenses struck through, plus the payments), and nobody's page is ever empty once
 they have dealt with you. Label directions by name ("Cynthia owes you"), never "she": the app does not know
 anyone's pronouns. **Anywhere a payment can be recorded, it can
-be changed there, visibly:** `PaymentListSection` rows say "Change", and `PaymentEditOverlays`
+be changed there, visibly:** `PaymentListSection` rows carry a chevron into the sheet that names the actions
+(screenshot, Change amount, a red Remove payment; `design/brainstorm/payments-collapsed.html` option A), fold
+to the newest two outside the Payments screen, and show a screenshot only once there is one. `PaymentEditOverlays`
 (`settle/PaymentEditing.kt`) is the one action-sheet → edit-sheet path behind the People person page and
 Payments. **Settle** (`SettlePersonScreen`) opens only from the person page, keeps its group filter, and asks for
 that page's amount: both directions with ticks, one fixed total, one button. Paying less happens on
