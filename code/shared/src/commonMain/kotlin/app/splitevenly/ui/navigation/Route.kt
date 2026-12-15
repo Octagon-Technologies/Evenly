@@ -161,10 +161,9 @@ sealed interface Route {
 
     // ── Settle ─────────────────────────────────────────────────────────
     @Serializable data class SettlePerson(
-        val groupId: String,
-        val peerUserId: String,
-        /** Open on "<peer> paid you" (the peer owes the viewer) rather than "Pay <peer>". */
-        val received: Boolean = false,
+        val personKey: String,
+        /** A [app.splitevenly.domain.people.PeopleScope] key: what nets is what the person page showed. */
+        val scope: String = "all",
         val currency: String? = null,
     ) : Route
 

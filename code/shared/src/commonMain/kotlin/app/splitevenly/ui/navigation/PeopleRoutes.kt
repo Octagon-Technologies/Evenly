@@ -54,7 +54,7 @@ import org.koin.compose.koinInject
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
-private fun rememberPeople(scope: PeopleScope = PeopleScope.All): PeopleSummary? {
+internal fun rememberPeople(scope: PeopleScope = PeopleScope.All): PeopleSummary? {
     val people = koinInject<PeopleRepository>()
     val auth = koinInject<AuthSession>()
     val hydration = koinInject<HydrationTracker>()
@@ -193,9 +193,7 @@ fun PersonRoute(
     onLinkOtherNames: () -> Unit,
     onOpenExpense: (PersonExpense) -> Unit,
     initialScope: String = "all",
-    // Filtered to one group, a payment goes through that group's settle screen, which knows the person's
-    // payment app; across groups the split sheet below spreads it oldest first.
-    onSettleInGroup: (groupId: String, peerUserId: String, currency: String, received: Boolean) -> Unit = { _, _, _, _ -> },
+    onSettle: (personKey: String, scope: String, currency: String) -> Unit = { _, _, _ -> },
 ) {
     val people = koinInject<PeopleRepository>()
     val auth = koinInject<AuthSession>()
@@ -215,10 +213,6 @@ fun PersonRoute(
                 is PeopleScope.Group -> s.groupId in person?.groupIds.orEmpty()
             }
         }
-    // null: no sheet. false: they paid you. true: you paid them.
-    var paying by remember { mutableStateOf<Boolean?>(null) }
-    var paymentSaving by remember { mutableStateOf(false) }
-    var paymentProblem by remember { mutableStateOf<String?>(null) }
     val ids = person?.memberIds.orEmpty()
     val payments =
         rememberViewerPayments(
@@ -231,15 +225,7 @@ fun PersonRoute(
             person = person,
             onBack = onBack,
             onSettle = {
-                val net = person?.let(::personNets)?.firstOrNull()
-                val g =
-                    (if (net?.youOwe == true) person.youOweGroups else person?.groups.orEmpty())
-                        .firstOrNull { it.currency == net?.currency }
-                if (net != null && peopleScope is PeopleScope.Group && g != null) {
-                    onSettleInGroup(g.groupId, g.memberUserId, g.currency, !net.youOwe)
-                } else {
-                    paying = net?.youOwe
-                }
+                person?.let { p -> personNets(p).firstOrNull()?.let { onSettle(p.key, peopleScope.key(), it.currency) } }
             },
             scopeOptions = options,
             scope = peopleScope,
@@ -265,39 +251,6 @@ fun PersonRoute(
             onAddProof = payments.addProof,
             onRemoveProof = payments.removeProof,
         )
-        val viewerPays = paying
-        if (viewerPays != null && person != null) {
-            RecordPaymentSheet(
-                person = person,
-                saving = paymentSaving,
-                saveProblem = paymentProblem,
-                viewerPays = viewerPays,
-                onDismiss = {
-                    if (!paymentSaving) {
-                        paying = null
-                        paymentProblem = null
-                    }
-                },
-                onSave = { currency, split ->
-                    val me = auth.currentUserId.value ?: return@RecordPaymentSheet
-                    if (!paymentSaving) {
-                        paymentSaving = true
-                        paymentProblem = null
-                        scope.launch {
-                            try {
-                                if (people.recordPayment(me, person, currency, split, viewerPaid = viewerPays) is AppResult.Ok) {
-                                    paying = null
-                                } else {
-                                    paymentProblem = "The payment was not recorded. Check the current group balances and try again."
-                                }
-                            } finally {
-                                paymentSaving = false
-                            }
-                        }
-                    }
-                },
-            )
-        }
     }
 }
 

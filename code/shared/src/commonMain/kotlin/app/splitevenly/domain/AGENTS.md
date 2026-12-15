@@ -106,6 +106,10 @@ thing, after Balances said $50 while Settle asked for $100. So never net on one 
   Balances tab and Home's group card net inside one group. Linked names net as one person.
 - Currencies never net against each other, and triangles are never simplified.
 - A pair that comes out even is *Paid up*, though its expenses can still be open on both sides.
+- **Writing a net payment is `settlement/NetPayment.kt`**, the write-side twin of `netByPair`: one settlement
+  per group and direction, never one for the difference, because an allocation can only pay the debtor's own
+  share. The smaller side is paid in full first, then the cash comes off the larger side, oldest first. All
+  legs go through `PeopleRepository.recordPayment`, which writes them in one transaction.
 
 `balances.ts` in `web/src/lib/money/` is the TS twin of `buildDirectedBalances`. It has no vector file, so
 `web/test/balances.test.ts` mirrors `BilateralBalanceTest` case for case.

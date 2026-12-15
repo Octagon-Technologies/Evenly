@@ -4,6 +4,7 @@ import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
 import app.splitevenly.core.error.AppError
 import app.splitevenly.core.error.AppResult
+import app.splitevenly.core.id.ExpenseId
 import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.UserId
 import app.splitevenly.core.time.localIsoDate
@@ -31,7 +32,9 @@ import app.splitevenly.domain.people.buildPeople
 import app.splitevenly.domain.people.scopeOptions
 import app.splitevenly.domain.repository.PeopleRepository
 import app.splitevenly.domain.repository.SettlementRepository
+import app.splitevenly.domain.settlement.NetLeg
 import app.splitevenly.domain.settlement.NewSettlement
+import app.splitevenly.domain.settlement.SettlementRecord
 import app.splitevenly.newId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -188,33 +191,44 @@ class PeopleRepositoryImpl(
         me: UserId,
         person: Person,
         currency: String,
-        split: Map<String, Long>,
-        viewerPaid: Boolean,
-    ): AppResult<Unit> =
-        db.useWriterConnection { writer ->
-            writer.immediateTransaction<AppResult<Unit>> {
-                for ((groupId, amount) in split) {
-                    if (amount <= 0) continue
-                    val groups = if (viewerPaid) person.youOweGroups else person.groups
-                    val group =
-                        groups.firstOrNull { it.groupId == groupId && it.currency == currency }
-                            ?: rollback(AppResult.Err(AppError.Validation(mapOf("group" to AppError.Validation.Reason.OutOfRange))))
-                    val result =
-                        settlements.applySettlement(
-                            NewSettlement(
-                                groupId = GroupId(groupId),
-                                fromUserId = if (viewerPaid) me else UserId(group.memberUserId),
-                                toUserId = if (viewerPaid) UserId(group.memberUserId) else me,
-                                paymentCurrency = currency,
-                                paymentAmountSubunits = amount,
-                                createdBy = me,
-                            ),
-                        )
-                    if (result is AppResult.Err) rollback(result)
-                }
-                AppResult.Ok(Unit)
+        legs: List<NetLeg>,
+        paymentApp: String?,
+    ): AppResult<List<SettlementRecord>> {
+        // Only the side that moved cash went through the app; the other legs are the cancel-out.
+        val viewerPaidCash = legs.sumOf { if (it.viewerPays) it.amountSubunits else -it.amountSubunits } > 0
+        return db.useWriterConnection { writer ->
+            writer.immediateTransaction<AppResult<List<SettlementRecord>>> {
+                AppResult.Ok(
+                    legs.map { leg ->
+                        val group =
+                            (person.groups + person.youOweGroups).firstOrNull { it.groupId == leg.groupId && it.currency == currency }
+                                ?: rollback(AppResult.Err(AppError.Validation(mapOf("group" to AppError.Validation.Reason.OutOfRange))))
+                        val them = UserId(group.memberUserId)
+                        val app = paymentApp?.takeIf { leg.viewerPays == viewerPaidCash }
+                        val result =
+                            settlements.applySettlement(
+                                NewSettlement(
+                                    groupId = GroupId(leg.groupId),
+                                    fromUserId = if (leg.viewerPays) me else them,
+                                    toUserId = if (leg.viewerPays) them else me,
+                                    paymentCurrency = currency,
+                                    paymentAmountSubunits = leg.amountSubunits,
+                                    createdBy = me,
+                                    expenseIds = leg.expenseIds.map(::ExpenseId),
+                                    paymentApp = app,
+                                    deepLinkAttempted = app != null,
+                                    deepLinkSucceeded = if (app != null) true else null,
+                                ),
+                            )
+                        when (result) {
+                            is AppResult.Ok -> result.value
+                            is AppResult.Err -> rollback(result)
+                        }
+                    },
+                )
             }
         }
+    }
 }
 
 private fun PeopleLineRow.toPeopleLine(): PeopleLine =

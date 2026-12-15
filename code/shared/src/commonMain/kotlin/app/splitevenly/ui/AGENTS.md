@@ -253,8 +253,10 @@ page opens on history (paid expenses struck through, plus the payments), and nob
 they have dealt with you. Label directions by name ("Cynthia owes you"), never "she": the app does not know
 anyone's pronouns. **Anywhere a payment can be recorded, it can
 be changed there, visibly:** `PaymentListSection` rows say "Change", and `PaymentEditOverlays`
-(`settle/PaymentEditing.kt`) is the one action-sheet → edit-sheet path behind the Balances tab, the settle
-screen and the People person page. Reuse it for a new payments list rather than re-wiring the sheets.
+(`settle/PaymentEditing.kt`) is the one action-sheet → edit-sheet path behind the People person page and
+Payments. **Settle** (`SettlePersonScreen`) opens only from the person page, keeps its group filter, and asks for
+that page's amount: both directions with ticks, one fixed total, one button. Paying less happens on
+`RecordPaymentSheet`, never by editing the total. Reuse it for a new payments list rather than re-wiring the sheets.
 
 **Receipt scans are unlimited and free.** Every scan entry point goes directly to source selection and
 the OCR request. There is no local allowance, meter, upgrade prompt, or paid fallback. A server 429 is

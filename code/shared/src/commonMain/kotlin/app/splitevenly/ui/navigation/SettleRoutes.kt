@@ -1,143 +1,123 @@
 package app.splitevenly.ui.navigation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.error.AppResult
-import app.splitevenly.core.id.ExpenseId
 import app.splitevenly.core.id.GroupId
-import app.splitevenly.core.id.SettlementId
-import app.splitevenly.core.id.UserId
 import app.splitevenly.core.time.localToday
 import app.splitevenly.domain.auth.AuthSession
-import app.splitevenly.domain.repository.ExpenseRepository
+import app.splitevenly.domain.people.PeopleScope
+import app.splitevenly.domain.people.Person
+import app.splitevenly.domain.people.PersonExpense
+import app.splitevenly.domain.people.capitalizeName
+import app.splitevenly.domain.people.peopleScopeOf
 import app.splitevenly.domain.repository.GroupRepository
-import app.splitevenly.domain.repository.SettlementRepository
-import app.splitevenly.domain.settlement.NewSettlement
+import app.splitevenly.domain.repository.PeopleRepository
+import app.splitevenly.domain.settlement.NetLine
+import app.splitevenly.domain.settlement.NetPayment
 import app.splitevenly.domain.settlement.PaymentApp
 import app.splitevenly.domain.settlement.buildDeepLink
 import app.splitevenly.platform.UrlOpener
 import app.splitevenly.ui.screen.group.dayLabel
+import app.splitevenly.ui.screen.people.CashTargetUi
+import app.splitevenly.ui.screen.people.RecordPaymentSheet
+import app.splitevenly.ui.screen.people.personNets
 import app.splitevenly.ui.screen.settle.PeerPaymentHandle
+import app.splitevenly.ui.screen.settle.SettleLineUi
 import app.splitevenly.ui.screen.settle.SettlePersonScreen
-import app.splitevenly.ui.screen.settle.SettleShareUi
 import app.splitevenly.ui.screen.settle.appLabel
+import app.splitevenly.ui.theme.EvenlyTheme
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 /**
- * Settle a person, wired. Either direction: what the current user owes the peer ("Pay <peer>") or what
- * the peer owes them ("<peer> paid you", a payment from the peer to the viewer; [received] opens on that
- * side). Each side lists only its own direction's lines, so the amount equals that Balances row (D-02).
- * [SettlementRepository.applySettlement] spreads the payment across the ticked lines oldest-first. The pay
- * side lists the payee's real payment handles; "Open in <app>" fires the deep link (or copies the
- * fallback) and the confirm sheet records only once the user confirms it went through.
+ * Settle with a person, wired. [scopeKey] is the filter their page had, so the amount asked for here is the
+ * one that page showed (D-02). The ticked lines become a [NetPayment]; the payment sheet takes the cash and
+ * every leg is written in one transaction.
  */
-@OptIn(ExperimentalTime::class)
 @Composable
 fun SettlePersonRoute(
-    groupId: String,
-    peerUserId: String,
+    personKey: String,
+    scopeKey: String,
+    initialCurrency: String?,
     onBack: () -> Unit,
     onSettled: () -> Unit,
-    received: Boolean = false,
-    settlementCurrency: String? = null,
 ) {
-    val expenses = koinInject<ExpenseRepository>()
-    val groups = koinInject<GroupRepository>()
-    val settlements = koinInject<SettlementRepository>()
+    val people = koinInject<PeopleRepository>()
     val auth = koinInject<AuthSession>()
     val urlOpener = koinInject<UrlOpener>()
-
-    val gid = remember(groupId) { GroupId(groupId) }
-    val peerId = remember(peerUserId) { UserId(peerUserId) }
-    val items by remember(gid) { expenses.observeOutstandingItems(gid) }.collectAsStateWithLifecycle(emptyList())
-    val members by remember(gid) { groups.observeMembers(gid) }.collectAsStateWithLifecycle(emptyList())
-    val group by remember(gid) { groups.observeGroup(gid) }.collectAsStateWithLifecycle(null)
-    val userId by auth.currentUserId.collectAsStateWithLifecycle()
-    val allPayments by remember(gid) { settlements.observeSettlements(gid) }.collectAsStateWithLifecycle(emptyList())
-    val coveredTitles by remember(gid) { settlements.observeCoveredExpenseTitles(gid) }.collectAsStateWithLifecycle(emptyMap())
+    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val today = remember { Clock.System.localToday() }
-    val proofs = rememberPaymentProofs(gid, userId)
-    val stagedProof = rememberStagedProof(proofs)
-
-    val peer = members.firstOrNull { it.userId == peerId }
-    val peerName = peer?.displayName ?: "Someone"
-    val currency = settlementCurrency ?: group?.baseCurrency ?: "USD"
-    var saving by remember { mutableStateOf(false) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    // What the current user still owes this peer, per expense (oldest first): the checkable settle list.
-    val shares =
-        items
-            .filter { it.debtorUserId == userId && it.creditorUserId == peerId && it.currency == currency }
-            .map { SettleShareUi(it.expenseId.value, it.title, dayLabel(it.expenseDate, today), it.remainingSubunits) }
-    // And the other direction, for "<peer> paid you". Never netted against [shares].
-    val theirShares =
-        items
-            .filter { it.debtorUserId == peerId && it.creditorUserId == userId && it.currency == currency }
-            .map { SettleShareUi(it.expenseId.value, it.title, dayLabel(it.expenseDate, today), it.remainingSubunits) }
-    // The payee's real handles drive the "Pay with" choices; their preferred one is highlighted.
-    val handles =
-        if (currency != "USD") {
-            emptyList()
-        } else {
-            PaymentApp.entries.mapNotNull { app ->
-                peer?.paymentHandles?.get(app)?.let { PeerPaymentHandle(app, app.appLabel, it) }
+    val me by auth.currentUserId.collectAsStateWithLifecycle()
+    val peopleScope = peopleScopeOf(scopeKey)
+    val summary = rememberPeople(peopleScope)
+    val person = summary?.everyone?.firstOrNull { it.key == personKey || personKey in it.memberIds }
+    if (person == null) {
+        // Page-colored, never transparent: an empty Box shows the window through as black on iOS.
+        Box(Modifier.fillMaxSize().background(EvenlyTheme.colors.page))
+        return
+    }
+    val name = capitalizeName(person.name)
+    val currencies = personNets(person).map { it.currency }
+    var picked by rememberSaveable { mutableStateOf(initialCurrency) }
+    val currency = picked?.takeIf { it in currencies } ?: currencies.firstOrNull() ?: "USD"
+    val lines =
+        remember(person, currency) {
+            (person.youOweExpenses + person.expenses).filter { it.currency == currency }.map { e ->
+                SettleLineUi(
+                    NetLine(e.groupId, e.expenseId, e.expenseDate, e.youOwe, e.amountSubunits),
+                    e.title,
+                    settleMeta(e, dayLabel(e.expenseDate, today), peopleScope),
+                )
             }
         }
+    val handles = rememberPeerHandles(person, currency)
+    val proofs = rememberPaymentProofs(GroupId(person.groupIds.firstOrNull().orEmpty()), me)
+    val stagedProof = rememberStagedProof(proofs)
+    // What was on screen when the sheet opened: a sync landing behind it must not change what is being paid.
+    var paying by remember { mutableStateOf<NetPayment?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
 
-    /**
-     * Records the payment, confined to the ticked expenses, optionally noting a confirmed deep link.
-     * [fromPeer] flips the direction: the peer paid the viewer.
-     */
     fun record(
-        amount: Long,
+        net: NetPayment,
+        cash: Map<String, Long>,
         app: PaymentApp?,
-        linkConfirmed: Boolean,
-        expenseIds: List<String>,
-        fromPeer: Boolean = false,
     ) {
-        val me = userId ?: return
-        if (saving || amount <= 0 || expenseIds.isEmpty()) return
+        val viewer = me ?: return
+        if (saving) return
         saving = true
         problem = null
         scope.launch {
             try {
-                val currentShares = if (fromPeer) theirShares else shares
-                if (expenseIds.any { id -> currentShares.none { it.expenseId == id } }) {
-                    problem = "The selected balances changed. Review the original bills before recording this payment."
-                    return@launch
-                }
-                val recorded =
-                    settlements.applySettlement(
-                        NewSettlement(
-                            groupId = gid,
-                            fromUserId = if (fromPeer) peerId else me,
-                            toUserId = if (fromPeer) me else peerId,
-                            paymentCurrency = currency,
-                            paymentAmountSubunits = amount,
-                            createdBy = me,
-                            // Scope to exactly what the user ticked, so paying the Uber clears the Uber (not the
-                            // oldest outstanding expense to this peer).
-                            expenseIds = expenseIds.map { ExpenseId(it) },
-                            paymentApp = app?.name,
-                            deepLinkAttempted = app != null,
-                            deepLinkSucceeded = if (app != null) linkConfirmed else null,
-                        ),
-                    )
-                // The screenshot uploads only once the payment it belongs to exists.
-                if (recorded is AppResult.Ok) {
-                    stagedProof.consume()?.let { proofs.attach(recorded.value.chainId, it) }
-                    onSettled()
-                } else {
-                    problem = "The payment was not recorded. Check what is still owed on the selected bills."
+                val legs = net.legs(cash)
+                when (val saved = people.recordPayment(viewer, person, currency, legs, app?.name)) {
+                    is AppResult.Ok -> {
+                        // The screenshot belongs to the cash, so it goes on the payment that carried the most.
+                        val cashIn = legs.indices.filter { legs[it].viewerPays == net.viewerPays }.maxByOrNull { cash[legs[it].groupId] ?: 0L }
+                        val record = cashIn?.let { saved.value[it] }
+                        if (record != null) stagedProof.consume()?.let { proofs.attach(record.chainId, it, record.groupId) }
+                        onSettled()
+                    }
+
+                    is AppResult.Err -> {
+                        problem = "The payment was not saved because what's owed has changed. Close this and check the amounts."
+                    }
                 }
             } finally {
                 saving = false
@@ -145,54 +125,71 @@ fun SettlePersonRoute(
         }
     }
 
-    fun nameOf(id: UserId?): String =
-        when (id) {
-            null -> "Someone"
-            userId -> "You"
-            else -> members.firstOrNull { it.userId == id }?.displayName ?: "Someone"
+    Box(Modifier.fillMaxSize()) {
+        SettlePersonScreen(
+            peerName = name,
+            currency = currency,
+            lines = lines,
+            onBack = onBack,
+            onContinue = {
+                problem = null
+                paying = it
+            },
+            currencies = currencies.ifEmpty { listOf(currency) },
+            onSelectCurrency = { picked = it },
+        )
+        paying?.let { net ->
+            RecordPaymentSheet(
+                personName = name,
+                currency = currency,
+                viewerPays = net.viewerPays,
+                targets =
+                    net.targets.map { t ->
+                        val g = (person.groups + person.youOweGroups).firstOrNull { it.groupId == t.groupId }
+                        CashTargetUi(t, g?.groupName.orEmpty(), g?.groupEmoji.orEmpty())
+                    },
+                everything = net.lines.size == lines.size,
+                onDismiss = { if (!saving) paying = null },
+                onSave = { cash, app -> record(net, cash, app) },
+                saving = saving,
+                saveProblem = problem,
+                handles = if (net.viewerPays) handles else emptyList(),
+                onOpenApp = { h, amount ->
+                    val url = buildDeepLink(h.app, h.handle, amount, "Evenly", "balance").url
+                    if (url != null) urlOpener.open(url) else clipboard.setText(AnnotatedString(h.handle))
+                },
+                proofModel = stagedProof.model,
+                onPickProof = { scope.launch { proofs.pick()?.let { stagedProof.replace(it, proofs) } } },
+                onRemoveProof = { stagedProof.replace(null, proofs) },
+            )
         }
-    // Every live payment between you and this person, either direction. Here a payment is its whole
-    // total, so editing it re-spreads across the bills it covered (one-time-splits mockup 9).
-    val pairPayments =
-        allPayments
-            .filter { (it.fromUserId == userId && it.toUserId == peerId) || (it.fromUserId == peerId && it.toUserId == userId) }
-            .map { s ->
-                proofs.decorate(
-                    paymentUi(s, userId, s.paymentAmountSubunits, coveredTitles[s.id]?.size ?: 1) {
-                        nameOf(it)
-                    }.copy(currency = s.paymentCurrency),
-                )
-            }
+    }
+}
 
-    SettlePersonScreen(
-        peerName = peerName,
-        currencyCode = currency,
-        shares = shares,
-        theirShares = theirShares,
-        startReceived = received,
-        handles = handles,
-        preferredApp = peer?.preferredPaymentApp,
-        onBack = onBack,
-        onOpenApp = { amount, app, handle, _ ->
-            // Fire the deep link best-effort; the clipboard fallback lives on the confirm sheet's "Copy".
-            buildDeepLink(app, handle, amount, group?.name ?: "Evenly", "balance").url?.let { urlOpener.open(it) }
-        },
-        onConfirmPaid = { amount, app, expenseIds -> record(amount, app, linkConfirmed = true, expenseIds) },
-        onMarkPaid = { amount, expenseIds -> record(amount, app = null, linkConfirmed = false, expenseIds) },
-        onRecordReceived = { amount, expenseIds -> record(amount, app = null, linkConfirmed = false, expenseIds, fromPeer = true) },
-        payments = pairPayments,
-        saving = saving,
-        saveProblem = problem,
-        previewPayment = { id, amount ->
-            val paymentCurrency = allPayments.firstOrNull { it.id.value == id }?.paymentCurrency ?: currency
-            paymentPreview(settlements, id, amount, paymentCurrency, scopeExpenseId = null)
-        },
-        onSavePayment = { id, amount -> savePaymentEdit(settlements, id, amount, userId, scopeExpenseId = null) },
-        onRemovePayment = { id -> scope.launch { settlements.voidSettlement(SettlementId(id), userId) } },
-        proofModel = stagedProof.model,
-        onPickProof = { scope.launch { proofs.pick()?.let { stagedProof.replace(it, proofs) } } },
-        onRemoveStagedProof = { stagedProof.replace(null, proofs) },
-        onAddProof = { p -> scope.launch { proofs.pickAndAttach(p.chainId) } },
-        onRemoveProof = { p -> p.proofId?.let { id -> scope.launch { proofs.remove(id) } } },
-    )
+/** "Dec 10", plus where it was when the screen spans groups. */
+private fun settleMeta(
+    expense: PersonExpense,
+    day: String,
+    scope: PeopleScope,
+): String {
+    if (scope is PeopleScope.Group) return day
+    return "$day · ${if (expense.isQuick) "One-time" else expense.groupName}"
+}
+
+/** The person's payment handles, their preferred one first. US apps, so only for dollars. */
+@Composable
+private fun rememberPeerHandles(
+    person: Person,
+    currency: String,
+): List<PeerPaymentHandle> {
+    val groups = koinInject<GroupRepository>()
+    val groupId = (person.youOweGroups + person.groups).firstOrNull()?.groupId
+    val members by remember(groupId) {
+        groupId?.let { groups.observeMembers(GroupId(it)) } ?: flowOf(emptyList())
+    }.collectAsStateWithLifecycle(emptyList())
+    if (currency != "USD") return emptyList()
+    val member = members.firstOrNull { it.userId.value in person.memberIds } ?: return emptyList()
+    return PaymentApp.entries
+        .mapNotNull { app -> member.paymentHandles[app]?.let { PeerPaymentHandle(app, app.appLabel, it) } }
+        .sortedByDescending { it.app == member.preferredPaymentApp }
 }
