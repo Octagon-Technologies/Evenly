@@ -1087,7 +1087,11 @@ private fun ErrorContent(
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(max = 240.dp),
         )
-        Column(Modifier.widthIn(max = 240.dp).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.widthIn(max = 240.dp).padding(top = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             EvButton("Reload", onReload, leadingIcon = EvIcons.Reload)
             onSendFeedback?.let {
                 EvButton("Send feedback", it, variant = ButtonVariant.Text, leadingIcon = EvIcons.Mail)

@@ -169,7 +169,6 @@ fun HomeScreen(
     onMakeGroupNever: () -> Unit = {},
     onArchive: (groupId: String) -> Unit = {},
     onUnarchive: (groupId: String) -> Unit = {},
-    onLeaveGroup: (groupId: String) -> Unit = {},
     onDeleteGroup: (groupId: String) -> Unit = {},
     /** Undo for a delete made from Home; the same restore Put away offers for 30 days. */
     onRestoreGroup: (groupId: String) -> Unit = {},
@@ -369,10 +368,6 @@ fun HomeScreen(
             onArchive = {
                 deleting = null
                 archive(g)
-            },
-            onLeave = {
-                deleting = null
-                onLeaveGroup(g.id)
             },
             onDelete = {
                 deleting = null

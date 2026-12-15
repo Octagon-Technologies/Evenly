@@ -61,7 +61,8 @@ editor. Don't add a group-only route without the same guard, and don't word quic
 All · Groups · One-time is the whole tab bar (`HomeFilter`); archived, deleted and settled one-time bills sit
 behind the single "Put away" row (`Route.PutAway`, an accordion with exactly one card open). Don't add a fourth
 tab for a lifecycle state. Every Home card archives or deletes by long press *and* left swipe
-(`EvSwipeActions`); archive answers with Undo, not a dialog, and a group's Delete leads with "Archive instead".
+(`EvSwipeActions`); archive answers with Undo, not a dialog, and a group's Delete leads with
+"Archive instead" over Cancel and Delete (leaving is in Group settings only).
 
 **A push disposes the destination underneath, so `remember` in a Route wrapper does not survive Back.**
 Anything a wrapper must keep across a push (a one-shot gate's answer, a completed check) belongs in a
