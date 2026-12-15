@@ -17,7 +17,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +30,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.sp
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
@@ -37,6 +42,9 @@ import kotlin.math.roundToLong
  * An editable money field (major units, 2dp) with a currency symbol prefix and a pencil affordance so
  * it reads as *editable* — used for partial-settle amounts where the value defaults to the balance but
  * the user may pay less. Keep the text in caller state; convert with [amountTextToSubunits].
+ *
+ * Focusing selects the whole amount, so typing replaces it. A tap beside the number otherwise leaves the
+ * cursor in front of it, and typing 100 over a filled-in 20.00 records 10020.00.
  */
 @Composable
 fun EvAmountInput(
@@ -52,10 +60,18 @@ fun EvAmountInput(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(12.dp)
+    var field by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+    if (field.text != text) field = TextFieldValue(text, TextRange(text.length))
+    // After the tap that focused it has placed its own cursor.
+    LaunchedEffect(focused) { if (focused) field = field.copy(selection = TextRange(0, field.text.length)) }
     Column(modifier.bringIntoViewOnFocus(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BasicTextField(
-            value = text,
-            onValueChange = { onTextChange(sanitizeAmount(it)) },
+            value = field,
+            onValueChange = {
+                val clean = sanitizeAmount(it.text)
+                field = if (clean == it.text) it else TextFieldValue(clean, TextRange(minOf(it.selection.end, clean.length)))
+                if (clean != text) onTextChange(clean)
+            },
             singleLine = true,
             textStyle = TextStyle(color = c.ink, fontSize = amountFontSize, fontWeight = FontWeight.SemiBold, fontFamily = EvenlyTheme.monoFamily),
             cursorBrush = SolidColor(c.blue),
