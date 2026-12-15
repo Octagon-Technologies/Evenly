@@ -19,6 +19,9 @@ design intent.
 1. **Mock it first.** For any new screen or non-trivial UI change, produce a faithful visual mockup for the
    owner to react to *before* writing Kotlin. Naming, controls, density, and flow get settled in the mock.
    This has repeatedly surfaced simplifications that would have been expensive to discover in code.
+   **Mock text is held to the copy rules below, not drafted loose:** no hint line under a control, no caption
+   under a button restating what it does. If the screen already makes it clear, the text goes (owner call,
+   2026-12-15, on "Tick what you're paying off" and "This clears all 3 ticked expenses").
 2. **Run the `ux-firsttimer` skill in build-time mode before calling it done.** Walk the flow cold as the
    relevant persona (usually Sam the invited friend or Diego the dinner claimer — the low-patience ones) and
    clear every P0/P1. The author's curse of knowledge makes everything feel intuitive; it usually isn't.
