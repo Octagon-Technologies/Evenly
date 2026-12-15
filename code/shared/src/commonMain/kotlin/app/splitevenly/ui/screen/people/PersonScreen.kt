@@ -129,7 +129,7 @@ fun PersonScreen(
                             }
 
                             is TimelineRow.Payment -> {
-                                TimelinePaymentRow(row.payment) { paymentSheets.action = row.payment }
+                                TimelinePaymentRow(row.payment) { paymentSheets.action = row.payment.whole ?: row.payment }
                             }
                         }
                     }

@@ -67,7 +67,7 @@ internal fun PersonHero(
     val name = capitalizeName(person.name)
     val nets = personNets(person)
     if (nets.isEmpty()) {
-        EvCard(padded = true) {
+        EvCard(Modifier.fillMaxWidth(), padded = true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 EvAvatar(person.name, size = AvatarSize.Md)
                 Spacer(Modifier.width(12.dp))
@@ -91,7 +91,7 @@ internal fun PersonHero(
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        EvCard(padded = true) {
+        EvCard(Modifier.fillMaxWidth(), padded = true) {
             nets.forEachIndexed { i, net ->
                 if (i > 0) Spacer(Modifier.height(16.dp))
                 Text(

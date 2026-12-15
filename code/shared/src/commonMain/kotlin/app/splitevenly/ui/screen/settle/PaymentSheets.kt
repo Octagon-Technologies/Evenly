@@ -242,7 +242,9 @@ fun PaymentEditSheet(
             )
             if (payment.billCount > 1 && result.lines.isNotEmpty()) {
                 Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Now covers", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    // Cash plus the cancel-out, so without this a $10.00 payment "covers" $60.00.
+                    val covers = "Now covers" + payment.cancelNote?.let { " (including $it)" }.orEmpty()
+                    Text(covers, color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     EvCard(Modifier.weight(1f, fill = false)) {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
                             result.lines.forEachIndexed { i, line ->
