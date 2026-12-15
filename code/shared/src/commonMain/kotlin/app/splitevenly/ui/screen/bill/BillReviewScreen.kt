@@ -213,7 +213,7 @@ fun BillReviewScreen(
                         "Not yet",
                         onPickMoreLater,
                         modifier = Modifier.weight(1f),
-                        variant = ButtonVariant.Tonal,
+                        variant = ButtonVariant.Secondary,
                         enabled = !busy,
                         fillMaxWidth = false,
                     )

@@ -342,7 +342,7 @@ private fun LinkRow(
                 onCopy()
                 copied = true
             },
-            variant = ButtonVariant.Tonal,
+            variant = ButtonVariant.Secondary,
             small = true,
             fillMaxWidth = false,
         )

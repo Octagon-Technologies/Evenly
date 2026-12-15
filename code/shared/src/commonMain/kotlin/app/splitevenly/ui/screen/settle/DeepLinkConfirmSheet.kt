@@ -128,7 +128,7 @@ fun DeepLinkConfirmSheet(
                     EvIcon(EvIcons.Copy, size = 18.dp, tint = c.ink2)
                     Text("Copy handle", color = c.ink, fontWeight = FontWeight.SemiBold)
                 }
-                EvButton("Not yet", { closing = true }, variant = ButtonVariant.Tonal)
+                EvButton("Not yet", { closing = true }, variant = ButtonVariant.Dismiss)
             }
         }
     }

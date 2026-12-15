@@ -160,7 +160,7 @@ fun PaymentActionSheet(
                 EvButton("Change amount", {
                     next = onChangeAmount
                     closing = true
-                }, variant = ButtonVariant.Tonal)
+                }, variant = ButtonVariant.Secondary)
                 EvButton(
                     when {
                         confirmRemove -> "Remove this ${moneySubunits(payment.amountSubunits, currencyCode)} payment"

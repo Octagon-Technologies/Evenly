@@ -277,7 +277,7 @@ fun SettlePersonScreen(
                             EvButton(
                                 "Mark as paid",
                                 { onMarkPaid(payAmount, selectedIds) },
-                                variant = if (chosen == null) ButtonVariant.Primary else ButtonVariant.Tonal,
+                                variant = if (chosen == null) ButtonVariant.Primary else ButtonVariant.Secondary,
                                 enabled = payValid && !saving,
                             )
                             SettleCaption("${if (chosen != null) "Either one clears" else "This clears"} $clears with $peerName.")

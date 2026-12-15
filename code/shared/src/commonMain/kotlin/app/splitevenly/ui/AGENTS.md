@@ -111,12 +111,17 @@ ShareCost-era and is fully retired; do not reintroduce it.
   multi-line). A single-line `EvTextField` hides it (`claimsReturnKey`), and its return key does the action. A centered pop-up that is a confirm or a small form ends with a "Cancel"
   (`ButtonVariant.Dismiss`); a picker that applies on tap needs none. Don't add a per-screen ✕.
 
-- **Buttons never cast a shadow** (`design/brainstorm/button-states.html`). Primary is filled blue,
+- **Buttons never cast a shadow** (`design/brainstorm/button-states-v2.html`). Primary is filled blue,
   Secondary a hairline outline, on both OSes; size, label and pressed feedback follow M3 on Android and the
   HIG on iOS (`EvButton`). **Pick the secondary by layout:** a button that backs out of the action stacked
   right above it ("Cancel", "Keep editing") is `Dismiss`, plain text on iOS and outlined on Android. A
   side-by-side row or a stacked *equal* choice uses `Secondary`, because plain text there reads as one
-  button and a stray label (`design/brainstorm/ios-secondary-buttons.html`). Only Android's FAB and the
+  button and a stray label (`design/brainstorm/ios-secondary-buttons.html`). **Red is one style:**
+  `Danger` is a solid `dangerFill` with a white label, for the button that opens a destructive confirm and
+  the tap inside it alike; never the blue Primary, never a red outline. **Tonal is rare:** only a second
+  action that must be easy to spot without competing with the screen's main one ("Pick your items");
+  anything that backs out is `Dismiss`, an equal choice `Secondary`. Outlined and plain buttons press to a
+  neutral ink layer, never a wash of their own blue. Only Android's FAB and the
   Home "New" bar keep a shadow, M3's neutral FAB elevation.
 
 - **The 3dp left strip on an expense row means "you're on this"** (payer or a share holder,

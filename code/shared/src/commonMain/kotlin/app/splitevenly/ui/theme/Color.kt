@@ -29,6 +29,7 @@ val EvInk3 = Color(0xFF9AA3B2)            // --ink-3
 
 val EvRed = Color(0xFFE0686B)             // --red (reserved: errors / "off by")
 val EvRedTint = Color(0xFFFDEEED)         // --red-tint
+val EvRedFill = Color(0xFFD14548)         // danger button fill: white label passes 4.5:1 (EvRed is 3.3:1)
 val EvAmber = Color(0xFF687590)           // --amber (a muted slate, not yellow)
 val EvAmberTint = Color(0xFFEEF1F8)       // --amber-tint
 
@@ -86,6 +87,7 @@ val EvInk3Dark = Color(0xFF67738A)
 
 val EvRedDark = Color(0xFFE98487)
 val EvRedTintDark = Color(0xFF2A1718)
+val EvRedFillDark = Color(0xFFC93C3F)
 val EvAmberDark = Color(0xFF8A95AD)
 val EvAmberTintDark = Color(0xFF1B2230)
 
