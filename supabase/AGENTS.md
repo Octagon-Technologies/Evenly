@@ -351,7 +351,8 @@ rate-limit log, mirroring `receipt_scan_log`), landed with step 3.
 - **`claim_web_placeholder(group_id, placeholder_user_id, session_id, session_token_hash, now)`** —
   "first wins" for a web guest's "That's me", but unlike `claim_placeholder` it's a **5-second race
   window**, not a permanent lock: a guest may legitimately re-claim the same placeholder from a second
-  device long after the first (spec E7). Service-role only.
+  device long after the first (spec E7). Despite the name it accepts any ACTIVE member, account holders included
+  (spec §4.4), and leaves an account's member row untouched. Service-role only.
 - **`create_web_placeholder(group_id, expense_id, name, user_id, member_id, session_id,
   session_token_hash, participant_id, now)`** — the §2.4 name-uniqueness decision re-taken under an
   advisory lock, plus the user/member/session/participant inserts in one transaction. The edge

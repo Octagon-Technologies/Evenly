@@ -231,6 +231,8 @@ section exists to prevent.
   anyone edited anything, and an undone entry stays legible rather than vanishing.
 - **An `ADD` also claims the new line for whoever added it.** The sheet says "Add it and claim it", and
   someone typing in the dessert they ate has already told us they ate it.
+- **Account holders are on the "Who are you?" list** (§4.4, owner's decision 2026-12-16), so the list is empty
+  only when a group has no members. Picking one opens that group only; never treat it as a sign-in.
 - **Exact duplicate names are blocked, not warned** (§2.4), with one-tap suffixes and an always-visible
   "Wait, I am that Purity" escape hatch.
 - **Serving taps show at once; every other write waits for the server** (decided 2026-12-11, replacing §6's
