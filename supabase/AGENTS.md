@@ -727,4 +727,6 @@ Changes to lines, claims, portions, participants and extras derive the payment c
 `private.refresh_itemized_shares`. Preserve paid IDs when updating a split. Inconsistent headers or
 overclaims withhold the ceiling until corrected. Keep `private.itemized_split` aligned with BillSplit.kt
 and run both itemized SQL suites when changing either implementation. See the read-only review query
-in rollouts before enabling payments for older, untouched bills.
+in rollouts before enabling payments for older, untouched bills. The triggers only fire when a bill changes,
+so any change to the split rules needs a backfill too (`20261216_itemized_backfill.sql`): without one, untouched
+bills have no shares and the web page leaves them out of every balance.

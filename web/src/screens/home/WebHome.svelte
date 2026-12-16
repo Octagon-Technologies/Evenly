@@ -196,7 +196,7 @@
     letter-spacing: -0.02em;
   }
   .wh-sub {
-    font-size: 15px;
+    font-size: 17px;
     color: var(--ink-2);
     margin-top: 4px;
   }
@@ -253,7 +253,7 @@
     gap: 2px;
   }
   .wh-t {
-    font-size: 17px;
+    font-size: 18px;
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
@@ -269,7 +269,7 @@
     vertical-align: middle;
   }
   .wh-s {
-    font-size: 15px;
+    font-size: 17px;
     color: var(--ink-2);
     white-space: nowrap;
     overflow: hidden;
@@ -283,11 +283,11 @@
     color: var(--ink);
   }
   .wh-l {
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 600;
   }
   .wh-a {
-    font-size: 16px;
+    font-size: 18px;
     font-weight: 600;
   }
   .wh-owed {
@@ -295,7 +295,7 @@
   }
   .wh-settled {
     flex: none;
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 600;
     color: var(--green);
   }

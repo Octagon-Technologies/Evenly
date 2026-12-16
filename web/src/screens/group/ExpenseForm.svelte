@@ -789,7 +789,7 @@
     border-radius: 12px;
     background: var(--blue);
     color: #fff;
-    font: 600 16px var(--font);
+    font: 600 18px var(--font);
     cursor: pointer;
   }
   .tb-save:active {
@@ -798,13 +798,13 @@
   .lab {
     display: block;
     margin-bottom: 8px;
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 600;
     color: var(--ink-2);
   }
   .xf-inp {
     height: 52px;
-    font-size: 17px;
+    font-size: 18px;
     border-radius: 14px;
   }
 
@@ -831,7 +831,7 @@
   }
   .scan-t {
     display: block;
-    font-size: 18px;
+    font-size: 20px;
     font-weight: 700;
   }
   .spark {
@@ -843,7 +843,7 @@
     border-radius: 99px;
     background: var(--blue-tint);
     color: var(--blue);
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 600;
   }
   .srcs {
@@ -863,7 +863,7 @@
     border-radius: 12px;
     background: var(--surface);
     color: var(--ink-2);
-    font: 600 14px var(--font);
+    font: 600 16px var(--font);
     cursor: pointer;
   }
   .srcs button :global(svg) {
@@ -891,7 +891,7 @@
     border-radius: 99px;
     background: var(--blue-tint);
     color: var(--blue);
-    font: 600 16px var(--font);
+    font: 600 18px var(--font);
     white-space: nowrap;
     cursor: pointer;
   }
@@ -919,7 +919,7 @@
     border-color: var(--blue);
   }
   .amt-sym {
-    color: var(--ink-3);
+    color: var(--ink-2);
     font-size: 20px;
   }
   .amt-in {
@@ -944,7 +944,7 @@
     border: 1px solid var(--border);
     border-radius: 10px;
     color: var(--ink-2);
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 600;
   }
 
@@ -965,7 +965,7 @@
     border-radius: 14px;
     background: var(--page);
     color: var(--ink-2);
-    font: 600 15px var(--font);
+    font: 600 17px var(--font);
     cursor: pointer;
   }
   .tiles button.on {
@@ -991,7 +991,7 @@
     border-radius: 99px;
     background: var(--surface);
     color: var(--ink);
-    font: 600 16px var(--font);
+    font: 600 18px var(--font);
     cursor: pointer;
   }
   .pp.on {
@@ -1023,7 +1023,7 @@
   /* Category + Paid by */
   .xf-hint {
     margin: -6px 0 0;
-    font-size: 15px;
+    font-size: 17px;
     color: var(--ink-2);
   }
   .two {
@@ -1045,7 +1045,7 @@
     border-radius: 14px;
     background: var(--page);
     color: var(--ink);
-    font: 500 15px var(--font);
+    font: 500 17px var(--font);
     text-align: left;
     cursor: pointer;
   }
@@ -1064,7 +1064,7 @@
     text-overflow: ellipsis;
   }
   .ddv.ph {
-    color: var(--ink-3);
+    color: var(--ink-2);
   }
   .ddx {
     margin-left: auto;
@@ -1096,16 +1096,16 @@
   }
   .pname {
     display: block;
-    font-size: 17px;
+    font-size: 18px;
     font-weight: 500;
   }
   .psub {
     display: block;
-    font-size: 13.5px;
-    color: var(--ink-3);
+    font-size: 15px;
+    color: var(--ink-2);
   }
   .pamt {
-    font-size: 17px;
+    font-size: 18px;
     font-weight: 600;
   }
   .pin {
@@ -1131,11 +1131,11 @@
     border: none;
     outline: none;
     background: none;
-    font-size: 17px;
+    font-size: 18px;
     text-align: right;
   }
   .pin-s {
-    color: var(--ink-3);
+    color: var(--ink-2);
   }
   .math {
     display: flex;
@@ -1143,7 +1143,7 @@
     justify-content: space-between;
     padding: 10px 16px;
     border-top: 1px solid var(--border);
-    font-size: 14px;
+    font-size: 16px;
     font-weight: 600;
     color: var(--ink-2);
   }
@@ -1180,7 +1180,7 @@
     border: none;
     border-radius: 22px;
     background: none;
-    color: var(--ink-3);
+    color: var(--ink-2);
     cursor: pointer;
   }
   .item-r2 {
@@ -1193,8 +1193,8 @@
     flex-direction: column;
     align-items: center;
     gap: 3px;
-    font-size: 12.5px;
-    color: var(--ink-3);
+    font-size: 15px;
+    color: var(--ink-2);
   }
   .pr--start {
     align-items: flex-start;
@@ -1222,7 +1222,7 @@
   .stp-n {
     min-width: 24px;
     text-align: center;
-    font-size: 17px;
+    font-size: 18px;
     font-weight: 600;
     color: var(--ink);
   }
@@ -1242,8 +1242,8 @@
     background: var(--blue-tint);
   }
   .pf-s {
-    color: var(--ink-3);
-    font-size: 14px;
+    color: var(--ink-2);
+    font-size: 16px;
   }
   .pf input {
     width: 100%;
@@ -1251,7 +1251,7 @@
     border: none;
     outline: none;
     background: none;
-    font-size: 15px;
+    font-size: 17px;
     color: var(--ink);
     text-align: right;
   }
@@ -1261,11 +1261,11 @@
     align-items: center;
     padding: 12px 16px;
     border-top: 1px solid var(--border);
-    font-size: 16px;
+    font-size: 18px;
     font-weight: 600;
   }
   .tot--sub {
-    font-size: 14px;
+    font-size: 16px;
     font-weight: 500;
     color: var(--ink-2);
   }
@@ -1279,7 +1279,7 @@
     border: none;
     background: none;
     color: var(--blue);
-    font: 600 16px var(--font);
+    font: 600 18px var(--font);
     cursor: pointer;
   }
   .xf-save {

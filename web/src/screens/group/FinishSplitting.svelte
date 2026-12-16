@@ -75,10 +75,10 @@
   }
   .saved b {
     display: block;
-    font-size: 16px;
+    font-size: 18px;
   }
   .saved span {
-    font-size: 14px;
+    font-size: 16px;
   }
   .fs-q {
     margin: 4px 0 0;
@@ -93,12 +93,12 @@
   }
   .opt h3 {
     margin: 0;
-    font-size: 18px;
+    font-size: 20px;
   }
   .opt p {
     margin: 0;
     color: var(--ink-2);
-    font-size: 15px;
+    font-size: 17px;
     line-height: 1.45;
   }
   .opt .btn {
