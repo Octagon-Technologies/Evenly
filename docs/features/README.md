@@ -29,6 +29,7 @@ Precedence is unchanged: the nearest `AGENTS.md` > root `AGENTS.md` > `design/` 
 | Web group page (no app needed) | Live (server + site), merged | [web-group-page.md](web-group-page.md) |
 | Bill dates + payments on the bill | In progress | [bill-dates-and-payments.md](bill-dates-and-payments.md) |
 | People tab (who owes you, across groups) | In progress | [people-tab.md](people-tab.md) |
+| Combine two people (same person typed twice) | Built, server change live | [combine-people.md](combine-people.md) |
 | Unified balances + cross-group name claims | Brief agreed, not started | [unified-balances-and-cross-group-claims.md](unified-balances-and-cross-group-claims.md) |
 | Payment proof + web bill parity | In progress | [payment-proof.md](payment-proof.md) |
 | Tester feedback Nov 2026 (coordination, W1–W9) | Planned | [feedback-round-nov-2026.md](feedback-round-nov-2026.md) |

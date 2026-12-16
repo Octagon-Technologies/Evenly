@@ -126,7 +126,7 @@ data class PersonExtra(
     val paidSubunits: Long get() = leftSubunits + usedOn.sumOf { it.coveredSubunits }
 }
 
-/** A name in one group, for the "Same name elsewhere" card and the Link other names pool. */
+/** A name in one group, for the "Same name elsewhere" card and a person's linked names. */
 data class LinkCandidate(
     val userId: String,
     val name: String,
@@ -169,6 +169,10 @@ data class Person(
     val lastPayment: PeoplePayment? = null,
     /** Null when the two have never shared an expense in scope, so there is nowhere to record paying ahead. */
     val extraHome: ExtraHome? = null,
+    /** Which of [memberIds] has signed up, if any. */
+    val accountId: String? = null,
+    /** Each of [memberIds] in each group it is in. */
+    val memberships: List<Membership> = emptyList(),
 ) {
     val extras: List<PersonExtra> =
         (expenses + youOweExpenses).filter { it.isExtra }.groupBy { it.currency to !it.youOwe }.map { (key, left) ->

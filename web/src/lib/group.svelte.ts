@@ -72,6 +72,17 @@ export class GroupStore {
     ),
   );
 
+  /**
+   * Itemized bills the viewer is on that have no split to add up, so no balance includes them. The server
+   * withholds an itemized split when its lines do not add up to the total, or when nobody has picked yet;
+   * without this the Balances tab would call that "All settled".
+   */
+  uncounted = $derived(
+    (this.view?.expenses ?? []).filter(
+      (e) => e.splitMode === 'ITEMIZED' && e.shares.length === 0 && this.involved(e) && (e.iClaimed || !e.iAmDone),
+    ),
+  );
+
   name(userId: string | null | undefined): string {
     if (!userId) return 'Someone';
     if (userId === this.me) return 'You';

@@ -116,7 +116,7 @@
   }
   .mp-sub {
     color: var(--ink-2);
-    font-size: 13px;
+    font-size: 15px;
   }
   .mp-remove {
     align-self: center;

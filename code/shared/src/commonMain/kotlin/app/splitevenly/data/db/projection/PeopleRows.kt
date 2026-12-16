@@ -27,6 +27,7 @@ data class PeopleRosterRow(
     @ColumnInfo(name = "group_id") val groupId: String,
     @ColumnInfo(name = "group_name") val groupName: String,
     @ColumnInfo(name = "group_emoji") val groupEmoji: String,
+    @ColumnInfo(name = "group_kind") val groupKind: String,
     @ColumnInfo(name = "user_id") val userId: String,
     @ColumnInfo(name = "display_name") val displayName: String?,
     @ColumnInfo(name = "is_placeholder") val isPlaceholder: Boolean,

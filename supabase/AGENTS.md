@@ -182,13 +182,25 @@ bill, must be added there**, or a move leaves its rows behind in a retired group
 **`regroup_guard` makes `group_id` and folded person ids immutable outside those two RPCs.** The client's
 full-row upsert would otherwise push a moved row straight back from a stale device. Same reason it is a
 trigger and not a policy as `settlement_party_guard`. The RPCs pass it, and `settlement_party_guard`, with
-the transaction-local `evenly.regroup` flag and clear it before returning. Never set that flag anywhere else.
+the transaction-local `evenly.regroup` flag and clear it before returning. `combine_members` is the only other
+function that sets it (below). Never set that flag anywhere else.
 It also takes `FOR KEY SHARE` on the row's group, which conflicts with the `FOR UPDATE` the move and undo
 take: that lock is what stops an undo from stranding a bill written at the same moment. Keep it a key-share
 lock so ordinary writes never queue behind a group rename.
 
 Proof: `supabase/tests/make_group.sql` (rolls back; "MAKE GROUP: ALL PASSED" is green). Concurrency needs
 two live sessions, so `supabase/tests/races/races.sh` runs against a throwaway database instead.
+
+## Combining two people in one group (`docs/features/combine-people.md`)
+
+`combine_members` merges a typed-in name into another member of the same group, for any ACTIVE member. It
+reads `_regroup_tables()` too, so **a new person column needs no change here, but a new table with one live
+row per person does**: say what happens when both already have a row, next to the claims and shares cases.
+The retired name ends as a claim leaves it (`LEFT`, `placeholder_claimed_by` set), and that can now point at
+another typed-in name: follow it to the end, never assume one hop reaches an account. `regroup_guard` keeps a
+stale device from handing rows back to the old name.
+
+Proof: `supabase/tests/combine_members.sql` ("COMBINE MEMBERS: ALL PASSED" is green).
 
 ## The guest's Zone-2 write path — the one thing `merge_expense` cannot do
 
@@ -351,7 +363,8 @@ rate-limit log, mirroring `receipt_scan_log`), landed with step 3.
 - **`claim_web_placeholder(group_id, placeholder_user_id, session_id, session_token_hash, now)`** —
   "first wins" for a web guest's "That's me", but unlike `claim_placeholder` it's a **5-second race
   window**, not a permanent lock: a guest may legitimately re-claim the same placeholder from a second
-  device long after the first (spec E7). Service-role only.
+  device long after the first (spec E7). Despite the name it accepts any ACTIVE member, account holders included
+  (spec §4.4), and leaves an account's member row untouched. Service-role only.
 - **`create_web_placeholder(group_id, expense_id, name, user_id, member_id, session_id,
   session_token_hash, participant_id, now)`** — the §2.4 name-uniqueness decision re-taken under an
   advisory lock, plus the user/member/session/participant inserts in one transaction. The edge
@@ -727,4 +740,6 @@ Changes to lines, claims, portions, participants and extras derive the payment c
 `private.refresh_itemized_shares`. Preserve paid IDs when updating a split. Inconsistent headers or
 overclaims withhold the ceiling until corrected. Keep `private.itemized_split` aligned with BillSplit.kt
 and run both itemized SQL suites when changing either implementation. See the read-only review query
-in rollouts before enabling payments for older, untouched bills.
+in rollouts before enabling payments for older, untouched bills. The triggers only fire when a bill changes,
+so any change to the split rules needs a backfill too (`20261216_itemized_backfill.sql`): without one, untouched
+bills have no shares and the web page leaves them out of every balance.

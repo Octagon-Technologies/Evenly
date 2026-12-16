@@ -158,31 +158,6 @@ class PeopleTest {
     }
 
     @Test
-    fun poolLeavesOutNamesInTheirGroupsAndLinkedNames() {
-        val lines =
-            listOf(
-                line("nyc", "pur", me, 4500),
-                line("boston", "pookie", me, 7000),
-                line("nyc", "maya", me, 800),
-                line("ski", "gf", me, 1200),
-            )
-        val r =
-            roster(
-                member("nyc", "pur", "Purity"),
-                member("boston", "pookie", "Pookie"),
-                member("nyc", "maya", "Maya"),
-                member("ski", "gf", "GF"),
-            )
-        val people = buildPeople(me, lines, r, emptyList())
-        val purity = people.owing.single { it.key == "pur" }
-        assertEquals(setOf("pookie", "gf"), linkPool(purity, people).map { it.userId }.toSet())
-
-        val linked = buildPeople(me, lines, r, listOf(NameLink("l", "pookie", "pur", LinkKind.SAME)))
-        val purity2 = linked.owing.single { it.key == "pur" }
-        assertEquals(setOf("gf"), linkPool(purity2, linked).map { it.userId }.toSet())
-    }
-
-    @Test
     fun currenciesAreNeverSummed() {
         val lines = listOf(line("nyc", "p", me, 100, currency = "USD"), line("nbo", "p", me, 5000, currency = "KES"))
         val people = buildPeople(me, lines, roster(member("nyc", "p", "P", false), member("nbo", "p", "P", false)), emptyList())

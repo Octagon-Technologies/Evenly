@@ -33,6 +33,36 @@ begin
      (select joined_by_link_at from public.members where group_id = g and user_id = guest) <> 200 then
     raise exception 'returning guest changed first join acknowledgment: %', result;
   end if;
+
+  -- An account holder in the group can be picked, and the app's member row is left alone.
+  insert into public.users (id, is_placeholder, display_name, created_at, updated_at)
+  values (host, false, 'Host', 100, 100), ('join-ack-stranger', false, 'Stranger', 100, 100);
+  insert into public.members (id, group_id, user_id, status, joined_at, created_at, updated_at)
+  values ('join-ack-host-member', g, host, 'ACTIVE', 100, 100, 100);
+  result := public.claim_web_placeholder(g, host, 'join-ack-session-3', 'join-ack-hash-3', 6300);
+  if (result->>'won')::boolean is not true or
+     not exists (select 1 from public.web_sessions where id = 'join-ack-session-3' and user_id = host and group_id = g) then
+    raise exception 'account holder was refused: %', result;
+  end if;
+  if not exists (select 1 from public.members where id = 'join-ack-host-member'
+                  and joined_by_link_at is null and updated_at = 100) then
+    raise exception 'picking an account holder changed their member row';
+  end if;
+
+  -- Someone who is not in the group, or has left it, cannot be picked.
+  begin
+    perform public.claim_web_placeholder(g, 'join-ack-stranger', 'join-ack-session-4', 'join-ack-hash-4', 6400);
+    raise exception 'outsider was accepted';
+  exception when others then
+    if sqlerrm not like '%not an active member%' then raise; end if;
+  end;
+  update public.members set status = 'LEFT' where id = 'join-ack-host-member';
+  begin
+    perform public.claim_web_placeholder(g, host, 'join-ack-session-5', 'join-ack-hash-5', 20000);
+    raise exception 'departed member was accepted';
+  exception when others then
+    if sqlerrm not like '%not an active member%' then raise; end if;
+  end;
   raise exception 'WEB JOIN ACK: ALL PASSED';
 end $$;
 rollback;

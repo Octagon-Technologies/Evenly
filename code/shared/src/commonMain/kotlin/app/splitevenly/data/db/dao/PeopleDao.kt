@@ -49,7 +49,7 @@ interface PeopleDao {
     /** Who is in each of [me]'s live groups, for names and the "one person can't be in a group twice" rule. */
     @Query(
         """
-        SELECT m.group_id AS group_id, g.name AS group_name, g.emoji AS group_emoji, m.user_id AS user_id,
+        SELECT m.group_id AS group_id, g.name AS group_name, g.emoji AS group_emoji, g.kind AS group_kind, m.user_id AS user_id,
                u.display_name AS display_name, COALESCE(u.is_placeholder, 0) AS is_placeholder
         FROM members m
         INNER JOIN groups g ON g.id = m.group_id

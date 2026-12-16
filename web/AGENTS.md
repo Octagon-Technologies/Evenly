@@ -19,12 +19,18 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
   (`ui/screen/...`). Sizes are dp → px one to one; the app's type ramp is in `ui/theme/Type.kt`, radii in
   `Shape.kt`, colours in `Color.kt` (light scheme). `app.css`'s `:root` tokens are those values; the blue is
   `#2563EB` like the app's `EvBlue`. `#3762E3` is the launch/logo blue only, not a UI token.
-- **The claim pages' type is deliberately larger than the app's** (owner, 2026-12-12, after testing showed
+- **The whole web app's type is deliberately larger than the app's** (owner, 2026-12-12, after testing showed
   12-14px grey text unreadable at the table). Anything a guest reads to decide is at least 15px and `--ink`
   or `--ink-2`, never `--ink-3`; item names and prices 17px, the bill card's claimed amount 22px. The claim
   list, welcome back and "Who are you?" headers use `components/BillCard.svelte` and the "Viewing as" pill
   (mockups `design/web-claim-readability-mockup.html`, `design/web-claim-header-c-variants.html` C3). Do not
-  shrink these back toward `Type.kt` for parity.
+  shrink these back toward `Type.kt` for parity. **The group page follows the same floor since 2026-12-16**
+  (owner: "I really have to struggle to read"): expense titles 18px, amounts 19px semibold in `--ink`, nothing
+  a guest reads under 15px or in `--ink-3`. Initials, the nav labels and "Viewing as" are the only smaller text.
+- **A group-page expense row never shows the bill total twice.** It sits on the right, or beside "X paid" when
+  the right side shows what you owe or "Settled". The row has no payer badge: it repeated the name and cut it off.
+- **Balances never says "All settled" over a bill it could not count.** An itemized bill with no shares (nobody
+  has picked, or the server withheld the split) is listed as not in your balance yet (`GroupStore.uncounted`).
 - **IBM Plex Sans and Plex Mono are shipped** (`public/fonts/`, Latin subsets of the app's own TTFs). Money
   is always Plex Mono, as in the app. A fallback to the system font is a parity bug, not a style choice.
 - **Mobile first, iPhone first.** Most guests open the link on an iPhone: base (393px), Pro (402px) or Pro
@@ -225,6 +231,8 @@ section exists to prevent.
   anyone edited anything, and an undone entry stays legible rather than vanishing.
 - **An `ADD` also claims the new line for whoever added it.** The sheet says "Add it and claim it", and
   someone typing in the dessert they ate has already told us they ate it.
+- **Account holders are on the "Who are you?" list** (§4.4, owner's decision 2026-12-16), so the list is empty
+  only when a group has no members. Picking one opens that group only; never treat it as a sign-in.
 - **Exact duplicate names are blocked, not warned** (§2.4), with one-tap suffixes and an always-visible
   "Wait, I am that Purity" escape hatch.
 - **Serving taps show at once; every other write waits for the server** (decided 2026-12-11, replacing §6's

@@ -28,9 +28,9 @@
 
 <style>
   .save {
-    font-size: 12px;
+    font-size: 15px;
     font-weight: 500;
-    color: var(--ink-3);
+    color: var(--ink-2);
     white-space: nowrap;
   }
 </style>

@@ -1,10 +1,14 @@
 package app.splitevenly
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -24,6 +28,7 @@ import app.splitevenly.platform.SecureStorage
 import app.splitevenly.platform.debugLaunchLogin
 import app.splitevenly.platform.imageCacheDir
 import app.splitevenly.domain.repository.ProfileRepository
+import app.splitevenly.ui.navigation.CombineToastHost
 import app.splitevenly.ui.navigation.EvenlyNavHost
 import app.splitevenly.ui.navigation.Route
 import app.splitevenly.ui.navigation.WELCOME_SEEN_KEY
@@ -88,7 +93,12 @@ fun App() {
         // Until the start destination resolves, hold the brand splash rather than a blank page. It
         // continues the blue the OS launch screen already painted, so the hand-off is seamless in
         // light and dark mode alike.
-        startDestination?.let { EvenlyNavHost(startDestination = it) } ?: SplashScreen()
+        startDestination?.let {
+            Box(Modifier.fillMaxSize()) {
+                EvenlyNavHost(startDestination = it)
+                CombineToastHost(Modifier.align(Alignment.BottomCenter))
+            }
+        } ?: SplashScreen()
     }
 }
 

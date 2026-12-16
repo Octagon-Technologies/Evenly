@@ -71,6 +71,9 @@ private class UnionFind {
  * claimer but leaves the viewer's links pointing at the old placeholder id, so every link is read through
  * this map first; otherwise claiming one linked name splits the person in two.
  *
+ * [combining] is applied as if the server had already merged those names, so a combine shows at once while
+ * it waits out its Undo, and can be previewed before it is confirmed.
+ *
  * [today] decides who counts as paid up long ago; null leaves nobody folded away.
  */
 fun buildPeople(
@@ -80,11 +83,28 @@ fun buildPeople(
     links: List<NameLink>,
     claimedBy: Map<String, String> = emptyMap(),
     scope: PeopleScope = PeopleScope.All,
+    combining: List<MemberPair> = emptyList(),
     payments: List<PeoplePayment> = emptyList(),
     today: LocalDate? = null,
 ): PeopleSummary {
+    val current = followClaims(claimedBy + combining.associate { it.fromUserId to it.toUserId })
+    val becomes = combining.associate { (it.groupId to it.fromUserId) to it.toUserId }
+
+    fun here(
+        groupId: String,
+        id: String,
+    ) = becomes[groupId to id] ?: id
+    val lines =
+        lines
+            .map { it.copy(debtorUserId = here(it.groupId, it.debtorUserId), creditorUserId = here(it.groupId, it.creditorUserId)) }
+            .filter { it.debtorUserId != it.creditorUserId }
+    val roster = roster.filter { (it.groupId to it.userId) !in becomes }
+    val payments =
+        payments
+            .map { it.copy(fromUserId = here(it.groupId, it.fromUserId), toUserId = here(it.groupId, it.toUserId)) }
+            .filter { it.fromUserId != it.toUserId }
     val moneyLines = lines.filter(scope::includes)
-    val resolved = links.map { it.copy(userId = claimedBy[it.userId] ?: it.userId, personId = claimedBy[it.personId] ?: it.personId) }
+    val resolved = links.map { it.copy(userId = current(it.userId), personId = current(it.personId)) }
     val nameOf = mutableMapOf<String, String>()
     val placeholder = mutableMapOf<String, Boolean>()
     val groupsOf = mutableMapOf<String, MutableSet<String>>()
@@ -102,6 +122,7 @@ fun buildPeople(
             if (id != me) groupsOf.getOrPut(id) { mutableSetOf() } += l.groupId
         }
     }
+    val activeIn = roster.map { it.userId to it.groupId }.toSet()
     val everyone = groupsOf.keys
     val hasAccount = { id: String -> placeholder[id] == false }
 
@@ -277,7 +298,7 @@ fun buildPeople(
                     PeopleScope.OneTime -> groupMeta[it.groupId]?.third == true
                     is PeopleScope.Group -> it.groupId == scope.groupId
                 }
-            }.groupBy { pay -> (if (pay.fromUserId == me) pay.toUserId else pay.fromUserId).let { claimedBy[it] ?: it } }
+            }.groupBy { current(if (it.fromUserId == me) it.toUserId else it.fromUserId) }
 
     fun buildPerson(ids: Set<String>): Person {
         val key = representative(ids)
@@ -310,6 +331,8 @@ fun buildPeople(
             hasAccount = ids.any(hasAccount),
             memberIds = ids,
             groupIds = ids.flatMap { groupsOf[it].orEmpty() }.toSet(),
+            accountId = ids.firstOrNull(hasAccount),
+            memberships = ids.flatMap { id -> groupsOf[id].orEmpty().map { Membership(id, it, active = (id to it) in activeIn) } },
             otherNames = otherNames,
             groups = groups,
             expenses = directionExpenses(ids, norm, toViewer = true),
@@ -397,29 +420,3 @@ private fun sharesGroup(
     val ga = a.flatMap { groupsOf[it].orEmpty() }.toSet()
     return b.any { id -> groupsOf[id].orEmpty().any { it in ga } }
 }
-
-/**
- * Names that can be linked to [person] ("Link other names"): typed by hand, not linked to anyone yet,
- * owing the viewer something, and in no group [person] is already in (nobody is in a group twice).
- */
-fun linkPool(
-    person: Person,
-    summary: PeopleSummary,
-): List<LinkCandidate> =
-    summary.owing
-        .asSequence()
-        .filter { it.key != person.key && !it.hasAccount && it.memberIds.size == 1 }
-        .filter { other -> other.groupIds.none { it in person.groupIds } }
-        .flatMap { other ->
-            other.groups.distinctBy { it.groupId }.map { g ->
-                LinkCandidate(
-                    userId = other.key,
-                    name = other.name,
-                    groupId = g.groupId,
-                    groupName = g.groupName,
-                    groupEmoji = g.groupEmoji,
-                    owedByCurrency = other.netTotals,
-                )
-            }
-        }.sortedWith(compareBy<LinkCandidate> { it.groupName }.thenBy { it.name })
-        .toList()

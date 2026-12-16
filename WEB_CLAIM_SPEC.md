@@ -294,12 +294,16 @@ Exactly this, and the edge function enforces it per-endpoint rather than trustin
 Everything else is denied. In particular a token grants **no** access to: group balances, the group's
 other expenses, member email addresses, receipt images, settlements, comments, or any other group.
 
-### 4.4 A web guest may never act as an account holder
+### 4.4 Account holders can be picked too
 
-The identity list shows **unclaimed placeholders only**. Real accounts are never selectable.
+The identity list shows **every active member**, people with the app included, so Andrew can open his own
+group on a laptop. (Owner's decision, 2026-12-16, for the testing phase. Until then only unclaimed
+placeholders were listed.) Names already merged into an account are not listed.
 
-Otherwise anyone with the link could tap "I'm Andrew" and spend Andrew's money. If you have the app, use
-the app: the name-entry screen says "Have Evenly? Open the bill there instead."
+The accepted risk: anyone with the link can tap "Andrew" and act as him in that one group, which they could
+already do as any typed-in name. It is not an account sign-in: the session reaches nothing outside the
+link's group. If this is abused, the replacement is an emailed sign-in code for account holders, and
+`supabase/rollouts/20261216_pick_account_holder_rollback.sql` restores the old rule.
 
 ### 4.5 Rate limits and abuse
 
@@ -512,7 +516,7 @@ only the claimed part.
 | E5 | **One phone passed around the table** | The most likely real failure. The session is offered, never assumed: the Welcome-back screen leads with `Claim my items` but keeps `Not Purity?` at equal prominence |
 | E6 | Guest clears storage mid-bill | Falls to the evidence list; her own claims on *this* bill appear as evidence, so she finds herself |
 | E7 | Guest opens the link on a second device | Two sessions, same placeholder. Allowed; both write as her |
-| E8 | An app member opens the web link | Not offered any identity. "Have Evenly? Open the bill there instead." (§4.4) |
+| E8 | An app member opens the web link | Listed like everyone else and can pick their own name (§4.4); "Open in the app" stays below the names |
 | E9 | Guest installs the app later | Existing "Is this you?" card merges her in. No new path (§2.1) |
 | E10 | Payer claims the placeholder in-app while the guest is mid-claim | `claim_placeholder` already stamps it; the guest's next poll shows her name is now an account and her session becomes read-only |
 

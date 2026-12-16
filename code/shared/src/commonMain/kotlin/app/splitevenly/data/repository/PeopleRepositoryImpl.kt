@@ -19,8 +19,10 @@ import app.splitevenly.data.db.projection.PeopleLineRow
 import app.splitevenly.data.db.projection.PeoplePaymentRow
 import app.splitevenly.domain.group.BillPeople
 import app.splitevenly.domain.group.BillPerson
+import app.splitevenly.domain.people.CombinePlan
 import app.splitevenly.domain.people.GroupLabel
 import app.splitevenly.domain.people.LinkKind
+import app.splitevenly.domain.people.MemberPair
 import app.splitevenly.domain.people.NameLink
 import app.splitevenly.domain.people.PeopleLine
 import app.splitevenly.domain.people.PeoplePayment
@@ -41,6 +43,7 @@ import app.splitevenly.domain.settlement.ShareDebt
 import app.splitevenly.domain.settlement.spreadExtra
 import app.splitevenly.newId
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.LocalDate
@@ -56,24 +59,34 @@ class PeopleRepositoryImpl(
     private val db: EvenlyDatabase,
     private val clock: Clock = Clock.System,
 ) : PeopleRepository {
+    private val combining = MutableStateFlow(emptyList<MemberPair>())
+
+    override fun setCombining(pairs: List<MemberPair>) {
+        combining.value = pairs
+    }
+
     override fun observePeople(
         me: UserId,
         scope: PeopleScope,
+        preview: CombinePlan?,
     ): Flow<PeopleSummary> =
         combine(
             peopleDao.observeLines(me.value),
             peopleDao.observeRoster(me.value),
             linkDao.observeLive(me.value),
             peopleDao.observeClaimedPlaceholders(me.value),
-            peopleDao.observePayments(me.value),
-        ) { lines, roster, links, claimed, payments ->
+            combine(peopleDao.observePayments(me.value), combining, ::Pair),
+        ) { lines, roster, links, claimed, (payments, pairs) ->
             buildPeople(
                 me = me.value,
                 lines = peopleLines(lines, payments),
                 roster = roster.map { RosterEntry(it.groupId, it.groupName, it.groupEmoji, it.userId, it.displayName, it.isPlaceholder) },
-                links = links.map { it.toNameLink() },
+                links =
+                    links.map { it.toNameLink() } +
+                        listOfNotNull(preview?.link?.let { (userId, personId) -> NameLink("preview", userId, personId, LinkKind.SAME) }),
                 claimedBy = claimed.associate { it.placeholderId to it.claimedBy },
                 scope = scope,
+                combining = pairs + preview?.pairs.orEmpty(),
                 payments =
                     payments.map {
                         PeoplePayment(
@@ -141,10 +154,10 @@ class PeopleRepositoryImpl(
         linkDao.observeLive(me.value).map { links -> links.map { it.toNameLink() } }
 
     override fun observeGroupLabels(me: UserId): Flow<Map<String, GroupLabel>> =
-        combine(peopleDao.observeRoster(me.value), peopleDao.observeLines(me.value)) { roster, lines ->
-            // The roster has every group; only lines carry the kind, and a one-time split always has lines.
-            val quick = lines.filter { it.groupKind == GroupEntity.KIND_QUICK }.map { it.groupId }.toSet()
-            roster.associate { it.groupId to GroupLabel(it.groupId, it.groupName, it.groupEmoji, it.groupId in quick) }
+        peopleDao.observeRoster(me.value).map { roster ->
+            roster.associate {
+                it.groupId to GroupLabel(it.groupId, it.groupName, it.groupEmoji, it.groupKind == GroupEntity.KIND_QUICK)
+            }
         }
 
     override suspend fun link(
@@ -164,7 +177,7 @@ class PeopleRepositoryImpl(
         userIds: List<String>,
         personKey: String,
         kind: String,
-    ) {
+    ): List<String> {
         val now = clock.nowEpochMillis()
         val existing = linkDao.live(me.value)
         val rows =
@@ -182,6 +195,11 @@ class PeopleRepositoryImpl(
                 )
             }
         if (rows.isNotEmpty()) linkDao.upsertAll(rows)
+        return rows.map { it.id }
+    }
+
+    override suspend fun removeLinks(ids: List<String>) {
+        if (ids.isNotEmpty()) linkDao.softDelete(ids, clock.nowEpochMillis())
     }
 
     override suspend fun unlink(

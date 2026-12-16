@@ -2,8 +2,6 @@ package app.splitevenly.ui.screen.people
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,13 +10,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,7 +60,7 @@ fun PersonScreen(
     onLinkMatch: (LinkCandidate) -> Unit,
     onRuleOut: (LinkCandidate) -> Unit,
     onUnlink: (String) -> Unit,
-    onLinkOtherNames: () -> Unit,
+    onCombine: () -> Unit,
     onOpenExpense: (PersonExpense) -> Unit,
     onRecordPayment: (() -> Unit)? = null,
     // Payments between you and this person in any group, newest first.
@@ -105,12 +101,12 @@ fun PersonScreen(
                 if (owed) personTimeline(open) else personTimeline(open + person.paidExpenses, payments)
             val showGroup = scope !is PeopleScope.Group
             // A same-name match is a question about this person's total, so it outranks the list; linked names are not.
-            val namesFirst = person.sameNameMatches.isNotEmpty()
+            val namesFirst = person.sameNameMatches.isNotEmpty() && scope == PeopleScope.All
 
             fun LazyListScope.names() {
-                if (scope == PeopleScope.All) {
-                    item(key = "names") { NamesCard(person, onLinkMatch, onRuleOut, onUnlink, onLinkOtherNames) }
-                }
+                // Linked names are about the whole person, so a filtered page leaves them out.
+                if (scope != PeopleScope.All || (person.sameNameMatches.isEmpty() && person.otherNames.isEmpty())) return
+                item(key = "names") { NamesCard(person, onLinkMatch, onRuleOut, onUnlink) }
             }
 
             fun LazyListScope.rows(
@@ -143,7 +139,7 @@ fun PersonScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item(key = "hero") { PersonHero(person, inScope, onSettle, onRecordPayment) }
+                item(key = "hero") { PersonHero(person, inScope, onSettle, onRecordPayment, onCombine) }
                 if (namesFirst) names()
                 rows(timeline, "t")
                 if (owed && payments.isNotEmpty()) {
@@ -186,16 +182,10 @@ private fun NamesCard(
     onLinkMatch: (LinkCandidate) -> Unit,
     onRuleOut: (LinkCandidate) -> Unit,
     onUnlink: (String) -> Unit,
-    onLinkOtherNames: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
     val matches = person.sameNameMatches
-    // Nothing to review and nothing linked: the button alone, not a card that opens onto one button.
-    if (matches.isEmpty() && person.otherNames.isEmpty()) {
-        LinkOtherNamesButton(onLinkOtherNames)
-        return
-    }
     var open by rememberSaveable(person.key) { mutableStateOf(matches.isNotEmpty()) }
     val label =
         when {
@@ -243,25 +233,7 @@ private fun NamesCard(
                     ) { Text("Unlink") }
                 }
             }
-            LinkOtherNamesButton(onLinkOtherNames)
         }
-    }
-}
-
-@Composable
-private fun LinkOtherNamesButton(onClick: () -> Unit) {
-    val c = EvenlyTheme.colors
-    val t = EvenlyTheme.text
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .border(1.dp, c.borderStrong, shape)
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("+ Link other names", style = t.buttonSmall.copy(color = c.blueText))
     }
 }
 

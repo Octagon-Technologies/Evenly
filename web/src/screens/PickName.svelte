@@ -3,8 +3,8 @@
    * Frame 1, "Who are you?" (spec §2.3 tier 2): recognition, not a search box. A guest asked to type
    * types, and we get a duplicate person; a name she can tap is answered in a second.
    *
-   * Only **unclaimed placeholders** are ever listed (§4.4). Real accounts are never selectable: if
-   * they were, anyone with the link could tap "I'm Andrew" and spend Andrew's money.
+   * Everyone in the group is listed, account holders included (§4.4), so Andrew can open his own bill on a
+   * laptop. Picking a name opens this group only; it never signs anyone in.
    */
   import ErrorBanner from '../components/ErrorBanner.svelte';
   import WhoHeader from '../components/WhoHeader.svelte';
@@ -44,7 +44,6 @@
       onnew={() => (store.phase = 'name_entry')}
     />
 
-    <!-- §4.4: a web guest may never act as an account holder, so the app is the way in for anyone who has it. -->
     <AppBlock
       benefit="Keep this bill with all your others."
       openHref={store.isQuickSplit ? `splitevenly://s/${store.billToken}` : undefined}
