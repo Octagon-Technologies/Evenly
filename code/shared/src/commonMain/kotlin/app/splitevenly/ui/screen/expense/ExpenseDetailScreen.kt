@@ -78,6 +78,7 @@ import app.splitevenly.ui.screen.settle.PaymentPreviewUi
 import app.splitevenly.ui.screen.settle.PaymentProofThumb
 import app.splitevenly.ui.screen.settle.PaymentProofViewer
 import app.splitevenly.ui.screen.settle.PaymentUi
+import app.splitevenly.ui.screen.settle.proofPickerFor
 import app.splitevenly.ui.theme.EvenlyTheme
 import coil3.compose.AsyncImage
 
@@ -685,6 +686,7 @@ if (cleared) c.settled else c.ink,
         )
     }
 
+    val replaceProof = proofPickerFor(onAddProof)
     viewingProof?.let { p ->
         // Re-read from the live list so a removal or a finished upload shows at once.
         val live = payments.firstOrNull { it.id == p.id } ?: p
@@ -697,6 +699,15 @@ if (cleared) c.settled else c.ink,
                     {
                         viewingProof = null
                         onRemoveProof(live)
+                    }
+                } else {
+                    null
+                },
+            onReplace =
+                if (live.canEdit) {
+                    {
+                        viewingProof = null
+                        replaceProof(live)
                     }
                 } else {
                     null
@@ -1030,7 +1041,11 @@ private fun ErrorContent(
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(max = 240.dp),
         )
-        Column(Modifier.widthIn(max = 240.dp).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.widthIn(max = 240.dp).padding(top = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             EvButton("Reload", onReload, leadingIcon = EvIcons.Reload)
             onSendFeedback?.let {
                 EvButton("Send feedback", it, variant = ButtonVariant.Text, leadingIcon = EvIcons.Mail)

@@ -433,7 +433,6 @@ fun HomeRoute(
         onDeleteQuickSplit = { id -> meId?.let { me -> scope.launch { groups.deleteGroup(GroupId(id), me) } } },
         onArchive = { id -> meId?.let { me -> scope.launch { groups.setArchived(GroupId(id), me, archived = true) } } },
         onUnarchive = { id -> meId?.let { me -> scope.launch { groups.setArchived(GroupId(id), me, archived = false) } } },
-        onLeaveGroup = { id -> meId?.let { me -> scope.launch { groups.leaveGroup(GroupId(id), me) } } },
         onDeleteGroup = { id -> meId?.let { me -> scope.launch { groups.deleteGroup(GroupId(id), me) } } },
         onRestoreGroup = { id -> meId?.let { me -> scope.launch { groups.restoreGroup(GroupId(id), me) } } },
         loadDeleteImpact = { id ->

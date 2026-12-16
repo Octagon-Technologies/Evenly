@@ -17,7 +17,7 @@ someone owed *you*, the settle screen said "Nothing to settle", and payments cou
 list buried under the pay controls (and not at all from the People person page).
 
 **User outcome.** Every balance figure equals what its Settle screen asks for, either side can record a
-payment, and every place a payment can be recorded lists it with a visible "Change".
+payment, and every place a payment can be recorded lists it and opens its change sheet.
 
 **Non-goals.** Cross-group netting (still never). The double-payment banner logic. The bill page's
 payment chip and sheet (W2). The People tab's "Same person?" cards (W8). Any server or schema change.
@@ -36,7 +36,8 @@ payment chip and sheet (W2). The People tab's "Same person?" cards (W8). Any ser
 - Given only Bob owes Tom, when Tom opens Settle with Bob, then he can record "Bob paid you" (a payment from
   Bob to Tom) instead of seeing "Nothing to settle".
 - Given payments exist, when Tom opens Balances, then a Payments section lists every live payment he is in,
-  newest first, each row with a "Change" control that opens the existing action and edit sheets.
+  newest first, each row opening the existing action and edit sheets (2026-12-15: a chevron replaced the
+  "Change" control, and the list folds to the newest two behind "Show all N").
 - Given payments with Bob, the settle screen shows them at the top under "Payments with Bob", and Bob's
   People page shows the same list (any group they share), editable the same way.
 - Home group card shows both directions when both are open; Overview lists both rows; People shows what

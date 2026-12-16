@@ -85,7 +85,6 @@ fun PaymentsScreen(
                         currencyCode = rows.first().currency,
                         onOpen = { sheets.action = it },
                         onOpenProof = { sheets.viewingProof = it },
-                        onAddProof = onAddProof,
                         title = month,
                     )
                 }

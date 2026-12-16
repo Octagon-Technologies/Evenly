@@ -43,6 +43,7 @@ import app.splitevenly.ui.components.EvTopBar
 import app.splitevenly.ui.components.StatusBarScrim
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.screen.settle.PaymentEditOverlays
+import app.splitevenly.ui.screen.settle.PAYMENTS_COLLAPSED
 import app.splitevenly.ui.screen.settle.PaymentListSection
 import app.splitevenly.ui.screen.settle.PaymentPreviewUi
 import app.splitevenly.ui.screen.settle.PaymentUi
@@ -66,7 +67,7 @@ fun PersonScreen(
     onLinkOtherNames: () -> Unit,
     onOpenExpense: (PersonExpense) -> Unit,
     onRecordPayment: (() -> Unit)? = null,
-    // Payments between you and this person in any group, newest first, each with a visible "Change".
+    // Payments between you and this person in any group, newest first.
     payments: List<PaymentUi> = emptyList(),
     previewPayment: suspend (PaymentUi, Long) -> PaymentPreviewUi = { _, _ -> PaymentPreviewUi() },
     onSavePayment: suspend (PaymentUi, Long) -> String? = { _, _ -> null },
@@ -131,7 +132,7 @@ fun PersonScreen(
                             }
 
                             is TimelineRow.Payment -> {
-                                TimelinePaymentRow(row.payment) { paymentSheets.action = row.payment }
+                                TimelinePaymentRow(row.payment) { paymentSheets.action = row.payment.whole ?: row.payment }
                             }
                         }
                     }
@@ -153,7 +154,7 @@ fun PersonScreen(
                                 currencyCode = payments.first().currency,
                                 onOpen = { paymentSheets.action = it },
                                 onOpenProof = { paymentSheets.viewingProof = it },
-                                onAddProof = onAddProof,
+                                collapsedCount = PAYMENTS_COLLAPSED,
                             )
                         }
                     }

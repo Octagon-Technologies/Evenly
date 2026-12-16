@@ -97,6 +97,8 @@ fun ReceiptViewerScreen(
     caption: String? = null,
     captionDetail: String? = null,
     noun: String = "receipt",
+    // Shown beside the caption as "Replace"; null hides it.
+    onReplace: (() -> Unit)? = null,
 ) {
     if (receipts.isEmpty()) {
         onClose()
@@ -165,9 +167,26 @@ fun ReceiptViewerScreen(
         }
 
         if (caption != null) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
-                Text(caption, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                captionDetail?.let { Text(it, color = Color(0xFFA7AFC2), fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp)) }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(caption, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    captionDetail?.let { Text(it, color = Color(0xFFA7AFC2), fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp)) }
+                }
+                if (onReplace != null) {
+                    Box(
+                        Modifier
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(ViewerChrome)
+                            .clickable(role = Role.Button, onClick = onReplace)
+                            .padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("Replace", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                }
             }
         }
 

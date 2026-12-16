@@ -114,7 +114,7 @@ Read `data/AGENTS.md`, `ui/AGENTS.md`, `supabase/AGENTS.md` and `web/AGENTS.md` 
 
 ### Part B
 - Given Alice paid Bob $15, then both Alice and Bob can open the payment and choose "Change amount" or
-  "I didn't pay this" / "I didn't get this"; Steve sees the row but cannot open an edit.
+  "Remove payment"; Steve sees the row but cannot open an edit.
 - Given Steve calls the server directly to edit Alice→Bob, then the write is refused.
 - Given Bob changes it to $5, then balances update immediately on both devices, Alice gets the push
   "Bob edited your $15.00 payment" / "Groceries: your Nov 19 payment changed from $15.00 to $5.00"

@@ -123,14 +123,13 @@ internal fun PutAwayChips(
         modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-        if (archivedCount > 0) PutAwayChip(EvIcons.Archive, "Archived", archivedCount) { onOpen(false) }
-        if (deletedCount > 0) PutAwayChip(EvIcons.Trash, "Recently deleted", deletedCount) { onOpen(true) }
+        if (archivedCount > 0) PutAwayChip("Archived", archivedCount) { onOpen(false) }
+        if (deletedCount > 0) PutAwayChip("Recently deleted", deletedCount) { onOpen(true) }
     }
 }
 
 @Composable
 private fun PutAwayChip(
-    icon: ImageVector,
     label: String,
     count: Int,
     onClick: () -> Unit,
@@ -148,7 +147,6 @@ private fun PutAwayChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        EvIcon(icon, size = 15.dp, tint = c.ink3)
         Text(label, style = EvenlyTheme.text.fieldLabel, color = c.ink2, maxLines = 1)
         Text("$count", style = EvenlyTheme.text.fieldLabel, color = c.ink3, maxLines = 1)
     }

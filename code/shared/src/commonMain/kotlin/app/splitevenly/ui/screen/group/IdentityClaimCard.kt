@@ -93,16 +93,6 @@ fun IdentityClaimCard(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.3).sp,
             )
-            Text(
-                if (names.size == 1) {
-                    "Before you joined, the group logged expenses under this name. If it's you, claim it so that history counts as yours."
-                } else {
-                    "Before you joined, the group logged expenses under these names. Pick yours so that history counts as yours."
-                },
-                color = c.ink2,
-                style = MaterialTheme.typography.bodyMedium,
-                lineHeight = 20.sp,
-            )
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             shown.forEach { person ->

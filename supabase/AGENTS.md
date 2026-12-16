@@ -245,7 +245,7 @@ Same shape as the bill-scoped guest RPCs below: all **service-role only**, all t
   `record_web_net_payment_once` is the web writer: it cancels the smaller side in full, with the difference
   as the ceiling. `edit_web_payment` refuses to re-amount a linked row (`LINKED`); 0 takes back every row.
   Apply `rollouts/20261215_payment_links.sql` after all `20261213_*` files and before any build that sends
-  the column. Proof: `supabase/tests/payment_links.sql`.
+  the column, in the order in `docs/release/netted-balances-rollout.md`. Proof: `supabase/tests/payment_links.sql`.
 - **`settlements.extra_subunits`** (money paid beyond what was owed, `docs/features/overpayments.md`): allocations
   plus extra equal the payment, checked in `save_payment`, so a payment can have no allocations at all.
   `_group_ledger(group)` is the SQL twin of `spreadExtra`, and the only place the server works out what is still

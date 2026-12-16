@@ -35,6 +35,8 @@ fun PaymentEditOverlays(
     onAddProof: (PaymentUi) -> Unit = {},
     onRemoveProof: (PaymentUi) -> Unit = {},
 ) {
+    val addProof = proofPickerFor(onAddProof)
+
     fun currencyOf(p: PaymentUi) = p.currency.ifBlank { currencyCode }
     state.action?.let { p ->
         PaymentActionSheet(
@@ -44,7 +46,7 @@ fun PaymentEditOverlays(
             onChangeAmount = { state.editing = p },
             onRemove = { onRemove(p) },
             onOpenProof = { state.viewingProof = p },
-            onAddProof = { onAddProof(p) },
+            onAddProof = { addProof(p) },
         )
     }
     state.viewingProof?.let { p ->
@@ -58,6 +60,17 @@ fun PaymentEditOverlays(
                         {
                             state.viewingProof = null
                             onRemoveProof(p)
+                        }
+                    )
+                } else {
+                    null
+                },
+            onReplace =
+                if (p.canEdit) {
+                    (
+                        {
+                            state.viewingProof = null
+                            addProof(p)
                         }
                     )
                 } else {

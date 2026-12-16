@@ -41,7 +41,6 @@ import app.splitevenly.ui.components.moneySubunits
 import app.splitevenly.ui.screen.expense.WindowOrigin
 import app.splitevenly.ui.screen.settings.DeleteGroupSheet
 import app.splitevenly.ui.screen.settings.GroupDeleteImpactUi
-import app.splitevenly.ui.screen.settings.LeaveGroupSheet
 import app.splitevenly.ui.theme.EvenlyTheme
 
 /**
@@ -132,12 +131,13 @@ internal fun GroupCardWithActions(
     }
 }
 
-private enum class DeleteStep { Choose, Leave, Confirm }
+private enum class DeleteStep { Choose, Confirm }
 
 /**
  * Delete from a Home card. Deleting a group removes it for every member, but most people swiping
- * "Delete" only mean "get this off my screen", so the first sheet leads with the two options that
- * affect only them. "Delete for everyone" then reuses Group settings' typed-name sheet unchanged.
+ * "Delete" only mean "get this off my screen", so the pop-up leads with archiving. "Delete" then reuses
+ * Group settings' typed-name sheet unchanged. Leaving a group lives in Group settings only, which keeps
+ * this to two choices.
  *
  * Raised in a full-window popup like `DeleteBillSheet`: Home sits inside the bottom-nav shell, where
  * an in-layout sheet would stop short of the nav bar.
@@ -147,7 +147,6 @@ internal fun HomeGroupDeleteFlow(
     g: GroupCardUi,
     loadImpact: suspend (groupId: String) -> GroupDeleteImpactUi,
     onArchive: () -> Unit,
-    onLeave: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -170,24 +169,21 @@ internal fun HomeGroupDeleteFlow(
                             modifier = Modifier.padding(top = 6.dp),
                         )
                         Box(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-                            EvButton("Archive instead", onArchive, variant = ButtonVariant.Primary, leadingIcon = EvIcons.Archive)
+                            EvButton("Archive instead", onArchive, variant = ButtonVariant.Primary)
                         }
-                        if (g.members > 1) {
-                            Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                                EvButton("Leave the group", { step = DeleteStep.Leave }, variant = ButtonVariant.Secondary)
-                            }
-                        }
-                        Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                            EvButton("Delete for everyone", { step = DeleteStep.Confirm }, variant = ButtonVariant.Danger)
-                        }
-                        Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                            EvButton("Cancel", onDismiss, variant = ButtonVariant.Text)
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            EvButton("Cancel", onDismiss, variant = ButtonVariant.Secondary, modifier = Modifier.weight(1f))
+                            EvButton(
+                                "Delete",
+                                { step = DeleteStep.Confirm },
+                                variant = ButtonVariant.Danger,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
-                }
-
-                DeleteStep.Leave -> {
-                    LeaveGroupSheet(groupName = g.name, onDismiss = onDismiss, onConfirm = onLeave)
                 }
 
                 DeleteStep.Confirm -> {

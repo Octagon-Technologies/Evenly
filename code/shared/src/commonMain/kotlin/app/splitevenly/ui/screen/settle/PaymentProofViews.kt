@@ -73,6 +73,17 @@ internal fun proofPickerWithConsent(onChoose: () -> Unit): () -> Unit {
     return { show.value = true }
 }
 
+/** [proofPickerWithConsent] for a caller whose sheet closes before the question shows. */
+@Composable
+internal fun proofPickerFor(onChoose: (PaymentUi) -> Unit): (PaymentUi) -> Unit {
+    val target = remember { mutableStateOf<PaymentUi?>(null) }
+    val ask = proofPickerWithConsent { target.value?.let(onChoose) }
+    return { p ->
+        target.value = p
+        ask()
+    }
+}
+
 /**
  * "Add a screenshot" on a payment sheet (docs/features/payment-proof.md). A big labelled tile rather than
  * an icon, so nobody misses it; optional, so the record button never waits on it. [imageModel] is the
