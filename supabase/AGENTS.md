@@ -351,7 +351,8 @@ rate-limit log, mirroring `receipt_scan_log`), landed with step 3.
 - **`claim_web_placeholder(group_id, placeholder_user_id, session_id, session_token_hash, now)`** —
   "first wins" for a web guest's "That's me", but unlike `claim_placeholder` it's a **5-second race
   window**, not a permanent lock: a guest may legitimately re-claim the same placeholder from a second
-  device long after the first (spec E7). Service-role only.
+  device long after the first (spec E7). Despite the name it accepts any ACTIVE member, account holders included
+  (spec §4.4), and leaves an account's member row untouched. Service-role only.
 - **`create_web_placeholder(group_id, expense_id, name, user_id, member_id, session_id,
   session_token_hash, participant_id, now)`** — the §2.4 name-uniqueness decision re-taken under an
   advisory lock, plus the user/member/session/participant inserts in one transaction. The edge
@@ -727,4 +728,6 @@ Changes to lines, claims, portions, participants and extras derive the payment c
 `private.refresh_itemized_shares`. Preserve paid IDs when updating a split. Inconsistent headers or
 overclaims withhold the ceiling until corrected. Keep `private.itemized_split` aligned with BillSplit.kt
 and run both itemized SQL suites when changing either implementation. See the read-only review query
-in rollouts before enabling payments for older, untouched bills.
+in rollouts before enabling payments for older, untouched bills. The triggers only fire when a bill changes,
+so any change to the split rules needs a backfill too (`20261216_itemized_backfill.sql`): without one, untouched
+bills have no shares and the web page leaves them out of every balance.

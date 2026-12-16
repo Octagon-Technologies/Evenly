@@ -25,7 +25,7 @@
   const trimmed = $derived(name.trim().replace(/\s+/g, ' '));
   const isBlocked = $derived(blockedFor !== null && trimmed.toLowerCase() === blockedFor.toLowerCase());
   const canSubmit = $derived(trimmed.length > 0 && !isBlocked);
-  /** "I'm Mary" only when Mary is on the list behind: a blocked name can also belong to an account holder. */
+  /** "I'm Mary" only when Mary is on the list behind: someone may have joined since it loaded. */
   const blockedCandidate = $derived(
     isBlocked ? store.candidates.find((c) => c.name.toLowerCase() === blockedFor!.toLowerCase()) : undefined,
   );

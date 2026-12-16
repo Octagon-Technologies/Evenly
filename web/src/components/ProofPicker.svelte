@@ -110,7 +110,7 @@
     color: var(--blue);
     display: grid;
     place-items: center;
-    font-size: 18px;
+    font-size: 20px;
     flex: none;
   }
   .proof__thumb {
@@ -124,12 +124,12 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    font-size: 12.5px;
+    font-size: 15px;
     color: var(--ink-2);
   }
   .proof__text b {
     color: var(--ink);
-    font-size: 14px;
+    font-size: 16px;
   }
   .proof__x {
     width: 32px;

@@ -43,12 +43,12 @@
     line-height: 1.15;
   }
   .viewas-k {
-    font-size: 11px;
+    font-size: 13px;
     color: var(--ink-2);
   }
   .viewas-n {
     max-width: 100%;
-    font-size: 14px;
+    font-size: 16px;
     font-weight: 600;
     color: var(--ink);
     white-space: nowrap;

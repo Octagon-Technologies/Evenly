@@ -2123,6 +2123,10 @@ grant execute on function public.join_item_portion(text, text, text, bigint, boo
 -- NOT touch members.placeholder_claim_completed_at — that column is reserved for a real account merge
 -- (spec §2.1); this is a much lighter "recognise this browser as her" claim.
 --
+-- Any ACTIVE member can be picked, account holders included (owner's decision 2026-12-16, spec §4.4): the
+-- link already lets its holder act as any typed-in name, and the session reaches this one group only. It is
+-- not an account sign-in. An account's member row is left alone: `joined_by_link_at` is about typed names.
+--
 -- The winning session row is inserted HERE, inside the advisory lock, not by the caller afterwards.
 -- An earlier version returned `won` and left the insert to the edge function: the xact lock released
 -- when this function returned, so two racers could each look, each see no session yet, and each be
@@ -2142,12 +2146,14 @@ as $$
 declare
   v_lock_key bigint := hashtextextended(p_group_id || ':' || p_placeholder_user_id, 0);
   v_existing_session text;
+  v_is_placeholder boolean;
 begin
-  if not exists (
-    select 1 from public.users
-    where id = p_placeholder_user_id and is_placeholder = true and placeholder_group_id = p_group_id
-  ) then
-    raise exception 'claim_web_placeholder: not an unclaimed placeholder in this group';
+  select u.is_placeholder into v_is_placeholder
+    from public.users u
+    join public.members m on m.user_id = u.id and m.group_id = p_group_id and m.status = 'ACTIVE'
+    where u.id = p_placeholder_user_id and (not u.is_placeholder or u.placeholder_group_id = p_group_id);
+  if v_is_placeholder is null then
+    raise exception 'claim_web_placeholder: not an active member of this group';
   end if;
   if exists (
     select 1 from public.members m
@@ -2179,7 +2185,7 @@ begin
   update public.members
      set joined_by_link_at = coalesce(joined_by_link_at, p_now),
          updated_at = greatest(updated_at, p_now), row_version = row_version + 1
-   where group_id = p_group_id and user_id = p_placeholder_user_id and status = 'ACTIVE';
+   where v_is_placeholder and group_id = p_group_id and user_id = p_placeholder_user_id and status = 'ACTIVE';
 
   return jsonb_build_object('won', true, 'winner_is_me', true, 'winner_session_id', p_session_id);
 end;

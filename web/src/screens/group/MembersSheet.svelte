@@ -122,7 +122,7 @@
   }
   .ms-cap {
     margin: 8px 4px 0;
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 600;
     color: var(--ink-2);
   }
@@ -135,7 +135,7 @@
     align-items: center;
     gap: 12px;
     padding: 11px 14px;
-    font-size: 15px;
+    font-size: 17px;
   }
   .ms-m:first-child {
     border-top: none;

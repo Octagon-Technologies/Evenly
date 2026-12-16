@@ -146,9 +146,8 @@ interface Session {
   id: string;
   user_id: string;
   /** The payer merged this placeholder into a real account in-app while the guest held the session
-   *  (spec E10). The session still identifies her, but it is now READ-ONLY: spec §4.4 is absolute that
-   *  a web guest may never act as an account holder, and post-merge her writes would land on a retired
-   *  placeholder id and silently detach from the account they were just folded into. */
+   *  (spec E10). The session still identifies her, but it is now READ-ONLY: post-merge her
+   *  writes would land on a retired placeholder id and silently detach from the account they were just folded into. */
   claimedElsewhere: boolean;
 }
 
@@ -347,62 +346,58 @@ async function actionResolve(sb: SupabaseClient, body: { token?: string; session
     return json({ state: "welcome_back", header, identity: { userId: user?.id, name: user?.display_name } });
   }
 
-  const { data: placeholders } = await sb
-    .from("users").select("id, display_name")
-    .eq("placeholder_group_id", ctx.link.group_id).eq("is_placeholder", true);
-  const liveIds = new Set<string>();
-  if (placeholders?.length) {
-    const { data: members } = await sb
-      .from("members").select("user_id, placeholder_claim_completed_at")
-      .eq("group_id", ctx.link.group_id).in("user_id", placeholders.map((p) => p.id));
-    for (const m of members ?? []) if (!m.placeholder_claim_completed_at) liveIds.add(m.user_id as string);
-  }
-  const unclaimed = (placeholders ?? []).filter((p) => liveIds.has(p.id));
-  if (unclaimed.length === 0) return json({ state: "name_entry", header });
-
-  const candidates = await Promise.all(unclaimed.map((p) => withEvidence(sb, ctx.link.group_id, p)));
+  const candidates = await pickableNames(sb, ctx.link.group_id);
+  if (candidates.length === 0) return json({ state: "name_entry", header });
   return json({ state: "pick_name", header, candidates });
 }
 
-/** Up to 2 of a placeholder's own expenses as `{title, date, amount}` — the recognition evidence (spec
+/** Everyone a visitor can say they are: the group's ACTIVE members, account holders included (spec §4.4),
+ *  in joining order. A name already merged into an account is left out; that person is listed as the
+ *  account. `claim_web_placeholder` re-checks the same rule when one is tapped. */
+async function pickableNames(sb: SupabaseClient, groupId: string) {
+  const { data: members, error } = await sb
+    .from("members").select("user_id")
+    .eq("group_id", groupId).eq("status", "ACTIVE").is("placeholder_claim_completed_at", null)
+    .order("joined_at", { ascending: true });
+  if (error) throw new Error(`member list failed: ${error.message}`);
+  const ids = (members ?? []).map((m) => m.user_id as string);
+  if (ids.length === 0) return [];
+  const { data: users, error: usersError } = await sb
+    .from("users").select("id, display_name, is_placeholder, placeholder_group_id").in("id", ids);
+  if (usersError) throw new Error(`member names failed: ${usersError.message}`);
+  const byId = new Map((users ?? []).map((u) => [u.id as string, u]));
+  const pickable = ids.map((id) => byId.get(id))
+    .filter((u) => u && (!u.is_placeholder || u.placeholder_group_id === groupId));
+  return Promise.all(pickable.map((u) => withEvidence(sb, groupId, u as { id: string; display_name: string })));
+}
+
+/** Up to 2 of a person's own expenses as `{title, date, amount}` — the recognition evidence (spec
  *  §2.3, §4.6). Deliberately excludes balances; this is the minimum needed to make "is this you?"
  *  answerable, and it's the same information the group's own members already see. */
-async function withEvidence(sb: SupabaseClient, groupId: string, placeholder: { id: string; display_name: string }) {
-  // Newest-first on the claim/share rows, not an arbitrary page of them: the two expenses shown have to
-  // be her two most RECENT, or the evidence strip can offer a stale pair while the dinner she actually
-  // remembers sits just outside the page. The cap is generous enough that only a very long history is
-  // truncated, and only at the far end.
+async function withEvidence(sb: SupabaseClient, groupId: string, person: { id: string; display_name: string }) {
+  // Starts from this group's newest bills, not from the person's rows: an account holder has rows in many
+  // groups, and scanning those first could miss this group entirely.
   const EVIDENCE_SCAN = 200;
-  // Every way a person can be on a bill: claimed or shared a line, holds an even/exact share, or paid it.
-  // Counting only item claims made everyone on an evenly split bill read "no expenses yet".
-  const [{ data: claimIds }, { data: shareIds }, { data: splitIds }, { data: paid }] = await Promise.all([
-    sb.from("item_claims").select("expense_id, created_at").eq("user_id", placeholder.id).is("deleted_at", null)
-      .order("created_at", { ascending: false }).limit(EVIDENCE_SCAN),
-    sb.from("item_shares").select("expense_id, created_at").eq("user_id", placeholder.id).is("deleted_at", null)
-      .order("created_at", { ascending: false }).limit(EVIDENCE_SCAN),
-    sb.from("shares").select("expense_id, created_at").eq("user_id", placeholder.id).is("deleted_at", null)
-      .order("created_at", { ascending: false }).limit(EVIDENCE_SCAN),
-    sb.from("expenses").select("id").eq("group_id", groupId).eq("payer_user_id", placeholder.id).is("deleted_at", null)
-      .order("created_at", { ascending: false }).limit(EVIDENCE_SCAN),
-  ]);
-  const expenseIds = Array.from(new Set([
-    ...[...(claimIds ?? []), ...(shareIds ?? []), ...(splitIds ?? [])].map((r) => r.expense_id as string),
-    ...(paid ?? []).map((r) => r.id as string),
-  ]));
-  let evidence: Array<{ title: string; date: string; amountSubunits: number; currency: string }> = [];
-  let expenseCount = 0;
-  if (expenseIds.length > 0) {
-    const { data: expenses } = await sb
-      .from("expenses").select("title, expense_date, amount_subunits, currency, created_at")
-      .eq("group_id", groupId).in("id", expenseIds).is("deleted_at", null)
-      .order("created_at", { ascending: false });
-    expenseCount = (expenses ?? []).length;
-    evidence = (expenses ?? []).slice(0, 2).map((e) => ({
-      title: e.title as string, date: e.expense_date as string, amountSubunits: e.amount_subunits as number,
-      currency: e.currency as string,
-    }));
+  const { data: expenses } = await sb
+    .from("expenses").select("id, title, expense_date, amount_subunits, currency, payer_user_id")
+    .eq("group_id", groupId).is("deleted_at", null)
+    .order("created_at", { ascending: false }).limit(EVIDENCE_SCAN);
+  const ids = (expenses ?? []).map((e) => e.id as string);
+  const on = new Set<string>();
+  if (ids.length > 0) {
+    // Every way a person can be on a bill: claimed or shared a line, holds an even/exact share, or paid it.
+    // Counting only item claims made everyone on an evenly split bill read "no expenses yet".
+    const rows = await Promise.all(["item_claims", "item_shares", "shares"].map((table) =>
+      sb.from(table).select("expense_id").eq("user_id", person.id).is("deleted_at", null).in("expense_id", ids)
+    ));
+    for (const { data } of rows) for (const r of data ?? []) on.add(r.expense_id as string);
   }
-  return { userId: placeholder.id, name: placeholder.display_name, evidence, expenseCount };
+  const mine = (expenses ?? []).filter((e) => on.has(e.id as string) || e.payer_user_id === person.id);
+  const evidence = mine.slice(0, 2).map((e) => ({
+    title: e.title as string, date: e.expense_date as string, amountSubunits: e.amount_subunits as number,
+    currency: e.currency as string,
+  }));
+  return { userId: person.id, name: person.display_name, evidence, expenseCount: mine.length };
 }
 
 /** POST /web-claim/name — submit a chosen name (spec §3.2). Exact match blocks; fuzzy match suggests
@@ -434,7 +429,7 @@ async function actionName(
     }
 
     if (!body.force) {
-      const fuzzy = (memberUsers ?? []).find((u) => u.is_placeholder && namesFuzzyMatch(u.display_name as string, name));
+      const fuzzy = (memberUsers ?? []).find((u) => namesFuzzyMatch(u.display_name as string, name));
       if (fuzzy) {
         const evidence = await withEvidence(sb, ctx.link.group_id, { id: fuzzy.id as string, display_name: fuzzy.display_name as string });
         return json({ suggestion: evidence });
@@ -1037,8 +1032,8 @@ async function actionInvitePreview(sb: SupabaseClient, body: { token?: string },
 //
 // The invite token already grants full membership through the app (`resolve_group_by_invite_token`), so
 // these actions expose nothing it does not: the group's name, emoji and member first names, so the page
-// can prove it is real before asking for a name, and the unclaimed placeholders with their recognition
-// evidence, the same list the bill flow shows. Account holders are never selectable (spec §4.4).
+// can prove it is real before asking for a name, and its members with their recognition evidence, the
+// same list the bill flow shows. Account holders are listed too (spec §4.4).
 //
 // Identity is the bill flow's: a placeholder `users` row plus an ACTIVE `members` row plus a group-scoped
 // `web_sessions` row, created by the same two RPCs. A guest who joins here is recognised later on any
@@ -1139,27 +1134,9 @@ async function actionInviteResolve(
     return json({ state: "welcome_back", header, identity: { userId: user?.id, name: user?.display_name } });
   }
 
-  const candidates = await unclaimedCandidates(sb, ctx.group.id);
+  const candidates = await pickableNames(sb, ctx.group.id);
   if (candidates.length === 0) return json({ state: "name_entry", header });
   return json({ state: "pick_name", header, candidates });
-}
-
-/** The group's placeholders nobody has merged into an account yet, each with its recognition evidence. */
-async function unclaimedCandidates(sb: SupabaseClient, groupId: string) {
-  const { data: placeholders } = await sb
-    .from("users").select("id, display_name")
-    .eq("placeholder_group_id", groupId).eq("is_placeholder", true);
-  if (!placeholders?.length) return [];
-  const { data: members } = await sb
-    .from("members").select("user_id, status, placeholder_claim_completed_at")
-    .eq("group_id", groupId).in("user_id", placeholders.map((p) => p.id));
-  const live = new Set(
-    (members ?? [])
-      .filter((m) => m.status === "ACTIVE" && !m.placeholder_claim_completed_at)
-      .map((m) => m.user_id as string),
-  );
-  const unclaimed = placeholders.filter((p) => live.has(p.id as string));
-  return Promise.all(unclaimed.map((p) => withEvidence(sb, groupId, p as { id: string; display_name: string })));
 }
 
 /** POST /web-claim/invite-name — `{ token, name, force? }`. The bill `name` action, minus the bill. */
@@ -1191,7 +1168,7 @@ async function actionInviteName(
     }
 
     if (!body.force) {
-      const fuzzy = (memberUsers ?? []).find((u) => u.is_placeholder && namesFuzzyMatch(u.display_name as string, name));
+      const fuzzy = (memberUsers ?? []).find((u) => namesFuzzyMatch(u.display_name as string, name));
       if (fuzzy) {
         const evidence = await withEvidence(sb, groupId, { id: fuzzy.id as string, display_name: fuzzy.display_name as string });
         return json({ suggestion: evidence });

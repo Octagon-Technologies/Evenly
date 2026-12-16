@@ -129,9 +129,9 @@
     </span>
     <span class="xmid">
       <span class="xt">{e.title}</span>
+      <!-- The total, only where the right side is showing something else: never the same number twice. -->
       <span class="xs">
-        <Avatar name={payer === 'You' ? (view?.me.name ?? 'You') : payer} me={payer === 'You'} />
-        <span class="xs-t">{payer} paid · {money(e.amountSubunits, e.currency)}</span>
+        {payer} paid{#if done || stake}{' '}<span class="mono xs-a">{money(e.amountSubunits, e.currency)}</span>{/if}
       </span>
     </span>
     <span class="xend">
@@ -148,6 +148,23 @@
       <span class="xchev"><Icon name="chevR" size={16} /></span>
     </span>
   </button>
+{/snippet}
+
+{#snippet uncounted()}
+  {@const n = store.uncounted.length}
+  <div class="unc">
+    <div class="unc-h"><b>{n === 1 ? "1 bill isn't" : `${n} bills aren't`} in your balance yet.</b> Open {n === 1 ? 'it' : 'one'} to check who had what.</div>
+    {#each store.uncounted as e (e.id)}
+      <button type="button" class="unc-r" onclick={() => (openId = e.id)}>
+        <span class="grow">
+          <span class="baln">{e.title}</span>
+          <span class="bals">{store.name(e.payerUserId)} paid</span>
+        </span>
+        <span class="mono xamt">{money(e.amountSubunits, e.currency)}</span>
+        <span class="xchev"><Icon name="chevR" size={18} /></span>
+      </button>
+    {/each}
+  </div>
 {/snippet}
 
 {#if store.phase === 'gone'}
@@ -295,7 +312,12 @@
         <div style="height:88px"></div>
       {:else}
         <!-- GroupBalancesTab -->
-        {#if sections.every((x) => x.rows.length === 0)}
+        {#if store.uncounted.length > 0}
+          <div style="padding:16px 16px 0">{@render uncounted()}</div>
+        {/if}
+        {#if sections.every((x) => x.rows.length === 0) && store.uncounted.length > 0}
+          <div class="empty"><p class="sub">Nothing else to settle right now.</p></div>
+        {:else if sections.every((x) => x.rows.length === 0)}
           <div class="empty">
             <span class="empty-ic" style="color:var(--green)"><Icon name="checkCircle" size={28} /></span>
             <div class="h2">All settled here 🎉</div>
@@ -326,7 +348,7 @@
                             <span class="bals">
                               {bills === 0
                                 ? (lines[0]?.title ?? 'Tap to see details')
-                                : `${bills} ${bills === 1 ? 'expense' : 'expenses'} · tap to ${expanded[key] ? 'hide' : 'see'}`}
+                                : `${bills} ${bills === 1 ? 'expense' : 'expenses'}`}
                             </span>
                           </span>
                           {#if section.kind === 'even'}
@@ -484,14 +506,14 @@
     box-shadow: 0 0 0 2px var(--surface);
   }
   .mmore {
-    width: 28px;
-    height: 28px;
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
     background: var(--border);
     color: var(--ink-2);
     display: grid;
     place-items: center;
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 600;
   }
   .mlabel {
@@ -500,11 +522,11 @@
     min-width: 0;
   }
   .mcount {
-    font-size: 14px;
+    font-size: 17px;
     font-weight: 600;
   }
   .msub {
-    font-size: 12px;
+    font-size: 15px;
     color: var(--ink-2);
   }
   .mpill {
@@ -516,7 +538,7 @@
     border-radius: 99px;
     background: var(--blue-tint);
     color: var(--blue);
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 600;
   }
   .mstrip--solo .mpill {
@@ -552,7 +574,7 @@
     background: var(--blue-tint);
     border: none;
     color: var(--blue);
-    font: 600 14px var(--font);
+    font: 600 16px var(--font);
     text-align: left;
     cursor: pointer;
   }
@@ -561,7 +583,7 @@
     color: var(--ink);
     border-radius: 6px;
     padding: 2px 7px;
-    font-size: 12px;
+    font-size: 15px;
   }
   .picks-r {
     display: flex;
@@ -574,13 +596,13 @@
   }
   .picks-t {
     display: block;
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 600;
     color: var(--ink);
   }
   .picks-s {
     display: block;
-    font-size: 13px;
+    font-size: 15px;
     color: var(--ink-2);
     margin-top: 2px;
   }
@@ -589,7 +611,7 @@
   .dayband {
     background: var(--surface);
     padding: 14px 16px 6px;
-    font-size: 13px;
+    font-size: 16px;
     font-weight: 600;
     letter-spacing: 0.015em;
     color: var(--ink-2);
@@ -645,25 +667,23 @@
     gap: 3px;
   }
   .xt {
-    font-size: 15px;
+    font-size: 18px;
     font-weight: 600;
     color: var(--ink);
-    white-space: nowrap;
+    white-space: normal;
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* Wraps rather than cutting off: who paid is the point of the line. No initials badge, unlike the app,
+     because it repeats the name and costs the width the larger type needs. */
   .xs {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-  }
-  .xs-t {
-    font-size: 13px;
+    font-size: 16px;
+    line-height: 1.35;
     color: var(--ink-2);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  }
+  .xs-a {
+    font-weight: 500;
+    color: var(--ink);
   }
   .xend {
     flex: none;
@@ -685,16 +705,46 @@
     color: var(--green);
   }
   .stake-l {
-    font-size: 11px;
-    font-weight: 600;
-  }
-  .stake-v {
     font-size: 15px;
     font-weight: 600;
   }
+  .stake-v {
+    font-size: 19px;
+    font-weight: 600;
+  }
   .xamt {
-    font-size: 14px;
-    color: var(--ink-2);
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  /* Bills with no split to add up yet, so no balance here can include them. */
+  .unc {
+    border: 1px solid var(--border);
+    border-radius: var(--r-card);
+    overflow: hidden;
+    text-align: left;
+  }
+  .unc-h {
+    padding: 14px 16px;
+    background: var(--surface);
+    font-size: 17px;
+    line-height: 1.4;
+  }
+  .unc-r {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 56px;
+    padding: 12px 16px;
+    border: none;
+    border-top: 1px solid var(--border);
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
   }
 
   /* EvEmptyState */
@@ -740,12 +790,12 @@
   }
   .baln {
     display: block;
-    font-size: 15px;
+    font-size: 18px;
     font-weight: 600;
   }
   .bals {
     display: block;
-    font-size: 13px;
+    font-size: 16px;
     color: var(--ink-2);
   }
   .balbd {
@@ -756,7 +806,7 @@
     display: flex;
     justify-content: space-between;
     padding: 8px 0 4px;
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 600;
     color: var(--ink-2);
   }
@@ -775,17 +825,17 @@
   }
   .balline-t {
     display: block;
-    font-size: 14px;
+    font-size: 17px;
   }
   .balline-d {
     display: block;
-    font-size: 12px;
-    color: var(--ink-3);
+    font-size: 15px;
+    color: var(--ink-2);
   }
   .balline-a {
-    font-size: 14px;
-    font-weight: 500;
-    color: var(--ink-2);
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--ink);
   }
 
   /* EvFab */
@@ -802,7 +852,7 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    font: 600 15px var(--font);
+    font: 600 17px var(--font);
     cursor: pointer;
     z-index: 5;
   }
@@ -837,8 +887,8 @@
     border: none;
     border-radius: 22px;
     background: none;
-    color: var(--ink-3);
-    font: 600 11px var(--font);
+    color: var(--ink-2);
+    font: 600 14px var(--font);
     cursor: pointer;
   }
   .bnav button.on {
@@ -864,7 +914,7 @@
     color: #fff;
     padding: 11px 16px;
     border-radius: 12px;
-    font-size: 14px;
+    font-size: 16px;
     max-width: calc(100% - 32px);
     z-index: 30;
   }
