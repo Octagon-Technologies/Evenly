@@ -27,6 +27,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -272,9 +273,9 @@ class SettlementRepositoryTest {
             val applied = settlements.applySettlement(newSettlement(500).copy(expenseId = e1.id))
             assertTrue(applied is AppResult.Ok)
 
-            // Editing above what's owed (1000) is rejected — and because the guard runs *before* the void,
+            // From one bill, editing above what's owed on it (1000) is rejected — and because the guard runs *before* the void,
             // the original 500 payment must survive intact (a rejected correction never loses money).
-            val edited = settlements.editSettlement(applied.value.id, 2000)
+            val edited = settlements.editSettlement(applied.value.id, 2000, scopeExpenseId = e1.id)
             assertTrue(edited is AppResult.Err)
             assertTrue((edited.error as AppError.Validation).fieldErrors.containsKey("amount"))
             assertEquals(500, remaining(e1.id)) // unchanged: still 500 of 1000 paid
@@ -284,21 +285,11 @@ class SettlementRepositoryTest {
         }
 
     /**
-     * The rejection that arrives with **no crash and no race the caller can see** (finding R6).
-     *
-     * The ceiling check runs before the void and is what the comment there promises, but it is not the
-     * only way the re-record can fail: a background pull landing the debtor's own offline payment for the
-     * same expense between that check and the write pays the share down, and the re-record is then
-     * refused from inside. When the void and the re-record were two separate writes, that refusal left
-     * the void standing: a payment Ann had genuinely recorded was soft-deleted with no replacement, the
-     * debt came back, and `LedgerRoutes` discards the result so nobody was even told.
-     *
-     * `replaceSettlement` does both halves in one transaction and rolls the void back with the refusal,
-     * so the original survives. This drives that path from the repository, which is where the finding
-     * says the window is; `SettlementDaoTest` pins the transaction itself.
+     * The bill is already paid twice over, so the corrected payment has no bill left to sit on. Its money still
+     * has to be somewhere: it stays recorded as extra. The refusal from inside the write is `SettlementDaoTest`'s.
      */
     @Test
-    fun editSettlement_refusedByAPaymentThatLandedMidEdit_keepsTheOriginalPayment() =
+    fun editSettlement_afterTheSamePaymentArrivedFromAnotherPhone_keepsBothAndCountsTheRestAsExtra() =
         runTest {
             val e1 = owedExpense("2026-06-01", 1000, payer = "u1", debtor = "u2")
             val applied = settlements.applySettlement(newSettlement(1000).copy(expenseId = e1.id))
@@ -341,21 +332,16 @@ class SettlementRepositoryTest {
                 ),
             )
 
-            // Ann corrects her 1000 down to 900. The pre-flight ceiling still passes (0 outstanding + 1000
-            // covered by this payment), and the in-transaction guard is what refuses it.
             val edited = settlements.editSettlement(applied.value.id, 900)
 
-            assertTrue(edited is AppResult.Err)
-            assertTrue((edited.error as AppError.Validation).fieldErrors.containsKey("amount"))
-            val live =
-                db
-                    .settlementDao()
-                    .allForSync()
-                    .filter { it.deletedAt == null }
-                    .map { it.id }
-                    .toSet()
-            assertTrue(applied.value.id.value in live, "a refused correction must not un-pay a recorded payment")
-            assertEquals(setOf(applied.value.id.value, "pulled"), live)
+            assertTrue(edited is AppResult.Ok)
+            assertEquals(900, edited.value.extraSubunits)
+            assertEquals(0, remaining(e1.id))
+            val live = db.settlementDao().allForSync().filter { it.deletedAt == null }
+            assertEquals(setOf(edited.value.id.value, "pulled"), live.map { it.id }.toSet())
+            val owedBack = expenses.observeBalances(GroupId("g1")).first().single()
+            assertEquals(UserId("u1"), owedBack.debtorUserId)
+            assertEquals(900, owedBack.amountSubunits)
         }
 
     @Test
@@ -431,6 +417,7 @@ class SettlementRepositoryTest {
             assertEquals(UserId("u2"), over.single().debtorUserId)
             assertEquals(UserId("u1"), over.single().creditorUserId)
             assertEquals(3000, over.single().overpaidSubunits, "$30 paid past a $30 debt = $30 over")
+            assertTrue(over.single().repeatedPayment)
 
             // Void one of the duplicates → the overpayment derives away.
             assertTrue(settlements.voidSettlement(SettlementId("s2")) is AppResult.Ok)
@@ -444,11 +431,10 @@ class SettlementRepositoryTest {
     /**
      * P1 #9 false-positive guard: two DIFFERENT payments (a $20 one and a separate $25 one) can also push
      * the derived remaining negative, but that's just two real payments adding up past what was owed, not
-     * the same payment logged twice. `observeOverpayments` must require the last two payments to be the
-     * exact same amount before surfacing the banner, so this pair must NOT appear.
+     * the same payment logged twice. It is extra money, and must not be called a repeat.
      */
     @Test
-    fun overpayment_notSurfaced_whenLastTwoPaymentsDiffer() =
+    fun overpayment_isNotARepeat_whenLastTwoPaymentsDiffer() =
         runTest {
             val e = owedExpense("2026-06-01", 3000, payer = "u1", debtor = "u2") // u2 owes u1 $30
             val shareId =
@@ -493,10 +479,9 @@ class SettlementRepositoryTest {
             db.settlementDao().upsert(settle("s2", 2500, 2))
             db.settlementDao().upsertAllocations(listOf(alloc("a2", "s2", 2500)))
 
-            assertTrue(
-                expenses.observeOverpayments(GroupId("g1"), UserId("u1")).first().isEmpty(),
-                "two different payment amounts must never surface as a double payment, even summing past what was owed",
-            )
+            val over = expenses.observeOverpayments(GroupId("g1"), UserId("u1")).first().single()
+            assertEquals(1500, over.overpaidSubunits)
+            assertFalse(over.repeatedPayment)
         }
 
     /** P1 #9b: once a debt is fully paid, a second same-device payment is refused (not silently over-applied). */

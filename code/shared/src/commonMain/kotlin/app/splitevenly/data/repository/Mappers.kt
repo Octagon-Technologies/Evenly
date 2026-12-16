@@ -100,12 +100,15 @@ internal fun ExpenseEntity.toDomain(): Expense =
         rowVersion = rowVersion,
     )
 
-internal fun ShareRow.toDomain(): ExpenseShare =
+/** [coveredSubunits] is what extra money pays on this share, from [GroupLedger]. */
+internal fun ShareRow.toDomain(coveredSubunits: Long): ExpenseShare =
     ExpenseShare(
         id = id,
         userId = UserId(userId),
         owedSubunits = shareOwedSubunits,
-        remainingSubunits = remainingSubunits,
+        // Paid past what is owed now reads as paid; the difference is in the pair's balance as extra money.
+        remainingSubunits = remainingSubunits.coerceAtLeast(0L) - coveredSubunits,
+        coveredSubunits = coveredSubunits,
         shareUnits = shareUnits,
         sharePercentage = sharePercentage,
         shareExactSubunits = shareExactSubunits,
@@ -125,4 +128,5 @@ internal fun SettlementEntity.toDomain(): SettlementRecord =
         createdBy = UserId(createdBy),
         originalSettlementId = originalSettlementId?.let { SettlementId(it) },
         linkId = linkId,
+        extraSubunits = extraSubunits,
     )

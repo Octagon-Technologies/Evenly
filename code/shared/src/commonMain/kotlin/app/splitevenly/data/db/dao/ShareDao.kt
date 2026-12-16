@@ -4,10 +4,8 @@ import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
 import app.splitevenly.data.db.entity.ShareEntity
-import app.splitevenly.data.db.projection.OutstandingItemRow
-import app.splitevenly.data.db.projection.OutstandingShareForPair
-import app.splitevenly.data.db.projection.OutstandingShareRow
-import app.splitevenly.data.db.projection.OverpaymentRow
+import app.splitevenly.data.db.projection.DebtRow
+import app.splitevenly.data.db.projection.ExtraRow
 import app.splitevenly.data.db.projection.ReconcileExpenseRow
 import app.splitevenly.data.db.projection.ShareRow
 import kotlinx.coroutines.flow.Flow
@@ -127,103 +125,23 @@ interface ShareDao {
     suspend fun appliedAllocationCount(expenseId: String): Int
 
     /**
-     * Outstanding shares across a group, with **derived** remaining (owed − applied), joined to their
-     * expense for currency + payer — the input to the bilateral balance engine (03 §2.2). Excludes
-     * fully-paid shares, the payer's own share, soft-deleted shares, and soft-deleted expenses.
+     * Every share in a group that one member owes another, paid or not, with **derived** remaining (owed minus
+     * applied). Every balance, settle list and payment allocation starts here and goes through
+     * `GroupLedger`, so they all see the same extra money. Leaves out the payer's own share, outside-payer
+     * expenses (no member to owe), and deleted shares and expenses. Oldest first.
      */
-    @Query(
-        """
-        SELECT * FROM (
-            SELECT s.expense_id AS expense_id, e.currency AS currency, e.payer_user_id AS payer_user_id,
-                   s.user_id AS user_id,
-                   s.share_owed_subunits - COALESCE((
-                       SELECT SUM(sa.applied_amount_subunits) FROM settlement_allocations sa
-                       INNER JOIN settlements st ON st.id = sa.settlement_id
-                       WHERE sa.share_id = s.id AND st.deleted_at IS NULL), 0) AS remaining_subunits
-            FROM shares s INNER JOIN expenses e ON e.id = s.expense_id
-            WHERE e.group_id = :groupId AND e.deleted_at IS NULL AND s.deleted_at IS NULL
-              AND (e.payer_user_id IS NULL OR s.user_id <> e.payer_user_id)
-        ) WHERE remaining_subunits > 0
-        """,
-    )
-    fun observeOutstandingShares(groupId: String): Flow<List<OutstandingShareRow>>
+    @Query(DEBTS)
+    fun observeDebts(groupId: String): Flow<List<DebtRow>>
 
-    /**
-     * Every outstanding line in a group, joined to its expense for title/date/currency + payer — the
-     * input to the Balances per-counterparty breakdown and the one-page settle checklist. Remaining is
-     * derived (owed − applied); excludes fully-paid shares, the payer's own share, outside-payer
-     * expenses (no member creditor), soft-deleted shares, and soft-deleted expenses. Oldest first.
-     */
-    @Query(
-        """
-        SELECT * FROM (
-            SELECT s.expense_id AS expense_id, e.title AS title, e.expense_date AS expense_date,
-                   e.currency AS currency, s.user_id AS debtor_user_id,
-                   e.payer_user_id AS creditor_user_id,
-                   s.share_owed_subunits - COALESCE((
-                       SELECT SUM(sa.applied_amount_subunits) FROM settlement_allocations sa
-                       INNER JOIN settlements st ON st.id = sa.settlement_id
-                       WHERE sa.share_id = s.id AND st.deleted_at IS NULL), 0) AS remaining_subunits
-            FROM shares s INNER JOIN expenses e ON e.id = s.expense_id
-            WHERE e.group_id = :groupId AND e.deleted_at IS NULL AND s.deleted_at IS NULL
-              AND e.payer_user_id IS NOT NULL AND s.user_id <> e.payer_user_id
-        ) WHERE remaining_subunits > 0
-        ORDER BY expense_date ASC, expense_id ASC
-        """,
-    )
-    fun observeOutstandingItems(groupId: String): Flow<List<OutstandingItemRow>>
+    @Query(DEBTS)
+    suspend fun debts(groupId: String): List<DebtRow>
 
-    /**
-     * Outstanding shares [fromUserId] (debtor) still owes [toUserId] (payer), oldest expense first —
-     * the exact input the settlement allocator walks (03 §4.2/§4.3.1). Remaining is derived; excludes
-     * fully-paid shares, soft-deleted shares, and soft-deleted expenses.
-     */
-    @Query(
-        """
-        SELECT * FROM (
-            SELECT s.id AS id, s.expense_id AS expense_id, e.currency AS currency,
-                   s.share_owed_subunits - COALESCE((
-                       SELECT SUM(sa.applied_amount_subunits) FROM settlement_allocations sa
-                       INNER JOIN settlements st ON st.id = sa.settlement_id
-                       WHERE sa.share_id = s.id AND st.deleted_at IS NULL), 0) AS remaining_subunits,
-                   e.expense_date AS expense_date
-            FROM shares s INNER JOIN expenses e ON e.id = s.expense_id
-            WHERE e.group_id = :groupId AND e.deleted_at IS NULL AND s.deleted_at IS NULL
-              AND e.payer_user_id = :toUserId AND s.user_id = :fromUserId
-        ) WHERE remaining_subunits > 0
-        ORDER BY expense_date ASC, expense_id ASC, id ASC
-        """,
-    )
-    suspend fun outstandingForPair(
-        groupId: String,
-        fromUserId: String,
-        toUserId: String,
-    ): List<OutstandingShareForPair>
+    /** What live payments in a group gave beyond what was owed. */
+    @Query(EXTRAS)
+    fun observeExtras(groupId: String): Flow<List<ExtraRow>>
 
-    /**
-     * Over-paid debtor→creditor pairs (P1 #9): shares whose derived remaining is **negative** (more paid
-     * than owed) summed per pair+currency, then negated to a positive magnitude. A share only goes negative
-     * when the same payment is recorded twice (both parties log it, or one logs it offline twice) — every
-     * outstanding query filters `remaining > 0`, so without this the overpayment is invisible and reads as
-     * "settled". NOT clamped at 0 in SQL — the negative is the whole signal. One row per over-paid pair.
-     */
-    @Query(
-        """
-        SELECT debtor_user_id, creditor_user_id, currency, -SUM(remaining_subunits) AS overpaid_subunits
-        FROM (
-            SELECT s.user_id AS debtor_user_id, e.payer_user_id AS creditor_user_id, e.currency AS currency,
-                   s.share_owed_subunits - COALESCE((
-                       SELECT SUM(sa.applied_amount_subunits) FROM settlement_allocations sa
-                       INNER JOIN settlements st ON st.id = sa.settlement_id
-                       WHERE sa.share_id = s.id AND st.deleted_at IS NULL), 0) AS remaining_subunits
-            FROM shares s INNER JOIN expenses e ON e.id = s.expense_id
-            WHERE e.group_id = :groupId AND e.deleted_at IS NULL AND s.deleted_at IS NULL
-              AND e.payer_user_id IS NOT NULL AND s.user_id <> e.payer_user_id
-        ) WHERE remaining_subunits < 0
-        GROUP BY debtor_user_id, creditor_user_id, currency
-        """,
-    )
-    fun observeOverpayments(groupId: String): Flow<List<OverpaymentRow>>
+    @Query(EXTRAS)
+    suspend fun extras(groupId: String): List<ExtraRow>
 
     /** Distinct parent expenses of the given shares. */
     @Query("SELECT DISTINCT expense_id FROM shares WHERE id IN (:shareIds)")
@@ -248,3 +166,25 @@ interface ShareDao {
         userId: String,
     ): List<ReconcileExpenseRow>
 }
+
+private const val DEBTS =
+    """
+    SELECT s.id AS share_id, e.group_id AS group_id, s.expense_id AS expense_id, e.title AS title,
+           e.expense_date AS expense_date, e.currency AS currency, s.user_id AS debtor_user_id,
+           e.payer_user_id AS creditor_user_id, s.share_owed_subunits AS owed_subunits,
+           s.share_owed_subunits - COALESCE((
+               SELECT SUM(sa.applied_amount_subunits) FROM settlement_allocations sa
+               INNER JOIN settlements st ON st.id = sa.settlement_id
+               WHERE sa.share_id = s.id AND st.deleted_at IS NULL), 0) AS remaining_subunits
+    FROM shares s INNER JOIN expenses e ON e.id = s.expense_id
+    WHERE e.group_id = :groupId AND e.deleted_at IS NULL AND s.deleted_at IS NULL
+      AND e.payer_user_id IS NOT NULL AND s.user_id <> e.payer_user_id
+    ORDER BY e.expense_date ASC, s.expense_id ASC, s.id ASC
+    """
+
+private const val EXTRAS =
+    """
+    SELECT group_id, from_user_id, to_user_id, payment_currency AS currency, extra_subunits, settled_at
+    FROM settlements
+    WHERE group_id = :groupId AND deleted_at IS NULL AND extra_subunits > 0
+    """

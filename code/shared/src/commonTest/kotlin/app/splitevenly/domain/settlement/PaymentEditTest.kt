@@ -45,10 +45,26 @@ class PaymentEditTest {
     }
 
     @Test
-    fun increase_aboveWhatIsOwed_isRefusedWithTheCeiling() {
+    fun increase_aboveWhatIsOwed_keepsTheRestAsExtra() {
         val outstanding = listOf(ShareBalance("sh-groc", "USD", 100))
-        val r = respreadPayment(current, outstanding, 1700)
-        assertEquals(PaymentRespread.Refused(PaymentEditRefusal.AboveCeiling, 1600), r)
+        val r = ok(respreadPayment(current, outstanding, 1700))
+        assertEquals(1700, r.newTotalSubunits)
+        assertEquals(1600, r.appliedByShare.values.sum())
+        assertEquals(100, r.extraSubunits)
+    }
+
+    @Test
+    fun reduce_takesExtraBeforeAnyBill() {
+        val r = ok(respreadPayment(current, emptyList(), 1600, currentExtra = 500))
+        assertEquals(1500, r.appliedByShare.values.sum())
+        assertEquals(100, r.extraSubunits)
+    }
+
+    @Test
+    fun scopedEdit_leavesExtraAlone() {
+        val r = ok(respreadPayment(current, emptyList(), 400, scopeExpenseId = "e-groc", currentExtra = 500))
+        assertEquals(500, r.extraSubunits)
+        assertEquals(1500, r.newTotalSubunits)
     }
 
     @Test

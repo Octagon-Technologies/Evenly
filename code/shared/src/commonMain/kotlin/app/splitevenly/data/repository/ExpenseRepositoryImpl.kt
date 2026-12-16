@@ -20,10 +20,11 @@ import app.splitevenly.data.db.dao.SupersededNoticeDao
 import app.splitevenly.data.db.entity.ExpenseEntity
 import app.splitevenly.data.db.entity.HistoryEventEntity
 import app.splitevenly.data.db.entity.ShareEntity
-import app.splitevenly.data.db.projection.OutstandingShareRow
+import app.splitevenly.domain.settlement.ExtraMoney
 import app.splitevenly.domain.activity.HistoryEventType
 import app.splitevenly.domain.balance.Debt
 import app.splitevenly.domain.balance.OutstandingItem
+import app.splitevenly.domain.balance.LoweredBill
 import app.splitevenly.domain.balance.Overpayment
 import app.splitevenly.domain.balance.buildDirectedBalances
 import app.splitevenly.domain.balance.netByPair
@@ -41,8 +42,11 @@ import app.splitevenly.domain.repository.FxRepository
 import app.splitevenly.newId
 import app.splitevenly.platform.AnalyticsEvents
 import app.splitevenly.platform.EvAnalytics
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -74,8 +78,8 @@ class ExpenseRepositoryImpl(
     private val supersededNoticeDao: SupersededNoticeDao? = null,
     // Analytics: null in unit tests; production DI passes AndroidAnalytics.
     private val analytics: EvAnalytics? = null,
-    // Gates the double-payment banner on amount equality (see observeOverpayments). Null in unit tests
-    // that don't exercise it => legacy sum-only behaviour, matching the optional-ctor-dep pattern.
+    // Tells a payment recorded twice from any other extra money (see observeOverpayments). Null in unit tests
+    // that don't exercise it, which then never report a repeat.
     private val settlementDao: SettlementDao? = null,
 ) : ExpenseRepository {
     override fun observeSupersededNotice(expenseId: ExpenseId): Flow<Boolean> =
@@ -96,45 +100,51 @@ class ExpenseRepositoryImpl(
     override fun observeExpenses(groupId: GroupId): Flow<List<Expense>> =
         expenseDao.observeByGroup(groupId.value).map { rows -> rows.map { it.toDomain() } }
 
-    override fun observeExpense(expenseId: ExpenseId): Flow<ExpenseWithShares?> =
-        combine(
-            expenseDao.observeById(expenseId.value),
-            shareDao.observeByExpense(expenseId.value),
-        ) { expense, shares ->
-            expense?.let { ExpenseWithShares(it.toDomain(), shares.map { s -> s.toDomain() }) }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeExpense(expenseId: ExpenseId): Flow<ExpenseWithShares?> {
+        val expense = expenseDao.observeById(expenseId.value)
+        // One bill needs the whole group's ledger: older bills get the extra money first.
+        val ledger =
+            expense.map { it?.groupId }.distinctUntilChanged().flatMapLatest { groupId ->
+                if (groupId == null) flowOf(null) else shareDao.observeLedger(groupId)
+            }
+        return combine(expense, shareDao.observeByExpense(expenseId.value), ledger) { e, shares, l ->
+            e?.let { ExpenseWithShares(it.toDomain(), shares.map { s -> s.toDomain(l?.coveredByShare?.get(s.id) ?: 0L) }) }
         }
+    }
 
     override fun observeExpensesWithShares(groupId: GroupId): Flow<List<ExpenseWithShares>> =
         combine(
             expenseDao.observeByGroup(groupId.value),
             shareDao.observeByGroup(groupId.value),
-        ) { expenses, shares ->
+            shareDao.observeLedger(groupId.value),
+        ) { expenses, shares, ledger ->
             val sharesByExpense = shares.groupBy { it.expenseId }
             expenses.map { e ->
-                ExpenseWithShares(e.toDomain(), sharesByExpense[e.id].orEmpty().map { it.toDomain() })
+                ExpenseWithShares(
+                    e.toDomain(),
+                    sharesByExpense[e.id].orEmpty().map { it.toDomain(ledger.coveredByShare[it.id] ?: 0L) },
+                )
             }
         }
 
     override fun observeBalances(groupId: GroupId): Flow<List<Debt>> {
         val fx = fxRepository
         val groups = groupDao
-        val shares = shareDao.observeOutstandingShares(groupId.value)
+        val ledger = shareDao.observeLedger(groupId.value)
         // Without the FX stack (unit tests) net each pair per stored currency.
         if (fx == null || groups == null) {
-            return shares.map { rows ->
-                netByPair(buildDirectedBalances(rows.mapNotNull { r -> r.toBalanceShare(r.currency, r.remainingSubunits) }))
-            }
+            return ledger.map { netByPair(buildDirectedBalances(it.balanceShares())) }
         }
         // With it, each pair's net becomes a figure in the group's base currency. **Net first, convert
         // second**: converting each share on the way in rounds once per share and then sums the roundings,
         // which drifts from the same figure computed any other way by a few subunits in a direction that
         // depends on the rate (R14). Netting each pair in each expense's own currency and converting
         // that keeps the rounding to one per currency.
-        return combine(shares, groups.observeById(groupId.value)) { rows, group ->
+        return combine(ledger, groups.observeById(groupId.value)) { rows, group ->
             val base = group?.baseCurrency ?: "USD"
             val today = clock.todayUtc()
-            val perCurrency =
-                netByPair(buildDirectedBalances(rows.mapNotNull { r -> r.toBalanceShare(r.currency, r.remainingSubunits) }))
+            val perCurrency = netByPair(buildDirectedBalances(rows.balanceShares()))
             // A direction whose rate is unavailable stays in its own currency (a separate balance row)
             // rather than being dropped. Summing again afterwards folds two currencies that both converted
             // to base into one row per direction. Opposite directions stay apart here: they came from two
@@ -178,8 +188,8 @@ class ExpenseRepositoryImpl(
         }
 
     override fun observeOutstandingItems(groupId: GroupId): Flow<List<OutstandingItem>> =
-        shareDao.observeOutstandingItems(groupId.value).map { rows ->
-            rows.map { r ->
+        shareDao.observeLedger(groupId.value).map { ledger ->
+            ledger.open.map { r ->
                 OutstandingItem(
                     expenseId = ExpenseId(r.expenseId),
                     title = r.title,
@@ -187,7 +197,7 @@ class ExpenseRepositoryImpl(
                     currency = r.currency,
                     debtorUserId = UserId(r.debtorUserId),
                     creditorUserId = UserId(r.creditorUserId),
-                    remainingSubunits = r.remainingSubunits,
+                    remainingSubunits = ledger.remaining(r),
                 )
             }
         }
@@ -196,52 +206,35 @@ class ExpenseRepositoryImpl(
         groupId: GroupId,
         viewer: UserId?,
     ): Flow<List<Overpayment>> =
-        shareDao.observeOverpayments(groupId.value).map { rows ->
-            rows
-                // The banner is about payments the viewer can act on — pairs they're a party to (they
-                // overpaid someone, or someone overpaid them). A null viewer surfaces every over-paid pair.
-                .filter { viewer == null || it.debtorUserId == viewer.value || it.creditorUserId == viewer.value }
-                // The negative-remaining aggregate only says the pair paid past what was owed overall — two
-                // genuinely different payments (a $20 expense and a separate $25 one) can add up to that same
-                // signal and are NOT a double payment. The tell is the last two payments being the exact same
-                // amount (both sides logging the one payment, or one side logging it twice); require that
-                // before surfacing the banner.
-                .filter { lastTwoPaymentsMatch(groupId.value, it.debtorUserId, it.creditorUserId, it.currency) }
-                .map {
+        shareDao.observeLedger(groupId.value).map { ledger ->
+            ledger.extraLeft
+                .filter { viewer == null || it.fromUserId == viewer.value || it.toUserId == viewer.value }
+                .map { extra ->
                     Overpayment(
-                        debtorUserId = UserId(it.debtorUserId),
-                        creditorUserId = UserId(it.creditorUserId),
-                        currency = it.currency,
-                        overpaidSubunits = it.overpaidSubunits,
+                        debtorUserId = UserId(extra.fromUserId),
+                        creditorUserId = UserId(extra.toUserId),
+                        currency = extra.currency,
+                        overpaidSubunits = extra.amountSubunits,
+                        repeatedPayment = lastTwoPaymentsMatch(extra),
+                        loweredBills =
+                            ledger.debts
+                                .filter {
+                                    it.remainingSubunits < 0L && it.currency == extra.currency &&
+                                        it.debtorUserId == extra.fromUserId && it.creditorUserId == extra.toUserId
+                                }.map { LoweredBill(ExpenseId(it.expenseId), it.title, it.owedSubunits, -it.remainingSubunits) },
                     )
                 }
         }
 
-    /** No [settlementDao] (unit tests that don't wire it) keeps legacy sum-only behaviour. */
-    private suspend fun lastTwoPaymentsMatch(
-        groupId: String,
-        debtorUserId: String,
-        creditorUserId: String,
-        currency: String,
-    ): Boolean {
-        val dao = settlementDao ?: return true
-        val lastTwo = dao.lastTwoPaymentAmounts(groupId, debtorUserId, creditorUserId, currency)
+    private suspend fun lastTwoPaymentsMatch(extra: ExtraMoney): Boolean {
+        val lastTwo = settlementDao?.lastTwoPaymentAmounts(extra.groupId, extra.fromUserId, extra.toUserId, extra.currency).orEmpty()
         return lastTwo.size == 2 && lastTwo[0] == lastTwo[1]
     }
 
-    private fun OutstandingShareRow.toBalanceShare(
-        currency: String,
-        remaining: Long,
-    ): BalanceShare? {
-        val payer = payerUserId ?: return null
-        return BalanceShare(
-            expenseId = expenseId,
-            currency = currency,
-            payerUserId = UserId(payer),
-            participantUserId = UserId(participantUserId),
-            remainingSubunits = remaining,
-        )
-    }
+    /** Open shares, plus unused extra money as a debt back to whoever paid it. */
+    private fun GroupLedger.balanceShares(): List<BalanceShare> =
+        open.map { BalanceShare(it.expenseId, it.currency, UserId(it.creditorUserId), UserId(it.debtorUserId), remaining(it)) } +
+            extraLeft.map { BalanceShare("", it.currency, UserId(it.fromUserId), UserId(it.toUserId), it.amountSubunits) }
 
     override suspend fun addExpense(input: NewExpense): AppResult<Expense> {
         validate(input.title, input.amountSubunits, input.shares)?.let { return it }

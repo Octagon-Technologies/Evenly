@@ -206,6 +206,11 @@ always 0. Balance and "settled" follow from it (an expense is settled iff every 
   The old hard-delete `deleteSharesForExpense` is **gone** — do not reintroduce a `DELETE FROM shares`. The
   conflict-revert path (`ExpenseDao.overwriteFromServerIfUnchanged`) tombstones rejected local shares too.
 
+**Read what is owed through `GroupLedger` (one group) or `peopleLines` (People), never from a DAO row.** The
+DAO queries return each share before extra money is spread over it; a screen reading one shows a bill as open that
+extra already paid. `settlements.extra_subunits` is said by the caller, and a payment that doesn't fit without it
+is refused.
+
 Do not reintroduce a stored remaining or a stored SETTLED status; that is the staleness bug this design
 removes. A payment scopes three ways in `NewSettlement`: `expenseId` (one expense), `expenseIds` (a chosen
 subset), or neither (all outstanding to that creditor). Allocation runs oldest-first *within* the chosen set.

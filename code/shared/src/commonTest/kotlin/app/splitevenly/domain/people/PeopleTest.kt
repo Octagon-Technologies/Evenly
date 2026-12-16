@@ -195,19 +195,4 @@ class PeopleTest {
             listOf(SplitTarget("boston", 7000, "2026-09-06"), SplitTarget("nj", 1500, "2026-03-02"), SplitTarget("nyc", 4500, "2026-06-18"))
         assertEquals(mapOf("nj" to 1500L, "nyc" to 4500L, "boston" to 4000L), oldestFirst(10000, targets))
     }
-
-    @Test
-    fun aSplitOnlyAddsUpWhenTheTotalMatchesAndNoGroupIsOverItsBalance() {
-        val targets =
-            listOf(SplitTarget("nj", 1500, "2026-03-02"), SplitTarget("nyc", 4500, "2026-06-18"), SplitTarget("boston", 7000, "2026-09-06"))
-        val short = checkSplit(10000, mapOf("nj" to 1500, "nyc" to 3000, "boston" to 4000), targets)
-        assertEquals(1500L, short.leftSubunits)
-        assertFalse(short.addsUp)
-
-        val overGroup = checkSplit(10000, mapOf("nj" to 0, "nyc" to 2000, "boston" to 8000), targets)
-        assertEquals(setOf("boston"), overGroup.overBalance)
-        assertFalse(overGroup.addsUp)
-
-        assertTrue(checkSplit(10000, mapOf("nj" to 1500, "nyc" to 4500, "boston" to 4000), targets).addsUp)
-    }
 }

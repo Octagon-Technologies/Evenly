@@ -1,45 +1,26 @@
 package app.splitevenly.ui.screen.people
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import app.splitevenly.domain.people.SplitCheck
-import app.splitevenly.domain.people.SplitTarget
-import app.splitevenly.domain.people.checkSplit
-import app.splitevenly.domain.people.oldestFirst
+import app.splitevenly.domain.settlement.CashPlan
+import app.splitevenly.domain.settlement.NetPayment
 import app.splitevenly.domain.settlement.PaymentApp
 import app.splitevenly.ui.components.EvAmountInput
 import app.splitevenly.ui.components.EvButton
@@ -52,29 +33,27 @@ import app.splitevenly.ui.components.moneySubunits
 import app.splitevenly.ui.screen.settle.PaymentProofTile
 import app.splitevenly.ui.screen.settle.PeerPaymentHandle
 import app.splitevenly.ui.theme.EvenlyTheme
-import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
 
 /** "40.00" for an editable field; no symbol, no thousands separator. */
 private fun plain(subunits: Long): String = "${subunits / 100}.${(subunits % 100).toString().padStart(2, '0')}"
 
-/** A group the cash can go to, with what it still needs after the two sides cancelled. */
-data class CashTargetUi(
-    val target: SplitTarget,
-    val groupName: String,
-    val groupEmoji: String,
+/** The newest payment the same way round, which is what a second entry of it would repeat. */
+data class LastPaymentUi(
+    val amountSubunits: Long,
+    /** "Dec 14". */
+    val dateLabel: String,
 )
 
 /**
- * "You paid Cynthia", or "Cynthia paid you" when not [viewerPays]: the cash for a netted amount, filled in
- * with all of it. Any lower amount is a part payment.
+ * "You paid Cynthia", or "Cynthia paid you" when not [viewerPays]: one amount, filled in with what [ticked]
+ * comes to, and one button. A smaller amount is a part payment and clears the oldest first.
  *
- * With several [targets] the cash is spread over them oldest first. "Change" makes every group editable, and
- * editing one never moves the others. Save stays live; when the amount or the split is off it shakes the bar,
- * outlines any group set above its balance, and writes nothing.
+ * Paying more than is owed is allowed. The sheet says what happens to the rest as it is typed and the button
+ * becomes "Record anyway"; nothing is blocked and no second question is asked
+ * (`docs/features/overpayments.md`). Only an empty amount doesn't save.
  *
  * A [handles] chip opens that app for the typed amount ([onOpenApp]) and leaves the sheet up, so coming back
- * lands on Save. [onSave] gets the app that was opened, if any.
+ * lands on the button. [onSave] gets the app that was opened, if any.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -82,11 +61,13 @@ fun RecordPaymentSheet(
     personName: String,
     currency: String,
     viewerPays: Boolean,
-    targets: List<CashTargetUi>,
-    /** False when some open expenses were left unticked, so the amount is not everything owed. */
-    everything: Boolean,
+    /** What was ticked. Empty when paying ahead with nothing owed. */
+    ticked: NetPayment,
+    /** Everything open between the two, ticked or not. */
+    all: NetPayment,
     onDismiss: () -> Unit,
-    onSave: (split: Map<String, Long>, app: PaymentApp?) -> Unit,
+    onSave: (CashPlan, app: PaymentApp?) -> Unit,
+    lastPayment: LastPaymentUi? = null,
     saving: Boolean = false,
     saveProblem: String? = null,
     handles: List<PeerPaymentHandle> = emptyList(),
@@ -97,30 +78,14 @@ fun RecordPaymentSheet(
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
-    val splitTargets = targets.map { it.target }
-    val owed = splitTargets.sumOf { it.balanceSubunits }
-    var amountText by remember { mutableStateOf(plain(owed)) }
-    val paid = amountTextToSubunits(amountText)
-    var editing by remember { mutableStateOf(false) }
-    val edits = remember { mutableStateMapOf<String, String>() }
-    val split: Map<String, Long> =
-        if (editing) {
-            targets.associate { it.target.groupId to amountTextToSubunits(edits[it.target.groupId] ?: "") }
-        } else {
-            oldestFirst(paid, splitTargets)
-        }
-    val check = checkSplit(paid, split, splitTargets)
-    val status = cashStatus(paid, owed, check, editing, currency)
-    var showProblems by remember { mutableStateOf(false) }
+    var amountText by remember { mutableStateOf(if (ticked.netSubunits > 0) plain(ticked.netSubunits) else "") }
+    val plan = CashPlan(ticked, all, viewerPays, amountTextToSubunits(amountText))
+    val note = cashNote(plan, ticked, all, viewerPays, personName, currency, lastPayment)
+    var askedForAmount by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf<PeerPaymentHandle?>(null) }
-    val shake = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
 
-    fun refuse() {
-        showProblems = true
-        scope.launch {
-            for (x in listOf(-10f, 10f, -6f, 6f, 0f)) shake.animateTo(x, tween(55))
-        }
+    fun ifEntered(act: () -> Unit) {
+        if (plan.paidSubunits > 0) act() else askedForAmount = true
     }
 
     EvSheetScaffold(
@@ -132,92 +97,22 @@ fun RecordPaymentSheet(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            val warn = note.title != null
             EvAmountInput(
                 text = amountText,
                 onTextChange = { amountText = it },
                 currency = currency,
-                helper = "${owesLabel(personName, viewerPays)} ${moneySubunits(owed, currency)} ${if (everything) "in all" else "for what you ticked"}.",
+                helper = if (warn) null else note.body,
+                helperColor = if (askedForAmount && plan.paidSubunits <= 0) c.danger else c.ink3,
             )
-            // One group has nothing to split: the amount is the payment. The box only earns its place at two.
-            if (targets.size > 1) {
+            note.title?.let { title ->
                 Column(
-                    Modifier.fillMaxWidth().background(c.surface, RoundedCornerShape(12.dp)).padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    Modifier.fillMaxWidth().background(c.creditTint, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Row {
-                        Text(
-                            if (editing) "Your split" else "Oldest first",
-                            style = t.caption.copy(color = c.ink3),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            if (editing) "Oldest first" else "Change",
-                            style = t.caption.copy(color = c.blueText, fontWeight = FontWeight.SemiBold),
-                            modifier =
-                                Modifier.clickable {
-                                    if (!editing) {
-                                        split.forEach { (g, v) -> edits[g] = plain(v) }
-                                    } else {
-                                        edits.clear()
-                                    }
-                                    editing = !editing
-                                    showProblems = false
-                                },
-                        )
-                    }
-                    targets.forEach { group ->
-                        val target = group.target
-                        val value = split[target.groupId] ?: 0L
-                        val bad = showProblems && target.groupId in check.overBalance
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("${group.groupEmoji} ${group.groupName}", style = t.body)
-                                val left = target.balanceSubunits - value
-                                Text(
-                                    if (left <=
-                                        0
-                                    ) {
-                                        "Clears it"
-                                    } else {
-                                        "${moneySubunits(left, currency)} left of ${moneySubunits(target.balanceSubunits, currency)}"
-                                    },
-                                    style = t.caption.copy(color = c.ink3),
-                                )
-                            }
-                            val shape = RoundedCornerShape(8.dp)
-                            val boxMod =
-                                Modifier
-                                    .widthIn(min = 84.dp)
-                                    .background(c.page, shape)
-                                    .border(1.5.dp, if (bad) c.danger else c.border, shape)
-                                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                            if (editing) {
-                                BasicTextField(
-                                    value = edits[target.groupId] ?: "",
-                                    onValueChange = { edits[target.groupId] = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    textStyle = t.rowValue.copy(color = if (bad) c.danger else c.ink, textAlign = TextAlign.End),
-                                    cursorBrush = SolidColor(c.blue),
-                                    modifier = boxMod.width(84.dp),
-                                )
-                            } else {
-                                Text(moneySubunits(value, currency), style = t.rowValue.copy(textAlign = TextAlign.End), modifier = boxMod)
-                            }
-                        }
-                    }
+                    Text(title, style = t.body.copy(color = c.credit, fontWeight = FontWeight.SemiBold))
+                    Text(note.body, style = t.caption.copy(color = c.ink))
                 }
-            }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .offset { IntOffset(shake.value.roundToInt(), 0) }
-                    .background(if (status.ok) c.settledTint else c.creditTint, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-            ) {
-                val style = t.caption.copy(color = if (status.ok) c.settled else c.credit, fontWeight = FontWeight.SemiBold)
-                Text(status.progress, style = style, modifier = Modifier.weight(1f))
-                Text(status.remark, style = style)
             }
             if (handles.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -229,11 +124,9 @@ fun RecordPaymentSheet(
                                 selected = h == opened,
                                 leading = { EvIcon(EvIcons.Wallet, size = 15.dp) },
                                 onClick = {
-                                    if (status.ok) {
+                                    ifEntered {
                                         opened = h
-                                        onOpenApp(h, paid)
-                                    } else {
-                                        refuse()
+                                        onOpenApp(h, plan.paidSubunits)
                                     }
                                 },
                             )
@@ -242,7 +135,7 @@ fun RecordPaymentSheet(
                     opened?.let { h ->
                         Text(
                             (if (h.app == PaymentApp.ZELLE) "Copied ${h.handle}." else "Opened ${h.label} for ${h.handle}.") +
-                                " Save once it went through.",
+                                " Record it here once it went through.",
                             style = t.caption.copy(color = c.ink2),
                         )
                     }
@@ -256,39 +149,65 @@ fun RecordPaymentSheet(
         ) {
             saveProblem?.let { Text(it, style = t.caption.copy(color = c.danger)) }
             EvButton(
-                "Save payment",
-                { if (status.ok) onSave(split.filterValues { it > 0 }, opened?.app) else refuse() },
+                if (note.title != null) "Record anyway" else "Record payment",
+                { ifEntered { onSave(plan, opened?.app) } },
                 loading = saving,
             )
         }
     }
 }
 
-/** The bar under the amount: how much of the balance this pays, and what that leaves. */
-internal data class CashStatus(
-    val progress: String,
-    val remark: String,
-    /** It can be saved. A part payment is fine; only nothing, too much, or a split that is off is not. */
-    val ok: Boolean,
+/** What the sheet says about the typed amount. A [title] makes it a warning. */
+internal data class CashNote(
+    val body: String,
+    val title: String? = null,
 )
 
-internal fun cashStatus(
-    paid: Long,
-    owed: Long,
-    check: SplitCheck,
-    editing: Boolean,
+internal fun cashNote(
+    plan: CashPlan,
+    ticked: NetPayment,
+    all: NetPayment,
+    viewerPays: Boolean,
+    name: String,
     currency: String,
-): CashStatus {
+    lastPayment: LastPaymentUi?,
+): CashNote {
     fun money(subunits: Long) = moneySubunits(subunits, currency)
-    val ofOwed = "${money(paid)} of ${money(owed)}"
-    val left = owed - paid
+    val paid = plan.paidSubunits
+    val someTicked = ticked.lines.size < all.lines.size
+    val left = ticked.netSubunits - paid
+    if (paid <= 0) return CashNote("Enter how much was paid.")
+    if (plan.extraSubunits > 0) {
+        val owesBack = if (viewerPays) "$name will owe you" else "You will owe $name"
+        val twice = lastPayment?.takeIf { it.amountSubunits == paid }
+        if (twice != null) {
+            return CashNote(
+                "${money(paid)} ${if (viewerPays) "to" else "from"} $name is already recorded on ${twice.dateLabel}. " +
+                    "If this is a new payment, ${owesBack.replaceFirstChar { if (viewerPays) it else 'y' }} ${money(plan.owedBackSubunits)}.",
+                title = "Possible double payment",
+            )
+        }
+        return CashNote(
+            "$owesBack ${money(plan.owedBackSubunits)}. ${subtractedNextTime(name, viewerPays)}",
+            title = "${money(plan.extraSubunits)} more than ${if (viewerPays) "you owe" else "$name owes"}",
+        )
+    }
     return when {
-        paid <= 0 -> CashStatus(ofOwed, "Enter an amount", ok = false)
-        left < 0 -> CashStatus(ofOwed, "${money(-left)} over", ok = false)
-        editing && check.overBalance.isNotEmpty() -> CashStatus(ofOwed, "A group is over", ok = false)
-        editing && check.leftSubunits > 0 -> CashStatus(ofOwed, "${money(check.leftSubunits)} not placed", ok = false)
-        editing && check.leftSubunits < 0 -> CashStatus(ofOwed, "${money(-check.leftSubunits)} too much placed", ok = false)
-        left > 0 -> CashStatus(ofOwed, "${money(left)} left", ok = true)
-        else -> CashStatus(ofOwed, "Adds up", ok = true)
+        plan.beyondTicked -> CashNote("${money(-left)} more than you ticked, so it pays everything, oldest first.")
+        left > 0 -> CashNote("${money(left)} left after this.")
+        someTicked -> CashNote("Clears what you ticked.")
+        viewerPays -> CashNote("Clears what you owe.")
+        else -> CashNote("Clears what $name owes you.")
     }
 }
+
+/** What happens to extra money, from whichever side paid it. */
+internal fun subtractedNextTime(
+    name: String,
+    viewerPaid: Boolean,
+): String =
+    if (viewerPaid) {
+        "This will be subtracted the next time you owe $name money."
+    } else {
+        "This will be subtracted the next time $name owes you money."
+    }

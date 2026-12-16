@@ -39,6 +39,8 @@ data class ExpenseShare(
     val userId: UserId,
     val owedSubunits: Long,
     val remainingSubunits: Long,
+    /** The part of this share that money paid ahead covers, with no payment recorded on the bill itself. */
+    val coveredSubunits: Long = 0L,
     val shareUnits: Int? = null,
     val sharePercentage: Double? = null,
     val shareExactSubunits: Long? = null,

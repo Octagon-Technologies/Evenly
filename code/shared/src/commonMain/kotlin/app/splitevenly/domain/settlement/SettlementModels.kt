@@ -27,6 +27,8 @@ data class SettlementRecord(
     val originalSettlementId: SettlementId? = null,
     /** Shared by the rows that together are one netted payment; null when this row is the whole payment. */
     val linkId: String? = null,
+    /** The part of [paymentAmountSubunits] that was beyond what was owed; see [ExtraMoney]. */
+    val extraSubunits: Long = 0,
 ) {
     /** The id a payment proof hangs off: stable across edits, which void and replace the row. */
     val chainId: String get() = (originalSettlementId ?: id).value
@@ -73,6 +75,12 @@ data class NewSettlement(
     val settledAt: Long? = null,
     /** Marks this as one row of a netted payment; see [SettlementRecord.linkId]. */
     val linkId: String? = null,
+    /**
+     * How much of [paymentAmountSubunits] the payer knows is beyond what they owe. The rest must fit what is
+     * owed or the payment is refused, so a balance that changed behind the sheet never turns into extra money
+     * nobody was warned about. Always 0 with [expenseId]: one bill stops at what is left on it.
+     */
+    val extraSubunits: Long = 0,
 )
 
 /**
@@ -102,6 +110,8 @@ data class PaymentEditPreview(
     val oldTotalSubunits: Long,
     val newTotalSubunits: Long,
     val lines: List<PaymentEditPreviewLine>,
+    /** The part of [newTotalSubunits] that would be beyond what is owed. */
+    val extraSubunits: Long = 0L,
     val refusal: PaymentEditRefusal? = null,
     val ceilingSubunits: Long = 0L,
 )

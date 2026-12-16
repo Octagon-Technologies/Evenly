@@ -302,9 +302,12 @@ private fun PersonRow(
     val tint = if (youOwe) c.owe else c.settled
     var expanded by rememberSaveable(person.key, youOwe) { mutableStateOf(false) }
     // Filtered to one group, the group is already on screen: say how many expenses instead.
+    val open = (person.expenses + person.youOweExpenses).filter { it.currency in totals }
     val names =
-        if (scope is PeopleScope.Group) {
-            val n = (person.expenses + person.youOweExpenses).filter { it.currency in totals }.distinctBy { it.expenseId }.size
+        if (open.isNotEmpty() && open.all { it.isExtra }) {
+            listOf(paidExtraLabel(capitalizeName(person.name), fromViewer = !youOwe))
+        } else if (scope is PeopleScope.Group) {
+            val n = open.filterNot { it.isExtra }.distinctBy { it.expenseId }.size
             listOf(if (n == 1) "1 expense" else "$n expenses")
         } else {
             groups.map { if (it.group.isQuick) "One-time" else it.group.groupName }.distinct()

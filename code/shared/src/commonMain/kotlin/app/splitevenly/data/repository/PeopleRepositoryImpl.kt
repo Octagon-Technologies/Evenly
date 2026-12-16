@@ -16,6 +16,7 @@ import app.splitevenly.data.db.dao.PersonLinkDao
 import app.splitevenly.data.db.entity.GroupEntity
 import app.splitevenly.data.db.entity.PersonLinkEntity
 import app.splitevenly.data.db.projection.PeopleLineRow
+import app.splitevenly.data.db.projection.PeoplePaymentRow
 import app.splitevenly.domain.group.BillPeople
 import app.splitevenly.domain.group.BillPerson
 import app.splitevenly.domain.people.GroupLabel
@@ -32,10 +33,12 @@ import app.splitevenly.domain.people.buildPeople
 import app.splitevenly.domain.people.scopeOptions
 import app.splitevenly.domain.repository.PeopleRepository
 import app.splitevenly.domain.repository.SettlementRepository
+import app.splitevenly.domain.settlement.ExtraMoney
 import app.splitevenly.domain.settlement.NetLeg
 import app.splitevenly.domain.settlement.NewSettlement
 import app.splitevenly.domain.settlement.SettlementRecord
-import app.splitevenly.newId
+import app.splitevenly.domain.settlement.ShareDebt
+import app.splitevenly.domain.settlement.spreadExtra
 import app.splitevenly.newId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -66,7 +69,7 @@ class PeopleRepositoryImpl(
         ) { lines, roster, links, claimed, payments ->
             buildPeople(
                 me = me.value,
-                lines = lines.map { it.toPeopleLine() },
+                lines = peopleLines(lines, payments),
                 roster = roster.map { RosterEntry(it.groupId, it.groupName, it.groupEmoji, it.userId, it.displayName, it.isPlaceholder) },
                 links = links.map { it.toNameLink() },
                 claimedBy = claimed.associate { it.placeholderId to it.claimedBy },
@@ -89,14 +92,18 @@ class PeopleRepositoryImpl(
         }
 
     override fun observeScopeOptions(me: UserId): Flow<List<ScopeOption>> =
-        combine(peopleDao.observeLines(me.value), peopleDao.observeLastPayments(me.value)) { lines, payments ->
+        combine(
+            peopleDao.observeLines(me.value),
+            peopleDao.observePayments(me.value),
+            peopleDao.observeLastPayments(me.value),
+        ) { lines, payments, lastPayments ->
             val zone = TimeZone.currentSystemDefault()
             scopeOptions(
                 me = me.value,
-                lines = lines.map { it.toPeopleLine() },
+                lines = peopleLines(lines, payments),
                 today = LocalDate.parse(clock.localToday()),
                 lastPaymentDays =
-                    payments.associate {
+                    lastPayments.associate {
                         it.groupId to
                             Instant
                                 .fromEpochMilliseconds(it.lastAt)
@@ -203,10 +210,13 @@ class PeopleRepositoryImpl(
             writer.immediateTransaction<AppResult<List<SettlementRecord>>> {
                 AppResult.Ok(
                     legs.map { leg ->
-                        val group =
-                            (person.groups + person.youOweGroups).firstOrNull { it.groupId == leg.groupId && it.currency == currency }
+                        val memberId =
+                            (person.groups + person.youOweGroups)
+                                .firstOrNull { it.groupId == leg.groupId && it.currency == currency }
+                                ?.memberUserId
+                                ?: person.extraHome?.takeIf { it.groupId == leg.groupId }?.memberUserId
                                 ?: rollback(AppResult.Err(AppError.Validation(mapOf("group" to AppError.Validation.Reason.OutOfRange))))
-                        val them = UserId(group.memberUserId)
+                        val them = UserId(memberId)
                         val app = paymentApp?.takeIf { leg.viewerPays == viewerPaidCash }
                         val result =
                             settlements.applySettlement(
@@ -222,6 +232,7 @@ class PeopleRepositoryImpl(
                                     deepLinkAttempted = app != null,
                                     deepLinkSucceeded = if (app != null) true else null,
                                     linkId = linkId,
+                                    extraSubunits = leg.extraSubunits,
                                 ),
                             )
                         when (result) {
@@ -235,7 +246,56 @@ class PeopleRepositoryImpl(
     }
 }
 
-private fun PeopleLineRow.toPeopleLine(): PeopleLine =
+/** The viewer's shares once extra money is used, plus a line for any that is left: it is owed back like a share. */
+private fun peopleLines(
+    rows: List<PeopleLineRow>,
+    payments: List<PeoplePaymentRow>,
+): List<PeopleLine> {
+    val extras = payments.filter { it.extraSubunits > 0L }
+    val spread =
+        spreadExtra(
+            rows.map {
+                ShareDebt(
+                    it.shareId,
+                    it.groupId,
+                    it.debtorUserId,
+                    it.creditorUserId,
+                    it.currency,
+                    it.expenseDate,
+                    it.expenseId,
+                    it.remainingSubunits,
+                )
+            },
+            extras.map { ExtraMoney(it.groupId, it.fromUserId, it.toUserId, it.currency, it.extraSubunits, localIsoDate(it.settledAt)) },
+        )
+    // Extra always comes from a payment or an overpaid share, so its group is in one of the two.
+    val groups =
+        extras.associate { it.groupId to Triple(it.groupName, it.groupEmoji, it.groupKind) } +
+            rows.associate { it.groupId to Triple(it.groupName, it.groupEmoji, it.groupKind) }
+    return rows.map { it.toPeopleLine(spread.remainingByShare[it.shareId] ?: 0L, spread.coveredByShare[it.shareId] ?: 0L) } +
+        spread.left.map { extra ->
+            val (name, emoji, kind) = groups.getValue(extra.groupId)
+            PeopleLine(
+                groupId = extra.groupId,
+                groupName = name,
+                groupEmoji = emoji,
+                isQuick = kind == GroupEntity.KIND_QUICK,
+                expenseId = "extra-${extra.groupId}-${extra.currency}-${extra.fromUserId}-${extra.toUserId}",
+                title = "",
+                expenseDate = extra.day,
+                currency = extra.currency,
+                debtorUserId = extra.toUserId,
+                creditorUserId = extra.fromUserId,
+                remainingSubunits = extra.amountSubunits,
+                isExtra = true,
+            )
+        }
+}
+
+private fun PeopleLineRow.toPeopleLine(
+    remaining: Long,
+    covered: Long,
+): PeopleLine =
     PeopleLine(
         groupId = groupId,
         groupName = groupName,
@@ -247,9 +307,9 @@ private fun PeopleLineRow.toPeopleLine(): PeopleLine =
         currency = currency,
         debtorUserId = debtorUserId,
         creditorUserId = creditorUserId,
-        // A double-recorded payment reads negative; for a balance that is paid back.
-        remainingSubunits = remainingSubunits.coerceAtLeast(0L),
+        remainingSubunits = remaining,
         owedSubunits = owedSubunits,
+        coveredSubunits = covered,
     )
 
 private fun PersonLinkEntity.toNameLink(): NameLink =

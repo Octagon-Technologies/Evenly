@@ -18,6 +18,10 @@ internal val ledgerMigrations = (1 until 38).map { from ->
     override fun migrate(connection: SQLiteConnection) {
         connection.execSQL("ALTER TABLE settlements ADD COLUMN link_id TEXT")
     }
+} + object : Migration(40, 41) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE settlements ADD COLUMN extra_subunits INTEGER NOT NULL DEFAULT 0")
+    }
 }
 
 private fun SQLiteConnection.upgradeTo38(from: Int) {

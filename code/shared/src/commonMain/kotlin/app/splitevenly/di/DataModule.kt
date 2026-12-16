@@ -108,6 +108,7 @@ val dataModule: Module =
                 groupPurgeDao = get(),
                 receiptFiles = getOrNull(),
                 hydration = getOrNull<HydrationTracker>(),
+                shareDao = get(),
             )
         }
         // ExpenseRepository takes the FX repo + group DAO so balances convert to the group base currency (F2),

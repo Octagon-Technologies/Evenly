@@ -11,6 +11,7 @@ data class PeopleLineRow(
     @ColumnInfo(name = "group_name") val groupName: String,
     @ColumnInfo(name = "group_emoji") val groupEmoji: String,
     @ColumnInfo(name = "group_kind") val groupKind: String,
+    @ColumnInfo(name = "share_id") val shareId: String,
     @ColumnInfo(name = "expense_id") val expenseId: String,
     @ColumnInfo(name = "title") val title: String,
     @ColumnInfo(name = "expense_date") val expenseDate: String,
@@ -40,6 +41,10 @@ data class PeoplePaymentRow(
     @ColumnInfo(name = "amount_subunits") val amountSubunits: Long,
     @ColumnInfo(name = "settled_at") val settledAt: Long,
     @ColumnInfo(name = "link_id") val linkId: String?,
+    @ColumnInfo(name = "extra_subunits") val extraSubunits: Long,
+    @ColumnInfo(name = "group_name") val groupName: String,
+    @ColumnInfo(name = "group_emoji") val groupEmoji: String,
+    @ColumnInfo(name = "group_kind") val groupKind: String,
 )
 
 /** When the viewer last paid or was paid in one group, epoch millis. */

@@ -88,6 +88,8 @@ data class PaymentUi(
     val cancelNote: String? = null,
     /** The whole payment, when this row only shows one group's part of it. The sheets always act on this. */
     val whole: PaymentUi? = null,
+    /** The part of [totalSubunits] that paid no bill. */
+    val extraSubunits: Long = 0L,
 ) {
     val hasProof: Boolean get() = proofUrl != null || proofUploadingModel != null
 
@@ -105,6 +107,14 @@ data class PaymentUi(
             }
 }
 
+/** "$20.00 for bills, $80.00 extra", or null for an ordinary payment. Paying extra back has no bill either. */
+internal fun PaymentUi.extraNote(currencyCode: String): String? {
+    if (extraSubunits <= 0L) return null
+    val bills = totalSubunits - extraSubunits
+    if (bills <= 0L) return "Not for a bill"
+    return "${moneySubunits(bills, currencyCode)} for bills, ${moneySubunits(extraSubunits, currencyCode)} extra"
+}
+
 /** One bill in the read-only "Now covers" preview. */
 data class PaymentPreviewLineUi(
     val title: String,
@@ -117,6 +127,8 @@ data class PaymentPreviewLineUi(
 data class PaymentPreviewUi(
     val lines: List<PaymentPreviewLineUi> = emptyList(),
     val problem: String? = null,
+    /** Worth knowing before saving, but not a reason to stop. */
+    val warning: String? = null,
 )
 
 /**
@@ -165,6 +177,7 @@ fun PaymentActionSheet(
                     if (payment.recordedBy.isNotBlank()) Text("recorded by ${payment.recordedBy}", color = c.ink3, fontSize = 13.sp)
                 }
                 payment.cancelNote?.let { Text(it, color = c.ink2, fontSize = 13.sp) }
+                payment.extraNote(currencyCode)?.let { Text(it, color = c.ink2, fontSize = 13.sp) }
             }
             if (payment.proofFailed) Text("Screenshot did not upload", color = c.danger, fontSize = 13.sp)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -184,7 +197,7 @@ fun PaymentActionSheet(
                 EvButton("Change amount", {
                     next = onChangeAmount
                     closing = true
-                }, variant = ButtonVariant.Tonal)
+                }, variant = ButtonVariant.Secondary)
                 EvButton(
                     if (confirmRemove) {
                         "Yes, remove ${moneySubunits(payment.amountSubunits, currencyCode)}"
@@ -251,8 +264,8 @@ fun PaymentEditSheet(
                 onTextChange = { amountText = it },
                 currency = currencyCode,
                 amountFontSize = 28.sp,
-                helper = shownProblem,
-                helperColor = c.danger,
+                helper = shownProblem ?: result.warning,
+                helperColor = if (shownProblem != null) c.danger else c.credit,
             )
             if (payment.billCount > 1 && result.lines.isNotEmpty()) {
                 Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -424,6 +437,7 @@ private fun PaymentRow(
                     p.app,
                     p.dateLabel.ifBlank { null },
                     if (p.billCount > 1) "${p.billCount} bills" else null,
+                    p.extraNote(p.currency.ifBlank { currencyCode }),
                 ).joinToString(" · ")
             if (sub.isNotEmpty()) Text(sub, color = c.ink2, fontSize = 12.sp)
             p.cancelNote?.let { Text(it, color = c.ink2, fontSize = 12.sp) }

@@ -105,6 +105,9 @@ internal fun rememberViewerPayments(
             base.copy(
                 currency = payment.primary.paymentCurrency,
                 totalSubunits = scoped.amountSubunits,
+                // Money back the other way is not part of what was paid, so neither is its extra.
+                extraSubunits =
+                    shownRows.filter { it.fromUserId == payment.primary.fromUserId }.sumOf { it.extraSubunits }.coerceAtMost(scoped.amountSubunits),
                 dateLabel = listOf(base.dateLabel, where).filter { it.isNotBlank() }.joinToString(" · "),
                 titleOverride = title,
                 cancelNote = note,

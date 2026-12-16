@@ -117,6 +117,7 @@ fun GroupHomeScreen(
                                 onSeeAllGroups = onSeeAllGroups,
                                 onOpenPerson = onOpenPerson,
                                 onOpenPayments = onOpenPayments,
+                                onOpenExpense = onOpenExpense,
                             )
                         }
 

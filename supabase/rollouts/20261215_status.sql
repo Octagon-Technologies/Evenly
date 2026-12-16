@@ -14,5 +14,6 @@ select rollout, case when live then 'applied' else 'missing' end as status from 
   (11, 'export_group_snapshot', exists(select from pg_proc where pronamespace='public'::regnamespace and proname='export_group_snapshot' and has_function_privilege('service_role',oid,'execute'))),
   (12, 'checked_edit', exists(select from pg_proc where pronamespace='public'::regnamespace and proname='edit_web_expense_checked' and has_function_privilege('service_role',oid,'execute'))),
   (13, 'sync_batch', exists(select from pg_proc where pronamespace='public'::regnamespace and proname='leave_group' and has_function_privilege('authenticated',oid,'execute'))),
-  (14, 'payment_links', exists(select from pg_proc where pronamespace='public'::regnamespace and proname='record_web_net_payment_once' and has_function_privilege('service_role',oid,'execute')))
+  (14, 'payment_links', exists(select from pg_proc where pronamespace='public'::regnamespace and proname='record_web_net_payment_once' and has_function_privilege('service_role',oid,'execute'))),
+  (15, 'extra_money', exists(select from pg_proc where pronamespace='public'::regnamespace and proname='_group_ledger'))
 ) t(step, rollout, live) order by step;

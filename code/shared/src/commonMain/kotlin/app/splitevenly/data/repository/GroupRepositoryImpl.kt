@@ -14,6 +14,7 @@ import app.splitevenly.data.db.dao.MemberDao
 import app.splitevenly.data.db.dao.PlaceholderClaimAnswerDao
 import app.splitevenly.data.db.dao.PlaceholderMergeDao
 import app.splitevenly.data.db.dao.ReceiptDao
+import app.splitevenly.data.db.dao.ShareDao
 import app.splitevenly.data.db.dao.UserDao
 import app.splitevenly.data.db.entity.GroupEntity
 import app.splitevenly.data.db.entity.MemberEntity
@@ -78,6 +79,8 @@ class GroupRepositoryImpl(
     private val receiptFiles: ReceiptFileStore? = null,
     // Lets a just-joined group pull its rows before the UI navigates in. Null in tests / offline stub.
     private val hydration: HydrationTracker? = null,
+    // How many balances a delete would leave unpaid. Null in tests that never ask.
+    private val shareDao: ShareDao? = null,
 ) : GroupRepository {
     override suspend fun addPlaceholder(
         groupId: GroupId,
@@ -353,7 +356,7 @@ class GroupRepositoryImpl(
             memberCount = groupDao.activeMemberCount(groupId.value),
             expenseCount = groupDao.liveExpenseCount(groupId.value),
             receiptCount = groupDao.liveReceiptCount(groupId.value),
-            unsettledCount = groupDao.unsettledBalanceCount(groupId.value),
+            unsettledCount = shareDao?.ledger(groupId.value)?.unsettledPairs() ?: 0,
         )
 
     override suspend fun deleteGroup(

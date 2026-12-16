@@ -286,7 +286,7 @@ fun ProfileScreen(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 EvButton("Cancel", { confirmDelete = false }, variant = ButtonVariant.Secondary, modifier = Modifier.weight(1f))
-                EvButton("Delete", onDeleteAccount, modifier = Modifier.weight(1f))
+                EvButton("Delete", onDeleteAccount, modifier = Modifier.weight(1f), variant = ButtonVariant.Danger)
             }
         }
     }

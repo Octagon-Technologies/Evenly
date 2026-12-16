@@ -1,12 +1,11 @@
 package app.splitevenly.ui.screen.settle
 
-import app.splitevenly.domain.people.SplitTarget
-import app.splitevenly.domain.people.checkSplit
-import app.splitevenly.domain.people.oldestFirst
+import app.splitevenly.domain.settlement.CashPlan
 import app.splitevenly.domain.settlement.NetLine
 import app.splitevenly.domain.settlement.NetPayment
-import app.splitevenly.ui.screen.people.CashStatus
-import app.splitevenly.ui.screen.people.cashStatus
+import app.splitevenly.ui.screen.people.CashNote
+import app.splitevenly.ui.screen.people.LastPaymentUi
+import app.splitevenly.ui.screen.people.cashNote
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -33,25 +32,70 @@ class SettleLabelsTest {
         assertNotNull(settleProblem(net(0, 0)))
     }
 
-    private val targets = listOf(SplitTarget("g", 5000, "2026-12-01"))
+    private val owesFifty = net(5000, 0)
 
-    private fun status(paid: Long): CashStatus = cashStatus(paid, 5000, checkSplit(paid, oldestFirst(paid, targets), targets), false, "USD")
+    private fun note(
+        paid: Long,
+        ticked: NetPayment = owesFifty,
+        all: NetPayment = ticked,
+        viewerPays: Boolean = true,
+        last: LastPaymentUi? = null,
+    ) = cashNote(CashPlan(ticked, all, viewerPays, paid), ticked, all, viewerPays, "Cynthia", "USD", last)
 
     @Test
-    fun aPartPaymentSavesAndSaysWhatIsLeft() {
-        assertEquals(CashStatus("$30.00 of $50.00", "$20.00 left", ok = true), status(3000))
-        assertEquals(CashStatus("$50.00 of $50.00", "Adds up", ok = true), status(5000))
+    fun upToWhatIsOwedIsNotAWarning() {
+        assertEquals(CashNote("Enter how much was paid."), note(0))
+        assertEquals(CashNote("$20.00 left after this."), note(3000))
+        assertEquals(CashNote("Clears what you owe."), note(5000))
     }
 
     @Test
-    fun nothingOrTooMuchDoesNotSave() {
-        assertEquals("Enter an amount" to false, status(0).let { it.remark to it.ok })
-        assertEquals("$10.00 over" to false, status(6000).let { it.remark to it.ok })
+    fun moreThanIsOwedWarnsAndSaysWhereItGoes() {
+        assertEquals(
+            CashNote(
+                "Cynthia will owe you $80.00. This will be subtracted the next time you owe Cynthia money.",
+                title = "$80.00 more than you owe",
+            ),
+            note(13000),
+        )
+        assertEquals(
+            CashNote(
+                "You will owe Cynthia $10.00. This will be subtracted the next time Cynthia owes you money.",
+                title = "$10.00 more than Cynthia owes",
+            ),
+            note(7000, ticked = net(0, 6000), viewerPays = false),
+        )
     }
 
     @Test
-    fun anEditedSplitMustPlaceAllOfIt() {
-        val split = cashStatus(5000, 5000, checkSplit(5000, mapOf("g" to 4000L), targets), editing = true, currency = "USD")
-        assertEquals("$10.00 not placed" to false, split.remark to split.ok)
+    fun onlyTheSameAmountAgainIsAPossibleDoublePayment() {
+        val even = NetPayment(emptyList())
+        val last = LastPaymentUi(2000, "Dec 14")
+        val twice = note(2000, ticked = even, last = last)
+        assertEquals("Possible double payment", twice.title)
+        assertEquals("$20.00 to Cynthia is already recorded on Dec 14. If this is a new payment, Cynthia will owe you $20.00.", twice.body)
+        assertEquals("$25.00 more than you owe", note(2500, ticked = even, last = last).title)
+        // Owing it makes the same amount twice ordinary.
+        assertNull(note(2000, last = last).title)
+    }
+
+    @Test
+    fun pastWhatIsTickedPaysTheRestBeforeItIsExtra() {
+        val all =
+            NetPayment(listOf(NetLine("g", "a", "2026-12-01", true, 2000), NetLine("g", "b", "2026-12-02", true, 3000)))
+        val ticked = NetPayment(all.lines.take(1))
+        val rest = CashPlan(ticked, all, viewerPays = true, paidSubunits = 4000)
+        assertEquals(all.lines, rest.net.lines)
+        assertEquals(0L, rest.extraSubunits)
+        assertEquals("$20.00 more than you ticked, so it pays everything, oldest first.", note(4000, ticked, all).body)
+        assertEquals("$10.00 more than you owe", note(6000, ticked, all).title)
+    }
+
+    @Test
+    fun payingTickedBillsBeyondWhatTheOtherSideOwesCountsBothInWhatIsOwedBack() {
+        // You owe 20 and they owe 50: ticking only yours and paying 30 leaves them owing 60.
+        val plan = CashPlan(net(2000, 0), net(2000, 5000), viewerPays = true, paidSubunits = 3000)
+        assertEquals(1000L, plan.extraSubunits)
+        assertEquals(6000L, plan.owedBackSubunits)
     }
 }

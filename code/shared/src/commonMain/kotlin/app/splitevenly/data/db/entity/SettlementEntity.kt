@@ -56,4 +56,10 @@ data class SettlementEntity(
     /** Shared by the rows of one netted payment, which is written as one row per group and direction. */
     @ColumnInfo(name = "link_id")
     val linkId: String? = null,
+    /**
+     * The part of the amount paid beyond what was owed, which no allocation holds. Stored rather than worked out
+     * as amount minus allocations, so a payment whose allocations haven't synced yet never reads as extra money.
+     */
+    @ColumnInfo(name = "extra_subunits", defaultValue = "0")
+    val extraSubunits: Long = 0,
 )

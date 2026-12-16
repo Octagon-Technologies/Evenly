@@ -61,6 +61,8 @@ export interface MyPayment {
 export interface MyPayments {
   owedSubunits: number;
   remainingSubunits: number;
+  /** What money the guest paid ahead put on this bill. Absent from a server older than 2026-12-15. */
+  coveredSubunits?: number;
   payments: MyPayment[];
 }
 
@@ -394,8 +396,18 @@ export interface GroupShare {
   exactSubunits: number | null;
   /** Set on a percentage split: this person's percentage (0 to 100). */
   percent?: number | null;
-  /** Owed minus live payments, 0 on the payer's own share: derived server-side the way the app does. */
+  /** Owed minus live payments and extra money, 0 on the payer's own share: derived server-side the way the app does. */
   remainingSubunits: number;
+  /** What money paid ahead put on this share. Absent from a server older than 2026-12-15. */
+  coveredSubunits?: number;
+}
+
+/** Paid beyond what was owed and not used by a bill yet: [toUserId] owes it back to [fromUserId]. */
+export interface GroupExtra {
+  fromUserId: string;
+  toUserId: string;
+  currency: string;
+  leftSubunits: number;
 }
 
 export interface GroupExpense {
@@ -492,6 +504,8 @@ export interface GroupView {
   members: GroupMember[];
   expenses: GroupExpense[];
   payments: GroupPayment[];
+  /** Absent from a server older than 2026-12-15, and always empty on a bill link. */
+  extras?: GroupExtra[];
   edits: GroupEdit[];
 }
 

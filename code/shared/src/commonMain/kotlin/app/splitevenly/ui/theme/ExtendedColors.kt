@@ -49,6 +49,7 @@ data class ExtendedColors(
     val creditTint: Color,
     val danger: Color,
     val dangerTint: Color,
+    val dangerFill: Color,        // Danger button fill only, deeper than [danger] so its white label reads
     val warning: Color,           // muted slate, soft alerts / conflicts
     val warningTint: Color,
     val pending: Color,           // "Pending sync" pill
@@ -87,6 +88,7 @@ internal val ExtendedLight = ExtendedColors(
     creditTint = EvCreditTint,
     danger = EvRed,
     dangerTint = EvRedTint,
+    dangerFill = EvRedFill,
     warning = EvAmber,
     warningTint = EvAmberTint,
     pending = EvAmber,
@@ -123,6 +125,7 @@ internal val ExtendedDark = ExtendedColors(
     creditTint = EvCreditTintDark,
     danger = EvRedDark,
     dangerTint = EvRedTintDark,
+    dangerFill = EvRedFillDark,
     warning = EvAmberDark,
     warningTint = EvAmberTintDark,
     pending = EvAmberDark,

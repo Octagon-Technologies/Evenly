@@ -16,6 +16,7 @@ import app.splitevenly.data.db.dao.ShareDao
 import app.splitevenly.data.db.entity.HistoryEventEntity
 import app.splitevenly.data.db.entity.SettlementAllocationEntity
 import app.splitevenly.data.db.entity.SettlementEntity
+import app.splitevenly.data.db.projection.DebtRow
 import app.splitevenly.data.db.projection.ShareExpenseRow
 import app.splitevenly.domain.activity.HistoryEventType
 import app.splitevenly.domain.repository.SettlementRepository
@@ -108,11 +109,13 @@ class SettlementRepositoryImpl(
         // Same-currency shares the debtor still owes the creditor, oldest first (03 §4.2). When scoped to a
         // single expense (the "Settle 'X'" sheet), restrict allocation to that expense's shares so a
         // *partial* payment pays down the expense the user is looking at — not the oldest outstanding one.
+        if (input.extraSubunits !in 0L..input.paymentAmountSubunits || (input.extraSubunits > 0L && input.expenseId != null)) {
+            return validationErr("amount", AppError.Validation.Reason.OutOfRange)
+        }
+        val forBills = input.paymentAmountSubunits - input.extraSubunits
         val selectedExpenseIds = input.expenseIds?.map { it.value }?.toSet()
         val outstanding =
-            shareDao
-                .outstandingForPair(input.groupId.value, input.fromUserId.value, input.toUserId.value)
-                .filter { it.currency == input.paymentCurrency }
+            outstandingForPair(input.groupId.value, input.fromUserId.value, input.toUserId.value, input.paymentCurrency)
                 .filter {
                     when {
                         input.expenseId != null -> it.expenseId == input.expenseId.value
@@ -124,13 +127,13 @@ class SettlementRepositoryImpl(
             return validationErr("expenses", AppError.Validation.Reason.OutOfRange)
         }
         val totalOutstanding = outstanding.sumOf { it.remainingSubunits }
-        if (input.paymentAmountSubunits > totalOutstanding) {
-            // PAYMENT_OVERALLOCATED (04 §2.2): can't pay more than is owed in this currency.
+        if (forBills > totalOutstanding) {
+            // PAYMENT_OVERALLOCATED (04 §2.2): more than is owed, and the payer wasn't told so.
             return validationErr("amount", AppError.Validation.Reason.OutOfRange)
         }
         val allocations =
             allocateSameCurrency(
-                paymentAmountSubunits = input.paymentAmountSubunits,
+                paymentAmountSubunits = forBills,
                 shares = outstanding.map { ShareBalance(it.shareId, it.currency, it.remainingSubunits) },
             )
         val now = clock.nowEpochMillis()
@@ -152,6 +155,7 @@ class SettlementRepositoryImpl(
                 createdAt = now,
                 updatedAt = now,
                 linkId = input.linkId,
+                extraSubunits = input.extraSubunits,
             )
         val expenseIdByShare = outstanding.associate { it.shareId to it.expenseId }
         val allocationEntities =
@@ -181,6 +185,24 @@ class SettlementRepositoryImpl(
         return WriteResult(settlement.toDomain(), appliedByExpense, now).asOk()
     }
 
+    /** What [from] still owes [to] in one currency once extra money is used, oldest first. */
+    private suspend fun outstandingForPair(
+        groupId: String,
+        from: String,
+        to: String,
+        currency: String,
+    ): List<DebtRow> = outstandingForPair(shareDao.ledger(groupId), from, to, currency)
+
+    private fun outstandingForPair(
+        ledger: GroupLedger,
+        from: String,
+        to: String,
+        currency: String,
+    ): List<DebtRow> =
+        ledger.open
+            .filter { it.debtorUserId == from && it.creditorUserId == to && it.currency == currency }
+            .map { it.copy(remainingSubunits = ledger.remaining(it)) }
+
     private data class WriteResult(
         val record: SettlementRecord,
         val appliedByExpense: Map<String, Long>,
@@ -208,6 +230,7 @@ class SettlementRepositoryImpl(
         val billByShare: Map<String, ShareExpenseRow>,
         /** Which row holds a share. Not the group: making one group out of bills can put two rows in it. */
         val rowByShare: Map<String, SettlementEntity>,
+        val extraSubunits: Long,
     ) {
         val cashSubunits = rows.sumOf { it.paymentAmountSubunits } - cancelledSubunits
         val linked = rows.first().linkId != null
@@ -239,13 +262,13 @@ class SettlementRepositoryImpl(
         val rows = if (all.size == 1) all else if (paidMore) paid else received
         val allocations = rows.flatMap { settlementDao.allocationsForSettlement(it.id) }
         // Live remaining per share with this payment still applied: the room an increase has on top.
+        val ledgers = rows.associate { it.groupId to shareDao.ledger(it.groupId) }
         val outstandingByGroup =
             rows.associate { row ->
-                row.groupId to
-                    shareDao
-                        .outstandingForPair(row.groupId, row.fromUserId, row.toUserId)
-                        .filter { it.currency == row.paymentCurrency }
+                row.groupId to outstandingForPair(ledgers.getValue(row.groupId), row.fromUserId, row.toUserId, row.paymentCurrency)
             }
+        // A share lowered since can't take back everything this payment put on it, so the excess is extra now.
+        val overpaid = ledgers.values.flatMap { it.debts }.associate { it.shareId to -it.remainingSubunits }
         val shareIds = (allocations.map { it.shareId } + outstandingByGroup.values.flatten().map { it.shareId }).distinct()
         val billByShare = if (shareIds.isEmpty()) emptyMap() else settlementDao.shareExpenses(shareIds).associateBy { it.shareId }
 
@@ -256,9 +279,10 @@ class SettlementRepositoryImpl(
                     shareId = a.shareId,
                     expenseId = billByShare[a.shareId]?.expenseId.orEmpty(),
                     expenseOrder = orderOf(a.shareId),
-                    appliedSubunits = a.appliedAmountSubunits,
+                    appliedSubunits = (a.appliedAmountSubunits - (overpaid[a.shareId] ?: 0L).coerceAtLeast(0L)).coerceAtLeast(0L),
                 )
             }
+        val extra = rows.sumOf { it.extraSubunits } + allocations.sumOf { it.appliedAmountSubunits } - portions.sumOf { it.appliedSubunits }
         val outstanding =
             outstandingByGroup.values
                 .flatten()
@@ -270,7 +294,7 @@ class SettlementRepositoryImpl(
             outstandingByGroup.flatMap { (group, l) -> l.map { it.shareId to rows.first { row -> row.groupId == group } } }.toMap() +
                 allocations.associate { it.shareId to rowById.getValue(it.settlementId) }
         val cancelled = (all - rows.toSet()).sumOf { it.paymentAmountSubunits }
-        return EditInputs(rows, cancelled, portions, outstanding, billByShare, rowByShare).asOk()
+        return EditInputs(rows, cancelled, portions, outstanding, billByShare, rowByShare, extra).asOk()
     }
 
     /** The edit in cash terms: what the opposite rows cancelled stays covered on top of [cashSubunits]. */
@@ -283,7 +307,7 @@ class SettlementRepositoryImpl(
         val cancelled = inputs.cancelledSubunits
         // Checked here because adding the cancelled part would turn an empty amount into a positive one.
         val total = if (cashSubunits <= 0L) 0L else cashSubunits + cancelled
-        return when (val r = respreadPayment(inputs.portions, inputs.outstanding, total, scopeExpenseId?.value)) {
+        return when (val r = respreadPayment(inputs.portions, inputs.outstanding, total, scopeExpenseId?.value, inputs.extraSubunits)) {
             is PaymentRespread.Ok -> r.copy(newTotalSubunits = r.newTotalSubunits - cancelled)
             is PaymentRespread.Refused -> r.copy(ceilingSubunits = (r.ceilingSubunits - cancelled).coerceAtLeast(0L))
         }
@@ -320,6 +344,7 @@ class SettlementRepositoryImpl(
             oldTotalSubunits = inputs.cashSubunits,
             newTotalSubunits = (respread as? PaymentRespread.Ok)?.newTotalSubunits ?: inputs.cashSubunits,
             lines = lines,
+            extraSubunits = (respread as? PaymentRespread.Ok)?.extraSubunits ?: 0L,
             refusal = (respread as? PaymentRespread.Refused)?.reason,
             ceilingSubunits = (respread as? PaymentRespread.Refused)?.ceilingSubunits ?: 0L,
         ).asOk()
@@ -348,8 +373,8 @@ class SettlementRepositoryImpl(
         }
         val respread = respread(inputs, newAmountSubunits, scopeExpenseId)
         if (respread !is PaymentRespread.Ok) {
-            // Over the ceiling (or a bill this payment never covered): refused before anything is voided,
-            // so a correction can't manufacture an overpayment (Rule 5) or lose the original.
+            // Over what's left on one bill (or a bill this payment never covered): refused before anything is
+            // voided, so the original is never lost.
             return validationErr("amount", AppError.Validation.Reason.OutOfRange)
         }
         // Void + re-record in ONE `replaceSettlements` transaction. Two separate writes left the payment
@@ -358,11 +383,14 @@ class SettlementRepositoryImpl(
         val actorId = (actor ?: UserId(inputs.rows.first().createdBy)).value
         val appliedByRow = respread.appliedByShare.entries.groupBy { inputs.rowByShare[it.key]?.id }
         val newAllocations = mutableListOf<SettlementAllocationEntity>()
+        // Extra stays on the row that had it, so editing the amount doesn't move it to another group.
+        val extraRow = inputs.rows.maxWith(compareBy({ it.extraSubunits }, { it.paymentAmountSubunits }, { it.id })).id
         // A row whose bills all dropped out is voided without a replacement; the cash left is on the others.
         val replacements =
             inputs.rows.mapNotNull { existing ->
                 val applied = appliedByRow[existing.id].orEmpty()
-                if (applied.isEmpty()) return@mapNotNull null
+                val extra = if (existing.id == extraRow) respread.extraSubunits else 0L
+                if (applied.isEmpty() && extra == 0L) return@mapNotNull null
                 val newSettlementId = newId()
                 applied.mapTo(newAllocations) { (shareId, amount) ->
                     SettlementAllocationEntity(
@@ -377,7 +405,8 @@ class SettlementRepositoryImpl(
                 }
                 existing.copy(
                     id = newSettlementId,
-                    paymentAmountSubunits = applied.sumOf { it.value },
+                    paymentAmountSubunits = applied.sumOf { it.value } + extra,
+                    extraSubunits = extra,
                     paymentApp = paymentApp ?: existing.paymentApp,
                     settledAt = settledAt?.coerceAtMost(now) ?: existing.settledAt,
                     createdBy = actorId,

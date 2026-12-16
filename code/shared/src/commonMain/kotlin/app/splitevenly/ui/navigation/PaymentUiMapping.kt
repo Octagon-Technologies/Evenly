@@ -50,6 +50,7 @@ internal fun paymentUi(
         settledAt = record.settledAt,
         chainId = record.chainId,
         linked = record.linkId != null,
+        extraSubunits = record.extraSubunits,
     )
 
 /**
@@ -95,6 +96,12 @@ internal suspend fun paymentPreview(
     return PaymentPreviewUi(
         lines = p.lines.map { PaymentPreviewLineUi(it.title, shortIsoDate(it.expenseDate), it.beforeSubunits, it.afterSubunits) },
         problem = problem,
+        warning =
+            if (p.extraSubunits > 0L) {
+                "${moneySubunits(p.extraSubunits, currency)} of this is more than what was owed. It comes off the next bill."
+            } else {
+                null
+            },
     )
 }
 

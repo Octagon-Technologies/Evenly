@@ -136,29 +136,6 @@ interface GroupDao {
     @Query("SELECT COUNT(*) FROM receipts WHERE group_id = :groupId AND deleted_at IS NULL")
     suspend fun liveReceiptCount(groupId: String): Int
 
-    /**
-     * How many debts in this group still have money on them. Same derivation as
-     * `ShareDao.observeOutstandingShares` — remaining is `owed − applied`, never stored — narrowed to
-     * a count of the debtor/creditor pairs, which is the unit a person recognises ("3 balances"),
-     * not the share rows behind them.
-     */
-    @Query(
-        """
-        SELECT COUNT(*) FROM (
-            SELECT s.user_id, e.payer_user_id FROM shares s
-            INNER JOIN expenses e ON e.id = s.expense_id
-            WHERE e.group_id = :groupId AND e.deleted_at IS NULL AND s.deleted_at IS NULL
-              AND (e.payer_user_id IS NULL OR s.user_id <> e.payer_user_id)
-              AND s.share_owed_subunits - COALESCE((
-                    SELECT SUM(sa.applied_amount_subunits) FROM settlement_allocations sa
-                    INNER JOIN settlements st ON st.id = sa.settlement_id
-                    WHERE sa.share_id = s.id AND st.deleted_at IS NULL), 0) > 0
-            GROUP BY s.user_id, e.payer_user_id
-        )
-        """,
-    )
-    suspend fun unsettledBalanceCount(groupId: String): Int
-
     // --- Writes ---------------------------------------------------------------------------------
 
     /** Member upsert declared here so [createGroupWithAdmin] can write group + member atomically. */

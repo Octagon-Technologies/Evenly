@@ -154,7 +154,7 @@ fun IdentityChecklistButton(
     modifier: Modifier = Modifier,
 ) {
     when (selected.size) {
-        0 -> EvButton("None of these are me", onNoneOfThese, modifier, variant = ButtonVariant.Tonal)
+        0 -> EvButton("None of these are me", onNoneOfThese, modifier, variant = ButtonVariant.Secondary)
         1 -> EvButton("Confirm ${selected.single().name}", onConfirm, modifier, variant = ButtonVariant.Primary)
         else -> EvButton("Confirm ${selected.size} names", onConfirm, modifier, variant = ButtonVariant.Primary)
     }
