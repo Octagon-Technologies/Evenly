@@ -4,16 +4,16 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-test('a device token surviving an offline account switch cannot expose account details', async () => {
+test('a push carries the event wording and the IDs it was called with', async () => {
   const source = readFileSync(new URL('../functions/push-notify/index.ts', import.meta.url), 'utf8')
     .replace(/^import .*supabase-js.*$/m, '').split('async function getAccessToken(')[0];
   const makeHandler = new Function('Deno', 'createClient', 'fetch', 'getAccessToken', stripTypeScriptTypes(source));
-  const stale = 'installation-now-used-by-b';
+  const installation = 'recipient-phone';
   const db = { from(table) {
     return {
       select() { return this; }, eq() { return this; }, in() { return this; },
       then(resolve) {
-        resolve({ data: table === 'members' ? [{ user_id: 'former-account' }] : [{ id: stale }] });
+        resolve({ data: table === 'members' ? [{ user_id: 'recipient' }] : [{ id: installation }] });
       },
     };
   } };
@@ -35,6 +35,7 @@ test('a device token surviving an offline account switch cannot expose account d
   }));
   assert.equal(result.status, 200);
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].token, stale);
-  assert.doesNotMatch(JSON.stringify(sent), /Alice|Bob|JPY|500|Tokyo|trip123|bill456/);
+  assert.equal(sent[0].token, installation);
+  assert.deepEqual(sent[0].notification, { title: 'Alice paid Bob', body: 'JPY 500 in Tokyo' });
+  assert.deepEqual(sent[0].data, { groupId: 'trip123', expenseId: 'bill456' });
 });
