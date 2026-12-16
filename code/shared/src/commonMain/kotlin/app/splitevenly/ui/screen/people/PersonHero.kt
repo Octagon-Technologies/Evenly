@@ -71,6 +71,7 @@ internal fun PersonHero(
     onSettle: () -> Unit,
     /** Paying ahead with nothing owed. Null when there is no group to record it in. */
     onRecordPayment: (() -> Unit)?,
+    onCombine: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
@@ -101,6 +102,8 @@ internal fun PersonHero(
                 Spacer(Modifier.height(14.dp))
                 EvButton("Record payment", onRecordPayment, variant = ButtonVariant.Secondary)
             }
+            Spacer(Modifier.height(10.dp))
+            CombineButton(onCombine)
         }
         return
     }
@@ -124,7 +127,14 @@ internal fun PersonHero(
             }
         }
         EvButton("Settle up", onSettle)
+        CombineButton(onCombine)
     }
+}
+
+/** Sits with the total, not below the history: a split total is what makes someone look for it. */
+@Composable
+private fun CombineButton(onClick: () -> Unit) {
+    EvButton("Same person as someone else?", onClick, variant = ButtonVariant.Secondary)
 }
 
 /** Nothing but [extra] is open in its currency, so it is the whole reason for the amount above it. */

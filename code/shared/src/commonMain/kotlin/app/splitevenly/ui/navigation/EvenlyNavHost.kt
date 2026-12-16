@@ -102,7 +102,7 @@ fun EvenlyNavHost(
                 initialScope = r.scope,
                 onSettle = { key, scope, currency -> navController.navigate(Route.SettlePerson(key, scope, currency)) },
                 onBack = { navController.popBackStack() },
-                onLinkOtherNames = { navController.navigate(Route.LinkNames(r.personKey)) },
+                onCombine = { navController.navigate(Route.CombinePerson(r.personKey)) },
                 onOpenExpense = { e ->
                     if (e.isQuick) {
                         navController.openQuickSplit(
@@ -118,9 +118,12 @@ fun EvenlyNavHost(
         composable<Route.Payments> { entry ->
             PaymentsRoute(initialScope = entry.toRoute<Route.Payments>().scope, onBack = { navController.popBackStack() })
         }
-        composable<Route.LinkNames> { entry ->
-            val r = entry.toRoute<Route.LinkNames>()
-            LinkNamesRoute(personKey = r.personKey, onBack = { navController.popBackStack() })
+        composable<Route.CombinePerson> { entry ->
+            CombineRoute(
+                personKey = entry.toRoute<Route.CombinePerson>().personKey,
+                onBack = { navController.popBackStack() },
+                onDone = { navController.popBackStack<Route.Person>(inclusive = true) },
+            )
         }
         composable<Route.NewGroup> {
             NewGroupRoute(

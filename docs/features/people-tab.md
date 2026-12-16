@@ -42,13 +42,11 @@ split, where it comes from, and lets you record one payment that is spread acros
 **Person page.**
 - Hero "Owes you $X" with a "Record payment" button.
 - A collapsible "Same name elsewhere" card lists each other group where a name typed by hand matches theirs
-  exactly, with Link and No. "+ Link other names" is always under it.
+  exactly, with Link and No. "Same person as someone else?" is under Settle up.
 - A timeline of every expense behind the number, newest first, grouped by month, each tagged with its group
   ("One-time" for a quick split). Tapping an expense opens it. No payment rows.
 
-**Link other names (B).** Lists only names that were typed by hand, owe you money, are not linked to
-anyone yet, and are not in any group this person is already in (one person can't be in a group twice).
-Grouped under group headers. Tick and save.
+**Link other names (B).** Replaced by "Same person as someone else?" ([combine-people.md](combine-people.md)).
 
 **Record payment.** Amount field (up to what they owe in that currency). Split defaults to oldest group
 first. "Change" makes every group amount editable; editing one never moves the others. A bar reads

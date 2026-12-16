@@ -3,6 +3,7 @@ package app.splitevenly.ui.navigation
 import app.splitevenly.core.id.UserId
 import app.splitevenly.domain.activity.HistoryEvent
 import app.splitevenly.domain.activity.HistoryEventType
+import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.moneySubunits
 
 /**
@@ -18,6 +19,10 @@ internal fun historyText(
     nameOf: (UserId?) -> String,
 ): String {
     paymentEditText(ev, currency, viewer, nameOf)?.let { return it }
+    if (ev.type == HistoryEventType.PEOPLE_COMBINED) {
+        val (old, kept) = ev.detail?.split("\n")?.takeIf { it.size == 2 }?.map(::capitalizeName) ?: listOf("two people", null)
+        return "${nameOf(ev.actorUserId)} combined $old" + (kept?.let { " with $it" } ?: "")
+    }
     val verb =
         when (ev.type) {
             HistoryEventType.CREATED -> "added this expense"
@@ -30,6 +35,7 @@ internal fun historyText(
             HistoryEventType.DELETED -> "deleted this expense"
             HistoryEventType.MOVED_TO_GROUP -> "moved this into a group"
             HistoryEventType.MOVED_BACK -> "made this a one-time bill again"
+            HistoryEventType.PEOPLE_COMBINED -> "combined two people"
         }
     val passive =
         when (ev.type) {
@@ -43,6 +49,7 @@ internal fun historyText(
             HistoryEventType.DELETED -> "deleted"
             HistoryEventType.MOVED_TO_GROUP -> "moved into a group"
             HistoryEventType.MOVED_BACK -> "made a one-time bill again"
+            HistoryEventType.PEOPLE_COMBINED -> "combined"
         }
     val base = if (ev.actorUserId != null) "${nameOf(ev.actorUserId)} $verb" else "This expense was $passive"
     return ev.detail?.let { "$base · ${renderDetail(it, currency)}" } ?: base

@@ -182,13 +182,25 @@ bill, must be added there**, or a move leaves its rows behind in a retired group
 **`regroup_guard` makes `group_id` and folded person ids immutable outside those two RPCs.** The client's
 full-row upsert would otherwise push a moved row straight back from a stale device. Same reason it is a
 trigger and not a policy as `settlement_party_guard`. The RPCs pass it, and `settlement_party_guard`, with
-the transaction-local `evenly.regroup` flag and clear it before returning. Never set that flag anywhere else.
+the transaction-local `evenly.regroup` flag and clear it before returning. `combine_members` is the only other
+function that sets it (below). Never set that flag anywhere else.
 It also takes `FOR KEY SHARE` on the row's group, which conflicts with the `FOR UPDATE` the move and undo
 take: that lock is what stops an undo from stranding a bill written at the same moment. Keep it a key-share
 lock so ordinary writes never queue behind a group rename.
 
 Proof: `supabase/tests/make_group.sql` (rolls back; "MAKE GROUP: ALL PASSED" is green). Concurrency needs
 two live sessions, so `supabase/tests/races/races.sh` runs against a throwaway database instead.
+
+## Combining two people in one group (`docs/features/combine-people.md`)
+
+`combine_members` merges a typed-in name into another member of the same group, for any ACTIVE member. It
+reads `_regroup_tables()` too, so **a new person column needs no change here, but a new table with one live
+row per person does**: say what happens when both already have a row, next to the claims and shares cases.
+The retired name ends as a claim leaves it (`LEFT`, `placeholder_claimed_by` set), and that can now point at
+another typed-in name: follow it to the end, never assume one hop reaches an account. `regroup_guard` keeps a
+stale device from handing rows back to the old name.
+
+Proof: `supabase/tests/combine_members.sql` ("COMBINE MEMBERS: ALL PASSED" is green).
 
 ## The guest's Zone-2 write path — the one thing `merge_expense` cannot do
 

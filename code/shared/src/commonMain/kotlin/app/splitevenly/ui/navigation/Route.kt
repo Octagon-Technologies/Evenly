@@ -155,7 +155,7 @@ sealed interface Route {
         val scope: String = "all",
     ) : Route
 
-    @Serializable data class LinkNames(
+    @Serializable data class CombinePerson(
         val personKey: String,
     ) : Route
 
