@@ -167,7 +167,6 @@ private fun ExtraStatement(
         } else {
             used.forEach { StatementLine("Used on ${it.title}", "− " + money(it.coveredSubunits), c.ink2) }
         }
-        Text(subtractedNextTime(name, extra.fromViewer), style = t.caption.copy(color = c.ink3))
     }
 }
 

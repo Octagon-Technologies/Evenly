@@ -198,7 +198,10 @@ fun PeopleListScreen(
                             SectionToggle("Earlier · ${summary.settledEarlier.size}", earlierOpen) { earlierOpen = !earlierOpen }
                         }
                         if (earlierOpen) {
-                            items(summary.settledEarlier, key = { "s-" + it.key }) { person -> PaidUpRow(person) { onOpenPerson(person.key) } }
+                            items(
+                                summary.settledEarlier,
+                                key = { "s-" + it.key },
+                            ) { person -> PaidUpRow(person) { onOpenPerson(person.key) } }
                         }
                     }
                     if (paymentCount > 0) {
@@ -308,7 +311,15 @@ private fun PersonRow(
             listOf(paidExtraLabel(capitalizeName(person.name), fromViewer = !youOwe))
         } else if (scope is PeopleScope.Group) {
             val n = open.filterNot { it.isExtra }.distinctBy { it.expenseId }.size
-            listOf(if (n == 1) "1 expense" else "$n expenses")
+            val paidExtra =
+                person.extras
+                    .filter { it.currency in totals }
+                    .groupBy(
+                        { it.currency },
+                    ) { it.leftSubunits }
+                    .mapValues { it.value.sum() }
+            val count = if (n == 1) "1 expense" else "$n expenses"
+            listOf(if (paidExtra.isEmpty()) count else "$count + ${totalsText(paidExtra)} paid extra")
         } else {
             groups.map { if (it.group.isQuick) "One-time" else it.group.groupName }.distinct()
         }

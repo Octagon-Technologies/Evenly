@@ -16,13 +16,25 @@ class SettleLabelsTest {
         youOwe: Long,
         theyOwe: Long,
     ) = NetPayment(
-        listOf(NetLine("g", "a", "2026-12-01", true, youOwe), NetLine("g", "b", "2026-12-02", false, theyOwe)).filter { it.amountSubunits > 0 },
+        listOf(NetLine("g", "a", "2026-12-01", true, youOwe), NetLine("g", "b", "2026-12-02", false, theyOwe)).filter {
+            it.amountSubunits >
+                0
+        },
     )
 
     @Test
     fun theButtonAndTheTotalFollowWhoPays() {
-        assertEquals("Pay Cynthia" to "You pay Cynthia", net(10000, 5000).let { settleAction(it, "Cynthia") to settleResult(it, "Cynthia") })
-        assertEquals("Record payment" to "Cynthia pays you", net(2000, 6000).let { settleAction(it, "Cynthia") to settleResult(it, "Cynthia") })
+        assertEquals(
+            "Pay Cynthia" to "You pay Cynthia",
+            net(10000, 5000).let { settleAction(it, "Cynthia") to settleResult(it, "Cynthia") },
+        )
+        assertEquals(
+            "Record payment" to "Cynthia pays you",
+            net(2000, 6000).let {
+                settleAction(it, "Cynthia") to
+                    settleResult(it, "Cynthia")
+            },
+        )
     }
 
     @Test
@@ -40,7 +52,20 @@ class SettleLabelsTest {
         all: NetPayment = ticked,
         viewerPays: Boolean = true,
         last: LastPaymentUi? = null,
-    ) = cashNote(CashPlan(ticked, all, viewerPays, paid), ticked, all, viewerPays, "Cynthia", "USD", last)
+        showsTicks: Boolean = true,
+    ) = cashNote(CashPlan(ticked, all, viewerPays, paid), ticked, all, viewerPays, "Cynthia", "USD", last, showsTicks)
+
+    @Test
+    fun payingBackExtraTalksAboutWhatIsLeftNotAboutTicks() {
+        val bowling = NetLine("g", "bowling", "2026-12-05", true, 106)
+        val extra = NetLine("g", "x", "2026-12-06", true, 788, isExtra = true)
+
+        fun payBack(paid: Long) = note(paid, NetPayment(listOf(extra)), NetPayment(listOf(bowling, extra)), showsTicks = false)
+        assertEquals(CashNote("$1.06 left after this."), payBack(788))
+        assertEquals(CashNote("$0.06 left after this."), payBack(888))
+        assertEquals(CashNote("Clears what you owe."), payBack(894))
+        assertEquals("$1.06 more than you owe", payBack(1000).title)
+    }
 
     @Test
     fun upToWhatIsOwedIsNotAWarning() {

@@ -46,7 +46,6 @@ import app.splitevenly.ui.components.EvSectionLabel
 import app.splitevenly.ui.components.EvTopBar
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
-import app.splitevenly.ui.screen.people.subtractedNextTime
 import app.splitevenly.ui.screen.settle.PaymentEditOverlays
 import app.splitevenly.ui.screen.settle.PaymentListSection
 import app.splitevenly.ui.screen.settle.PaymentPreviewUi
@@ -54,7 +53,13 @@ import app.splitevenly.ui.screen.settle.PaymentUi
 import app.splitevenly.ui.screen.settle.rememberPaymentEditState
 import app.splitevenly.ui.theme.EvenlyTheme
 
-data class CategorySpendUi(val icon: ImageVector, val label: String, val amount: Double, val fraction: Float, val color: Color)
+data class CategorySpendUi(
+    val icon: ImageVector,
+    val label: String,
+    val amount: Double,
+    val fraction: Float,
+    val color: Color,
+)
 
 /** One payment inside the double-payment review, already formatted. [settlementId] drives the void. */
 data class PaymentReviewUi(
@@ -66,88 +71,18 @@ data class PaymentReviewUi(
 )
 
 /**
- * Extra money between the viewer and [peerName] in this group (`docs/features/overpayments.md`). The balance
- * below already counts it; a card says where it came from. [youPaid] is who gave it.
+ * The last two payments between the viewer and [peerName] are for the same amount, and that is more than was
+ * owed. [payments] are those two, newest first. [youPaid] is who paid them.
  */
-sealed interface OverpaymentUi {
-    val peerUserId: String
-    val peerName: String
-    val youPaid: Boolean
-    val extraText: String
-
-    /** The last two payments are for the same amount. [payments] are those two, newest first. */
-    data class Twice(
-        override val peerUserId: String,
-        override val peerName: String,
-        override val youPaid: Boolean,
-        override val extraText: String,
-        val payments: List<PaymentReviewUi>,
-    ) : OverpaymentUi {
-        /** Named after its two payments, so saying "both are real" does not silence the next pair. */
-        val key: String get() = payments.map { it.settlementId }.sorted().joinToString("_")
-    }
-
-    data class PaidExtra(
-        override val peerUserId: String,
-        override val peerName: String,
-        override val youPaid: Boolean,
-        override val extraText: String,
-    ) : OverpaymentUi
-
-    /** A bill's share went down after it was paid. */
-    data class ShareWentDown(
-        override val peerUserId: String,
-        override val peerName: String,
-        override val youPaid: Boolean,
-        override val extraText: String,
-        val expenseId: String,
-        val title: String,
-        val paidText: String,
-        val owesText: String,
-    ) : OverpaymentUi
-}
-
-/** Everything a card can do. */
-internal class OverpaymentActions(
-    val onVoid: (settlementId: String) -> Unit,
-    val onBothReal: (OverpaymentUi.Twice) -> Unit,
-    val onSeePayments: () -> Unit,
-    val onSeeBill: (expenseId: String) -> Unit,
-)
-
-@Composable
-internal fun OverpaymentCard(
-    o: OverpaymentUi,
-    actions: OverpaymentActions,
+data class DoublePaymentUi(
+    val peerUserId: String,
+    val peerName: String,
+    val youPaid: Boolean,
+    val extraText: String,
+    val payments: List<PaymentReviewUi>,
 ) {
-    when (o) {
-        is OverpaymentUi.Twice -> {
-            DoublePaymentCard(o, actions)
-        }
-
-        is OverpaymentUi.PaidExtra -> {
-            ExtraCard(
-                title = if (o.youPaid) "You paid ${o.peerName} ${o.extraText} extra" else "${o.peerName} paid you ${o.extraText} extra",
-                body = subtractedNextTime(o.peerName, o.youPaid),
-                action = "See payments",
-                onAction = actions.onSeePayments,
-            )
-        }
-
-        is OverpaymentUi.ShareWentDown -> {
-            ExtraCard(
-                title = if (o.youPaid) "Your share of ${o.title} went down" else "${o.peerName}'s share of ${o.title} went down",
-                body =
-                    if (o.youPaid) {
-                        "You paid ${o.paidText} and now owe ${o.owesText}. ${o.peerName} owes you the extra ${o.extraText}."
-                    } else {
-                        "${o.peerName} paid ${o.paidText} and now owes ${o.owesText}. You owe ${o.peerName} the extra ${o.extraText}."
-                    },
-                action = "See bill",
-                onAction = { actions.onSeeBill(o.expenseId) },
-            )
-        }
-    }
+    /** Named after its two payments, so approving them does not silence the next pair. */
+    val key: String get() = payments.map { it.settlementId }.sorted().joinToString("_")
 }
 
 @Composable
@@ -184,22 +119,12 @@ private fun CardText(
     }
 }
 
-@Composable
-private fun ExtraCard(
-    title: String,
-    body: String,
-    action: String,
-    onAction: () -> Unit,
-) = CardShell {
-    CardText(EvIcons.Wallet, title, body)
-    EvButton(action, onAction, variant = ButtonVariant.Secondary, small = true, fillMaxWidth = false)
-}
-
 /** Asks about the two matching payments, and opens them so the one recorded by mistake can be removed. */
 @Composable
-private fun DoublePaymentCard(
-    o: OverpaymentUi.Twice,
-    actions: OverpaymentActions,
+internal fun DoublePaymentCard(
+    o: DoublePaymentUi,
+    onVoid: (settlementId: String) -> Unit,
+    onApprove: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
     var open by remember(o.key) { mutableStateOf(false) }
@@ -233,24 +158,36 @@ private fun DoublePaymentCard(
                             Text(p.label, color = c.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                             if (p.sub.isNotBlank()) Text(p.sub, color = c.ink3, fontSize = 11.5.sp)
                         }
-                        Text(p.amountText, color = c.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = EvenlyTheme.monoFamily)
-                        EvButton("Remove", onClick = { confirmRemove = p }, variant = ButtonVariant.Danger, small = true, fillMaxWidth = false)
+                        Text(
+                            p.amountText,
+                            color = c.ink,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = EvenlyTheme.monoFamily,
+                        )
+                        EvButton(
+                            "Remove",
+                            onClick = { confirmRemove = p },
+                            variant = ButtonVariant.Danger,
+                            small = true,
+                            fillMaxWidth = false,
+                        )
                     }
                 }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EvButton(
-                if (open) "Hide payments" else "Review payments",
+                if (open) "Hide payment" else "Review payment",
                 onClick = { open = !open },
                 variant = ButtonVariant.Secondary,
                 small = true,
                 modifier = Modifier.weight(1f),
             )
             EvButton(
-                "Both are real",
-                onClick = { actions.onBothReal(o) },
-                variant = ButtonVariant.Secondary,
+                "Approve",
+                onClick = onApprove,
+                variant = ButtonVariant.Primary,
                 small = true,
                 modifier = Modifier.weight(1f),
             )
@@ -262,11 +199,16 @@ private fun DoublePaymentCard(
             Text("Remove this payment?", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text(
                 "The ${p.amountText} comes off what ${if (o.youPaid) "you" else o.peerName} paid. You can always record it again if you remove it by mistake.",
-                color = c.ink2, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+                color = c.ink2,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 EvButton("Cancel", { confirmRemove = null }, variant = ButtonVariant.Secondary, modifier = Modifier.weight(1f))
-                EvButton("Remove", { confirmRemove = null; actions.onVoid(p.settlementId) }, variant = ButtonVariant.Danger, modifier = Modifier.weight(1f))
+                EvButton("Remove", {
+                    confirmRemove = null
+                    onVoid(p.settlementId)
+                }, variant = ButtonVariant.Danger, modifier = Modifier.weight(1f))
             }
         }
     }

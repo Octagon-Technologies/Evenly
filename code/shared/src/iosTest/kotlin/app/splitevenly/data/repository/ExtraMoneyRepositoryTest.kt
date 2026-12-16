@@ -14,6 +14,8 @@ import app.splitevenly.domain.expense.NewExpense
 import app.splitevenly.domain.expense.NewShare
 import app.splitevenly.domain.people.Person
 import app.splitevenly.domain.settlement.NetLeg
+import app.splitevenly.domain.settlement.NetLine
+import app.splitevenly.domain.settlement.NetPayment
 import app.splitevenly.domain.settlement.NewSettlement
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -43,10 +45,14 @@ class ExtraMoneyRepositoryTest {
             expenses = ExpenseRepositoryImpl(db.expenseDao(), db.shareDao(), clock, settlementDao = db.settlementDao())
             settlements = SettlementRepositoryImpl(db.settlementDao(), db.shareDao(), clock)
             people = PeopleRepositoryImpl(db.peopleDao(), db.personLinkDao(), settlements, db, clock)
-            db.groupDao().upsert(GroupEntity(id = "lisbon", name = "Lisbon", inviteToken = "t", createdAt = 1, createdBy = "andrew", updatedAt = 1))
+            db.groupDao().upsert(
+                GroupEntity(id = "lisbon", name = "Lisbon", inviteToken = "t", createdAt = 1, createdBy = "andrew", updatedAt = 1),
+            )
             for (id in listOf("andrew", "cynthia")) {
                 db.userDao().upsert(UserEntity(id = id, displayName = id, createdAt = 1, updatedAt = 1))
-                db.memberDao().upsert(MemberEntity(id = "m-$id", groupId = "lisbon", userId = id, joinedAt = 1, createdAt = 1, updatedAt = 1))
+                db.memberDao().upsert(
+                    MemberEntity(id = "m-$id", groupId = "lisbon", userId = id, joinedAt = 1, createdAt = 1, updatedAt = 1),
+                )
             }
         }
 
@@ -101,9 +107,20 @@ class ExtraMoneyRepositoryTest {
         return balances.sumOf { if (it.creditorUserId == andrew) it.amountSubunits else -it.amountSubunits }
     }
 
-    private suspend fun left(expense: Expense) = expenses.observeExpense(expense.id).first()!!.shares.single().remainingSubunits
+    private suspend fun left(expense: Expense) =
+        expenses
+            .observeExpense(expense.id)
+            .first()!!
+            .shares
+            .single()
+            .remainingSubunits
 
-    private suspend fun person(): Person = people.observePeople(andrew).first().everyone.single { it.key == "cynthia" }
+    private suspend fun person(): Person =
+        people
+            .observePeople(andrew)
+            .first()
+            .everyone
+            .single { it.key == "cynthia" }
 
     @Test
     fun aHundredOnATwentyDollarDebtLeavesEightyOwedBackEverywhere() =
@@ -116,6 +133,32 @@ class ExtraMoneyRepositoryTest {
             assertEquals(mapOf("USD" to 8000L), person().netTotals)
             assertEquals(8000, person().extras.single().leftSubunits)
             assertTrue(person().extras.single().fromViewer)
+        }
+
+    @Test
+    fun payingBackOnlyTheExtraLeavesTheOpenExpenseOpen() =
+        runTest {
+            val bowling = bill("Bowling", "2026-12-05", 106)
+            assertTrue(pay(788, extra = 788, from = cynthia, to = andrew) is AppResult.Ok)
+            assertEquals(mapOf("USD" to 894L), person().netYouOweTotals)
+
+            val lines =
+                person().youOweExpenses.map {
+                    NetLine(
+                        it.groupId,
+                        it.expenseId,
+                        it.expenseDate,
+                        it.youOwe,
+                        it.amountSubunits,
+                        it.isExtra,
+                    )
+                }
+            val extra = NetPayment(lines.filter { it.isExtra })
+            assertTrue(people.recordPayment(andrew, person(), "USD", extra.legs(mapOf("lisbon" to 788L))) is AppResult.Ok)
+
+            assertEquals(106, left(bowling))
+            assertEquals(mapOf("USD" to 106L), person().netYouOweTotals)
+            assertTrue(person().extras.isEmpty())
         }
 
     @Test
@@ -146,9 +189,25 @@ class ExtraMoneyRepositoryTest {
             val train = bill("Train tickets", "2026-12-18", 6000)
 
             assertEquals(0, left(train))
-            assertEquals(6000, expenses.observeExpense(train.id).first()!!.shares.single().coveredSubunits)
+            assertEquals(
+                6000,
+                expenses
+                    .observeExpense(train.id)
+                    .first()!!
+                    .shares
+                    .single()
+                    .coveredSubunits,
+            )
             assertEquals(2000, net())
-            assertEquals("Train tickets", person().extras.single().usedOn.single().title)
+            assertEquals(
+                "Train tickets",
+                person()
+                    .extras
+                    .single()
+                    .usedOn
+                    .single()
+                    .title,
+            )
             assertEquals(8000, person().extras.single().paidSubunits)
 
             expenses.deleteExpense(train.id)
@@ -196,7 +255,9 @@ class ExtraMoneyRepositoryTest {
             val person = person()
             assertTrue(!person.owesYou && !person.youOweThem)
             assertEquals("lisbon", person.extraHome?.groupId)
-            assertTrue(people.recordPayment(andrew, person, "USD", listOf(NetLeg("lisbon", true, 10000, emptyList(), 10000))) is AppResult.Ok)
+            assertTrue(
+                people.recordPayment(andrew, person, "USD", listOf(NetLeg("lisbon", true, 10000, emptyList(), 10000))) is AppResult.Ok,
+            )
             assertEquals(10000, net())
         }
 
@@ -224,8 +285,7 @@ class ExtraMoneyRepositoryTest {
             assertEquals(0, left(dinner))
             assertEquals(500, net())
             val over = expenses.observeOverpayments(lisbon, andrew).first().single()
-            assertEquals("Dinner", over.loweredBills.single().title)
-            assertEquals(500, over.loweredBills.single().extraSubunits)
+            assertEquals(500, over.loweredSubunits)
 
             assertTrue(settlements.editSettlement(paid.value.id, 1800, actor = andrew) is AppResult.Ok)
             assertEquals(300, net())

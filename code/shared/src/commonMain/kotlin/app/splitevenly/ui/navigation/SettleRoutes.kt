@@ -78,7 +78,7 @@ fun SettlePersonRoute(
         remember(person, currency) {
             (person.youOweExpenses + person.expenses).filter { it.currency == currency }.map { e ->
                 SettleLineUi(
-                    NetLine(e.groupId, e.expenseId, e.expenseDate, e.youOwe, e.amountSubunits, e.isExtra),
+                    e.toNetLine(),
                     if (e.isExtra) paidExtraLabel(name, fromViewer = !e.youOwe) else e.title,
                     settleMeta(e, dayLabel(e.expenseDate, today), peopleScope),
                 )
@@ -105,7 +105,7 @@ fun SettlePersonRoute(
                 all = remember { NetPayment(lines.map { it.line }) },
                 viewerPays = ticked.viewerPays,
                 onDismiss = { paying = null },
-                onSaved = onSettled,
+                onSaved = { onSettled() },
             )
         }
     }
@@ -123,7 +123,8 @@ internal fun PersonPaymentSheet(
     all: NetPayment,
     viewerPays: Boolean,
     onDismiss: () -> Unit,
-    onSaved: () -> Unit,
+    onSaved: (paidSubunits: Long) -> Unit,
+    showsTicks: Boolean = true,
 ) {
     val people = koinInject<PeopleRepository>()
     val auth = koinInject<AuthSession>()
@@ -160,7 +161,7 @@ internal fun PersonPaymentSheet(
                             }
                         val record = cashIn?.let { saved.value[it] }
                         if (record != null) stagedProof.consume()?.let { proofs.attach(record.chainId, it, record.groupId) }
-                        onSaved()
+                        onSaved(plan.paidSubunits)
                     }
 
                     is AppResult.Err -> {
@@ -179,6 +180,7 @@ internal fun PersonPaymentSheet(
         viewerPays = viewerPays,
         ticked = ticked,
         all = all,
+        showsTicks = showsTicks,
         onDismiss = { if (!saving) onDismiss() },
         onSave = ::record,
         lastPayment = last?.let { LastPaymentUi(it.amountSubunits, shortDate(it.settledAt)) },
@@ -194,6 +196,8 @@ internal fun PersonPaymentSheet(
         onRemoveProof = { stagedProof.replace(null, proofs) },
     )
 }
+
+internal fun PersonExpense.toNetLine() = NetLine(groupId, expenseId, expenseDate, youOwe, amountSubunits, isExtra)
 
 /** "Dec 10", plus where it was when the screen spans groups. */
 private fun settleMeta(

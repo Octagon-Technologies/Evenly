@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,10 +33,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -54,6 +56,7 @@ import app.splitevenly.ui.components.EvFab
 import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvMenuAction
 import app.splitevenly.ui.components.EvSegmented
+import app.splitevenly.ui.components.EvToast
 import app.splitevenly.ui.components.EvTopBar
 import app.splitevenly.ui.components.EvUndoToast
 import app.splitevenly.ui.components.icon.EvIcon
@@ -153,6 +156,8 @@ fun GroupExpensesTab(
     onAddKnown: suspend (KnownPersonUi) -> String? = { null },
     unresolvedBills: List<UnresolvedBillUi> = emptyList(),
     onOpenBill: (String) -> Unit = {},
+    overpaid: List<OverpaidUi> = emptyList(),
+    onPayBack: (OverpaidUi) -> Unit = {},
     // "Is this you?" (identity claim). Rendered here because this is where people actually look; the
     // settings row and the full-screen list are the deliberate second and third doors, not the first.
     identityNames: List<UnclaimedNameUi> = emptyList(),
@@ -166,6 +171,8 @@ fun GroupExpensesTab(
     /** How a finished claim ended, when that needs saying (someone else won it, or it couldn't be confirmed). */
     claimNoticeText: String? = null,
     onDismissClaimNotice: () -> Unit = {},
+    /** "Recorded $7.88 to Cynthia", after paying back from the Overpaid card. */
+    paidBackText: String? = null,
     // A route-owned prompt at the very top of the feed (make-a-group's "Back to one-time bills").
     topBanner: @Composable () -> Unit = {},
     /** Until someone else joins (the route decides; see `someoneElseJoined`). */
@@ -181,6 +188,7 @@ fun GroupExpensesTab(
     // Default open; the collapse choice sticks for the whole visit (state lives above the section so it
     // survives the bills momentarily emptying and re-appearing).
     var claimsExpanded by remember { mutableStateOf(true) }
+    var overpaidExpanded by rememberSaveable { mutableStateOf(false) }
     // Hoisted above the Column (not just above the scroll Box) so `populated` is still in scope for the
     // toast padding below, which sits outside the Column but inside the outer fillMaxSize Box.
     val visibleDays =
@@ -261,8 +269,10 @@ fun GroupExpensesTab(
                     // and a LazyColumn anchors on the first visible item's key: as separate items they
                     // prepend, pushing themselves above the viewport, so the group opened part-scrolled with
                     // the claim card already off-screen. A stable first key grows downward instead.
+                    // It is never zero-height either: the list skips an empty first item and anchors on the
+                    // first day instead, which opens the group with the Overpaid card scrolled out of sight.
                     item(key = "feed-header") {
-                        Column {
+                        Column(Modifier.heightIn(min = 1.dp)) {
                             if (offline) EvBanner("Offline. Your changes will sync.")
                             topBanner()
                             if (showInviteCard) InviteFriendsCard(inviteLink, onShare = onShareInvite, onCopy = onCopyInvite)
@@ -305,6 +315,11 @@ fun GroupExpensesTab(
                                     }
                                     EvIcon(EvIcons.ChevR, size = 16.dp, tint = c.blueText)
                                 }
+                            }
+                            // Last, right on top of the expenses it adds up with. It is open money, so it
+                            // is not under Settled, and it matches no filter.
+                            if (overpaid.isNotEmpty() && sub != "Settled" && !filterActive) {
+                                OverpaidCard(overpaid, overpaidExpanded, { overpaidExpanded = !overpaidExpanded }, onPayBack)
                             }
                         }
                     }
@@ -407,6 +422,8 @@ fun GroupExpensesTab(
             // A claim that lost the race or couldn't be confirmed has to say so. Nothing was written either
             // way, so the card is still there to try again.
             claimNoticeText != null -> EvUndoToast(claimNoticeText, onDismissClaimNotice, toastModifier, actionLabel = "Got it")
+
+            paidBackText != null -> EvToast(paidBackText, toastModifier)
         }
         val anchor = shareAnchor
         if (showShareTip && anchor != null) ShareTipBubble(anchor - rootPos, rootWidth, onDismissShareTip)
