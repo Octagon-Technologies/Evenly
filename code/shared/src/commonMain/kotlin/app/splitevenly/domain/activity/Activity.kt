@@ -48,6 +48,9 @@ enum class HistoryEventType {
 
     /** Written by the server when "Back to one-time bills" returns it. */
     MOVED_BACK,
+
+    /** Written by the server when two people are combined; [HistoryEvent.detail] is "<old name>\n<kept name>". */
+    PEOPLE_COMBINED,
 }
 
 /**

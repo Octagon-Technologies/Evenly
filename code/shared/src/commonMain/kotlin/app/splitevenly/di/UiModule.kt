@@ -3,6 +3,7 @@ package app.splitevenly.di
 import app.splitevenly.data.auth.StubAuthSession
 import app.splitevenly.data.auth.SupabaseAuthSession
 import app.splitevenly.data.db.EvenlyDatabase
+import app.splitevenly.data.remote.supabase.CombineGateway
 import app.splitevenly.data.remote.supabase.FeedbackHttp
 import app.splitevenly.data.remote.supabase.HydrationTracker
 import app.splitevenly.data.remote.supabase.JoinItemPortionGateway
@@ -11,6 +12,7 @@ import app.splitevenly.data.remote.supabase.PushController
 import app.splitevenly.data.remote.supabase.ReceiptStorage
 import app.splitevenly.data.remote.supabase.RegroupGateway
 import app.splitevenly.data.remote.supabase.RemoteGroupGateway
+import app.splitevenly.data.remote.supabase.SupabaseCombineGateway
 import app.splitevenly.data.remote.supabase.SupabaseConfig
 import app.splitevenly.data.remote.supabase.SupabaseJoinItemPortionGateway
 import app.splitevenly.data.remote.supabase.SupabasePlaceholderClaimGateway
@@ -114,6 +116,8 @@ val authModule =
             single<PlaceholderClaimGateway> { SupabasePlaceholderClaimGateway(get<SupabaseClient>()) }
             // Make a group from one-time bills, and back (server-atomic moves). Unbound offline.
             single<RegroupGateway> { SupabaseRegroupGateway(get<SupabaseClient>()) }
+            // Combining two people in one group (server-atomic). Unbound offline.
+            single<CombineGateway> { SupabaseCombineGateway(get<SupabaseClient>()) }
             // Atomic solo-claim-to-shared-portion conversion (spec §5.3). Unbound offline: joining a line
             // someone else already claimed is unavailable rather than risking a local cross-user write.
             single<JoinItemPortionGateway> { SupabaseJoinItemPortionGateway(get<SupabaseClient>()) }

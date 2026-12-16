@@ -3,38 +3,50 @@ package app.splitevenly.ui.navigation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.error.AppResult
+import app.splitevenly.data.people.CombineCoordinator
+import app.splitevenly.data.people.CombineNotice
 import app.splitevenly.data.remote.supabase.HydrationTracker
 import app.splitevenly.data.remote.supabase.ListReadiness
 import app.splitevenly.domain.auth.AuthSession
+import app.splitevenly.domain.people.CombinePlan
 import app.splitevenly.domain.people.GroupLabel
 import app.splitevenly.domain.people.PeopleScope
 import app.splitevenly.domain.people.PeopleSummary
 import app.splitevenly.domain.people.Person
 import app.splitevenly.domain.people.PersonExpense
 import app.splitevenly.domain.people.ScopeOption
+import app.splitevenly.domain.people.billsWithBoth
 import app.splitevenly.domain.people.capitalizeName
+import app.splitevenly.domain.people.combineChoices
 import app.splitevenly.domain.people.dismissPairs
 import app.splitevenly.domain.people.key
-import app.splitevenly.domain.people.linkPool
 import app.splitevenly.domain.people.peopleScopeOf
+import app.splitevenly.domain.people.planCombine
+import app.splitevenly.domain.people.planCombineWithMe
 import app.splitevenly.domain.people.sameNameCards
 import app.splitevenly.domain.repository.PeopleRepository
 import app.splitevenly.domain.repository.ProfileRepository
 import app.splitevenly.domain.settlement.NetPayment
+import app.splitevenly.ui.components.EvToast
+import app.splitevenly.ui.components.EvUndoToast
+import app.splitevenly.ui.screen.people.CombineConfirmSheet
+import app.splitevenly.ui.screen.people.CombineConfirmUi
+import app.splitevenly.ui.screen.people.CombineScreen
 import app.splitevenly.ui.screen.people.InGroupBalances
 import app.splitevenly.ui.screen.people.KnownPersonUi
-import app.splitevenly.ui.screen.people.LinkNamesScreen
 import app.splitevenly.ui.screen.people.PaymentsScreen
 import app.splitevenly.ui.screen.people.PeopleListScreen
 import app.splitevenly.ui.screen.people.PersonScreen
@@ -158,12 +170,10 @@ fun PeopleTabRoute(
             nameOf = { names[it.value] ?: "Someone" },
             inScope = { inScope(peopleScope, it, labels) },
         )
-    // Cards answered on this screen leave at once, before the link rows round-trip through Room.
-    val answered = remember { mutableStateListOf<String>() }
-    val cards =
-        remember(summary, labels, answered.toList()) {
-            summary?.let { sameNameCards(it, labels) }.orEmpty().filter { it.key !in answered }
-        }
+    val combine = koinInject<CombineCoordinator>()
+    val cards = remember(summary, labels) { summary?.let { sameNameCards(it, labels) }.orEmpty() }
+    // A second tap before the answered card leaves would settle the first one and take its Undo with it.
+    var answering by remember(cards) { mutableStateOf<String?>(null) }
     PeopleListScreen(
         summary = summary,
         userName = profile?.displayName?.takeIf { it.isNotBlank() && it != "You" } ?: "there",
@@ -178,14 +188,16 @@ fun PeopleTabRoute(
         onRetry = { uid?.let { scope.launch { hydration.retry(it.value) } } },
         onLinkCard = { card ->
             val me = auth.currentUserId.value ?: return@PeopleListScreen
-            answered += card.key
-            val anchor = card.members.first().personKey
-            scope.launch { people.link(me, card.members.drop(1).map { it.personKey }, anchor) }
+            if (answering == card.key) return@PeopleListScreen
+            answering = card.key
+            val ids = card.members.map { it.personKey }
+            scope.launch { combine.linkAll(me, ids.drop(1), ids.first(), capitalizeName(card.name)) }
         },
         onDismissCard = { card ->
             val me = auth.currentUserId.value ?: return@PeopleListScreen
-            answered += card.key
-            scope.launch { dismissPairs(card).forEach { (userId, personKey) -> people.ruleOut(me, listOf(userId), personKey) } }
+            if (answering == card.key) return@PeopleListScreen
+            answering = card.key
+            scope.launch { combine.keepApart(me, dismissPairs(card)) }
         },
     )
 }
@@ -195,7 +207,7 @@ fun PeopleTabRoute(
 fun PersonRoute(
     personKey: String,
     onBack: () -> Unit,
-    onLinkOtherNames: () -> Unit,
+    onCombine: () -> Unit,
     onOpenExpense: (PersonExpense) -> Unit,
     initialScope: String = "all",
     onSettle: (personKey: String, scope: String, currency: String) -> Unit = { _, _, _ -> },
@@ -218,6 +230,8 @@ fun PersonRoute(
                 is PeopleScope.Group -> s.groupId in person?.groupIds.orEmpty()
             }
         }
+    val combine = koinInject<CombineCoordinator>()
+    var answering by remember(person) { mutableStateOf<String?>(null) }
     // Nothing is owed, so this is money paid ahead; frozen at open like the Settle sheet.
     var payingAhead by remember { mutableStateOf<Person?>(null) }
     val ids = person?.memberIds.orEmpty()
@@ -241,17 +255,21 @@ fun PersonRoute(
             onSelectScope = { scopeKey = it.key() },
             onLinkMatch = { m ->
                 val me = auth.currentUserId.value ?: return@PersonScreen
-                person?.let { p -> scope.launch { people.link(me, listOf(m.userId), p.key) } }
+                val p = person?.takeIf { answering != m.userId } ?: return@PersonScreen
+                answering = m.userId
+                scope.launch { combine.linkAll(me, listOf(m.userId), p.key, capitalizeName(p.name)) }
             },
             onRuleOut = { m ->
                 val me = auth.currentUserId.value ?: return@PersonScreen
-                person?.let { p -> scope.launch { people.ruleOut(me, listOf(m.userId), p.key) } }
+                val p = person?.takeIf { answering != m.userId } ?: return@PersonScreen
+                answering = m.userId
+                scope.launch { combine.keepApart(me, listOf(m.userId to p.key)) }
             },
             onUnlink = { id ->
                 val me = auth.currentUserId.value ?: return@PersonScreen
                 scope.launch { people.unlink(me, id) }
             },
-            onLinkOtherNames = onLinkOtherNames,
+            onCombine = onCombine,
             onOpenExpense = onOpenExpense,
             onRecordPayment = person?.takeIf { it.extraHome != null }?.let { p -> { payingAhead = p } },
             payments = payments.list,
@@ -276,38 +294,104 @@ fun PersonRoute(
     }
 }
 
-/** "Link other names" for one person. */
+/** Picks who else [personKey] is and confirms it. [onDone] leaves their page too: it may be about to change. */
+@OptIn(ExperimentalCoroutinesApi::class)
 @Composable
-fun LinkNamesRoute(
+fun CombineRoute(
     personKey: String,
     onBack: () -> Unit,
+    onDone: () -> Unit,
 ) {
     val people = koinInject<PeopleRepository>()
     val auth = koinInject<AuthSession>()
+    val combine = koinInject<CombineCoordinator>()
     val scope = rememberCoroutineScope()
+    val uid by auth.currentUserId.collectAsStateWithLifecycle()
     val summary = rememberPeople()
     val person = summary?.everyone?.firstOrNull { it.key == personKey || personKey in it.memberIds }
-    if (summary == null || person == null) {
+    val me = uid
+    if (me == null || summary == null || person == null) {
         // Page-colored, never transparent: an empty Box shows the window through as black on iOS.
         Box(Modifier.fillMaxSize().background(EvenlyTheme.colors.page))
         return
     }
-    val leftOut =
-        (person.groups.map { it.groupName } + person.otherNames.map { it.groupName })
+    val labels = rememberGroupLabels()
+    val places = { p: Person ->
+        p.groupIds
+            .mapNotNull { labels[it]?.paymentLabel() }
             .distinct()
-    LinkNamesScreen(
-        personName = capitalizeName(person.name),
-        leftOut = leftOut,
-        candidates = linkPool(person, summary),
-        onBack = onBack,
-        onSave = { ids ->
-            val me = auth.currentUserId.value ?: return@LinkNamesScreen
-            scope.launch {
-                people.link(me, ids, person.key)
-                onBack()
-            }
-        },
-    )
+            .sorted()
+            .joinToString(", ")
+    }
+    // (who was picked, what it writes); a null person is the viewer.
+    var picked by remember { mutableStateOf<Pair<Person?, CombinePlan>?>(null) }
+    var sent by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        CombineScreen(
+            person = person,
+            choices = remember(summary, person) { combineChoices(person, summary.everyone) },
+            placesOf = places,
+            onBack = onBack,
+            onPick = { picked = it to planCombine(person, it) },
+            onPickYou = { picked = null to planCombineWithMe(person, me.value) },
+        )
+        picked?.let { (other, plan) ->
+            val preview by remember(plan) { people.observePeople(me, preview = plan) }.collectAsStateWithLifecycle(null)
+            val bills by remember { people.observeBillPeople(me) }.collectAsStateWithLifecycle(emptyList())
+            val combined = other?.let { preview?.everyone?.firstOrNull { p -> person.key in p.memberIds || it.key in p.memberIds } }
+            CombineConfirmSheet(
+                ui =
+                    CombineConfirmUi(
+                        person = person,
+                        other = other,
+                        combined = combined,
+                        sharedGroups =
+                            plan.pairs
+                                .mapNotNull { labels[it.groupId] }
+                                .map { if (it.isQuick) null else it.name }
+                                .distinct(),
+                        billsSplitAgain = remember(plan, bills) { billsWithBoth(plan, bills) },
+                    ),
+                placesOf = places,
+                onCombine = {
+                    if (!sent) {
+                        sent = true
+                        scope.launch {
+                            combine.combine(me, plan, capitalizeName((combined ?: person).name), asMe = other == null)
+                            onDone()
+                        }
+                    }
+                },
+                onDismiss = { picked = null },
+            )
+        }
+    }
+}
+
+/**
+ * The toast after combining two people or keeping them apart. Hosted over every screen, because confirming
+ * leaves the one it happened on.
+ */
+@Composable
+fun CombineToastHost(modifier: Modifier = Modifier) {
+    val combine = koinInject<CombineCoordinator>()
+    val scope = rememberCoroutineScope()
+    val notice by combine.notice.collectAsStateWithLifecycle()
+    val now = notice ?: return
+    val text =
+        when (now) {
+            is CombineNotice.Combined -> "${now.name} is one person now"
+            is CombineNotice.NowYou -> "${now.name} is now you"
+            CombineNotice.KeptApart -> "Kept as different people"
+            CombineNotice.Unreachable -> "Couldn't combine. Check your connection and try again."
+            CombineNotice.Refused -> "Couldn't combine. One of them just changed, so try again."
+        }
+    val place = modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 100.dp)
+    if (now.undoable) {
+        EvUndoToast(text, onUndo = { scope.launch { combine.undo() } }, modifier = place)
+    } else {
+        EvToast(text, place, leadingIcon = null)
+    }
 }
 
 /**

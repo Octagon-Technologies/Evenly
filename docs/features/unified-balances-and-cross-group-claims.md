@@ -196,7 +196,7 @@ it in the People tests. Ship this first; it does not depend on anything else her
 | Join + claim + hydrate ordering | `GroupRepositoryImpl` join path (~line 238 to 258) |
 | First-claim-wins server stamp | `supabase/schema.sql` `claim_placeholder` (~line 1670) |
 | Private links | `supabase/schema.sql` `person_links` (~line 125); `domain/people/People.kt` |
-| People UI | `ui/screen/people/` (`PeopleListScreen`, `PersonScreen`, `RecordPaymentSheet`, `LinkNamesScreen`, `KnownPeople`) |
+| People UI | `ui/screen/people/` (`PeopleListScreen`, `PersonScreen`, `RecordPaymentSheet`, `CombineScreen`, `KnownPeople`) |
 | Group balances tab to replace | `ui/screen/group/GroupBalancesTab.kt`, `GroupBalancesMapping.kt`; tab declared in `GroupHomeScreen.kt` ~line 128 |
 | Payment split math | `domain/people/PaymentSplit.kt` |
 

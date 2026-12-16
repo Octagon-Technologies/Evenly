@@ -1,11 +1,14 @@
 package app.splitevenly.di
 
+import app.splitevenly.core.error.AppResult
 import app.splitevenly.data.claim.IdentityPromptSnooze
 import app.splitevenly.data.claim.PlaceholderClaimCoordinator
 import app.splitevenly.data.claim.SecureStoragePendingClaims
 import app.splitevenly.data.db.EvenlyDatabase
+import app.splitevenly.data.people.CombineCoordinator
 import app.splitevenly.data.remote.fx.FrankfurterFxFetcher
 import app.splitevenly.data.remote.fx.FxRateFetcher
+import app.splitevenly.data.remote.supabase.CombineGateway
 import app.splitevenly.data.remote.supabase.GroupExportHttp
 import app.splitevenly.data.remote.supabase.HydrationTracker
 import app.splitevenly.data.remote.supabase.JoinItemPortionGateway
@@ -147,6 +150,17 @@ val dataModule: Module =
         single<WebBillLinkRepository> { WebBillLinkRepositoryImpl(getOrNull<WebBillLinkGateway>(), get(), sync = getOrNull<SyncEngine>()) }
         single<PeopleRepository> {
             PeopleRepositoryImpl(get<EvenlyDatabase>().peopleDao(), get<EvenlyDatabase>().personLinkDao(), get(), get())
+        }
+        // A single: the Undo it offers outlives the screen that asked for it.
+        single {
+            val sync = getOrNull<SyncEngine>()
+            CombineCoordinator(
+                people = get(),
+                gateway = getOrNull<CombineGateway>(),
+                push = { sync?.push(it) ?: AppResult.Ok(Unit) },
+                pull = { sync?.pull(it) ?: AppResult.Ok(Unit) },
+                appForeground = get<AppForeground>(),
+            )
         }
         // Make a group from one-time bills, and back. The moves are server RPCs, so the gateway and the sync
         // engine are optional: the offline build has no server and reports the move as unavailable.

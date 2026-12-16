@@ -3,7 +3,9 @@ package app.splitevenly.domain.repository
 import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.id.UserId
 import app.splitevenly.domain.group.BillPeople
+import app.splitevenly.domain.people.CombinePlan
 import app.splitevenly.domain.people.GroupLabel
+import app.splitevenly.domain.people.MemberPair
 import app.splitevenly.domain.people.NameLink
 import app.splitevenly.domain.people.PeopleScope
 import app.splitevenly.domain.people.PeopleSummary
@@ -15,11 +17,15 @@ import kotlinx.coroutines.flow.Flow
 
 /** The People tab: who owes the viewer across every group, and the viewer's private name links. */
 interface PeopleRepository {
-    /** Who owes whom, narrowed to [scope]. */
+    /** Who owes whom, narrowed to [scope]. [preview] is applied as if it had already been combined. */
     fun observePeople(
         me: UserId,
         scope: PeopleScope = PeopleScope.All,
+        preview: CombinePlan? = null,
     ): Flow<PeopleSummary>
+
+    /** Shows [pairs] as already merged until the server's own rows arrive. Held in memory only. */
+    fun setCombining(pairs: List<MemberPair>)
 
     /** The group filter's options: All, then groups with money outstanding or a recent payment, then One-time. */
     fun observeScopeOptions(me: UserId): Flow<List<ScopeOption>>
@@ -33,19 +39,22 @@ interface PeopleRepository {
     /** Name and emoji of every live group [me] is in, by id, for the "Same person?" cards. */
     fun observeGroupLabels(me: UserId): Flow<Map<String, GroupLabel>>
 
-    /** Attach each of [userIds] (names typed by hand) to the person whose key is [personKey]. */
+    /** Attach each of [userIds] (names typed by hand) to the person whose key is [personKey]. Returns the new links' ids. */
     suspend fun link(
         me: UserId,
         userIds: List<String>,
         personKey: String,
-    )
+    ): List<String>
 
-    /** "No": [userIds] are not the person [personKey]; the same-name suggestion stops appearing. */
+    /** "No": [userIds] are not the person [personKey]; the same-name suggestion stops appearing. Returns the new rows' ids. */
     suspend fun ruleOut(
         me: UserId,
         userIds: List<String>,
         personKey: String,
-    )
+    ): List<String>
+
+    /** Takes back exactly the rows [link] or [ruleOut] wrote. */
+    suspend fun removeLinks(ids: List<String>)
 
     /** Detach [userId] from whoever it was linked to. Soft-deletes its links. */
     suspend fun unlink(
