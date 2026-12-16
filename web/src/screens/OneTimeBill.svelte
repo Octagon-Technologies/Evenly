@@ -99,7 +99,7 @@
     color: #fff;
     padding: 11px 16px;
     border-radius: 12px;
-    font-size: 14px;
+    font-size: 16px;
     max-width: calc(100% - 32px);
     z-index: 30;
   }

@@ -4,8 +4,8 @@
    * It is the page's first screen, so its header also says what the link is (the group and who is in it).
    *
    * Someone may already have added this friend by name. Picking that name keeps their expenses with them;
-   * typing it again would make a duplicate person. Only unclaimed placeholders are listed, never account
-   * holders (spec §4.4), so nobody can join as Andrew.
+   * typing it again would make a duplicate person. Account holders are listed too (spec §4.4), so
+   * Andrew can open his own group on a laptop.
    */
   import ErrorBanner from '../../components/ErrorBanner.svelte';
   import WhoHeader from '../../components/WhoHeader.svelte';

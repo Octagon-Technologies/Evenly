@@ -71,7 +71,7 @@
     padding: 12px 14px;
   }
   .viewer__title {
-    font-size: 14px;
+    font-size: 16px;
     font-weight: 600;
   }
   .viewer__btn {
@@ -86,7 +86,7 @@
   }
   .viewer__btn--text {
     padding: 0 14px;
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 600;
   }
   span.viewer__btn {
@@ -111,7 +111,7 @@
     display: flex;
     flex-direction: column;
     gap: 3px;
-    font-size: 13px;
+    font-size: 15px;
   }
   .viewer__cap span {
     color: #a7afc2;

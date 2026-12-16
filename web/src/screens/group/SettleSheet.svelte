@@ -162,11 +162,11 @@
     text-align: center;
   }
   .who-t {
-    font-size: 18px;
+    font-size: 20px;
     font-weight: 600;
   }
   .who-s {
-    font-size: 13px;
+    font-size: 15px;
     color: var(--ink-2);
     margin-top: -8px;
   }
@@ -191,7 +191,7 @@
   .amtin-s {
     font-size: 24px;
     font-weight: 600;
-    color: var(--ink-3);
+    color: var(--ink-2);
   }
   .amtin input {
     flex: 1;
@@ -204,7 +204,7 @@
     background: none;
   }
   .helper {
-    font-size: 12px;
+    font-size: 15px;
     color: var(--ink-2);
     margin: 6px 0 16px;
     line-height: 1.45;

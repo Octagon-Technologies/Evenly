@@ -410,6 +410,7 @@ export function installMockTransport(): void {
           state: 'pick_name',
           header,
           candidates: [
+            { userId: 'u-andrew', name: 'Andrew', evidence: [{ title: 'Airport Uber', date: '2026-07-28', amountSubunits: 1240, currency: 'USD' }] },
             { userId: 'u-purity', name: 'Purity', evidence: [{ title: 'Airport Uber', date: '2026-07-28', amountSubunits: 1240, currency: 'USD' }] },
             { userId: 'u-mo', name: 'Mo', evidence: [] },
           ],
@@ -444,6 +445,7 @@ export function installMockTransport(): void {
           state: 'pick_name',
           header: header(),
           candidates: [
+            { userId: 'u-andrew', name: 'Andrew', evidence: [{ title: 'Airport Uber', date: '2026-07-28', amountSubunits: 1240, currency: 'USD' }] },
             {
               userId: 'u-purity',
               name: 'Purity',

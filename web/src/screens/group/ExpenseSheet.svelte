@@ -409,7 +409,7 @@
 
 <style>
   .cardt {
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 600;
   }
   .strip {
@@ -434,7 +434,7 @@
     border: 0;
     padding: 0;
     font: inherit;
-    font-size: 12px;
+    font-size: 15px;
     color: var(--ink-2);
     cursor: pointer;
     flex: none;
@@ -462,11 +462,11 @@
   }
   .pt {
     display: block;
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 600;
   }
   .pa {
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 600;
   }
   .pthumb {
@@ -505,7 +505,7 @@
     line-height: 1.1;
   }
   .hero-k {
-    font-size: 12px;
+    font-size: 15px;
     color: var(--ink-2);
     margin-top: 2px;
   }
@@ -522,7 +522,7 @@
     border-radius: 12px;
     background: var(--blue-tint);
     color: var(--blue);
-    font-size: 14px;
+    font-size: 17px;
   }
   .band b {
     font-weight: 600;
@@ -540,10 +540,10 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 14px;
+    font-size: 17px;
   }
   .payer-d {
-    font-size: 12px;
+    font-size: 15px;
     color: var(--ink-2);
   }
   .srow {
@@ -569,14 +569,14 @@
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    min-height: 28px;
+    min-height: 32px;
     padding: 4px 6px 4px 10px;
     border: 0;
     border-radius: 99px;
     background: var(--blue-tint);
     color: var(--blue);
     font: inherit;
-    font-size: 13px;
+    font-size: 17px;
     font-weight: 600;
     cursor: pointer;
     flex: none;
@@ -586,7 +586,7 @@
     color: var(--green);
   }
   .sbal {
-    font-size: 14px;
+    font-size: 17px;
     font-weight: 600;
   }
   .sbal--paid {
@@ -599,14 +599,14 @@
     background: var(--green);
   }
   .sname {
-    font-size: 15px;
+    font-size: 17px;
   }
   .sname b {
     font-weight: 600;
   }
   .sk {
-    font-size: 12px;
-    color: var(--ink-3);
+    font-size: 15px;
+    color: var(--ink-2);
     margin-top: 2px;
   }
   .prog-s {
@@ -625,20 +625,20 @@
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 600;
   }
   .sx {
     display: flex;
     gap: 10px;
     align-items: center;
-    font-size: 14px;
+    font-size: 16px;
     padding: 12px 16px;
   }
   .sx b {
     font-weight: 600;
   }
   .sx--undone {
-    color: var(--ink-3);
+    color: var(--ink-2);
   }
 </style>
