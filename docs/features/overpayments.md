@@ -1,7 +1,8 @@
 # Overpayments: paying more than you owe
 
 **Status:** built on `feat/overpayments`, stacked on `feat/netted-balances`. Server change not applied.
-**Mockup:** `design/brainstorm/overpayments.html` (approved 2026-12-15)
+**Mockups:** `design/brainstorm/overpayments.html` (approved 2026-12-15); `design/brainstorm/overpaid-in-expenses.html`
+(approved 2026-12-16) replaces its Balances cards
 
 Paths are under `code/shared/src/commonMain/kotlin/app/splitevenly/` unless noted.
 
@@ -27,6 +28,20 @@ Rules, all owner decisions unless marked:
 - **Extra that had paid a deleted bill goes back to being extra.**
 - **A share lowered after it was paid** turns the difference into extra.
 
+### Where it shows (2026-12-16)
+
+A balance must add up on the page it is opened from. "You owe $8.94" over a single $1.06 expense sent people to
+Balances to find the other $7.88.
+
+- **Expenses tab:** one foldable **Overpaid** card right above the expenses (`OverpaidCard.kt`), closed by default,
+  with the amount in its header. Open, it lists everyone who paid extra either way. Not shown under Settled or a
+  filter. It reads the same `Person` data as Balances, so the two can't disagree.
+- **Pay back** opens the payment sheet with only that person's extra ticked. Open expenses stay open.
+- **Balances tab:** no card for ordinary extra or a lowered share; it is in what is owed, and the row says
+  "1 expense + $7.88 paid extra".
+- **A possible double payment is still a card in Balances**, because it asks something: "Review payment" or
+  "Approve" (the primary button).
+
 ## 2. How it works
 
 `settlements.extra_subunits` is the part of a payment beyond what was owed. It is written once and said out loud by
@@ -51,7 +66,7 @@ first. An edit made from one bill keeps that bill's limit.
 - Someone you never shared a bill with has no group to hold the money, so there is no button.
 - A payment's row keeps the split it was recorded with ("$20.00 for bills, $80.00 extra"). What the extra was used
   on later is on the person's page.
-- "Both are real" is remembered on this phone only.
+- "Approve" on a possible double payment is remembered on this phone only.
 
 ## 4. Rollout
 

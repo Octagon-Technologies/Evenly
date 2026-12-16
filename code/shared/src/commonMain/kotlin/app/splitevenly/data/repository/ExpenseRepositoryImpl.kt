@@ -20,11 +20,9 @@ import app.splitevenly.data.db.dao.SupersededNoticeDao
 import app.splitevenly.data.db.entity.ExpenseEntity
 import app.splitevenly.data.db.entity.HistoryEventEntity
 import app.splitevenly.data.db.entity.ShareEntity
-import app.splitevenly.domain.settlement.ExtraMoney
 import app.splitevenly.domain.activity.HistoryEventType
 import app.splitevenly.domain.balance.Debt
 import app.splitevenly.domain.balance.OutstandingItem
-import app.splitevenly.domain.balance.LoweredBill
 import app.splitevenly.domain.balance.Overpayment
 import app.splitevenly.domain.balance.buildDirectedBalances
 import app.splitevenly.domain.balance.netByPair
@@ -39,6 +37,7 @@ import app.splitevenly.domain.fx.convertSubunits
 import app.splitevenly.domain.fx.rateOrNull
 import app.splitevenly.domain.repository.ExpenseRepository
 import app.splitevenly.domain.repository.FxRepository
+import app.splitevenly.domain.settlement.ExtraMoney
 import app.splitevenly.newId
 import app.splitevenly.platform.AnalyticsEvents
 import app.splitevenly.platform.EvAnalytics
@@ -216,12 +215,12 @@ class ExpenseRepositoryImpl(
                         currency = extra.currency,
                         overpaidSubunits = extra.amountSubunits,
                         repeatedPayment = lastTwoPaymentsMatch(extra),
-                        loweredBills =
+                        loweredSubunits =
                             ledger.debts
                                 .filter {
                                     it.remainingSubunits < 0L && it.currency == extra.currency &&
                                         it.debtorUserId == extra.fromUserId && it.creditorUserId == extra.toUserId
-                                }.map { LoweredBill(ExpenseId(it.expenseId), it.title, it.owedSubunits, -it.remainingSubunits) },
+                                }.sumOf { -it.remainingSubunits },
                     )
                 }
         }

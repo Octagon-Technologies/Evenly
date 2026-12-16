@@ -26,6 +26,7 @@ import app.splitevenly.ui.components.EvAmountInput
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvParticipantChip
 import app.splitevenly.ui.components.EvSheetScaffold
+import app.splitevenly.ui.components.LocalSheetDockedAboveNav
 import app.splitevenly.ui.components.amountTextToSubunits
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
@@ -68,6 +69,8 @@ fun RecordPaymentSheet(
     onDismiss: () -> Unit,
     onSave: (CashPlan, app: PaymentApp?) -> Unit,
     lastPayment: LastPaymentUi? = null,
+    /** False when the sheet opened straight from a Pay back button: no ticks were on screen to refer to. */
+    showsTicks: Boolean = true,
     saving: Boolean = false,
     saveProblem: String? = null,
     handles: List<PeerPaymentHandle> = emptyList(),
@@ -80,7 +83,7 @@ fun RecordPaymentSheet(
     val t = EvenlyTheme.text
     var amountText by remember { mutableStateOf(if (ticked.netSubunits > 0) plain(ticked.netSubunits) else "") }
     val plan = CashPlan(ticked, all, viewerPays, amountTextToSubunits(amountText))
-    val note = cashNote(plan, ticked, all, viewerPays, personName, currency, lastPayment)
+    val note = cashNote(plan, ticked, all, viewerPays, personName, currency, lastPayment, showsTicks)
     var askedForAmount by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf<PeerPaymentHandle?>(null) }
 
@@ -91,7 +94,8 @@ fun RecordPaymentSheet(
     EvSheetScaffold(
         onDismiss = onDismiss,
         title = if (viewerPays) "You paid $personName" else "$personName paid you",
-        dimBackground = true,
+        // Inside a group tab the dim would stop short of the status bar and the bottom nav.
+        dimBackground = !LocalSheetDockedAboveNav.current,
     ) {
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
@@ -107,7 +111,12 @@ fun RecordPaymentSheet(
             )
             note.title?.let { title ->
                 Column(
-                    Modifier.fillMaxWidth().background(c.creditTint, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .background(
+                            c.creditTint,
+                            RoundedCornerShape(12.dp),
+                        ).padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Text(title, style = t.body.copy(color = c.credit, fontWeight = FontWeight.SemiBold))
@@ -171,6 +180,7 @@ internal fun cashNote(
     name: String,
     currency: String,
     lastPayment: LastPaymentUi?,
+    showsTicks: Boolean = true,
 ): CashNote {
     fun money(subunits: Long) = moneySubunits(subunits, currency)
     val paid = plan.paidSubunits
@@ -183,7 +193,9 @@ internal fun cashNote(
         if (twice != null) {
             return CashNote(
                 "${money(paid)} ${if (viewerPays) "to" else "from"} $name is already recorded on ${twice.dateLabel}. " +
-                    "If this is a new payment, ${owesBack.replaceFirstChar { if (viewerPays) it else 'y' }} ${money(plan.owedBackSubunits)}.",
+                    "If this is a new payment, ${owesBack.replaceFirstChar { if (viewerPays) it else 'y' }} ${money(
+                        plan.owedBackSubunits,
+                    )}.",
                 title = "Possible double payment",
             )
         }
@@ -191,6 +203,10 @@ internal fun cashNote(
             "$owesBack ${money(plan.owedBackSubunits)}. ${subtractedNextTime(name, viewerPays)}",
             title = "${money(plan.extraSubunits)} more than ${if (viewerPays) "you owe" else "$name owes"}",
         )
+    }
+    if (!showsTicks) {
+        val stillOwed = (if (all.viewerPays == viewerPays) all.netSubunits else ticked.netSubunits) - paid
+        return CashNote(if (stillOwed > 0) "${money(stillOwed)} left after this." else "Clears what you owe.")
     }
     return when {
         plan.beyondTicked -> CashNote("${money(-left)} more than you ticked, so it pays everything, oldest first.")

@@ -2,7 +2,6 @@ package app.splitevenly.ui.screen.group
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import app.splitevenly.ui.navigation.rememberInviteCheck
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +34,7 @@ import app.splitevenly.domain.group.InviteLink
 import app.splitevenly.domain.group.Member
 import app.splitevenly.domain.group.someoneElseJoined
 import app.splitevenly.domain.people.PeopleScope
+import app.splitevenly.domain.people.Person
 import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.people.key
 import app.splitevenly.domain.repository.BillRepository
@@ -42,18 +42,24 @@ import app.splitevenly.domain.repository.ExpenseRepository
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.domain.repository.PeopleRepository
 import app.splitevenly.domain.repository.SettlementRepository
+import app.splitevenly.domain.settlement.NetPayment
 import app.splitevenly.domain.settlement.SettlementRecord
 import app.splitevenly.platform.PlatformShare
 import app.splitevenly.platform.SecureStorage
 import app.splitevenly.ui.components.moneySubunits
 import app.splitevenly.ui.navigation.GroupPeopleRoute
+import app.splitevenly.ui.navigation.PersonPaymentSheet
 import app.splitevenly.ui.navigation.paymentPreview
 import app.splitevenly.ui.navigation.paymentUi
+import app.splitevenly.ui.navigation.rememberInviteCheck
 import app.splitevenly.ui.navigation.rememberKnownPeople
 import app.splitevenly.ui.navigation.rememberPaymentProofs
+import app.splitevenly.ui.navigation.rememberPeople
 import app.splitevenly.ui.navigation.savePaymentEdit
 import app.splitevenly.ui.navigation.takeShareTip
+import app.splitevenly.ui.navigation.toNetLine
 import app.splitevenly.ui.screen.expense.paymentMethodLabel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -63,29 +69,27 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 /**
- * The cards for extra money between the viewer and someone in this group: one per bill whose share went down,
- * then one for what is left, which is a possible double payment until the viewer says both are real
- * ([confirmedReal] holds the keys of those they said it about).
+ * Possible double payments between the viewer and someone in this group, until the viewer approves them
+ * ([approved] holds the keys of those they did). Any other extra money asks nothing, so it has no card here.
  */
-fun buildOverpayments(
+fun buildDoublePayments(
     overpayments: List<Overpayment>,
     settlements: List<SettlementRecord>,
     members: List<Member>,
     currentUserId: UserId?,
-    confirmedReal: Set<String> = emptySet(),
-): List<OverpaymentUi> {
+    approved: Set<String> = emptySet(),
+): List<DoublePaymentUi> {
     val me = currentUserId ?: return emptyList()
     val nameByUser = members.associate { it.userId.value to capitalizeName(it.displayName ?: "Someone") }
 
     fun name(id: UserId): String = nameByUser[id.value] ?: "Someone"
-    return overpayments.filter { it.debtorUserId == me || it.creditorUserId == me }.flatMap { o ->
+    return overpayments.filter { it.repeatedPayment && (it.debtorUserId == me || it.creditorUserId == me) }.mapNotNull { o ->
         val youPaid = o.debtorUserId == me
         val peer = if (youPaid) o.creditorUserId else o.debtorUserId
 
         fun money(subunits: Long) = moneySubunits(subunits, o.currency)
-        // Once later bills have used some of it, a bill's own figure no longer says what is still extra.
-        val lowered = o.loweredBills.takeIf { bills -> bills.sumOf { it.extraSubunits } <= o.overpaidSubunits }.orEmpty()
-        val rest = o.overpaidSubunits - lowered.sumOf { it.extraSubunits }
+        // Once later bills have used some of it, a lowered share no longer says what is still extra.
+        val fromPayments = o.overpaidSubunits - (o.loweredSubunits.takeIf { it <= o.overpaidSubunits } ?: 0L)
         val lastTwo =
             settlements
                 .filter { it.fromUserId == o.debtorUserId && it.toUserId == o.creditorUserId && it.paymentCurrency == o.currency }
@@ -105,22 +109,8 @@ fun buildOverpayments(
                         amountText = money(s.paymentAmountSubunits),
                     )
                 }
-        val twice =
-            OverpaymentUi
-                .Twice(peer.value, name(peer), youPaid, money(rest), lastTwo)
-                .takeIf { o.repeatedPayment && lastTwo.size == 2 && it.key !in confirmedReal }
-        lowered.map {
-            OverpaymentUi.ShareWentDown(
-                peerUserId = peer.value,
-                peerName = name(peer),
-                youPaid = youPaid,
-                extraText = money(it.extraSubunits),
-                expenseId = it.expenseId.value,
-                title = it.title,
-                paidText = money(it.owedSubunits + it.extraSubunits),
-                owesText = money(it.owedSubunits),
-            )
-        } + listOfNotNull((twice ?: OverpaymentUi.PaidExtra(peer.value, name(peer), youPaid, money(rest))).takeIf { rest > 0L })
+        DoublePaymentUi(peer.value, name(peer), youPaid, money(fromPayments), lastTwo)
+            .takeIf { fromPayments > 0L && lastTwo.size == 2 && it.key !in approved }
     }
 }
 
@@ -134,6 +124,19 @@ private fun humanizeSplitMode(mode: String): String =
         "ITEMIZED" -> "Itemized"
         else -> mode.lowercase().replaceFirstChar { it.uppercase() }
     }
+
+private const val PAID_BACK_TOAST_MS = 2_500L
+
+/** What "Pay back" was tapped on. Taken once, so a sync behind the sheet can't change what is being paid. */
+private class PayBack(
+    val person: Person,
+    val currency: String,
+) {
+    val everything = NetPayment((person.youOweExpenses + person.expenses).filter { it.currency == currency }.map { it.toNetLine() })
+
+    /** Only the extra, so the payment goes to no expense and leaves what is owed on those alone. */
+    val extra = NetPayment(everything.lines.filter { it.isExtra && it.youOwe })
+}
 
 /** Expenses tab content, wired. */
 @OptIn(ExperimentalTime::class)
@@ -171,6 +174,17 @@ fun GroupExpensesRoute(
         userId?.let { hydration.observeGroupReadiness(it.value, groupId) } ?: flowOf(ListReadiness.Ready)
     }.collectAsStateWithLifecycle(ListReadiness.Waiting)
     val ui = buildGroupExpenses(group, filtered, members, userId, today, sharesById, readiness)
+    // The same read the Balances tab is drawn from, so the two can't disagree about who is owed what.
+    val balances = rememberPeople(remember(groupId) { PeopleScope.Group(groupId) })
+    val overpaid = remember(balances) { buildOverpaid(balances?.everyone.orEmpty()) }
+    var payingBack by remember(groupId) { mutableStateOf<PayBack?>(null) }
+    var paidBackText by remember(groupId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(paidBackText) {
+        if (paidBackText != null) {
+            delay(PAID_BACK_TOAST_MS)
+            paidBackText = null
+        }
+    }
     val unresolved by remember(gid, userId) { bills.observeUnresolvedBills(gid, userId) }.collectAsStateWithLifecycle(emptyList())
     // Priority surface only: a bill makes the list when lines are still unclaimed AND you haven't picked
     // anything yet, so you might be one of the missing people. Bills you've already picked on, or where
@@ -332,6 +346,9 @@ fun GroupExpensesRoute(
         onAddKnown = { k -> groups.addKnownPerson(gid, k, userId, people) },
         unresolvedBills = unresolvedUi,
         onOpenBill = onOpenBill,
+        overpaid = overpaid,
+        onPayBack = { o -> balances?.everyone?.firstOrNull { it.key == o.personKey }?.let { payingBack = PayBack(it, o.currency) } },
+        paidBackText = paidBackText,
         identityNames = identityNames,
         // The closing note is the receipt for the tap that emptied the list, so it needs both: this
         // person answered something here, and there is nothing left to ask.
@@ -354,6 +371,22 @@ fun GroupExpensesRoute(
                 .SplitBackBanner(groupId, onDone = onBack)
         },
     )
+
+    payingBack?.let { p ->
+        PersonPaymentSheet(
+            person = p.person,
+            currency = p.currency,
+            ticked = p.extra,
+            all = p.everything,
+            viewerPays = true,
+            onDismiss = { payingBack = null },
+            onSaved = { paid ->
+                paidBackText = "Recorded ${moneySubunits(paid, p.currency)} to ${capitalizeName(p.person.name)}"
+                payingBack = null
+            },
+            showsTicks = false,
+        )
+    }
 
     pendingAnswer?.let { answer ->
         IdentityClaimConfirmSheet(
@@ -411,7 +444,6 @@ fun GroupBalancesRoute(
     onSeeAllGroups: () -> Unit = {},
     onOpenPerson: (personKey: String, scope: String) -> Unit = { _, _ -> },
     onOpenPayments: (scope: String) -> Unit = {},
-    onOpenExpense: (expenseId: String) -> Unit = {},
 ) {
     val expenses = koinInject<ExpenseRepository>()
     val groups = koinInject<GroupRepository>()
@@ -426,22 +458,17 @@ fun GroupBalancesRoute(
     val scope = rememberCoroutineScope()
     val storage = koinInject<SecureStorage>()
     // Null until read, so a pair already answered for does not flash its question.
-    var confirmedReal by remember(groupId) { mutableStateOf<Set<String>?>(null) }
+    var approved by remember(groupId) { mutableStateOf<Set<String>?>(null) }
     LaunchedEffect(groupId) {
-        confirmedReal = storage.getString(BOTH_REAL_PREFIX + groupId).orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
+        approved =
+            storage
+                .getString(APPROVED_PREFIX + groupId)
+                .orEmpty()
+                .split(',')
+                .filter { it.isNotEmpty() }
+                .toSet()
     }
-    val alerts = confirmedReal?.let { buildOverpayments(overpaymentsRaw, settlementList, members, userId, it) }.orEmpty()
-    val actions =
-        OverpaymentActions(
-            onVoid = { id -> scope.launch { settlements.voidSettlement(SettlementId(id), userId) } },
-            onBothReal = { twice ->
-                val keys = confirmedReal.orEmpty() + twice.key
-                confirmedReal = keys
-                scope.launch { storage.putString(BOTH_REAL_PREFIX + groupId, keys.joinToString(",")) }
-            },
-            onSeePayments = { onOpenPayments(PeopleScope.Group(groupId).key()) },
-            onSeeBill = onOpenExpense,
-        )
+    val alerts = approved?.let { buildDoublePayments(overpaymentsRaw, settlementList, members, userId, it) }.orEmpty()
     GroupPeopleRoute(
         groupId = groupId,
         groupName = group?.name.orEmpty(),
@@ -454,7 +481,15 @@ fun GroupBalancesRoute(
             if (alerts.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     alerts.forEach { o ->
-                        OverpaymentCard(o, actions)
+                        DoublePaymentCard(
+                            o,
+                            onVoid = { id -> scope.launch { settlements.voidSettlement(SettlementId(id), userId) } },
+                            onApprove = {
+                                val keys = approved.orEmpty() + o.key
+                                approved = keys
+                                scope.launch { storage.putString(APPROVED_PREFIX + groupId, keys.joinToString(",")) }
+                            },
+                        )
                     }
                 }
             }
@@ -462,8 +497,8 @@ fun GroupBalancesRoute(
     )
 }
 
-/** The double payments someone said were both real, per group and on this phone only. */
-private const val BOTH_REAL_PREFIX = "both_payments_real_"
+/** The possible double payments someone approved, per group and on this phone only. */
+private const val APPROVED_PREFIX = "both_payments_real_"
 
 /** Conflicts tab content, wired: streams parked edit collisions; each card keeps one side. */
 @Composable
