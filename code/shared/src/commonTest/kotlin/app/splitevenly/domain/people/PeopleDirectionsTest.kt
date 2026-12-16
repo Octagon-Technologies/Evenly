@@ -3,6 +3,7 @@ package app.splitevenly.domain.people
 import app.splitevenly.core.id.UserId
 import app.splitevenly.domain.balance.Share
 import app.splitevenly.domain.balance.buildDirectedBalances
+import app.splitevenly.domain.balance.netByPair
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -49,25 +50,74 @@ class PeopleDirectionsTest {
         roster(member("nyc", "p", "Purity"), member("dc", "p", "Purity"), member("nj", "p", "Purity"))
 
     @Test
-    fun aPersonYouOweInOneGroupAndWhoOwesYouInAnotherIsInBothSections() {
-        val lines = listOf(line("nyc", "p", me, 10000), line("dc", me, "p", 3000))
-        val people = buildPeople(me, lines, purityEverywhere, emptyList())
+    fun allGroupsNetsAcrossGroupsAndAFilterNetsOnlyItsOwn() {
+        val lines = listOf(line("nyc", "p", me, 6000), line("dc", me, "p", 2000))
+        val all = buildPeople(me, lines, purityEverywhere, emptyList())
 
-        val owing = people.owing.single()
-        assertEquals(listOf("nyc" to 10000L), owing.groups.map { it.groupId to it.amountSubunits })
-        val youOwe = people.youOwe.single()
-        assertEquals(listOf("dc" to 3000L), youOwe.youOweGroups.map { it.groupId to it.amountSubunits })
-        assertEquals(mapOf("USD" to 10000L), people.totals)
-        assertEquals(mapOf("USD" to 3000L), people.youOweTotals)
+        val purity = all.owing.single()
+        assertEquals(mapOf("USD" to 4000L), purity.netTotals)
+        assertEquals(
+            listOf(Triple("nyc", true, 6000L), Triple("dc", false, 2000L)),
+            purity.netGroups.map { Triple(it.group.groupId, it.owesYou, it.amountSubunits) },
+        )
+        assertTrue(all.youOwe.isEmpty())
+        assertEquals(mapOf("USD" to 4000L), all.totals)
+        assertTrue(all.youOweTotals.isEmpty())
+        // Both sides survive underneath: the person page and a payment still need them.
+        assertEquals(listOf("nyc" to 6000L), purity.groups.map { it.groupId to it.amountSubunits })
+        assertEquals(listOf("dc" to 2000L), purity.youOweGroups.map { it.groupId to it.amountSubunits })
+
+        val dc = buildPeople(me, lines, purityEverywhere, emptyList(), scope = PeopleScope.Group("dc"))
+        assertEquals(mapOf("USD" to 2000L), dc.youOwe.single().netYouOweTotals)
+        assertTrue(dc.owing.isEmpty())
+    }
+
+    @Test
+    fun bothDirectionsInsideOneGroupShowOnceAtTheDifference() {
+        val lines = listOf(line("nyc", "p", me, 5000), line("nyc", me, "p", 10000))
+        val people = buildPeople(me, lines, purityEverywhere, emptyList())
+        assertTrue(people.owing.isEmpty())
+        val purity = people.youOwe.single()
+        assertEquals(mapOf("USD" to 5000L), purity.netYouOweTotals)
+        assertEquals(mapOf("USD" to 5000L), purity.totals)
+        assertEquals(mapOf("USD" to 10000L), purity.youOweTotals)
+        assertEquals(mapOf("USD" to 5000L), people.youOweTotals)
+    }
+
+    @Test
+    fun equalSidesArePaidUpAndKeepTheirExpenses() {
+        val lines = listOf(line("nyc", "p", me, 5000), line("nyc", me, "p", 5000))
+        val people = buildPeople(me, lines, purityEverywhere, emptyList())
+        assertTrue(people.owing.isEmpty())
+        assertTrue(people.youOwe.isEmpty())
+        val purity = people.settled.single()
+        assertEquals(1, purity.expenses.size)
+        assertEquals(1, purity.youOweExpenses.size)
+    }
+
+    @Test
+    fun currenciesNetApartSoOnePersonCanBeInBothSections() {
+        val lines =
+            listOf(
+                line("nyc", "p", me, 5000),
+                line("nyc", me, "p", 2000),
+                line("nyc", me, "p", 900, currency = "EUR"),
+                line("nyc", "p", me, 700, currency = "KES"),
+                line("nyc", me, "p", 700, currency = "KES"),
+            )
+        val people = buildPeople(me, lines, purityEverywhere, emptyList())
+        assertEquals(mapOf("USD" to 3000L), people.owing.single().netTotals)
+        assertEquals(mapOf("EUR" to 900L), people.youOwe.single().netYouOweTotals)
         assertTrue(people.settled.isEmpty())
     }
 
     @Test
-    fun bothDirectionsInsideOneGroupAreNeverNetted() {
-        val lines = listOf(line("nyc", "p", me, 5000), line("nyc", me, "p", 10000))
-        val people = buildPeople(me, lines, purityEverywhere, emptyList())
-        assertEquals(mapOf("USD" to 5000L), people.owing.single().totals)
-        assertEquals(mapOf("USD" to 10000L), people.youOwe.single().youOweTotals)
+    fun linkedNamesNetAsOnePerson() {
+        val r = roster(member("nyc", "pur", "Purity", placeholder = true), member("boston", "pookie", "Pookie", placeholder = true))
+        val links = listOf(NameLink("l1", "pookie", "pur", LinkKind.SAME))
+        val people = buildPeople(me, listOf(line("nyc", "pur", me, 100), line("boston", me, "pookie", 250)), r, links)
+        assertEquals(mapOf("USD" to 150L), people.youOwe.single().netYouOweTotals)
+        assertTrue(people.owing.isEmpty())
     }
 
     @Test
@@ -96,7 +146,7 @@ class PeopleDirectionsTest {
     }
 
     @Test
-    fun aGroupFilterShowsExactlyThatGroupsPairwiseBalances() {
+    fun aGroupFilterShowsExactlyThatGroupsNettedBalances() {
         val roster =
             roster(member("nyc", "p", "Purity"), member("nyc", "k", "Kip"), member("dc", "p", "Purity"))
         val lines =
@@ -112,14 +162,16 @@ class PeopleDirectionsTest {
         val scoped = buildPeople(me, lines, roster, emptyList(), scope = PeopleScope.Group("nyc"))
 
         val pairwise =
-            buildDirectedBalances(
-                lines.filter { it.groupId == "nyc" }.map {
-                    Share(it.expenseId, it.currency, UserId(it.creditorUserId), UserId(it.debtorUserId), it.remainingSubunits)
-                },
+            netByPair(
+                buildDirectedBalances(
+                    lines.filter { it.groupId == "nyc" }.map {
+                        Share(it.expenseId, it.currency, UserId(it.creditorUserId), UserId(it.debtorUserId), it.remainingSubunits)
+                    },
+                ),
             ).associate { (it.debtorUserId.value to it.creditorUserId.value) to it.amountSubunits }
 
-        val owedToMe = scoped.owing.associate { it.key to it.totals.getValue("USD") }
-        val iOwe = scoped.youOwe.associate { it.key to it.youOweTotals.getValue("USD") }
+        val owedToMe = scoped.owing.associate { it.key to it.netTotals.getValue("USD") }
+        val iOwe = scoped.youOwe.associate { it.key to it.netYouOweTotals.getValue("USD") }
         assertEquals(pairwise.filterKeys { it.second == me }.mapKeys { it.key.first }, owedToMe)
         assertEquals(pairwise.filterKeys { it.first == me }.mapKeys { it.key.second }, iOwe)
         assertEquals(PeopleScope.Group("nyc"), scoped.scope)
@@ -131,8 +183,8 @@ class PeopleDirectionsTest {
     fun theOneTimeFilterKeepsOnlyOneTimeSplits() {
         val lines = listOf(line("nyc", "p", me, 1000), line("q1", "p", me, 250, quick = true), line("q2", me, "p", 80, quick = true))
         val people = buildPeople(me, lines, purityEverywhere, emptyList(), scope = PeopleScope.OneTime)
-        assertEquals(mapOf("USD" to 250L), people.totals)
-        assertEquals(mapOf("USD" to 80L), people.youOweTotals)
+        assertEquals(mapOf("USD" to 170L), people.totals)
+        assertTrue(people.youOweTotals.isEmpty())
     }
 
     @Test
@@ -147,7 +199,7 @@ class PeopleDirectionsTest {
     }
 
     @Test
-    fun settledMeansHistoryInScopeAndNothingOutstandingEitherWay() {
+    fun settledMeansHistoryInScopeAndNothingOwedOnBalance() {
         val r = roster(member("nyc", "a", "Ann"), member("nyc", "b", "Bea"), member("nyc", "c", "Cal"), member("nyc", "d", "Dee"))
         val lines =
             listOf(

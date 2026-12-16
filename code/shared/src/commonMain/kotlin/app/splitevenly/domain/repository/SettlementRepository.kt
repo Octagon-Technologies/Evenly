@@ -48,6 +48,7 @@ interface SettlementRepository {
         settlementId: SettlementId,
         newAmountSubunits: Long,
         scopeExpenseId: ExpenseId? = null,
+        actor: UserId? = null,
     ): AppResult<PaymentEditPreview>
 
     /**
@@ -60,6 +61,9 @@ interface SettlementRepository {
      * [app.splitevenly.domain.settlement.respreadPayment]: a cut comes off the newest covered bill first,
      * an increase fills the oldest unpaid one. With it set, it is that bill's portion and no other bill
      * changes. Never above what is owed. Writes one SETTLEMENT_EDITED history row per affected bill.
+     *
+     * A netted payment ([SettlementRecord.linkId]) is edited whole: [newAmountSubunits] is the cash, what
+     * cancelled out stays cancelled, and any of its rows names it. It can't be edited from one bill.
      *
      * [paymentApp] and [settledAt] change how and when it was paid; null keeps what's recorded. The date
      * is kept across an amount-only edit, because fixing a typo doesn't move when the money was sent.
@@ -76,7 +80,7 @@ interface SettlementRepository {
     /**
      * Remove a payment ("I didn't pay this" / "I didn't get this"): soft-delete it so its allocations stop
      * counting (04 §2.3 `void_settlement`). Party-only, like [editSettlement]; [actor] null skips the check
-     * for internal callers. Writes a SETTLEMENT_REMOVED history row per bill it covered.
+     * for internal callers. Removes every row of a netted payment. Writes a SETTLEMENT_REMOVED history row per bill it covered.
      */
     suspend fun voidSettlement(
         settlementId: SettlementId,

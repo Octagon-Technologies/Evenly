@@ -26,6 +26,7 @@ import app.splitevenly.domain.balance.Debt
 import app.splitevenly.domain.balance.OutstandingItem
 import app.splitevenly.domain.balance.Overpayment
 import app.splitevenly.domain.balance.buildDirectedBalances
+import app.splitevenly.domain.balance.netByPair
 import app.splitevenly.domain.expense.ConflictSide
 import app.splitevenly.domain.expense.EditExpense
 import app.splitevenly.domain.expense.Expense
@@ -118,25 +119,26 @@ class ExpenseRepositoryImpl(
         val fx = fxRepository
         val groups = groupDao
         val shares = shareDao.observeOutstandingShares(groupId.value)
-        // Without the FX stack (unit tests) sum each direction per stored currency.
+        // Without the FX stack (unit tests) net each pair per stored currency.
         if (fx == null || groups == null) {
             return shares.map { rows ->
-                buildDirectedBalances(rows.mapNotNull { r -> r.toBalanceShare(r.currency, r.remainingSubunits) })
+                netByPair(buildDirectedBalances(rows.mapNotNull { r -> r.toBalanceShare(r.currency, r.remainingSubunits) }))
             }
         }
-        // With it, each direction becomes one figure in the group's base currency. **Sum first, convert
+        // With it, each pair's net becomes a figure in the group's base currency. **Net first, convert
         // second**: converting each share on the way in rounds once per share and then sums the roundings,
         // which drifts from the same figure computed any other way by a few subunits in a direction that
-        // depends on the rate (R14). Summing each direction in each expense's own currency and converting
-        // that keeps the rounding to one per currency. Nothing nets (D-02).
+        // depends on the rate (R14). Netting each pair in each expense's own currency and converting
+        // that keeps the rounding to one per currency.
         return combine(shares, groups.observeById(groupId.value)) { rows, group ->
             val base = group?.baseCurrency ?: "USD"
             val today = clock.todayUtc()
             val perCurrency =
-                buildDirectedBalances(rows.mapNotNull { r -> r.toBalanceShare(r.currency, r.remainingSubunits) })
+                netByPair(buildDirectedBalances(rows.mapNotNull { r -> r.toBalanceShare(r.currency, r.remainingSubunits) }))
             // A direction whose rate is unavailable stays in its own currency (a separate balance row)
             // rather than being dropped. Summing again afterwards folds two currencies that both converted
-            // to base into one row per direction; opposite directions stay apart.
+            // to base into one row per direction. Opposite directions stay apart here: they came from two
+            // currencies, and currencies never net (D-02).
             val inBase = perCurrency.map { debt -> convertDebt(debt, base, today, fx) }
             buildDirectedBalances(
                 inBase.map { d ->
@@ -309,16 +311,23 @@ class ExpenseRepositoryImpl(
         // Refusing is the conservative half of the choice: making the change *possible* means either
         // re-denominating the allocations at some rate or voiding them, and both are product decisions
         // about somebody else's recorded payment rather than repository ones.
-        if (!input.currency.equals(existing.currency, ignoreCase = true) &&
-            shareDao.appliedAllocationCount(expenseId.value) > 0
-        ) {
-            return validationErr("currency", AppError.Validation.Reason.OutOfRange)
+        val currencyChanged = !input.currency.equals(existing.currency, ignoreCase = true)
+        val payerChanged = input.payerUserId?.value != existing.payerUserId
+        if ((currencyChanged || payerChanged) && shareDao.appliedAllocationCount(expenseId.value) > 0) {
+            return validationErr(if (currencyChanged) "currency" else "payer", AppError.Validation.Reason.OutOfRange)
         }
         val now = clock.nowEpochMillis()
         // Identity-preserving merge: a participant who stays keeps their share id, so settlement
         // allocations stay linked and `remaining` re-derives (editing a split no longer wipes payments).
         // Participants the edit dropped are tombstoned. status stays ACTIVE — "settled" is derived.
         val existingShares = shareDao.getByExpense(expenseId.value)
+        input.opened?.let { opened ->
+            val before = opened.shares.associate { it.id to (it.userId.value to it.owedSubunits) }
+            val current = existingShares.associate { it.id to (it.userId to it.shareOwedSubunits) }
+            if (opened.expense != existing.toDomain() || before != current) {
+                return validationErr("stale", AppError.Validation.Reason.OutOfRange)
+            }
+        }
         val (shares, removedShareIds) = mergeShares(existingShares, input.shares.toDesired(), expenseId.value, now)
         // Track F zone-aware stamping. Zone 1: stamp a field's `*_updated_at` only when it actually
         // changed, so a field this edit leaves alone keeps its prior stamp and correctly LOSES the
@@ -354,7 +363,9 @@ class ExpenseRepositoryImpl(
                 splitVersion = if (splitChanged) existing.splitVersion + 1 else existing.splitVersion,
                 splitUpdatedBy = if (splitChanged) input.editedBy?.value else existing.splitUpdatedBy,
             )
-        expenseDao.replaceWithShares(updated, shares, removedShareIds, now)
+        if (!expenseDao.replaceWithShares(updated, shares, removedShareIds, now, existing, existingShares)) {
+            return validationErr("stale", AppError.Validation.Reason.OutOfRange)
+        }
         recordHistory(expenseId.value, existing.groupId, HistoryEventType.EDITED, input.editedBy?.value, now)
         analytics?.capture(AnalyticsEvents.EXPENSE_EDITED, mapOf("group_id" to existing.groupId))
         return updated.toDomain().asOk()
@@ -486,7 +497,9 @@ class ExpenseRepositoryImpl(
                 updatedAt = now,
                 rowVersion = current.rowVersion + 1,
             )
-        expenseDao.replaceWithShares(updated, merged, removed, now)
+        if (!expenseDao.replaceWithShares(updated, merged, removed, now, current, existingActive)) {
+            return validationErr("stale", AppError.Validation.Reason.OutOfRange)
+        }
         recordHistory(conflict.expenseId, current.groupId, HistoryEventType.EDITED, resolvedBy?.value, now)
         dao.resolve(conflictId, "USE_REJECTED", resolvedBy?.value, now)
         return AppResult.Ok(Unit)

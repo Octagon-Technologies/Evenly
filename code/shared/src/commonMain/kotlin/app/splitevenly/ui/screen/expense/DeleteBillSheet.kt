@@ -33,10 +33,10 @@ import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.theme.EvenlyTheme
 
 /** What deleting a bill from a list costs, said the same way the bill's own screen says it. */
-internal const val DELETE_BILL_BODY = "It will move to Recently deleted for 30 days. Balances will update for everyone in the group."
+internal const val DELETE_BILL_BODY = "This removes the bill for everyone and updates balances. You can't restore it in Evenly."
 
 /** Deleting a one-time split removes its card for everyone in it, not just the bill inside. */
-internal const val DELETE_QUICK_SPLIT_BODY = "It will move to Recently deleted for 30 days and disappear for everyone splitting it."
+internal const val DELETE_QUICK_SPLIT_BODY = "This removes the split for everyone. You can't restore it in Evenly."
 
 /**
  * The "Delete this bill?" confirmation for a long-press delete. It matches the expense screen's own

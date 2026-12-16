@@ -62,12 +62,15 @@ class ProfileRepositoryImpl(
     override suspend fun updateProfile(displayName: String, baseCurrency: String): AppResult<Unit> {
         val id = auth.currentUserId.value
             ?: return AppError.Validation(mapOf("user" to AppError.Validation.Reason.Required)).asErr()
-        userDao.updateProfile(
+        val changed = userDao.updateProfile(
             id = id.value,
             name = displayName.trim().ifBlank { "You" },
             currency = baseCurrency.trim().ifBlank { "USD" },
             now = clock.nowEpochMillis(),
         )
+        if (changed != 1 || auth.currentUserId.value != id) {
+            return AppError.Validation(mapOf("user" to AppError.Validation.Reason.Required)).asErr()
+        }
         return AppResult.Ok(Unit)
     }
 

@@ -303,7 +303,7 @@ private fun HistoryLine(
             }
             val by = p.recordedBy.ifBlank { null }?.let { "by $it" }
             Text(
-                listOfNotNull(p.dateLabel.ifBlank { null }, by).joinToString(" · "),
+                listOfNotNull(p.dateLabel.ifBlank { null }, by, if (p.linked) "settled together" else null).joinToString(" · "),
                 color = c.ink3,
                 fontSize = 12.sp,
                 maxLines = 1,
@@ -393,6 +393,8 @@ fun EditBillPaymentSheet(
     LaunchedEffect(entered) {
         problem = null
         previewProblem = preview(entered).problem
+        // No amount typed here can be saved, so say it before anyone tries.
+        if (payment.linked) problem = previewProblem
     }
     val who = if (payment.byMe) "Your" else "${payment.payerName}'s"
     val sub = payment.recordedBy.ifBlank { null }?.let { "Recorded by $it" }
@@ -446,7 +448,13 @@ fun EditBillPaymentSheet(
                 }
             }, variant = ButtonVariant.Primary, loading = saving)
             if (confirmCancel) {
-                if (payment.billCount > 1) {
+                if (payment.linked) {
+                    Text(
+                        "This undoes the whole payment, including what it cancelled out, and every bill it settled is owed again.",
+                        color = c.danger,
+                        fontSize = 13.sp,
+                    )
+                } else if (payment.billCount > 1) {
                     Text(
                         "This removes the full ${moneySubunits(payment.totalSubunits, currencyCode)} payment " +
                             "and puts the money back as owed on all ${payment.billCount} bills.",

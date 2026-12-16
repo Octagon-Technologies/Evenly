@@ -20,6 +20,7 @@
   import ExpenseForm from './ExpenseForm.svelte';
   import SettleSheet from './SettleSheet.svelte';
   import ImageViewer from '../../components/ImageViewer.svelte';
+  import { chooseProof } from '../../lib/proofAudience.ts';
   import { toProofFile, ProofImageError } from '../../lib/proofImage.ts';
 
   interface Props {
@@ -82,15 +83,18 @@
     viewing = {
       url: p.proof.url,
       title: 'Payment screenshot',
-      caption: [`${paymentTitle(p)} ${money(p.amountSubunits, p.currency)}`, appLabel(p.paymentApp)].filter(Boolean).join(' · '),
+      // A netted row's amount is cash plus what cancelled out, so it would not match the screenshot.
+      caption: [p.linkId ? paymentTitle(p) : `${paymentTitle(p)} ${money(p.amountSubunits, p.currency)}`, appLabel(p.paymentApp)].filter(Boolean).join(' · '),
       detail: `${day(p.settledAt)} · added by ${p.proof.uploadedBy === store.me ? 'you' : store.name(p.proof.uploadedBy)}`,
       payment: p,
     };
   }
 
   function addProof(p: GroupPayment) {
-    proofFor = p;
-    fileInput?.click();
+    chooseProof(() => {
+      proofFor = p;
+      fileInput?.click();
+    });
   }
 
   async function onProofPicked(file: File | undefined) {
@@ -348,7 +352,7 @@
             <span class="grow">
               <span class="pt">{paymentTitle(p)}</span>
               <span class="sk" style="display:block">
-                {[appLabel(p.paymentApp), day(p.settledAt), !p.proof?.url && store.inPayment(p) ? 'No screenshot' : null].filter(Boolean).join(' · ')}
+                {[appLabel(p.paymentApp), day(p.settledAt), p.linkId ? 'settled together' : null, !p.proof?.url && store.inPayment(p) ? 'No screenshot' : null].filter(Boolean).join(' · ')}
               </span>
             </span>
             <span class="mono pa">{money(x.here, expense.currency)}</span>

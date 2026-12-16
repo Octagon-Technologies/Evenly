@@ -125,8 +125,7 @@ class HomeViewModel(
             expenses.observeBalances(group.id),
             expenses.observeExpenses(group.id),
         ) { members, debts, groupExpenses ->
-            // Both directions, never one net (D-02): "you owe $50" beside "you're owed $100" is what the
-            // Balances tab shows, and a net "$50 owed" here would be the same mismatch again.
+            // Both lines can still show: netting is per person, so you can owe Ann while Bob owes you.
             val balances = if (archived) emptyList() else homeBalances(debts, uid)
             group.toCard(
                 memberCount = members.size.coerceAtLeast(1),

@@ -16,6 +16,9 @@ import app.splitevenly.domain.expense.NewExpense
 import app.splitevenly.domain.expense.NewShare
 import app.splitevenly.domain.people.Person
 import app.splitevenly.domain.people.PersonGroup
+import app.splitevenly.domain.settlement.NetLeg
+import app.splitevenly.domain.settlement.NetLine
+import app.splitevenly.domain.settlement.NetPayment
 import app.splitevenly.domain.settlement.NewSettlement
 import app.splitevenly.domain.settlement.SettlementRecord
 import kotlinx.coroutines.flow.first
@@ -112,20 +115,66 @@ class SettlementRepositoryTest {
                             PersonGroup(it, "u2", it, "💸", false, "USD", 600, null, "2026-06-01")
                         },
                     expenses = emptyList(),
-                    offsets = emptyList(),
                     sameNameMatches = emptyList(),
                 )
             val people = PeopleRepositoryImpl(db.peopleDao(), db.personLinkDao(), settlements, db)
-            val failed = people.recordPayment(UserId("u1"), person, "USD", linkedMapOf("g1" to 500L, "g2" to 500L))
+
+
+            fun legs(vararg amounts: Triple<String, ExpenseId, Long>) =
+                amounts.map { (group, expense, amount) -> NetLeg(group, viewerPays = false, amount, listOf(expense.value)) }
+            val failed =
+                people.recordPayment(UserId("u1"), person, "USD", legs(Triple("g1", first.id, 500L), Triple("g2", second.id, 500L)))
             assertTrue(failed is AppResult.Err)
             assertEquals(600L, remaining(first.id))
             assertEquals(300L, remaining(second.id))
             assertTrue(db.settlementDao().allForSync().isEmpty())
 
-            assertTrue(people.recordPayment(UserId("u1"), person, "USD", mapOf("g1" to 500L, "g2" to 200L)) is AppResult.Ok)
+            assertTrue(
+                people.recordPayment(UserId("u1"), person, "USD", legs(Triple("g1", first.id, 500L), Triple("g2", second.id, 200L)))
+                    is AppResult.Ok,
+            )
             assertEquals(2, db.settlementDao().allForSync().size)
             assertEquals(100L, remaining(first.id))
             assertEquals(100L, remaining(second.id))
+        }
+
+    @Test
+    fun netPayment_clearsTheSmallerSideAndTakesThePartPaymentOffTheOldestExpense() =
+        runTest {
+            // u1 owes u2 $100 (hotel, then groceries); u2 owes u1 $50. u1 pays $30.
+            val hotel = owedExpense("2026-06-01", 7000, payer = "u2", debtor = "u1")
+            val groceries = owedExpense("2026-06-02", 3000, payer = "u2", debtor = "u1")
+            val dinner = owedExpense("2026-06-03", 5000, payer = "u1", debtor = "u2")
+            val net =
+                NetPayment(
+                    listOf(
+                        NetLine("g1", groceries.id.value, "2026-06-02", youOwe = true, 3000),
+                        NetLine("g1", hotel.id.value, "2026-06-01", youOwe = true, 7000),
+                        NetLine("g1", dinner.id.value, "2026-06-03", youOwe = false, 5000),
+                    ),
+                )
+            val person =
+                Person(
+                    key = "u2",
+                    name = "Cynthia",
+                    hasAccount = true,
+                    memberIds = setOf("u2"),
+                    groupIds = setOf("g1"),
+                    otherNames = emptyList(),
+                    groups = listOf(PersonGroup("g1", "u2", "Lisbon", "💸", false, "USD", 5000, null, "2026-06-03")),
+                    expenses = emptyList(),
+                    sameNameMatches = emptyList(),
+                )
+            val people = PeopleRepositoryImpl(db.peopleDao(), db.personLinkDao(), settlements, db)
+            val saved = people.recordPayment(UserId("u1"), person, "USD", net.legs(mapOf("g1" to 3000L)), "VENMO")
+
+            assertTrue(saved is AppResult.Ok)
+            assertEquals(1, saved.value.map { it.linkId }.distinct().size, "one payment")
+            assertTrue(saved.value.all { it.linkId != null })
+            assertEquals(0L, remaining(hotel.id))
+            assertEquals(2000L, remaining(groceries.id))
+            assertEquals(0L, remaining(dinner.id))
+            assertEquals(mapOf("u1" to "VENMO", "u2" to null), saved.value.associate { it.fromUserId.value to it.paymentApp })
         }
 
     @Test

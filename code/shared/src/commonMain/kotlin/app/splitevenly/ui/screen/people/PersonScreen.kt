@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -26,8 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.splitevenly.domain.people.LinkCandidate
@@ -36,16 +35,13 @@ import app.splitevenly.domain.people.Person
 import app.splitevenly.domain.people.PersonExpense
 import app.splitevenly.domain.people.ScopeOption
 import app.splitevenly.domain.people.capitalizeName
-import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.ButtonVariant
-import app.splitevenly.ui.components.EvAvatar
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvTopBar
 import app.splitevenly.ui.components.StatusBarScrim
 import app.splitevenly.ui.components.icon.EvIcons
-import app.splitevenly.ui.components.moneySubunits
 import app.splitevenly.ui.screen.settle.PaymentEditOverlays
 import app.splitevenly.ui.screen.settle.PAYMENTS_COLLAPSED
 import app.splitevenly.ui.screen.settle.PaymentListSection
@@ -55,16 +51,16 @@ import app.splitevenly.ui.screen.settle.rememberPaymentEditState
 import app.splitevenly.ui.theme.EvenlyTheme
 
 /**
- * One person's page: what they owe you and what you owe them (two cards, never netted), a collapsible names card (same-name matches to Link or rule out,
- * names already linked, and "Link other names"), and a timeline of the expenses behind the total. Read
- * only: tapping an expense opens it where editing already lives. [person] null renders the bare page
- * while the data loads.
+ * One person's page (`design/brainstorm/people-netted-final.html`): the amount between you, the two sides it
+ * comes from, Settle up, then the expenses behind it. Someone with nothing owed opens on their history
+ * instead: paid expenses and the payments that cleared them on one timeline. Tapping an expense opens it
+ * where editing already lives. [person] null renders the bare page while the data loads.
  */
 @Composable
 fun PersonScreen(
     person: Person?,
     onBack: () -> Unit,
-    onRecordPayment: () -> Unit,
+    onSettle: () -> Unit,
     onLinkMatch: (LinkCandidate) -> Unit,
     onRuleOut: (LinkCandidate) -> Unit,
     onUnlink: (String) -> Unit,
@@ -77,8 +73,6 @@ fun PersonScreen(
     onRemovePayment: (PaymentUi) -> Unit = {},
     onAddProof: (PaymentUi) -> Unit = {},
     onRemoveProof: (PaymentUi) -> Unit = {},
-    // "Pay <name>": record a payment you made toward what you owe them.
-    onPay: () -> Unit = {},
     // The group filter, limited to groups this person shares with you; empty hides the bar.
     scopeOptions: List<ScopeOption> = emptyList(),
     scope: PeopleScope = PeopleScope.All,
@@ -87,6 +81,7 @@ fun PersonScreen(
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
     val paymentSheets = rememberPaymentEditState()
+    var paidOpen by rememberSaveable { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(c.page)) {
             StatusBarScrim(c.page)
@@ -101,18 +96,55 @@ fun PersonScreen(
             }
             val scopeName = scopeOptions.firstOrNull { it.scope == scope }?.let(::scopeLabel)
             val inScope = if (scope == PeopleScope.All || scopeName == null) "" else " in $scopeName"
-            // Both directions on one timeline, newest first; the amount's color says which way it runs.
+            val name = capitalizeName(person.name)
+            val owed = person.owesYou || person.youOweThem
+            val open = person.expenses + person.youOweExpenses
             val timeline =
-                (person.expenses.map { it to false } + person.youOweExpenses.map { it to true })
-                    .sortedWith(compareByDescending<Pair<PersonExpense, Boolean>> { it.first.expenseDate }.thenBy { it.first.expenseId })
-            val byMonth = timeline.groupBy { monthLabel(it.first.expenseDate) }
+                if (owed) personTimeline(open) else personTimeline(open + person.paidExpenses, payments)
+            val showGroup = scope !is PeopleScope.Group
+            // A same-name match is a question about this person's total, so it outranks the list; linked names are not.
+            val namesFirst = person.sameNameMatches.isNotEmpty()
+
+            fun LazyListScope.names() {
+                if (scope == PeopleScope.All) {
+                    item(key = "names") { NamesCard(person, onLinkMatch, onRuleOut, onUnlink, onLinkOtherNames) }
+                }
+            }
+
+            fun LazyListScope.rows(
+                months: Map<String, List<TimelineRow>>,
+                prefix: String,
+            ) {
+                months.forEach { (month, rows) ->
+                    item(key = "$prefix-m-$month") {
+                        Text(
+                            month.uppercase(),
+                            style = t.sectionLabel.copy(color = c.ink3),
+                            modifier = Modifier.padding(top = 10.dp, start = 4.dp),
+                        )
+                    }
+                    items(rows, key = { prefix + it.key }) { row ->
+                        when (row) {
+                            is TimelineRow.Expense -> {
+                                TimelineExpenseRow(row.expense, name, showGroup) { onOpenExpense(row.expense) }
+                            }
+
+                            is TimelineRow.Payment -> {
+                                TimelinePaymentRow(row.payment) { paymentSheets.action = row.payment.whole ?: row.payment }
+                            }
+                        }
+                    }
+                }
+            }
             LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item(key = "hero") { Hero(person, inScope, onRecordPayment, onPay) }
-                if (payments.isNotEmpty()) {
+                item(key = "hero") { PersonHero(person, inScope, onSettle) }
+                if (namesFirst) names()
+                rows(timeline, "t")
+                if (owed && payments.isNotEmpty()) {
                     item(key = "payments") {
                         Box(Modifier.padding(top = 8.dp)) {
                             PaymentListSection(
@@ -125,21 +157,13 @@ fun PersonScreen(
                         }
                     }
                 }
-                if (scope == PeopleScope.All) {
-                    item(key = "names") { NamesCard(person, onLinkMatch, onRuleOut, onUnlink, onLinkOtherNames) }
-                }
-                byMonth.forEach { (month, expenses) ->
-                    item(key = "m-$month") {
-                        Text(
-                            month.uppercase(),
-                            style = t.sectionLabel.copy(color = c.ink3),
-                            modifier = Modifier.padding(top = 10.dp, start = 4.dp),
-                        )
+                if (owed && person.paidExpenses.isNotEmpty()) {
+                    item(key = "paid-toggle") {
+                        SectionToggle("Paid expenses · ${person.paidExpenses.size}", paidOpen) { paidOpen = !paidOpen }
                     }
-                    items(expenses, key = { (e, out) -> (if (out) "o-" else "e-") + e.groupId + e.expenseId }) { (e, out) ->
-                        ExpenseRow(e, youOwe = out, showGroup = scope !is PeopleScope.Group) { onOpenExpense(e) }
-                    }
+                    if (paidOpen) rows(personTimeline(person.paidExpenses), "p")
                 }
+                if (!namesFirst) names()
             }
         }
         PaymentEditOverlays(
@@ -151,66 +175,6 @@ fun PersonScreen(
             onAddProof = onAddProof,
             onRemoveProof = onRemoveProof,
         )
-    }
-}
-
-/** "Owes you" with Record payment and "You owe" with Pay <name>: two cards, never one netted figure (D4). */
-@Composable
-private fun Hero(
-    person: Person,
-    inScope: String,
-    onRecordPayment: () -> Unit,
-    onPay: () -> Unit,
-) {
-    val c = EvenlyTheme.colors
-    val t = EvenlyTheme.text
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (!person.owesYou && !person.youOweThem) {
-            EvCard(padded = true) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    EvAvatar(person.name, size = AvatarSize.Md)
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text("All settled$inScope", style = t.caption.copy(color = c.ink3))
-                        Text("Nothing owed", style = t.screenTitle.copy(color = c.ink2, fontWeight = FontWeight.ExtraBold))
-                    }
-                }
-            }
-        }
-        if (person.owesYou) {
-            BalanceCard("Owes you$inScope", person.totals, c.settled, "Record payment", ButtonVariant.Primary, onRecordPayment)
-        }
-        if (person.youOweThem) {
-            BalanceCard("You owe$inScope", person.youOweTotals, c.owe, "Pay ${capitalizeName(person.name)}", ButtonVariant.Secondary, onPay)
-        }
-    }
-}
-
-@Composable
-private fun BalanceCard(
-    label: String,
-    totals: Map<String, Long>,
-    tint: Color,
-    action: String,
-    variant: ButtonVariant,
-    onAction: () -> Unit,
-) {
-    val c = EvenlyTheme.colors
-    val t = EvenlyTheme.text
-    EvCard(padded = true) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(label, style = t.caption.copy(color = c.ink3))
-                totals.entries.sortedByDescending { it.value }.forEachIndexed { i, (cur, v) ->
-                    Text(
-                        moneySubunits(v, cur),
-                        style = (if (i == 0) t.screenTitle else t.rowValue).copy(color = tint, fontWeight = FontWeight.ExtraBold),
-                    )
-                }
-            }
-            Spacer(Modifier.width(10.dp))
-            EvButton(onClick = onAction, variant = variant, small = true, fillMaxWidth = false) { Text(action) }
-        }
     }
 }
 
@@ -296,48 +260,6 @@ private fun LinkOtherNamesButton(onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Text("+ Link other names", style = t.buttonSmall.copy(color = c.blueText))
-    }
-}
-
-@Composable
-private fun ExpenseRow(
-    e: PersonExpense,
-    youOwe: Boolean,
-    showGroup: Boolean,
-    onClick: () -> Unit,
-) {
-    val c = EvenlyTheme.colors
-    val t = EvenlyTheme.text
-    EvCard(padded = true, onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.width(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(e.expenseDate.takeLast(2).trimStart('0'), style = t.rowTitle)
-                Text(monthShort(e.expenseDate), style = t.micro.copy(color = c.ink3))
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(e.title, style = t.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val where =
-                    if (!showGroup) {
-                        null
-                    } else if (e.isQuick) {
-                        "One-time"
-                    } else {
-                        e.groupName
-                    }
-                val direction = if (youOwe) "You owe" else "Owes you"
-                Text(
-                    listOfNotNull(direction, where, e.alias?.let { "as ${capitalizeName(it)}" }).joinToString(" · "),
-                    style = t.caption.copy(color = c.ink3),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Text(
-                moneySubunits(e.amountSubunits, e.currency),
-                style = t.rowValue.copy(color = if (youOwe) c.owe else c.settled, fontWeight = FontWeight.Bold),
-            )
-        }
     }
 }
 

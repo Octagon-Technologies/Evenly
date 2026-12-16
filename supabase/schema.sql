@@ -257,6 +257,11 @@ create index if not exists settlements_group_idx on public.settlements (group_id
 alter table public.settlements add column if not exists original_settlement_id text;
 create index if not exists settlements_original_idx on public.settlements (original_settlement_id)
   where original_settlement_id is not null;
+-- Netted balances: paying a person the difference writes one payment per group and direction. The rows of
+-- one such payment share this id, so every client shows, edits and undoes them as ONE payment and the other
+-- person gets one push. Null when the payment is a single row. Set on insert and never changed after.
+alter table public.settlements add column if not exists link_id text;
+create index if not exists settlements_link_idx on public.settlements (link_id) where link_id is not null;
 
 -- Settlement allocations: how a payment applied to specific shares. These are the GROUND TRUTH for
 -- payments — the client derives each share's `remaining = owed - Σ applied` from them (and skips
@@ -1299,6 +1304,13 @@ returns void language plpgsql as $$
 declare
   v_ids text[];
 begin
+  -- Never replace a moved, paid ID with the generated ID from an old client.
+  -- Until the first items arrive, retain the original create payload.
+  if exists (select from public.expenses e where e.id=p_expense_id and e.split_mode='ITEMIZED'
+      and exists (select from public.expense_items i where i.expense_id=e.id)) then
+    perform private.refresh_itemized_shares(p_expense_id);
+    return;
+  end if;
   select coalesce(array_agg(s->>'id'), array[]::text[]) into v_ids
     from jsonb_array_elements(p_shares) s;
 
@@ -1603,7 +1615,9 @@ begin
   else v_date := v_cur.expense_date; v_date_at := v_cur.date_updated_at; end if;
 
   v_client_changed := v_client_split_ver > p_base_split_version;
-  v_server_advanced := v_cur.split_version > p_base_split_version;
+  -- A payment reaching the ledger after the form opened also supersedes a prohibited edit.
+  v_server_advanced := v_cur.split_version > p_base_split_version or
+    private.paid_split_change(v_cur,v_exp->>'currency',v_exp->>'payer_user_id',v_exp->>'split_mode');
 
   if v_client_changed and not v_server_advanced then
     v_status := 'merged';
@@ -1657,7 +1671,8 @@ begin
         v_id || ':' || p_base_split_version::text || ':' || p_actor,
         v_group_id, v_id, p_base_split_version, v_cur.split_version, p_actor,
         v_exp::text, p_shares::text, v_now)
-      on conflict (id) do nothing;
+      -- This audit is insert-only. Naming the arbiter requires SELECT under RLS.
+      on conflict do nothing;
     end if;
   else
     v_status := 'merged';
@@ -2586,6 +2601,10 @@ set search_path = public
 as $$
 declare
   v_merge jsonb;
+  v_advanced boolean := false;
+  v_payload jsonb;
+  v_table text;
+  v_matches boolean;
   v_status jsonb;
   v_created jsonb;
   v_link jsonb;
@@ -2608,13 +2627,57 @@ begin
     if p_expense->>'id' is distinct from p_expense_id then
       raise exception 'save_bill: expense id does not match' using errcode = '22023';
     end if;
+    select split_version > coalesce(p_base_split_version,0) into v_advanced
+      from public.expenses where id=p_expense_id for update;
     v_merge := public.merge_expense(p_expense, coalesce(p_shares, '[]'::jsonb), p_base_split_version, p_actor);
   end if;
 
-  perform public._save_bill_upsert('expense_items', p_items);
-  perform public._save_bill_upsert('item_claims', p_claims);
-  perform public._save_bill_upsert('item_shares', p_item_shares);
-  perform public._save_bill_upsert('bill_participants', p_participants);
+  -- The merge compares header and money. Two different menus can have the same total.
+  -- A replay from an older base must match every supplied child, without advancing timestamps.
+  if v_advanced and v_merge->>'status' = 'merged' then
+    for v_table,v_payload in select * from (values
+      ('expense_items',p_items), ('item_claims',p_claims),
+      ('item_shares',p_item_shares), ('bill_participants',p_participants)) as inputs(t,rows)
+    loop
+      execute format('select not exists (
+        select from jsonb_array_elements($1) incoming where not exists (
+          select from public.%I c where c.expense_id=$2 and c.id=incoming->>''id''
+            and to_jsonb(c) @> (incoming - ''created_at'' - ''updated_at'' - ''row_version'')
+        ))', v_table) into v_matches using v_payload, p_expense_id;
+      if not v_matches then
+        v_merge := jsonb_set(v_merge,'{status}','"superseded"');
+        insert into public.superseded_split_edits(id,group_id,expense_id,base_split_version,server_split_version,
+          superseded_by,rejected_expense,rejected_shares,created_at)
+        values (p_expense_id||':'||coalesce(p_base_split_version,0)::text||':'||p_actor,
+          p_expense->>'group_id',p_expense_id,coalesce(p_base_split_version,0),(v_merge->>'split_version')::bigint,
+          p_actor,p_expense::text,p_shares::text,p_now)
+        on conflict do nothing;
+        exit;
+      end if;
+    end loop;
+  end if;
+
+  if v_merge->>'status' = 'superseded' then
+    -- Give the loser a consistent replacement set, including the server's tombstones.
+    -- Ordinary edited expenses and stale clients ignore the extra response member.
+    return jsonb_build_object('expense',v_merge,'link',null,'canonical',jsonb_build_object(
+      'items',coalesce((select jsonb_agg(i) from public.expense_items i where i.expense_id=p_expense_id),'[]'::jsonb),
+      'claims',coalesce((select jsonb_agg(c) from public.item_claims c where c.expense_id=p_expense_id),'[]'::jsonb),
+      'portions',coalesce((select jsonb_agg(s) from public.item_shares s where s.expense_id=p_expense_id),'[]'::jsonb),
+      'participants',coalesce((select jsonb_agg(b) from public.bill_participants b where b.expense_id=p_expense_id),'[]'::jsonb)));
+  end if;
+  if not coalesce(v_advanced,false) and coalesce(v_merge->>'status','') <> 'deleted' then
+    if exists (select from jsonb_array_elements(coalesce(p_items,'[]') || coalesce(p_claims,'[]')
+          || coalesce(p_item_shares,'[]') || coalesce(p_participants,'[]')) r
+        where r->>'expense_id' is distinct from p_expense_id) then
+      raise exception 'save_bill: inconsistent child expense' using errcode='22023';
+    end if;
+    perform public._save_bill_upsert('expense_items', p_items);
+    perform public._save_bill_upsert('item_claims', p_claims);
+    perform public._save_bill_upsert('item_shares', p_item_shares);
+    perform public._save_bill_upsert('bill_participants', p_participants);
+
+  end if;
 
   if p_mint_link then
     v_status := public.web_bill_link_status(p_expense_id, p_actor);
@@ -2837,6 +2900,63 @@ end;
 $$;
 revoke all on function public.apply_web_bill_edit(text, text, text, text, text, integer, bigint, text, bigint)
   from public, anon, authenticated;
+
+-- The request key follows the bill across regrouping. No client can read this journal.
+create table if not exists private.bill_add_requests (
+  expense_id text not null,
+  actor_id text not null,
+  request_id uuid not null,
+  payload jsonb not null,
+  result jsonb not null,
+  primary key (expense_id, actor_id, request_id)
+);
+alter table private.bill_add_requests enable row level security;
+revoke all on private.bill_add_requests from public, anon, authenticated;
+
+-- Only web-claim can authenticate a browser session. Add the attributed line and all of the
+-- guest's units together, or roll back the price, claim, journal and history together.
+create or replace function public.add_web_dish_once(
+  p_expense_id text, p_group_id text, p_actor text, p_request_id uuid,
+  p_label text, p_quantity integer, p_unit_price_subunits bigint, p_now bigint
+) returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_payload jsonb := jsonb_build_array(p_label, p_quantity, p_unit_price_subunits);
+  v_last private.bill_add_requests%rowtype;
+  v_result jsonb;
+  v_item text;
+begin
+  perform 1 from public.expenses where id = p_expense_id and group_id = p_group_id
+    and split_mode = 'ITEMIZED' and deleted_at is null for update;
+  if not found or not exists (select 1 from public.bill_participants
+    where expense_id = p_expense_id and user_id = p_actor and deleted_at is null) then
+    raise exception 'Not on this bill' using errcode = '22023';
+  end if;
+  select * into v_last from private.bill_add_requests
+    where expense_id = p_expense_id and actor_id = p_actor and request_id = p_request_id;
+  if found then
+    if v_last.payload is distinct from v_payload then
+      raise exception 'Changed dish request' using errcode = '22023';
+    end if;
+    return v_last.result;
+  end if;
+  if p_request_id is null or nullif(btrim(p_label), '') is null or coalesce(p_quantity, 0) <= 0
+      or coalesce(p_unit_price_subunits, -1) < 0
+      or (select count(*) from public.expense_items where expense_id = p_expense_id and deleted_at is null) >= 200 then
+    raise exception 'Invalid dish or item limit reached' using errcode = '22023';
+  end if;
+  v_result := public.apply_web_bill_edit(p_expense_id, p_group_id, 'ADD', null,
+    p_label, p_quantity, p_unit_price_subunits, p_actor, p_now);
+  v_item := v_result->>'item_id';
+  insert into public.item_claims(id, item_id, expense_id, group_id, user_id, quantity, created_at, updated_at)
+    values (v_item || '__' || p_actor, v_item, p_expense_id, p_group_id, p_actor, p_quantity, p_now, p_now);
+  insert into private.bill_add_requests(expense_id, actor_id, request_id, payload, result)
+    values (p_expense_id, p_actor, p_request_id, v_payload, v_result);
+  return v_result;
+end;
+$$;
+revoke all on function public.add_web_dish_once(text, text, text, uuid, text, integer, bigint, bigint)
+  from public, anon, authenticated;
+grant execute on function public.add_web_dish_once(text, text, text, uuid, text, integer, bigint, bigint) to service_role;
 
 -- A guest's per-serving assignment for one line, the web twin of the app's `BillRepository.setServings`
 -- (decided 2026-12-10: the web claim screen copies the app's "Assign each serving" sheet, and a guest
@@ -3848,6 +3968,25 @@ as $$
 declare
   v_uid text := (select auth.uid())::text;
 begin
+  -- A void is final. An old full-row upsert must never resurrect a corrected payment,
+  -- even from one of its parties or with a timestamp ahead of the server clock.
+  if tg_op='UPDATE' and old.deleted_at is not null and new.deleted_at is null then
+    return old;
+  end if;
+  -- Which rows make up one payment is fixed when they are written; no later upsert can regroup them.
+  if tg_op='UPDATE' then
+    new.link_id := old.link_id;
+  end if;
+  if tg_op='INSERT' and new.deleted_at is null then
+    perform pg_advisory_xact_lock(hashtextextended(coalesce(new.original_settlement_id,new.id), 73));
+    -- A legacy client may upload a replacement before the root in the same batch.
+    if new.original_settlement_id is null and exists (
+        select from public.settlements s where s.original_settlement_id=new.id and s.group_id=new.group_id
+          and s.deleted_at is null) then
+      new.deleted_at := (extract(epoch from clock_timestamp())*1000)::bigint;
+      new.updated_at := greatest(new.updated_at+1,new.deleted_at);
+    end if;
+  end if;
   -- Making a group from one-time bills (or undoing it) re-points a payment's people when it folds two
   -- hand-typed names; it never changes an amount, and its own checks stand in for this one.
   if v_uid is null or current_setting('evenly.regroup', true) = '1' then
@@ -4041,6 +4180,33 @@ begin
   if v_old.from_user_id <> p_actor then
     return jsonb_build_object('ok', false, 'reason', 'NOT_YOURS', 'ceiling', 0);
   end if;
+  -- One row of a netted payment has no amount of its own to correct: the other rows cancelled against it.
+  -- It can only be taken back whole.
+  if v_old.link_id is not null then
+    if p_new_amount is distinct from 0 then
+      return jsonb_build_object('ok', false, 'reason', 'LINKED', 'ceiling', 0);
+    end if;
+    perform 1 from public.settlements
+     where link_id = v_old.link_id and deleted_at is null
+       and ((from_user_id, to_user_id) = (v_old.from_user_id, v_old.to_user_id)
+         or (from_user_id, to_user_id) = (v_old.to_user_id, v_old.from_user_id))
+     order by id for update;
+    with gone as (
+      update public.settlements
+         set deleted_at = p_now, updated_at = greatest(updated_at + 1, p_now), row_version = row_version + 1
+       where link_id = v_old.link_id and deleted_at is null
+         and ((from_user_id, to_user_id) = (v_old.from_user_id, v_old.to_user_id)
+           or (from_user_id, to_user_id) = (v_old.to_user_id, v_old.from_user_id))
+      returning id, group_id, from_user_id, payment_amount_subunits
+    )
+    insert into public.expense_history (id, expense_id, group_id, actor_user_id, type, detail, created_at)
+    select gen_random_uuid()::text, b.expense_id, g.group_id, p_actor, 'SETTLEMENT_REMOVED',
+           'removed:' || g.payment_amount_subunits || ':' || g.from_user_id, p_now
+      from gone g cross join lateral (
+        select distinct sh.expense_id from public.settlement_allocations sa join public.shares sh on sh.id = sa.share_id
+         where sa.settlement_id = g.id) b;
+    return jsonb_build_object('ok', true, 'settlement_id', null);
+  end if;
   select sh.id into v_share_id from public.shares sh
    where sh.expense_id = p_expense_id and sh.user_id = v_old.from_user_id and sh.deleted_at is null;
   select coalesce(sum(sa.applied_amount_subunits) filter (where sa.share_id = v_share_id), 0),
@@ -4110,7 +4276,8 @@ returns text language sql immutable set search_path = public as $$
   select case
     when upper(p_currency) in ('JPY','KRW','VND','CLP','ISK','UGX','PYG','RWF','XAF','XOF') then
       coalesce(case upper(p_currency) when 'JPY' then '¥' when 'KRW' then '₩' end, upper(p_currency) || ' ')
-        || to_char(p_subunits, 'FM999,999,999,990')
+        || to_char(p_subunits / 100.0,
+             case when p_subunits % 100 = 0 then 'FM999,999,999,990' else 'FM999,999,999,990.00' end)
     else
       coalesce(case upper(p_currency)
                  when 'USD' then '$' when 'EUR' then '€' when 'GBP' then '£' when 'INR' then '₹'
@@ -4178,7 +4345,8 @@ create trigger expenses_push_notify after insert on public.expenses
 
 -- A payment concerns its two parties, not the group: each party who did not record it gets one push,
 -- worded from their side. Edit replacements (original_settlement_id set) are skipped; the parties
--- already heard about that payment once.
+-- already heard about that payment once. A netted payment is several rows sharing `link_id`: the first
+-- one in sends the push, without an amount, because no single row holds what was actually paid.
 create or replace function public.notify_settlement_inserted()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare
@@ -4190,6 +4358,13 @@ begin
   if new.deleted_at is not null or new.original_settlement_id is not null then
     return new;
   end if;
+  if new.link_id is not null then
+    -- Rows of one payment can arrive in separate requests; only one may see itself as the first.
+    perform pg_advisory_xact_lock(hashtextextended('payment-link:' || new.link_id, 0));
+    if exists (select 1 from settlements s where s.link_id = new.link_id and s.id <> new.id) then
+      return new;
+    end if;
+  end if;
   select name into v_group from groups where id = new.group_id and deleted_at is null;
   if v_group is null then
     return new;
@@ -4198,6 +4373,18 @@ begin
   select coalesce(nullif(display_name, ''), 'Someone') into v_to   from users where id = new.to_user_id;
   v_amt := push_money(new.payment_amount_subunits, new.payment_currency);
 
+  if new.link_id is not null then
+    perform push_dispatch(jsonb_build_object(
+      'groupId',     new.group_id,
+      'title',       (case when new.created_by = new.to_user_id then v_to else v_from end) || ' recorded a payment with you',
+      'body',        'In ' || v_group,
+      'onlyUserIds', (select jsonb_agg(u) from unnest(array[new.from_user_id, new.to_user_id]) u
+                       where u is distinct from new.created_by),
+      'pref',        'payments',
+      'data',        jsonb_build_object('route', 'group', 'groupId', new.group_id, 'settlementId', new.id)
+    ));
+    return new;
+  end if;
   if new.to_user_id is distinct from new.created_by then
     perform push_dispatch(jsonb_build_object(
       'groupId',     new.group_id,
@@ -4270,6 +4457,9 @@ begin
                || ' payment';
   else
     return new;
+  end if;
+  if v_st.link_id is not null then
+    v_title := v_by || ' added a screenshot of a payment with you';
   end if;
   perform push_dispatch(jsonb_build_object(
     'groupId',     new.group_id,
@@ -4406,7 +4596,9 @@ revoke all on function public._web_even_split(bigint, text[]) from public, anon,
 -- ("Pay Mary back for Groceries"), like the app's per-expense settle sheet. A refusal is a result.
 -- [p_actor] is who recorded it: the payer ("I paid Joe") or, for "Bob paid me $20", the person paid. It
 -- is `created_by`, which is how `notify_settlement_inserted` knows to tell the OTHER side. Null = p_from.
+-- [p_link_id] marks it as one row of a netted payment (`record_web_net_payment_once`).
 drop function if exists public.record_web_group_payment(text, text, text, text, bigint, text, bigint, text);
+drop function if exists public.record_web_group_payment(text, text, text, text, bigint, text, bigint, text, text);
 create or replace function public.record_web_group_payment(
   p_group_id text,
   p_from text,
@@ -4416,7 +4608,8 @@ create or replace function public.record_web_group_payment(
   p_payment_app text,
   p_now bigint,
   p_expense_id text default null,
-  p_actor text default null
+  p_actor text default null,
+  p_link_id text default null
 ) returns jsonb
 language plpgsql
 security definer
@@ -4459,8 +4652,8 @@ begin
   end if;
 
   insert into public.settlements (id, group_id, from_user_id, to_user_id, payment_currency,
-    payment_amount_subunits, payment_app, deep_link_attempted, settled_at, created_by, created_at, updated_at)
-  values (v_id, p_group_id, p_from, p_to, p_currency, p_amount, p_payment_app, false, p_now, v_actor, p_now, p_now);
+    payment_amount_subunits, payment_app, deep_link_attempted, settled_at, created_by, created_at, updated_at, link_id)
+  values (v_id, p_group_id, p_from, p_to, p_currency, p_amount, p_payment_app, false, p_now, v_actor, p_now, p_now, p_link_id);
 
   v_left := p_amount;
   for r in select * from _web_pay_out order by ord loop
@@ -4476,7 +4669,7 @@ begin
   return jsonb_build_object('ok', true, 'settlement_id', v_id);
 end;
 $$;
-revoke all on function public.record_web_group_payment(text, text, text, text, bigint, text, bigint, text, text) from public, anon, authenticated;
+revoke all on function public.record_web_group_payment(text, text, text, text, bigint, text, bigint, text, text, text) from public, anon, authenticated;
 
 -- Record the result in the same transaction as the ledger write. Keep it after a payment is
 -- edited or voided so retrying a lost response cannot recreate the original payment.
@@ -4534,6 +4727,95 @@ $$;
 revoke all on function public.record_web_group_payment_once(text, text, text, text, bigint, text, bigint, text, text, uuid)
   from public, anon, authenticated;
 grant execute on function public.record_web_group_payment_once(text, text, text, text, bigint, text, bigint, text, text, uuid)
+  to service_role;
+
+-- "I paid Joe $32" when Joe also owed $10: the web twin of the app's `NetPayment`, within one group. What
+-- [p_to] owes [p_from] cancels in full, then the cash comes off what [p_from] owes, oldest bill first. Two
+-- rows sharing a link, or one plain payment when nothing cancels. [p_amount] is the cash, and can never be
+-- more than the difference. Same replay rule as `record_web_group_payment_once`.
+create or replace function public.record_web_net_payment_once(
+  p_group_id text, p_from text, p_to text, p_currency text, p_amount bigint,
+  p_payment_app text, p_now bigint, p_actor text, p_request_id uuid
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  -- 'net' keeps a net attempt from replaying a one-bill attempt that reused its request id.
+  v_payload jsonb := jsonb_build_array('net', p_from, p_to, p_currency, p_amount, p_payment_app);
+  v_previous_payload jsonb;
+  v_result jsonb;
+  v_back jsonb;
+  v_owed bigint;
+  v_cancel bigint;
+  v_link text;
+begin
+  if p_request_id is null or p_actor is null or (p_actor <> p_from and p_actor <> p_to) or p_from = p_to
+     or not public._web_active_member(p_group_id, p_from) or not public._web_active_member(p_group_id, p_to) then
+    return jsonb_build_object('ok', false, 'reason', 'NOT_OWED', 'ceiling', 0);
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(
+    'web-payment-request:' || p_group_id || ':' || p_actor || ':' || p_request_id::text, 0));
+  select payload, result into v_previous_payload, v_result
+    from public.web_group_payment_requests
+    where group_id = p_group_id and actor_id = p_actor and request_id = p_request_id;
+  if found then
+    if v_previous_payload is distinct from v_payload then
+      return jsonb_build_object('ok', false, 'reason', 'INVALID',
+        'detail', 'This payment attempt already recorded a different amount or recipient');
+    end if;
+    return v_result;
+  end if;
+
+  -- Both directions, in an order that does not depend on who is paying, so two people settling with each
+  -- other at once wait instead of deadlocking.
+  perform pg_advisory_xact_lock(hashtextextended(
+    'web-pay:' || p_group_id || ':' || least(p_from, p_to) || ':' || greatest(p_from, p_to), 0));
+  perform pg_advisory_xact_lock(hashtextextended(
+    'web-pay:' || p_group_id || ':' || greatest(p_from, p_to) || ':' || least(p_from, p_to), 0));
+  perform 1 from public.expenses e
+    where e.group_id = p_group_id and e.deleted_at is null and e.payer_user_id in (p_from, p_to)
+      and e.currency = p_currency
+    order by e.id for update;
+
+  select coalesce(sum(r.remaining) filter (where r.debtor = p_from), 0),
+         coalesce(sum(r.remaining) filter (where r.debtor = p_to), 0)
+    into v_owed, v_cancel
+    from (
+      select s.user_id as debtor, greatest(public._share_remaining(s.id), 0) as remaining
+        from public.shares s join public.expenses e on e.id = s.expense_id
+       where e.group_id = p_group_id and e.deleted_at is null and s.deleted_at is null and e.currency = p_currency
+         and ((s.user_id = p_from and e.payer_user_id = p_to) or (s.user_id = p_to and e.payer_user_id = p_from))
+    ) r;
+  if p_amount is null or p_amount <= 0 or p_amount > v_owed - v_cancel then
+    return jsonb_build_object('ok', false, 'reason', 'ABOVE_CEILING', 'ceiling', greatest(v_owed - v_cancel, 0));
+  end if;
+
+  if v_cancel > 0 then
+    v_link := gen_random_uuid()::text;
+  end if;
+  v_result := public.record_web_group_payment(
+    p_group_id, p_from, p_to, p_currency, p_amount + v_cancel, p_payment_app, p_now, null, p_actor, v_link);
+  if not (v_result->>'ok')::boolean then
+    raise exception 'record_web_net_payment_once: refused after its own check (%)', v_result;
+  end if;
+  if v_cancel > 0 then
+    v_back := public.record_web_group_payment(
+      p_group_id, p_to, p_from, p_currency, v_cancel, null, p_now, null, p_actor, v_link);
+    if not (v_back->>'ok')::boolean then
+      raise exception 'record_web_net_payment_once: cancel-out refused (%)', v_back;
+    end if;
+  end if;
+  insert into public.web_group_payment_requests (group_id, actor_id, request_id, payload, result)
+  values (p_group_id, p_actor, p_request_id, v_payload, v_result);
+  return v_result;
+end;
+$$;
+revoke all on function public.record_web_net_payment_once(text, text, text, text, bigint, text, bigint, text, uuid)
+  from public, anon, authenticated;
+grant execute on function public.record_web_net_payment_once(text, text, text, text, bigint, text, bigint, text, uuid)
   to service_role;
 
 -- A guest adding someone else's name while creating an expense ("Bob was there too"). The §2.4 rule from
@@ -5182,7 +5464,7 @@ revoke all on function public.undo_web_expense_edit(text, text, text, bigint) fr
 -- Everything the web group page shows, in one read (the browser has no Supabase client, and an `in (...)`
 -- over hundreds of expense ids does not fit in a PostgREST query string). `remaining` is derived exactly
 -- as the client does it (`derivedRemainingForShare`): owed minus live allocations, and 0 for the payer's
--- own share. Newest 500 expenses; the page is a phone screen, not an export.
+-- own share. Include the same complete ledger as the oldest-first payment allocator.
 create or replace function public.web_group_snapshot(p_group_id text, p_user_id text)
 returns jsonb
 language sql
@@ -5193,7 +5475,7 @@ as $$
   with ex as (
     select * from public.expenses
      where group_id = p_group_id and deleted_at is null and status = 'ACTIVE'
-     order by expense_date desc, created_at desc limit 500
+     order by expense_date desc, created_at desc, id
   ), alloc as (
     select sa.share_id, sum(sa.applied_amount_subunits) as paid
       from public.settlement_allocations sa join public.settlements st on st.id = sa.settlement_id
@@ -5240,7 +5522,7 @@ as $$
       select jsonb_agg(jsonb_build_object('id', st.id, 'fromUserId', st.from_user_id, 'toUserId', st.to_user_id,
                'amountSubunits', st.payment_amount_subunits, 'currency', st.payment_currency, 'settledAt', st.settled_at,
                'paymentApp', st.payment_app, 'createdBy', st.created_by,
-               'chainId', coalesce(st.original_settlement_id, st.id),
+               'chainId', coalesce(st.original_settlement_id, st.id), 'linkId', st.link_id,
                -- What this payment put on each bill, for a bill's per-person payment history.
                'applied', coalesce((
                  select jsonb_agg(jsonb_build_object('expenseId', sh.expense_id, 'subunits', sa.applied_amount_subunits))
@@ -5253,7 +5535,7 @@ as $$
                   order by pp.created_at desc limit 1))
                order by st.settled_at desc)
         from (select * from public.settlements where group_id = p_group_id and deleted_at is null
-               order by settled_at desc limit 300) st), '[]'::jsonb),
+               order by settled_at desc, id) st), '[]'::jsonb),
     'edits', coalesce((
       select jsonb_agg(jsonb_build_object('id', w.id, 'expenseId', w.expense_id, 'actorUserId', w.actor_user_id,
                'before', w.before, 'after', w.after, 'createdAt', w.created_at, 'undone', w.undone_at is not null)
@@ -6589,3 +6871,471 @@ end;
 $$;
 revoke all on function public.decline_identity_offer(text, bigint) from public, anon;
 grant execute on function public.decline_identity_offer(text, bigint) to authenticated;
+
+-- Itemized ledger derivation (2026-12-13)
+-- Under PostgREST the child triggers run as the writer. Only the pure allocator
+-- needs a definer bridge, since the existing web helper is service-only. It reads no tables.
+grant usage on schema private to service_role;
+create or replace function private.split_units(total bigint, people text[])
+returns table(user_id text, owed bigint) language sql immutable security definer set search_path=pg_catalog as $$
+  select * from public._web_even_split(total,people)
+$$;
+revoke all on function private.split_units(bigint,text[]) from public, anon;
+grant execute on function private.split_units(bigint,text[]) to authenticated, service_role;
+
+-- Mirrors BillSplit.kt. Numeric intermediates prevent bigint multiplication overflow.
+-- NULL is the unclaimed weight, ordered before all real IDs on tied remainders.
+create or replace function private.itemized_split(p_id text)
+returns jsonb language sql stable set search_path = pg_catalog, public as $$
+with
+bill as (select * from public.expenses where id=p_id and split_mode='ITEMIZED'),
+items as (
+  select i.id, greatest(i.line_total_subunits,0) as price, i.quantity as qty
+  from public.expense_items i join bill b on b.id=i.expense_id and b.group_id=i.group_id
+  where i.deleted_at is null
+),
+slices as (
+  select s.item_id, s.portion_id, array_agg(distinct s.user_id) as people,
+         max(s.quantity) as units, min(s.quantity) <> max(s.quantity) as inconsistent
+  from public.item_shares s join bill b on b.id=s.expense_id and b.group_id=s.group_id
+  where s.deleted_at is null group by s.item_id, s.portion_id
+),
+portions as (
+  select * from slices x where x.portion_id is not null or not exists
+    (select from slices y where y.item_id=x.item_id and y.portion_id is not null)
+),
+solo as (
+  select c.item_id, c.user_id as key, c.quantity::bigint as units, array[c.user_id] as people
+  from public.item_claims c join bill b on b.id=c.expense_id and b.group_id=c.group_id
+  join items i on i.id=c.item_id
+  where c.deleted_at is null and c.quantity>0 and not
+    (i.qty=1 and exists (select from portions p where p.item_id=i.id and p.portion_id is null))
+),
+pieces as (
+  select item_id, 0 as kind, key, units, people, false as inconsistent from solo
+  union all
+  select p.item_id, 1, p.portion_id,
+    case when p.portion_id is not null then greatest(p.units,0)
+      else greatest(i.qty-coalesce((select sum(s.units) from solo s where s.item_id=i.id),0),0) end,
+    p.people, p.portion_id is not null and p.inconsistent
+  from portions p join items i on i.id=p.item_id
+),
+ordered as (
+  select i.*, p.*,
+    coalesce(sum(units) over (partition by i.id order by kind,key collate "C"
+      rows between unbounded preceding and 1 preceding),0) as consumed,
+    sum(units) over (partition by i.id) as assigned
+  from items i join pieces p on p.item_id=i.id
+),
+-- Each of the first price % qty units gets one extra penny. Count those units in
+-- this interval, avoiding both per-unit rounding and a row per serving.
+pools as (
+  select people, case when assigned>qty then
+      units * case when qty<=0 then price else div(price::numeric + qty/2,qty) end
+    else units * div(price::numeric,qty) + least(units,greatest(price%qty-consumed,0)) end as pool
+  from ordered where units>0
+),
+food as (
+  select u.user_id as uid, sum(u.owed) as subtotal
+  from pools p cross join lateral private.split_units(p.pool::bigint,p.people) u group by u.user_id
+),
+stats as (
+  select coalesce(sum(price),0) as total,
+    coalesce(bool_and(qty=coalesce(assigned,0) and (qty>0 or price=0)),false) as complete,
+    coalesce(bool_or(coalesce(assigned,0)>qty or inconsistent or (qty<=0 and price>0)),false) as invalid
+  from items i left join (select item_id,sum(units) assigned,bool_or(inconsistent) inconsistent
+    from pieces group by item_id) p on p.item_id=i.id
+),
+roster as (
+  select distinct bp.user_id as uid from public.bill_participants bp
+  join bill b on b.id=bp.expense_id and b.group_id=bp.group_id where bp.deleted_at is null
+),
+weights as (
+  select uid, case when total=0 then 1 else subtotal end as w from food cross join stats
+  union all
+  select null, greatest(total-(select coalesce(sum(subtotal),0) from food),0) from stats where total>0
+),
+extras as (
+  select name,amount,uid,w,sum(w) over (partition by name) as denominator
+  from bill b cross join stats cross join weights
+  cross join lateral (values ('charges',b.tax_subunits::numeric+b.gratuity_subunits+b.other_charges_subunits),
+    ('discount',greatest(0,least(total,b.discount_subunits))),
+    ('tip',case when b.tip_split_mode='PROPORTIONAL' then b.tip_subunits else 0 end)) a(name,amount)
+  where amount<>0
+),
+ranked as (
+  select *,div(amount*w,denominator) as base,
+    row_number() over (partition by name order by mod(amount*w,denominator) desc, uid collate "C" nulls first) as rank
+  from extras where denominator>0
+),
+parts as (
+  select uid, (case when name='discount' then -1 else 1 end) *
+    (base + case when rank<=amount-sum(base) over (partition by name) then 1 else 0 end) as amount
+  from ranked
+  union all
+  select u.user_id, u.owed from bill b cross join stats
+  cross join lateral private.split_units(b.tip_subunits,coalesce(
+    (select array_agg(uid) from roster),(select array_agg(uid) from food))) u
+  where b.tip_split_mode='EVEN' and b.tip_subunits<>0 and exists(select from food)
+    and (exists (select from food where uid=u.user_id) or (complete and u.owed<>0))
+),
+owed as (
+  select uid,sum(amount)::bigint as amount from
+    (select uid,subtotal as amount from food union all select uid,amount from parts) t
+    where uid is not null group by uid
+)
+select jsonb_build_object('owed',coalesce((select jsonb_object_agg(uid,amount) from owed),'{}'::jsonb),
+  'invalid',invalid,'subtotal',total) from stats
+$$;
+revoke all on function private.itemized_split(text) from public, anon;
+grant execute on function private.itemized_split(text) to authenticated, service_role;
+
+-- Serialize with the payment allocator. Run as the writer so a client never gains
+-- access to a bill it cannot see. Reuse a moved or previously paid ID on reactivation.
+create or replace function private.refresh_itemized_shares(p_id text)
+returns void language plpgsql set search_path = pg_catalog, public as $$
+declare
+  b public.expenses%rowtype;
+  calc jsonb;
+  amounts jsonb;
+  stamp bigint := (extract(epoch from clock_timestamp())*1000)::bigint;
+begin
+  select * into b from public.expenses where id=p_id and split_mode='ITEMIZED' and deleted_at is null for update;
+  if not found then return; end if;
+  calc := private.itemized_split(p_id);
+  amounts := calc->'owed';
+  -- During an older phone's multi-request edit the header can arrive before the lines.
+  -- Withhold payment ceilings until the inputs agree. Keep every ID and allocation.
+  if (calc->>'invalid')::boolean or (calc->>'subtotal')::numeric + b.tax_subunits + b.gratuity_subunits
+      + b.other_charges_subunits + b.tip_subunits - b.discount_subunits <> b.amount_subunits then
+    amounts := '{}'::jsonb;
+  end if;
+  update public.shares sh set deleted_at=stamp, updated_at=stamp, row_version=sh.row_version+1
+    where sh.expense_id=p_id and sh.deleted_at is null and not (amounts ? sh.user_id);
+  insert into public.shares as sh(id,expense_id,user_id,share_owed_subunits,created_at,updated_at)
+    select coalesce(prior.id,p_id||'__'||x.key),p_id,x.key,x.value::bigint,stamp,stamp
+    from jsonb_each_text(amounts) x
+    left join lateral (
+      select s.id from public.shares s where s.expense_id=p_id and s.user_id=x.key
+      order by (s.deleted_at is null) desc, exists(
+        select from public.settlement_allocations a where a.share_id=s.id) desc,
+        s.updated_at desc, s.id limit 1
+    ) prior on true
+  on conflict (id) do update set share_owed_subunits=excluded.share_owed_subunits,
+    deleted_at=null, updated_at=stamp, row_version=sh.row_version+1
+    where sh.expense_id=excluded.expense_id and sh.user_id=excluded.user_id
+      and (sh.deleted_at is not null or sh.share_owed_subunits<>excluded.share_owed_subunits);
+end;
+$$;
+revoke all on function private.refresh_itemized_shares(text) from public, anon;
+grant execute on function private.refresh_itemized_shares(text) to authenticated, service_role;
+
+-- Transition tables cover direct mobile upserts, save_bill, join, web edits and undo.
+-- One pass per affected bill per statement. Regroup changes IDs together and preserves
+-- already-computed shares, so never derive from an intermediate regroup state.
+create or replace function private.refresh_changed_bills()
+returns trigger language plpgsql set search_path = pg_catalog, public as $$
+declare target text;
+begin
+  if current_setting('evenly.regroup', true) = '1' then return null; end if;
+  for target in select distinct expense_id from changed order by expense_id loop
+    perform private.refresh_itemized_shares(target);
+  end loop;
+  return null;
+end;
+$$;
+revoke all on function private.refresh_changed_bills() from public, anon, authenticated;
+
+do $$
+declare t text; op text;
+begin
+  foreach t in array array['expense_items','item_claims','item_shares','bill_participants'] loop
+    foreach op in array array['insert','update'] loop
+      execute format('drop trigger if exists refresh_bill_%s on public.%I',op,t);
+      execute format('create trigger refresh_bill_%s after %s on public.%I referencing new table as changed
+        for each statement execute function private.refresh_changed_bills()',op,op,t);
+    end loop;
+  end loop;
+end $$;
+
+create or replace function private.refresh_bill_extras()
+returns trigger language plpgsql set search_path = pg_catalog, public as $$
+begin
+  if new.split_mode='ITEMIZED' and current_setting('evenly.regroup', true) is distinct from '1' then
+    perform private.refresh_itemized_shares(new.id);
+  end if;
+  return null;
+end;
+$$;
+revoke all on function private.refresh_bill_extras() from public, anon, authenticated;
+drop trigger if exists refresh_bill_extras on public.expenses;
+create trigger refresh_bill_extras after update of amount_subunits, tax_subunits, tip_subunits,
+  tip_split_mode, gratuity_subunits, discount_subunits, other_charges_subunits, split_mode
+  on public.expenses for each row
+  when ((old.amount_subunits,old.tax_subunits,old.tip_subunits,old.tip_split_mode,old.gratuity_subunits,
+      old.discount_subunits,old.other_charges_subunits,old.split_mode) is distinct from
+    (new.amount_subunits,new.tax_subunits,new.tip_subunits,new.tip_split_mode,new.gratuity_subunits,
+      new.discount_subunits,new.other_charges_subunits,new.split_mode))
+  execute function private.refresh_bill_extras();
+
+-- One snapshot for the ceiling and its evidence. No share returns SQL NULL.
+create or replace function public.web_bill_payments(p_expense_id text,p_user_id text)
+returns jsonb language sql stable set search_path = pg_catalog, public as $$
+  select jsonb_build_object(
+    'owedSubunits', s.share_owed_subunits,
+    'remainingSubunits', greatest(s.share_owed_subunits-coalesce(sum(a.applied_amount_subunits)
+      filter (where st.id is not null),0),0),
+    'payments', coalesce(jsonb_agg(jsonb_build_object(
+      'id', st.id, 'amountSubunits', st.payment_amount_subunits,
+      'hereSubunits', a.applied_amount_subunits, 'app', st.payment_app, 'settledAt', st.settled_at,
+      'linked', st.link_id is not null
+    ) order by st.settled_at desc, st.id) filter (where st.from_user_id=p_user_id),'[]'::jsonb)
+  )
+  from public.shares s
+  left join public.settlement_allocations a on a.share_id=s.id
+  left join public.settlements st on st.id=a.settlement_id and st.deleted_at is null
+  where s.expense_id=p_expense_id and s.user_id=p_user_id and s.deleted_at is null
+  group by s.id
+$$;
+revoke all on function public.web_bill_payments(text,text) from public, anon, authenticated;
+grant execute on function public.web_bill_payments(text,text) to service_role;
+
+-- The recipient and denomination of an ordinary payment are part of its meaning.
+-- A claimed name is the same person. Itemized bills explicitly support payer changes.
+create or replace function private.paid_split_change(b public.expenses, currency_code text, payer text, mode text)
+returns boolean language sql stable set search_path=pg_catalog,public as $$
+  select (b.currency is distinct from currency_code or (
+    b.payer_user_id is distinct from payer and (b.split_mode <> 'ITEMIZED' or mode <> 'ITEMIZED')
+    and not exists (select from public.members m where m.group_id=b.group_id
+      and m.user_id=b.payer_user_id and m.placeholder_claimed_by=payer
+      and m.placeholder_claim_completed_at is not null)))
+    and exists (
+      select from public.shares s join public.settlement_allocations a on a.share_id=s.id
+        join public.settlements st on st.id=a.settlement_id
+        where s.expense_id=b.id and st.deleted_at is null)
+$$;
+revoke all on function private.paid_split_change(public.expenses,text,text,text) from public,anon;
+grant execute on function private.paid_split_change(public.expenses,text,text,text) to authenticated,service_role;
+
+create or replace function private.guard_paid_split()
+returns trigger language plpgsql set search_path=pg_catalog,public as $$
+begin
+  if current_setting('evenly.regroup',true) is distinct from '1'
+    and private.paid_split_change(old,new.currency,new.payer_user_id,new.split_mode) then
+    raise exception 'Resolve existing payments before changing payer or currency' using errcode='23514';
+  end if;
+  return new;
+end $$;
+revoke all on function private.guard_paid_split() from public,anon,authenticated;
+drop trigger if exists guard_paid_split on public.expenses;
+create trigger guard_paid_split before update of payer_user_id,currency on public.expenses
+  for each row when (old.currency is distinct from new.currency or old.payer_user_id is distinct from new.payer_user_id)
+  execute function private.guard_paid_split();
+
+-- An AFTER trigger sees real inserts, not the insert half of an unchanged UPSERT.
+-- Invoker privileges keep the same RLS scope as mobile. The web procedures serialize
+-- their own allocations and regroup rewrites the ledger under a different role.
+create or replace function private.check_mobile_allocation()
+returns trigger language plpgsql set search_path=pg_catalog,public as $$
+declare
+  st public.settlements%rowtype;
+  b public.expenses%rowtype;
+  sh public.shares%rowtype;
+  actor text := auth.uid()::text;
+  applied numeric;
+begin
+  if current_user <> 'authenticated' then return null; end if;
+  if tg_op='UPDATE' and (new.group_id,new.share_id,new.settlement_id,new.applied_currency,new.applied_amount_subunits)
+    is not distinct from (old.group_id,old.share_id,old.settlement_id,old.applied_currency,old.applied_amount_subunits)
+    then return null; end if;
+  select * into st from public.settlements where id=new.settlement_id and group_id=new.group_id for update;
+  if not found or actor is null or actor not in (st.from_user_id,st.to_user_id) then
+    raise exception 'Only the parties can allocate this payment' using errcode='42501';
+  end if;
+  if tg_op='UPDATE' and (new.settlement_id,new.applied_currency,new.applied_amount_subunits)
+    is distinct from (old.settlement_id,old.applied_currency,old.applied_amount_subunits) then
+    raise exception 'Void and replace the payment to change amounts' using errcode='23514';
+  end if;
+  if new.applied_amount_subunits<=0 or new.applied_currency<>st.payment_currency
+    or (select sum(applied_amount_subunits) from public.settlement_allocations where settlement_id=st.id)
+      > st.payment_amount_subunits then
+    raise exception 'Invalid payment allocation' using errcode='23514';
+  end if;
+  -- Preserve voided history, including a payment created and corrected offline.
+  if st.deleted_at is not null then return null; end if;
+  select * into b from public.expenses where group_id=st.group_id and deleted_at is null
+    and id=(select expense_id from public.shares where id=new.share_id) for update;
+  select * into sh from public.shares where expense_id=b.id and id=new.share_id and deleted_at is null for update;
+  if not found or b.currency<>new.applied_currency or sh.user_id<>st.from_user_id
+     or st.from_user_id=st.to_user_id or b.payer_user_id is distinct from st.to_user_id then
+    raise exception 'Payment does not match share' using errcode='23514';
+  end if;
+  select sum(a.applied_amount_subunits) into applied from public.settlement_allocations a
+    join public.settlements s on s.id=a.settlement_id and s.deleted_at is null where a.share_id=sh.id;
+  if applied>sh.share_owed_subunits then
+    raise exception 'Payment exceeds remaining share' using errcode='23514';
+  end if;
+  return null;
+end $$;
+revoke all on function private.check_mobile_allocation() from public, anon, authenticated;
+drop trigger if exists check_mobile_allocation on public.settlement_allocations;
+create trigger check_mobile_allocation after insert or update on public.settlement_allocations
+  for each row execute function private.check_mobile_allocation();
+
+-- One payment and its complete allocation set, keyed by the existing Room IDs.
+-- A rejected replacement rolls back both the new header and the chain trigger's void.
+create or replace function public.save_payment(p_payment jsonb, p_allocations jsonb)
+returns void language plpgsql set search_path=pg_catalog,public as $$
+declare
+  h public.settlements%rowtype;
+  saved public.settlements%rowtype;
+  a public.settlement_allocations%rowtype;
+begin
+  h := jsonb_populate_record(null::public.settlements,
+    '{"row_version":1,"deep_link_attempted":false}'::jsonb || p_payment);
+  if auth.uid() is null or auth.uid()::text not in (h.from_user_id,h.to_user_id) then
+    raise exception 'Only payment parties may submit' using errcode='42501';
+  end if;
+  if h.payment_amount_subunits<=0 or jsonb_typeof(p_allocations) is distinct from 'array'
+    or (select sum((r->>'applied_amount_subunits')::bigint) from jsonb_array_elements(p_allocations) r)
+      is distinct from h.payment_amount_subunits then
+    raise exception 'Incomplete allocation set' using errcode='23514';
+  end if;
+  insert into public.settlements as st select h.*
+    on conflict (id) do update set
+      deleted_at=coalesce(st.deleted_at,excluded.deleted_at),updated_at=greatest(st.updated_at,excluded.updated_at),
+      row_version=greatest(st.row_version,excluded.row_version)
+    where (st.group_id,st.from_user_id,st.to_user_id,st.payment_amount_subunits,st.payment_currency,st.original_settlement_id)
+      is not distinct from (excluded.group_id,excluded.from_user_id,excluded.to_user_id,excluded.payment_amount_subunits,
+        excluded.payment_currency,excluded.original_settlement_id)
+    returning * into saved;
+  if not found then raise exception 'Conflicting payment identity' using errcode='23514'; end if;
+  for a in select * from jsonb_populate_recordset(null::public.settlement_allocations,p_allocations)
+    order by share_id loop
+    if a.settlement_id is distinct from h.id or a.group_id is distinct from h.group_id then
+      raise exception 'Allocation belongs to another payment' using errcode='23514';
+    end if;
+    a.row_version := coalesce(a.row_version,1);
+    insert into public.settlement_allocations as sa select a.*
+      on conflict (id) do update set row_version=sa.row_version
+      where (sa.settlement_id,sa.group_id,sa.share_id,sa.applied_amount_subunits,sa.applied_currency)
+        is not distinct from (excluded.settlement_id,excluded.group_id,excluded.share_id,
+          excluded.applied_amount_subunits,excluded.applied_currency);
+    if not found then raise exception 'Conflicting allocation identity' using errcode='23514'; end if;
+  end loop;
+end $$;
+revoke all on function public.save_payment(jsonb,jsonb) from public,anon;
+grant execute on function public.save_payment(jsonb,jsonb) to authenticated;
+
+-- One consistent export, including departed members and voided payment history.
+-- Only export_group can call this, with the caller ID from a verified session.
+create or replace function public.export_group_snapshot(p_group_id text,p_user_id text)
+returns jsonb language sql stable set search_path=pg_catalog,public as $$
+  with bills as (
+    select id,title,category_id,amount_subunits,currency,payer_user_id,expense_date from public.expenses
+      where group_id=p_group_id and deleted_at is null
+  )
+  select jsonb_build_object(
+    'group',jsonb_build_object('name',g.name,'base_currency',g.base_currency),
+    'members',coalesce((select jsonb_agg(jsonb_build_object('user_id',m.user_id,'display_name',u.display_name)
+        order by m.joined_at,m.id) from public.members m left join public.users u on u.id=m.user_id
+        where m.group_id=g.id),'[]'::jsonb),
+    'expenses',coalesce((select jsonb_agg(to_jsonb(b) order by b.expense_date,b.id) from bills b),'[]'::jsonb),
+    'shares',coalesce((select jsonb_agg(jsonb_build_object('expense_id',s.expense_id,'user_id',s.user_id,
+        'share_owed_subunits',s.share_owed_subunits)) from public.shares s join bills b on b.id=s.expense_id
+        where s.deleted_at is null),'[]'::jsonb),
+    'settlements',coalesce((select jsonb_agg(jsonb_build_object('from_user_id',st.from_user_id,
+        'to_user_id',st.to_user_id,'payment_amount_subunits',st.payment_amount_subunits,
+        'payment_currency',st.payment_currency,'settled_at',st.settled_at,'deleted_at',st.deleted_at)
+        order by st.settled_at,st.id) from public.settlements st where st.group_id=g.id),'[]'::jsonb)
+  ) from public.groups g where g.id=p_group_id and exists (
+    select from public.members m where m.group_id=g.id and m.user_id=p_user_id and m.status='ACTIVE')
+$$;
+revoke all on function public.export_group_snapshot(text,text) from public, anon, authenticated;
+grant execute on function public.export_group_snapshot(text,text) to service_role;
+
+-- Keep old callers compatible. New callers require this entry point and must
+-- never fall back to wrappers that can silently ignore p_more after rollback.
+create or replace function public.edit_web_expense_checked(p_write jsonb)
+returns jsonb language plpgsql set search_path=pg_catalog,public as $$
+declare
+  result jsonb;
+  fields jsonb := p_write->'p_more';
+  saved public.expenses%rowtype;
+begin
+  result := public.write_web_expense_with_people(p_write,false);
+  if result->>'ok'='true' and jsonb_typeof(fields)='object' then
+    select * into saved from public.expenses
+      where id=p_write->>'p_expense_id' and group_id=p_write->>'p_group_id' for update;
+    if not found
+      or (fields ? 'date' and saved.expense_date is distinct from btrim(fields->>'date'))
+      or (fields ? 'category' and saved.category_id is distinct from btrim(fields->>'category'))
+      or (fields ? 'tax' and saved.tax_subunits is distinct from (fields->>'tax')::bigint)
+      or (fields ? 'tip' and saved.tip_subunits is distinct from (fields->>'tip')::bigint)
+    then
+      raise exception 'Expense details did not persist' using errcode='23514';
+    end if;
+  end if;
+  return result;
+end $$;
+revoke all on function public.edit_web_expense_checked(jsonb) from public,anon,authenticated;
+grant execute on function public.edit_web_expense_checked(jsonb) to service_role;
+
+-- Call only once the local ledger is acknowledged. Use the membership join time
+-- to distinguish a retry from a different, newer stay in the same group.
+create or replace function public.leave_group(p_group_id text,p_joined_at bigint,p_now bigint)
+returns void language plpgsql security definer set search_path=pg_catalog,public as $$
+declare
+  actor text := auth.uid()::text;
+  departing public.members%rowtype;
+  prior text;
+  successor text;
+begin
+  if actor is null then raise exception 'Sign in to leave' using errcode='42501'; end if;
+  select admin_user_id into prior from public.groups where id=p_group_id for update;
+  select * into departing from public.members where group_id=p_group_id and user_id=actor for update;
+  if not found or departing.joined_at is distinct from p_joined_at then
+    raise exception 'Membership changed' using errcode='42501';
+  end if;
+  if departing.status='LEFT' then return; end if;
+  if departing.status<>'ACTIVE' then raise exception 'No active membership' using errcode='42501'; end if;
+  if prior=actor or departing.is_admin then
+    select user_id into successor from public.members where group_id=p_group_id
+      and status='ACTIVE' and user_id<>actor order by joined_at,user_id collate "C" limit 1 for update;
+    update public.groups set admin_user_id=successor, updated_at=greatest(updated_at+1,p_now),
+      row_version=row_version+1 where id=p_group_id;
+    update public.members set is_admin=true,updated_at=greatest(updated_at+1,p_now),row_version=row_version+1
+      where group_id=p_group_id and user_id=successor and not is_admin;
+  end if;
+  update public.members set status='LEFT',is_admin=false,left_at=p_now,
+    updated_at=greatest(updated_at+1,p_now),row_version=row_version+1 where id=departing.id;
+end $$;
+revoke all on function public.leave_group(text,bigint,bigint) from public,anon;
+grant execute on function public.leave_group(text,bigint,bigint) to authenticated;
+-- The offline projection also changes the group and the successor. Keep their
+-- pending non-admin edits in the same transaction, using the caller's normal RLS.
+create or replace function public.leave_group(p_group_id text,p_joined_at bigint,p_now bigint,
+    p_groups jsonb,p_members jsonb)
+returns void language plpgsql security invoker set search_path=pg_catalog,public as $$
+declare
+  actor text := auth.uid()::text;
+  prior text;
+begin
+  if exists(select from public.members where group_id=p_group_id and user_id=actor
+            and joined_at=p_joined_at and status='LEFT') then return; end if;
+  select admin_user_id into prior from public.groups where id=p_group_id for update;
+  if exists(select from jsonb_array_elements(p_groups) r where r->>'id' is distinct from p_group_id)
+    or exists(select from jsonb_array_elements(p_members) r
+        where r->>'group_id' is distinct from p_group_id or r->>'user_id'=actor) then
+    raise exception 'Unrelated handoff rows' using errcode='22023';
+  end if;
+  -- Don't trust an offline choice of successor. Preserve the current roles until
+  -- the locked handoff below checks the server roster.
+  perform public._save_bill_upsert('groups', (select jsonb_agg(r||jsonb_build_object('admin_user_id',prior))
+    from jsonb_array_elements(p_groups) r));
+  perform public._save_bill_upsert('members', (select jsonb_agg(r||jsonb_build_object('is_admin',coalesce(m.is_admin,false)))
+    from jsonb_array_elements(p_members) r left join public.members m on m.id=r->>'id'));
+  perform public.leave_group(p_group_id,p_joined_at,p_now);
+end $$;
+revoke all on function public.leave_group(text,bigint,bigint,jsonb,jsonb) from public,anon;
+grant execute on function public.leave_group(text,bigint,bigint,jsonb,jsonb) to authenticated;

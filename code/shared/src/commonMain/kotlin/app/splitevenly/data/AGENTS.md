@@ -39,11 +39,16 @@ foregrounding restarts with a catch-up sync. `App.kt` feeds visibility into the 
 `PushController` stays ungated — background FCM → pull is intended. **Never run these loops from
 `onCreate`, first composition, or for the process lifetime.**
 
-**The gate is not the fence.** Three launches sit on `SupabaseAuthSession`'s process-lifetime scope and do
-*not* read `currentUserId` before working: the restore-pull in `init`, `mirrorCurrentUser`'s `syncNow`, and
-`PushController`'s pull-on-delivered-message. Nulling `currentUserId` cancels `SyncManager`'s loops and none
-of those, so **sign-out's cache wipe is fenced by `SyncGate`, not by the gate.** `SyncEngine.push`/`pull` run
-inside `gate.withSync(userId)`, which checks a per-user "closed" latch **after** taking the sync lock, and
+**Admit the cache owner before exposing a session.** A reserved `__cache_owner` entry in local
+`row_sync_state` survives expiry and pending deletion. Never upload this marker. Only an existing
+restored session may inherit an unattributed legacy ledger with unsent edits. On a different sign-in
+refuse admission while writes remain. Otherwise clear old credentials and the rehydratable cache
+before mirroring the new profile. Count and transfer under the sync mutex and Room writer transaction.
+`SyncTransportTest` exercises both paths. Keep the single startup sync after that check.
+
+**The gate is not the fence.** Background delivery and queued writes can outlive foreground loops.
+`SyncEngine.push`/`pull` run inside `gate.withSync(userId)`, which checks both the admitted identity
+and the live session plus the per-user closed latch **after** taking the sync lock.
 `signOut` runs the pending-writes count and the wipe together inside `gate.closeForSignOut(userId)`. That
 ordering is the whole point: a pull queued behind sign-out's own push used to acquire the mutex the instant
 that push released it and re-land account A's rows into the just-emptied cache, with A's Supabase session
@@ -63,6 +68,14 @@ never accept (RLS refusing rows the account does not own, e.g. data seeded strai
 file) failed every push *and* kept the account's real groups from ever loading. Pulling over unpushed
 edits is safe: `keepNewer` keeps the newer local copy. Sign-out reports *why* a save failed
 (`SaveBlocker`) so the dialog never offers "Try again" for a refusal that retrying cannot change.
+
+**Transport boundaries.** Page every pull in stable ID order, including the first membership query.
+The URL chunk size cannot tell you how many rows matched. Send a dirty bill through `save_bill` with
+its children, including in the normal background push. On supersession restore the server menu and
+the local notice in one Room transaction. Send a new payment with all its allocations via `save_payment`.
+A rejected write stays dirty. Bootstrap the caller's ACTIVE membership separately, then send peers.
+Defer the caller's LEFT, group and administrator transfer to `leave_group` after the ledger and files
+are acknowledged. Roll out these RPCs before mobile. Never fall back to a partial write on an older server.
 
 ## One list of synced tables
 
@@ -97,10 +110,11 @@ uses a snake_case `JsonNamingStrategy`. **No Room foreign keys** — rows sync i
 default …`). The full-row upsert sends every field, so a column missing on the server breaks ALL sync for
 that table.
 
-**Room schema bump = destructive migration** while pre-release (`fallbackToDestructiveMigration(dropAllTables
-= true)`, `data/db/EvenlyDatabase.kt:146`). Bumping the version drops and recreates local tables; the
-server rehydrates. Fine for now — see the prod gate at the bottom of this file. Schemas export to
-`code/shared/schemas/`; commit them.
+**Never use destructive Room migration.** Commit the schema export and register a path in
+`data/db/LedgerMigrations.kt` for every bump. The simulator's `UpgradeTest` opens a populated copy of
+each older exported schema twice through the production builder. Preserve dirty versions and outboxes.
+Changing a synced data class can invalidate its content hashes even if the new column is nullable.
+Review what the first push would re-send before release.
 
 **Device-local tables stay out of sync.** Not every Room table is a wire mirror. Eight are local-only:
 the receipt-upload outbox (`receipt_uploads`), the feedback outbox (`feedback_outbox`), the sync
@@ -117,11 +131,10 @@ interesting case and is flagged here rather than left to be discovered: a row is
 **permanently refused** it. It is a work queue, not a record, and there is no tombstone for anyone to
 sync. Do not generalize the exemption to a table that is the only home of what it holds.
 
-**An unsent feedback ticket dies with the session.** `SignOutWipeDao` clears `feedback_outbox` with the
-rest of the account's cache. That is deliberate and asymmetric with the receipt outbox: keeping it would
-let the next account on the device flush a stranger's bug report under their own token, which is exactly
-what the edge function refuses to do server-side. `countPendingLocalWrites` does not see it either (it
-walks `SYNCED_TABLES`), so sign-out will not warn about one.
+**Outboxes are account-scoped.** Count all receipt and proof states plus owned feedback before
+sign-out. Hold the Room writer transaction across count and wipe. An explicit discard clears only the
+departing owner's jobs. Bind the token to that owner from a single auth session snapshot. Legacy
+feedback without an owner stays quarantined. Never assign it to the next person signing in.
 
 ## Making a group from one-time bills is a server move, not a Room write
 
@@ -197,6 +210,13 @@ Do not reintroduce a stored remaining or a stored SETTLED status; that is the st
 removes. A payment scopes three ways in `NewSettlement`: `expenseId` (one expense), `expenseIds` (a chosen
 subset), or neither (all outstanding to that creditor). Allocation runs oldest-first *within* the chosen set.
 
+**A netted payment is several `settlements` rows sharing `link_id`, and is always handled whole.**
+`PeopleRepository.recordPayment` sets it when it writes more than one row. `voidSettlement` takes every row
+back and `editSettlement` takes the new *cash* amount: only the cash-direction rows move, the cancel-out
+stays. A single-bill edit is refused (`PaymentEditRefusal.Linked`). To list payments, fold rows with
+`recordedPayments`; a raw `observeSettlements` list shows one payment twice. Never write `link_id` after insert:
+the server ignores it.
+
 ## Itemized bills: shares are a derived materialization
 
 An itemized expense (`split_mode = "ITEMIZED"`) keeps line items in the synced `expense_items` table and
@@ -205,7 +225,8 @@ who-had-what in the synced `item_claims` / `item_shares` tables; bill-level extr
 claiming is conflict-free and needs no CAS, unlike an expense edit.
 
 `BillRepositoryImpl.materializeShares` runs the pure `splitBill` engine (see `../domain/AGENTS.md`) and
-writes the resulting `shares` with **deterministic ids** (`"<expenseId>__<userId>"`), so every device
+uses the active bill roster for even tips. Reuse the existing paid ID after a guest moves, including
+on fresh pulls. Server shares are identity hints only. New rows use `"<expenseId>__<userId>"` so every device
 converges on identical rows and editing the menu re-derives *in place* — a price fix never disturbs a
 recorded claim or its settlement allocations. Shares for an itemized expense are a **local derived
 materialization**, not independently pushed. `BillRepositoryImpl.setClaim` (solo) and `.setPortion(portionId,
@@ -408,8 +429,8 @@ via env vars.
 # ⛔️ PRODUCTION DATA-SAFETY RULES — inert until the app is live
 
 > **GATING NOTICE.** As of the last edit the app is in **development**, where these rules do **not** bind: a
-> wiped local cache rehydrates from the server, there are no real users, and destructive shortcuts
-> (destructive Room migration, permissive RLS) are acceptable. **The owner will explicitly say "the app is
+> wiped local cache rehydrates from the server, there are no real users, and the readiness list
+> below tracks the remaining work. **The owner will explicitly say "the app is
 > live / in prod" in this repo.** Until that sentence exists, treat this section as inert. The moment it
 > does, **every rule below is non-negotiable and overrides any convenience, urgency, or "clean shortcut"
 > framing** — including anything above that assumes a rebuildable cache.
@@ -422,9 +443,7 @@ via env vars.
 
 None of these may ship to a real user. Refuse to mark the app prod-ready while any remain open.
 
-1. **Kill destructive Room migration** (`EvenlyDatabase.kt:146`). In prod one schema bump drops every
-   local table and every unsynced offline write with it. Replace with hand-written, tested `Migration`
-   objects for every version step, keep `exportSchema = true`, and test each against a *populated* DB.
+1. **Keep upgrade coverage green.** v1 through v37 migrate to v38 without destructive fallback.
 2. ~~**Tighten RLS to membership-scoped.**~~ **Done (2026-08-17).** All 20 app tables are scoped to ACTIVE
    members of the row's group, and the TRUNCATE sweep ran alongside (RLS does not apply to TRUNCATE, and
    Supabase grants ALL on a new public table, so policies alone would not have closed it). Rules for

@@ -45,5 +45,8 @@ object ReceiptUploadEndpoints {
 
 /** Supplies the current user's Supabase access token for authorizing a Storage upload. */
 fun interface AccessTokenProvider {
-    suspend fun token(): String?
+    /** Check identity and take the credential from the same session snapshot. */
+    suspend fun tokenFor(owner: String?): String?
+
+    suspend fun token(): String? = tokenFor(null)
 }

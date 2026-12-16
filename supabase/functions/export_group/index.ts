@@ -85,9 +85,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const callerId = userData?.user?.id;
   if (!callerId) return json({ error: "unauthorized" }, 401);
 
-  // Service role for everything below: RLS is membership-blind today, and the export must read rows
-  // belonging to every member of the group, not just the caller's. The membership check immediately
-  // below is what authorises that, and it is the only thing that does.
+  // The service-only snapshot rechecks membership with the ledger in one statement.
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
   const { data: membership, error: memberError } = await db
@@ -100,37 +98,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (memberError) return json({ error: "membership check unavailable" }, 503);
   if (!membership) return json({ error: "not a member of this group" }, 403);
 
-  const { data: group } = await db.from("groups").select("name, base_currency").eq("id", groupId).maybeSingle();
-
-  // Roster first: the member columns, and their order, are fixed for the whole file.
-  const { data: memberRows, error: rosterError } = await db
-    .from("members")
-    .select("user_id, joined_at")
-    .eq("group_id", groupId)
-    .order("joined_at", { ascending: true });
-  if (rosterError) return json({ error: "roster unavailable" }, 503);
-  const memberIds: string[] = (memberRows ?? []).map((m) => m.user_id as string);
-
-  const { data: userRows } = await db.from("users").select("id, display_name").in("id", memberIds.length ? memberIds : [""]);
+  const { data, error } = await db.rpc("export_group_snapshot", { p_group_id: groupId, p_user_id: callerId });
+  if (error || !data?.group || !Array.isArray(data.members) || !Array.isArray(data.expenses)
+      || !Array.isArray(data.shares) || !Array.isArray(data.settlements)) {
+    return json({ error: "complete ledger unavailable" }, 503);
+  }
+  const { group, expenses, shares, settlements } = data;
+  const memberIds: string[] = [];
   const nameById = new Map<string, string>();
-  for (const u of userRows ?? []) nameById.set(u.id as string, (u.display_name as string) ?? "Someone");
-  // Placeholders and departed members keep their column: leaving the group does not unspend the money
-  // they were part of, and a file missing their column would not add up.
+  for (const member of data.members) {
+    memberIds.push(member.user_id);
+    nameById.set(member.user_id, member.display_name ?? "Deleted user");
+  }
   const columnName = (id: string) => nameById.get(id) ?? "Deleted user";
-
-  const { data: expenses, error: expenseError } = await db
-    .from("expenses")
-    .select("id, title, category_id, amount_subunits, currency, payer_user_id, expense_date, deleted_at")
-    .eq("group_id", groupId)
-    .is("deleted_at", null)
-    .order("expense_date", { ascending: true });
-  if (expenseError) return json({ error: "expenses unavailable" }, 503);
-
-  const expenseIds = (expenses ?? []).map((e) => e.id as string);
-  const { data: shares } = expenseIds.length
-    ? await db.from("shares").select("expense_id, user_id, share_owed_subunits, deleted_at").in("expense_id", expenseIds).is("deleted_at", null)
-    : { data: [] as Array<Record<string, unknown>> };
-
   const sharesByExpense = new Map<string, Array<{ userId: string; owed: number }>>();
   for (const s of shares ?? []) {
     const key = s.expense_id as string;
@@ -138,14 +118,6 @@ Deno.serve(async (req: Request): Promise<Response> => {
     list.push({ userId: s.user_id as string, owed: (s.share_owed_subunits as number) ?? 0 });
     sharesByExpense.set(key, list);
   }
-
-  // Deliberately NOT filtered on deleted_at: on this table a soft-delete IS the void (see schema.sql),
-  // so filtering them out would silently drop every reversal from the ledger.
-  const { data: settlements } = await db
-    .from("settlements")
-    .select("from_user_id, to_user_id, payment_amount_subunits, payment_currency, settled_at, deleted_at")
-    .eq("group_id", groupId)
-    .order("settled_at", { ascending: true });
 
   const header = ["Date", "Type", "Description", "Currency", "Amount", "Paid by", ...memberIds.map(columnName), "Unassigned"];
   const lines: string[] = [csvRow(header)];

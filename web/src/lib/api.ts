@@ -10,7 +10,7 @@
  * `Authorization` header is sent from here — there is no key to send.
  */
 
-import { capitalizeNamesIn } from './format.ts';
+import { capitalizeNamesIn, LEDGER_SCALE } from './format.ts';
 import type { BillPayload } from './money/fromApi.ts';
 
 const BASE: string = (import.meta.env.VITE_WEB_CLAIM_URL as string | undefined)?.replace(/\/+$/, '') ?? '';
@@ -54,6 +54,8 @@ export interface MyPayment {
   hereSubunits: number;
   app: string | null;
   settledAt: number;
+  /** Part of a netted payment over several bills: it can be removed whole, but not changed here. */
+  linked?: boolean;
 }
 
 export interface MyPayments {
@@ -64,7 +66,7 @@ export interface MyPayments {
 
 export interface PaymentWriteResult extends MyPayments {
   ok: boolean;
-  reason: 'ABOVE_CEILING' | 'NOT_OWED' | 'NOT_COVERED' | 'GONE' | null;
+  reason: 'ABOVE_CEILING' | 'NOT_OWED' | 'NOT_COVERED' | 'GONE' | 'LINKED' | null;
   ceilingSubunits: number | null;
 }
 
@@ -184,7 +186,7 @@ let transport: Transport = async (action, body) => {
       // it straight away instead of first asking the server's permission with an OPTIONS round trip.
       // The body is still JSON and the function reads it as JSON whatever this header says.
       headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...body, ledgerScale: LEDGER_SCALE }),
     });
   } catch {
     // A write that never landed is reported, never treated as saved.
@@ -342,8 +344,8 @@ export const api = {
   edit: (
     token: string,
     sessionToken: string,
-    edit: { kind: EditKind; itemId?: string; label?: string; quantity?: number; unitPriceSubunits?: number },
-  ) => post<{ ok: true; editId: string; itemId: string }>('edit', { token, sessionToken, ...edit }),
+    edit: { requestId?: string; kind: EditKind; itemId?: string; label?: string; quantity?: number; unitPriceSubunits?: number },
+  ) => post<{ ok: true; editId: string; itemId: string }>(edit.kind === 'ADD' ? 'add-once' : 'edit', { token, sessionToken, ...edit }),
 
   /** Take a change back. Anyone on the bill may (§2.7); undoing twice is a no-op, not an error. */
   undo: (token: string, sessionToken: string, editId: string) =>
@@ -361,8 +363,9 @@ export const api = {
   payments: (token: string, sessionToken: string) => post<MyPayments>('payments', { token, sessionToken }),
 
   /** "I paid {payer}". Above what is owed comes back `ok: false` with the ceiling, not an error. */
-  pay: (token: string, sessionToken: string, amountSubunits: number, app: string | null) =>
-    post<PaymentWriteResult>('pay', { token, sessionToken, amountSubunits, app }),
+  pay: (token: string, sessionToken: string, amountSubunits: number, app: string | null,
+        requestId: string, payerUserId: string, currency: string) =>
+    post<PaymentWriteResult>('pay-once', { token, sessionToken, amountSubunits, app, requestId, payerUserId, currency }),
 
   /** Change your own payment on this bill; 0 removes it. Same `ok: false` + ceiling shape as `pay`. */
   changePayment: (token: string, sessionToken: string, settlementId: string, amountSubunits: number) =>
@@ -447,6 +450,8 @@ export interface GroupPayment {
   createdBy: string;
   /** The first payment of its edit chain: what a screenshot hangs off. */
   chainId: string;
+  /** Shared by the two rows of one netted payment. */
+  linkId?: string | null;
   /** What this payment put on each bill. */
   applied: Array<{ expenseId: string; subunits: number }>;
   proof: PaymentProof | null;
@@ -597,7 +602,8 @@ export const groupApi = {
   scan: (token: string, sessionToken: string, files: ScanPage[], mode: 'summary' | null) =>
     post<ScanResponse>('group-receipt-scan', { token, sessionToken, files, mode }),
   view: (token: string, sessionToken: string) => post<GroupView>('group-view', { token, sessionToken }),
-  /** Exactly one of `to` ("I paid them") or `from` ("they paid me"); the guest is the other side. */
+  /** With no `expenseId`, `amountSubunits` is the cash on the pair's difference and the server cancels the
+   *  smaller side. Exactly one of `to` ("I paid them") or `from` ("they paid me"); the guest is the other side. */
   pay: (
     token: string,
     sessionToken: string,
@@ -606,7 +612,10 @@ export const groupApi = {
     amountSubunits: number,
     expenseId: string | null,
     requestId: string,
-  ) => post<GroupWriteResult>('group-pay', { token, sessionToken, ...party, currency, amountSubunits, expenseId, requestId }),
+  ) => post<GroupWriteResult>('group-pay', {
+    token, sessionToken, ...party, currency, amountSubunits, expenseId, requestId,
+    ...(expenseId === null ? { net: true } : {}),
+  }),
   create: (token: string, sessionToken: string, expense: NewExpense) =>
     post<GroupWriteResult>('group-expense-create', { token, sessionToken, ...expense }),
   edit: (token: string, sessionToken: string, edit: ExpenseEdit) =>

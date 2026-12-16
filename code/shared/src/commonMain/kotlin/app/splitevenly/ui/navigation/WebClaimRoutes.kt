@@ -23,7 +23,6 @@ import app.splitevenly.domain.expense.PendingEditDecision
 import app.splitevenly.domain.expense.WebBillLinkState
 import app.splitevenly.domain.expense.quickSplitUrl
 import app.splitevenly.domain.expense.unresolvedLines
-import app.splitevenly.domain.group.InviteLink
 import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.repository.BillRepository
 import app.splitevenly.domain.repository.GroupRepository
@@ -207,7 +206,7 @@ fun BillClaimProgressRoute(
     val members by remember(gid) { groups.observeMembers(gid) }.collectAsStateWithLifecycle(emptyList())
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
 
-    var linkState by remember { mutableStateOf(WebBillLinkState.None) }
+    var linkState by remember(eid, userId) { mutableStateOf(WebBillLinkState.None) }
     var lastUpdatedAt by remember { mutableStateOf<Long?>(null) }
     var nowMs by remember { mutableStateOf(Clock.System.nowEpochMillis()) }
 
@@ -320,15 +319,7 @@ fun ShareBillLinkRoute(
     val group by remember(groupId) { groupRepo.observeGroup(GroupId(groupId)) }.collectAsStateWithLifecycle(null)
     val quick = group?.isQuick == true
 
-    // A group bill is shared as the group's invite link, not the bill's own `/b/` link: friends land on the
-    // web group page and find the bill under "Needs your pick", next to everything else they owe. Only a
-    // one-time split, which has no group page, keeps the bill link (`/s/`) that opens straight onto it.
-    val groupLink =
-        group
-            ?.takeUnless { it.isQuick }
-            ?.inviteToken
-            ?.takeIf { it.isNotBlank() }
-            ?.let { InviteLink.url(it) }
+    // Invitations to the full group belong in group settings. Even a group bill uses its own token.
     val links = koinInject<WebBillLinkRepository>()
     val auth = koinInject<AuthSession>()
     val share = koinInject<PlatformShare>()
@@ -338,24 +329,13 @@ fun ShareBillLinkRoute(
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
-    var linkState by remember { mutableStateOf(WebBillLinkState.None) }
+    var linkState by remember(eid, userId) { mutableStateOf(WebBillLinkState.None) }
     var busy by remember { mutableStateOf(true) }
     var notice by remember { mutableStateOf<String?>(null) }
 
-    /** This device's cached link, shown and shareable before the server answers. */
-    var cachedUrl by remember(eid) { mutableStateOf<String?>(null) }
-
-    /** True once the server has confirmed the link; the QR waits for this, the link row does not. */
-    var confirmed by remember(eid) { mutableStateOf(false) }
-
     val me = userId
     LaunchedEffect(eid, me, group != null, quick) {
-        // Wait for the group before minting anything: a group bill never needs a bill link.
         if (group == null) return@LaunchedEffect
-        if (!quick) {
-            busy = false
-            return@LaunchedEffect
-        }
         val actor =
             me ?: run {
                 busy = false
@@ -363,15 +343,12 @@ fun ShareBillLinkRoute(
             }
         busy = true
         linkState = WebBillLinkState.None
-        confirmed = false
         notice = null
-        cachedUrl = links.cachedUrl(eid)
         // One call: it sends the bill if this device hasn't yet (every quick split lands here the moment it
         // is saved) and returns the live link, or the revoked state if someone turned it off.
         when (val result = links.open(eid, actor)) {
             is AppResult.Ok -> {
                 linkState = result.value
-                confirmed = linkState.url != null && linkState.revokedAt == null
             }
 
             is AppResult.Err -> {
@@ -384,15 +361,22 @@ fun ShareBillLinkRoute(
     val view = bill ?: return
     // Shared and encoded with its scheme: QR scanners search a bare `split-evenly.app/...` instead of
     // opening it, and messaging apps don't always turn it into a tappable link.
-    // Until the server answers, the cached link stands in (it is the same permanent token); once it has
-    // answered, its verdict wins, including a revoke made on another device.
     val serverUrl = linkState.url?.takeIf { linkState.isLive(Clock.System.nowEpochMillis()) }
     val url =
-        groupLink ?: (if (busy && !confirmed) serverUrl ?: cachedUrl else serverUrl)
+        serverUrl?.takeUnless { busy }
             ?.let { if (quick) quickSplitUrl(it) else it }
             ?.let { if (it.startsWith("http://") || it.startsWith("https://")) it else "https://$it" }
+    val state = ShareBillLinkState(
+        billTitle = view.expense.title,
+        url = url,
+        qrReady = serverUrl != null && !busy,
+        exists = linkState.exists,
+        revoked = linkState.revokedAt != null,
+        busy = busy,
+        itemCount = view.items.size,
+    )
     val shareMessage =
-        url?.let {
+        url?.takeIf { state.live }?.let {
             if (view.items.isEmpty()) "Your share of ${view.expense.title}: $it" else "Pick what you had on ${view.expense.title}: $it"
         }
     var autoShared by remember { mutableStateOf(false) }
@@ -402,29 +386,6 @@ fun ShareBillLinkRoute(
             share.shareText(shareMessage, view.expense.title)
         }
     }
-    val state =
-        if (groupLink != null) {
-            // The invite link is the group's own and always live; there is nothing to mint, confirm or revoke.
-            ShareBillLinkState(
-                billTitle = view.expense.title,
-                url = url,
-                exists = true,
-                revoked = false,
-                itemCount = view.items.size,
-                groupLink = true,
-            )
-        } else {
-            ShareBillLinkState(
-                billTitle = view.expense.title,
-                url = url,
-                qrReady = confirmed,
-                exists = linkState.exists || (busy && cachedUrl != null),
-                revoked = linkState.revokedAt != null,
-                busy = busy,
-                itemCount = view.items.size,
-            )
-        }
-
     /** Every lifecycle action is the same shape: try it, adopt the returned state, or say it failed. */
     fun act(
         failure: String,

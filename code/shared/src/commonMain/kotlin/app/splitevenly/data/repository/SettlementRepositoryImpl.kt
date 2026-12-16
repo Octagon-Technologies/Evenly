@@ -24,6 +24,7 @@ import app.splitevenly.domain.settlement.ExpensePayment
 import app.splitevenly.domain.settlement.NewSettlement
 import app.splitevenly.domain.settlement.PaymentEditPreview
 import app.splitevenly.domain.settlement.PaymentEditPreviewLine
+import app.splitevenly.domain.settlement.PaymentEditRefusal
 import app.splitevenly.domain.settlement.PaymentRespread
 import app.splitevenly.domain.settlement.SettlementRecord
 import app.splitevenly.domain.settlement.ShareBalance
@@ -150,6 +151,7 @@ class SettlementRepositoryImpl(
                 createdBy = input.createdBy.value,
                 createdAt = now,
                 updatedAt = now,
+                linkId = input.linkId,
             )
         val expenseIdByShare = outstanding.associate { it.shareId to it.expenseId }
         val allocationEntities =
@@ -193,52 +195,112 @@ class SettlementRepositoryImpl(
             rows.map { ExpensePayment(it.settlement.toDomain(), it.appliedHere, it.billCount) }
         }
 
-    /** Everything an edit is computed from, read once so the preview and the save agree. */
+    /**
+     * Everything an edit is computed from, read once so the preview and the save agree. A netted payment is
+     * several rows: [rows] are the ones the cash went through, and [cancelledSubunits] is what the opposite
+     * rows cancelled against them. An edit only ever moves the cash, so those opposite rows stay as they are.
+     */
     private class EditInputs(
-        val existing: SettlementEntity,
+        val rows: List<SettlementEntity>,
+        val cancelledSubunits: Long,
         val portions: List<CoveredPortion>,
         val outstanding: List<ShareBalance>,
         val billByShare: Map<String, ShareExpenseRow>,
-    )
+        /** Which row holds a share. Not the group: making one group out of bills can put two rows in it. */
+        val rowByShare: Map<String, SettlementEntity>,
+    ) {
+        val cashSubunits = rows.sumOf { it.paymentAmountSubunits } - cancelledSubunits
+        val linked = rows.first().linkId != null
+    }
 
-    private suspend fun editInputs(settlementId: SettlementId): AppResult<EditInputs> {
-        val existing = settlementDao.getById(settlementId.value)
-        if (existing == null || existing.deletedAt != null) {
-            return validationErr("settlement", AppError.Validation.Reason.Required)
-        }
-        val allocations = settlementDao.allocationsForSettlement(settlementId.value)
+    /**
+     * The live rows of the payment [settlementId] belongs to. Limited to the ones [party] is in: a name linked
+     * across groups can give the other person a row under an id that isn't theirs.
+     */
+    private suspend fun paymentRows(
+        settlementId: SettlementId,
+        party: String?,
+    ): List<SettlementEntity> {
+        val row = settlementDao.getById(settlementId.value)?.takeIf { it.deletedAt == null } ?: return emptyList()
+        val link = row.linkId ?: return listOf(row)
+        val person = party ?: row.createdBy
+        return settlementDao.liveByLink(link).filter { it.id == row.id || isPaymentParty(it.fromUserId, it.toUserId, person) }
+    }
+
+    private suspend fun editInputs(
+        settlementId: SettlementId,
+        party: String?,
+    ): AppResult<EditInputs> {
+        val all = paymentRows(settlementId, party)
+        if (all.isEmpty()) return validationErr("settlement", AppError.Validation.Reason.Required)
+        val person = party ?: all.first().createdBy
+        val (paid, received) = all.partition { it.fromUserId == person }
+        val paidMore = paid.sumOf { it.paymentAmountSubunits } >= received.sumOf { it.paymentAmountSubunits }
+        val rows = if (all.size == 1) all else if (paidMore) paid else received
+        val allocations = rows.flatMap { settlementDao.allocationsForSettlement(it.id) }
         // Live remaining per share with this payment still applied: the room an increase has on top.
-        val outstandingRows =
-            shareDao
-                .outstandingForPair(existing.groupId, existing.fromUserId, existing.toUserId)
-                .filter { it.currency == existing.paymentCurrency }
-        val shareIds = (allocations.map { it.shareId } + outstandingRows.map { it.shareId }).distinct()
+        val outstandingByGroup =
+            rows.associate { row ->
+                row.groupId to
+                    shareDao
+                        .outstandingForPair(row.groupId, row.fromUserId, row.toUserId)
+                        .filter { it.currency == row.paymentCurrency }
+            }
+        val shareIds = (allocations.map { it.shareId } + outstandingByGroup.values.flatten().map { it.shareId }).distinct()
         val billByShare = if (shareIds.isEmpty()) emptyMap() else settlementDao.shareExpenses(shareIds).associateBy { it.shareId }
+
+        fun orderOf(shareId: String) = billByShare[shareId].let { "${it?.expenseDate.orEmpty()}|${it?.expenseId.orEmpty()}" }
         val portions =
             allocations.map { a ->
-                val bill = billByShare[a.shareId]
                 CoveredPortion(
                     shareId = a.shareId,
-                    expenseId = bill?.expenseId.orEmpty(),
-                    expenseOrder = "${bill?.expenseDate.orEmpty()}|${bill?.expenseId.orEmpty()}",
+                    expenseId = billByShare[a.shareId]?.expenseId.orEmpty(),
+                    expenseOrder = orderOf(a.shareId),
                     appliedSubunits = a.appliedAmountSubunits,
                 )
             }
-        val outstanding = outstandingRows.map { ShareBalance(it.shareId, it.currency, it.remainingSubunits) }
-        return EditInputs(existing, portions, outstanding, billByShare).asOk()
+        val outstanding =
+            outstandingByGroup.values
+                .flatten()
+                .map { ShareBalance(it.shareId, it.currency, it.remainingSubunits) }
+                // One group arrives oldest first already; several have to be put in date order together.
+                .let { l -> if (outstandingByGroup.size > 1) l.sortedBy { orderOf(it.shareId) } else l }
+        val rowById = rows.associateBy { it.id }
+        val rowByShare =
+            outstandingByGroup.flatMap { (group, l) -> l.map { it.shareId to rows.first { row -> row.groupId == group } } }.toMap() +
+                allocations.associate { it.shareId to rowById.getValue(it.settlementId) }
+        val cancelled = (all - rows.toSet()).sumOf { it.paymentAmountSubunits }
+        return EditInputs(rows, cancelled, portions, outstanding, billByShare, rowByShare).asOk()
+    }
+
+    /** The edit in cash terms: what the opposite rows cancelled stays covered on top of [cashSubunits]. */
+    private fun respread(
+        inputs: EditInputs,
+        cashSubunits: Long,
+        scopeExpenseId: ExpenseId?,
+    ): PaymentRespread {
+        if (inputs.linked && scopeExpenseId != null) return PaymentRespread.Refused(PaymentEditRefusal.Linked, 0L)
+        val cancelled = inputs.cancelledSubunits
+        // Checked here because adding the cancelled part would turn an empty amount into a positive one.
+        val total = if (cashSubunits <= 0L) 0L else cashSubunits + cancelled
+        return when (val r = respreadPayment(inputs.portions, inputs.outstanding, total, scopeExpenseId?.value)) {
+            is PaymentRespread.Ok -> r.copy(newTotalSubunits = r.newTotalSubunits - cancelled)
+            is PaymentRespread.Refused -> r.copy(ceilingSubunits = (r.ceilingSubunits - cancelled).coerceAtLeast(0L))
+        }
     }
 
     override suspend fun previewSettlementEdit(
         settlementId: SettlementId,
         newAmountSubunits: Long,
         scopeExpenseId: ExpenseId?,
+        actor: UserId?,
     ): AppResult<PaymentEditPreview> {
         val inputs =
-            when (val r = editInputs(settlementId)) {
+            when (val r = editInputs(settlementId, actor?.value)) {
                 is AppResult.Err -> return r
                 is AppResult.Ok -> r.value
             }
-        val respread = respreadPayment(inputs.portions, inputs.outstanding, newAmountSubunits, scopeExpenseId?.value)
+        val respread = respread(inputs, newAmountSubunits, scopeExpenseId)
         val before = inputs.portions.groupBy { it.shareId }.mapValues { (_, p) -> p.sumOf { it.appliedSubunits } }
         val after = (respread as? PaymentRespread.Ok)?.appliedByShare ?: before
         val lines =
@@ -255,8 +317,8 @@ class SettlementRepositoryImpl(
                     )
                 }.sortedBy { it.expenseDate }
         return PaymentEditPreview(
-            oldTotalSubunits = inputs.existing.paymentAmountSubunits,
-            newTotalSubunits = (respread as? PaymentRespread.Ok)?.newTotalSubunits ?: inputs.existing.paymentAmountSubunits,
+            oldTotalSubunits = inputs.cashSubunits,
+            newTotalSubunits = (respread as? PaymentRespread.Ok)?.newTotalSubunits ?: inputs.cashSubunits,
             lines = lines,
             refusal = (respread as? PaymentRespread.Refused)?.reason,
             ceilingSubunits = (respread as? PaymentRespread.Refused)?.ceilingSubunits ?: 0L,
@@ -275,127 +337,148 @@ class SettlementRepositoryImpl(
             return validationErr("amount", AppError.Validation.Reason.OutOfRange)
         }
         val inputs =
-            when (val r = editInputs(settlementId)) {
+            when (val r = editInputs(settlementId, actor?.value)) {
                 is AppResult.Err -> return r
                 is AppResult.Ok -> r.value
             }
-        val existing = inputs.existing
         // Only the two people in the payment. The server's `settlement_party_guard` refuses it as well;
         // checking here is what lets the sheet say so instead of queueing a push that can never land.
-        if (actor != null && !isPaymentParty(existing.fromUserId, existing.toUserId, actor.value)) {
+        if (actor != null && inputs.rows.any { !isPaymentParty(it.fromUserId, it.toUserId, actor.value) }) {
             return AppError.NotAuthorized.asErr()
         }
-        val respread = respreadPayment(inputs.portions, inputs.outstanding, newAmountSubunits, scopeExpenseId?.value)
+        val respread = respread(inputs, newAmountSubunits, scopeExpenseId)
         if (respread !is PaymentRespread.Ok) {
             // Over the ceiling (or a bill this payment never covered): refused before anything is voided,
             // so a correction can't manufacture an overpayment (Rule 5) or lose the original.
             return validationErr("amount", AppError.Validation.Reason.OutOfRange)
         }
-        // Void + re-record in ONE `replaceSettlement` transaction. Two separate writes left the payment
+        // Void + re-record in ONE `replaceSettlements` transaction. Two separate writes left the payment
         // voided with no replacement after a crash between them: money actually paid became owed again.
         val now = clock.nowEpochMillis()
-        val newSettlementId = newId()
-        val newAllocations =
-            respread.appliedByShare.map { (shareId, applied) ->
-                SettlementAllocationEntity(
-                    id = newId(),
-                    settlementId = newSettlementId,
-                    groupId = existing.groupId,
-                    shareId = shareId,
-                    appliedAmountSubunits = applied,
-                    appliedCurrency = existing.paymentCurrency,
+        val actorId = (actor ?: UserId(inputs.rows.first().createdBy)).value
+        val appliedByRow = respread.appliedByShare.entries.groupBy { inputs.rowByShare[it.key]?.id }
+        val newAllocations = mutableListOf<SettlementAllocationEntity>()
+        // A row whose bills all dropped out is voided without a replacement; the cash left is on the others.
+        val replacements =
+            inputs.rows.mapNotNull { existing ->
+                val applied = appliedByRow[existing.id].orEmpty()
+                if (applied.isEmpty()) return@mapNotNull null
+                val newSettlementId = newId()
+                applied.mapTo(newAllocations) { (shareId, amount) ->
+                    SettlementAllocationEntity(
+                        id = newId(),
+                        settlementId = newSettlementId,
+                        groupId = existing.groupId,
+                        shareId = shareId,
+                        appliedAmountSubunits = amount,
+                        appliedCurrency = existing.paymentCurrency,
+                        createdAt = now,
+                    )
+                }
+                existing.copy(
+                    id = newSettlementId,
+                    paymentAmountSubunits = applied.sumOf { it.value },
+                    paymentApp = paymentApp ?: existing.paymentApp,
+                    settledAt = settledAt?.coerceAtMost(now) ?: existing.settledAt,
+                    createdBy = actorId,
                     createdAt = now,
+                    updatedAt = now,
+                    rowVersion = 1,
+                    deletedAt = null,
+                    // The chain's first payment: what the server's last-edit-wins rule groups replacements by.
+                    originalSettlementId = existing.originalSettlementId ?: existing.id,
                 )
             }
-        val actorId = (actor ?: UserId(existing.createdBy)).value
-        val replacement =
-            existing.copy(
-                id = newSettlementId,
-                paymentAmountSubunits = respread.newTotalSubunits,
-                paymentApp = paymentApp ?: existing.paymentApp,
-                settledAt = settledAt?.coerceAtMost(now) ?: existing.settledAt,
-                createdBy = actorId,
-                createdAt = now,
-                updatedAt = now,
-                rowVersion = 1,
-                deletedAt = null,
-                // The chain's first payment: what the server's last-edit-wins rule groups replacements by.
-                originalSettlementId = existing.originalSettlementId ?: existing.id,
-            )
         val replaced =
             try {
-                settlementDao.replaceSettlement(settlementId.value, now, replacement, newAllocations)
+                settlementDao.replaceSettlements(inputs.rows.map { it.id }, now, replacements, newAllocations)
             } catch (e: SettlementReplaceRefused) {
                 // The in-transaction guard tripped (a payment landed mid-edit), so the void rolled back with
                 // it and the original payment is intact.
                 false
             }
         if (!replaced) return validationErr("amount", AppError.Validation.Reason.OutOfRange)
+        logEdit(inputs, respread, actorId, now)
+        return (replacements.firstOrNull { it.originalSettlementId == settlementId.value } ?: replacements.maxBy { it.paymentAmountSubunits })
+            .toDomain()
+            .asOk()
+    }
 
-        // One history row per bill whose money moved: "Bob changed Alice's payment $15.00 → $5.00",
-        // plus what now lands on that bill. Token: edit:<oldTotal>:<newTotal>:<payer>:<newOnThisBill>.
-        historyEventDao?.let { dao ->
-            val beforeByBill = inputs.portions.groupBy { it.expenseId }.mapValues { (_, p) -> p.sumOf { it.appliedSubunits } }
-            val afterByBill =
-                respread.appliedByShare.entries
-                    .groupBy { inputs.billByShare[it.key]?.expenseId.orEmpty() }
-                    .mapValues { (_, e) -> e.sumOf { it.value } }
-            (beforeByBill.keys + afterByBill.keys)
-                .filter { it.isNotEmpty() && (beforeByBill[it] ?: 0L) != (afterByBill[it] ?: 0L) }
-                .forEach { expenseId ->
-                    dao.upsert(
-                        HistoryEventEntity(
-                            id = newId(),
-                            expenseId = expenseId,
-                            groupId = existing.groupId,
-                            actorUserId = actorId,
-                            type = HistoryEventType.SETTLEMENT_EDITED.name,
-                            detail =
-                                "edit:${existing.paymentAmountSubunits}:${respread.newTotalSubunits}:" +
-                                    "${existing.fromUserId}:${afterByBill[expenseId] ?: 0L}",
-                            createdAt = now,
-                        ),
-                    )
-                }
-        }
-        return replacement.toDomain().asOk()
+    /**
+     * One history row per bill whose money moved: "Bob changed Alice's payment $15.00 → $5.00", plus what now
+     * lands on that bill. Token: edit:<oldTotal>:<newTotal>:<payer>:<newOnThisBill>.
+     */
+    private suspend fun logEdit(
+        inputs: EditInputs,
+        respread: PaymentRespread.Ok,
+        actorId: String,
+        now: Long,
+    ) {
+        val dao = historyEventDao ?: return
+        val rowByBill = inputs.rowByShare.entries.associate { (share, row) -> inputs.billByShare[share]?.expenseId.orEmpty() to row }
+        val beforeByBill = inputs.portions.groupBy { it.expenseId }.mapValues { (_, p) -> p.sumOf { it.appliedSubunits } }
+        val afterByBill =
+            respread.appliedByShare.entries
+                .groupBy { inputs.billByShare[it.key]?.expenseId.orEmpty() }
+                .mapValues { (_, e) -> e.sumOf { it.value } }
+        (beforeByBill.keys + afterByBill.keys)
+            .filter { it.isNotEmpty() && (beforeByBill[it] ?: 0L) != (afterByBill[it] ?: 0L) }
+            .forEach { expenseId ->
+                val row = rowByBill.getValue(expenseId)
+                dao.upsert(
+                    HistoryEventEntity(
+                        id = newId(),
+                        expenseId = expenseId,
+                        groupId = row.groupId,
+                        actorUserId = actorId,
+                        type = HistoryEventType.SETTLEMENT_EDITED.name,
+                        detail =
+                            "edit:${inputs.cashSubunits}:${respread.newTotalSubunits}:" +
+                                "${row.fromUserId}:${afterByBill[expenseId] ?: 0L}",
+                        createdAt = now,
+                    ),
+                )
+            }
     }
 
     override suspend fun voidSettlement(
         settlementId: SettlementId,
         actor: UserId?,
     ): AppResult<Unit> {
-        val existing = settlementDao.getById(settlementId.value)
-        if (existing == null || existing.deletedAt != null) {
-            return validationErr("settlement", AppError.Validation.Reason.Required)
-        }
-        if (actor != null && !isPaymentParty(existing.fromUserId, existing.toUserId, actor.value)) {
+        val rows = paymentRows(settlementId, actor?.value)
+        if (rows.isEmpty()) return validationErr("settlement", AppError.Validation.Reason.Required)
+        if (actor != null && rows.any { !isPaymentParty(it.fromUserId, it.toUserId, actor.value) }) {
             return AppError.NotAuthorized.asErr()
         }
         // Soft-delete only: the allocations stay as history but drop out of the derived remaining (the
         // join filters non-voided settlements), so the paid-down amount is restored automatically.
         val now = clock.nowEpochMillis()
-        settlementDao.voidSettlement(settlementId.value, now)
-        if (actor != null) {
-            historyEventDao?.let { dao ->
-                val shareIds = settlementDao.allocationsForSettlement(settlementId.value).map { it.shareId }
-                val bills = if (shareIds.isEmpty()) emptyList() else settlementDao.shareExpenses(shareIds).map { it.expenseId }.distinct()
-                bills.forEach { expenseId ->
-                    dao.upsert(
-                        HistoryEventEntity(
-                            id = newId(),
-                            expenseId = expenseId,
-                            groupId = existing.groupId,
-                            actorUserId = actor.value,
-                            type = HistoryEventType.SETTLEMENT_REMOVED.name,
-                            detail = "removed:${existing.paymentAmountSubunits}:${existing.fromUserId}",
-                            createdAt = now,
-                        ),
-                    )
-                }
-            }
-        }
+        settlementDao.voidSettlements(rows.map { it.id }, now)
+        if (actor != null) rows.forEach { logRemoval(it, actor.value, now) }
         return AppResult.Ok(Unit)
+    }
+
+    private suspend fun logRemoval(
+        row: SettlementEntity,
+        actorId: String,
+        now: Long,
+    ) {
+        val dao = historyEventDao ?: return
+        val shareIds = settlementDao.allocationsForSettlement(row.id).map { it.shareId }
+        val bills = if (shareIds.isEmpty()) emptyList() else settlementDao.shareExpenses(shareIds).map { it.expenseId }.distinct()
+        bills.forEach { expenseId ->
+            dao.upsert(
+                HistoryEventEntity(
+                    id = newId(),
+                    expenseId = expenseId,
+                    groupId = row.groupId,
+                    actorUserId = actorId,
+                    type = HistoryEventType.SETTLEMENT_REMOVED.name,
+                    detail = "removed:${row.paymentAmountSubunits}:${row.fromUserId}",
+                    createdAt = now,
+                ),
+            )
+        }
     }
 
     private fun validationErr(

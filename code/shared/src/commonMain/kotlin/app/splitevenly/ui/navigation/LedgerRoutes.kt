@@ -480,18 +480,24 @@ fun EditExpenseRoute(
     val cameraGate = rememberCameraPermissionGate()
     val receipts = rememberEditExpenseReceipts(eid, gid)
 
-    val ews = detail
-    if (ews == null) {
+    val loaded = detail
+    if (loaded == null) {
         ExpenseDetailScreen(state = ExpenseDetailState.Loading, onBack = onBack)
         return
     }
+    val ews = remember(eid) { loaded }
     val e = ews.expense
     val currency = e.currency
-    // Real members drive the participant chips; fall back to the share roster while members still load.
+    // Active members are available to add. Original participants and the payer remain
+    // selectable even if they left or the active membership query has not finished.
+    val formerNames by remember(gid) { groups.observeFormerNames(gid) }.collectAsStateWithLifecycle(emptyMap())
+    val historical = ews.shares.map { it.userId } + listOfNotNull(e.payerUserId)
     val participants =
-        members
-            .map { AddParticipantUi(it.userId.value, capitalizeName(it.displayName ?: "Someone"), it.userId == userId) }
-            .ifEmpty { ews.shares.map { AddParticipantUi(it.userId.value, "Someone", it.userId == userId) } }
+        (members.map { AddParticipantUi(it.userId.value, capitalizeName(it.displayName ?: "Someone"), it.userId == userId) } +
+            historical.mapIndexed { index, id ->
+                val label = formerNames[id.value]?.let { capitalizeName(it) } ?: "Original member ${index + 1}"
+                AddParticipantUi(id.value, label, id == userId)
+            }).distinctBy { it.userId }
 
     val prefill =
         remember(ews) {
@@ -542,6 +548,7 @@ fun EditExpenseRoute(
                         }
                     val input =
                         EditExpense(
+                            opened = ews,
                             title = submit.title,
                             amountSubunits = submit.amountSubunits,
                             currency = submit.currency,
@@ -561,17 +568,13 @@ fun EditExpenseRoute(
 
                         is AppResult.Err -> {
                             saving = false
-                            // The editor cannot know this one up front: whether anyone has paid against
-                            // the expense is the repository's fact, not the form's. Say it, rather than
-                            // letting Save quietly go back to reading "Save" (R1).
-                            notice =
-                                (saved.error as? AppError.Validation)
-                                    ?.fieldErrors
-                                    ?.get("currency")
-                                    ?.let {
-                                        "A payment is already recorded on this expense, so its currency " +
-                                            "can't change. Remove the payment first."
-                                    }
+                            val fields = (saved.error as? AppError.Validation)?.fieldErrors.orEmpty()
+                            notice = when {
+                                "currency" in fields -> "A payment is recorded. Remove it before changing the currency."
+                                "payer" in fields -> "A payment is recorded. Remove it before changing who paid."
+                                "stale" in fields -> "This expense changed. Reopen it to review the latest split."
+                                else -> "Couldn't save this expense. Check the amounts and try again."
+                            }
                         }
                     }
                 }

@@ -5,6 +5,7 @@
    * screenshot (Cmd/Ctrl+V while the sheet is open) works too.
    */
   import { toProofFile, ProofImageError } from '../lib/proofImage.ts';
+  import { chooseProof } from '../lib/proofAudience.ts';
   import type { ProofFile } from '../lib/api.ts';
 
   interface Props {
@@ -55,7 +56,7 @@
   }}
 />
 <div class="proof" class:proof--has={!!value}>
-  <button type="button" class="proof__main" onclick={() => input?.click()} disabled={reading}>
+  <button type="button" class="proof__main" onclick={() => chooseProof(() => input?.click())} disabled={reading}>
     {#if preview}
       <img class="proof__thumb" src={preview} alt="Payment screenshot" />
     {:else}
@@ -63,7 +64,7 @@
     {/if}
     <span class="proof__text">
       <b>{reading ? 'Reading…' : value ? 'Screenshot attached' : 'Add a screenshot'}</b>
-      {#if !value}<span>Optional. {otherName} sees it with the payment.</span>{/if}
+      {#if !value}<span>Optional. Visible to {otherName} and the whole group.</span>{/if}
     </span>
   </button>
   {#if value}

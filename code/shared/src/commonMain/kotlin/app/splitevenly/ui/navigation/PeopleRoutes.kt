@@ -38,6 +38,7 @@ import app.splitevenly.ui.screen.people.PeopleListScreen
 import app.splitevenly.ui.screen.people.PersonScreen
 import app.splitevenly.ui.screen.people.RecordPaymentSheet
 import app.splitevenly.ui.screen.people.knownPeopleFor
+import app.splitevenly.ui.screen.people.personNets
 import app.splitevenly.ui.theme.EvenlyTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -53,7 +54,7 @@ import org.koin.compose.koinInject
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
-private fun rememberPeople(scope: PeopleScope = PeopleScope.All): PeopleSummary? {
+internal fun rememberPeople(scope: PeopleScope = PeopleScope.All): PeopleSummary? {
     val people = koinInject<PeopleRepository>()
     val auth = koinInject<AuthSession>()
     val hydration = koinInject<HydrationTracker>()
@@ -96,6 +97,8 @@ private fun rememberGroupLabels(): Map<String, GroupLabel> {
     val labels by flow.collectAsStateWithLifecycle(emptyMap())
     return labels
 }
+
+private fun GroupLabel.paymentLabel(): String = if (isQuick) "One-time" else name
 
 /** Whether a payment in [groupId] belongs to [scope]. */
 private fun inScope(
@@ -149,9 +152,11 @@ fun PeopleTabRoute(
     val labels = rememberGroupLabels()
     val names = remember(summary) { namesOf(summary) }
     val payments =
-        rememberViewerPayments(labels.keys.toList(), nameOf = { names[it.value] ?: "Someone" }, include = {
-            inScope(peopleScope, it.groupId.value, labels)
-        })
+        rememberViewerPayments(
+            labels.keys.toList(),
+            nameOf = { names[it.value] ?: "Someone" },
+            inScope = { inScope(peopleScope, it, labels) },
+        )
     // Cards answered on this screen leave at once, before the link rows round-trip through Room.
     val answered = remember { mutableStateListOf<String>() }
     val cards =
@@ -192,9 +197,7 @@ fun PersonRoute(
     onLinkOtherNames: () -> Unit,
     onOpenExpense: (PersonExpense) -> Unit,
     initialScope: String = "all",
-    // Filtered to one group, a payment goes through that group's settle screen, which knows the person's
-    // payment app; across groups the split sheet below spreads it oldest first.
-    onSettleInGroup: (groupId: String, peerUserId: String, currency: String, received: Boolean) -> Unit = { _, _, _, _ -> },
+    onSettle: (personKey: String, scope: String, currency: String) -> Unit = { _, _, _ -> },
 ) {
     val people = koinInject<PeopleRepository>()
     val auth = koinInject<AuthSession>()
@@ -214,36 +217,21 @@ fun PersonRoute(
                 is PeopleScope.Group -> s.groupId in person?.groupIds.orEmpty()
             }
         }
-    // null: no sheet. false: they paid you. true: you paid them.
-    var paying by remember { mutableStateOf<Boolean?>(null) }
-    var paymentSaving by remember { mutableStateOf(false) }
-    var paymentProblem by remember { mutableStateOf<String?>(null) }
     val ids = person?.memberIds.orEmpty()
     val payments =
         rememberViewerPayments(
             person?.groupIds.orEmpty().toList(),
             nameOf = { person?.name ?: "Someone" },
-            include = { (it.fromUserId.value in ids || it.toUserId.value in ids) && inScope(peopleScope, it.groupId.value, labels) },
+            groupName = { labels[it]?.paymentLabel() },
+            inScope = { inScope(peopleScope, it, labels) },
+            withPeople = ids,
         )
     Box(Modifier.fillMaxSize()) {
         PersonScreen(
             person = person,
             onBack = onBack,
-            onRecordPayment = {
-                val g = person?.groups?.firstOrNull()
-                if (peopleScope is PeopleScope.Group && g != null) {
-                    onSettleInGroup(g.groupId, g.memberUserId, g.currency, true)
-                } else {
-                    paying = false
-                }
-            },
-            onPay = {
-                val g = person?.youOweGroups?.firstOrNull()
-                if (peopleScope is PeopleScope.Group && g != null) {
-                    onSettleInGroup(g.groupId, g.memberUserId, g.currency, false)
-                } else {
-                    paying = true
-                }
+            onSettle = {
+                person?.let { p -> personNets(p).firstOrNull()?.let { onSettle(p.key, peopleScope.key(), it.currency) } }
             },
             scopeOptions = options,
             scope = peopleScope,
@@ -269,39 +257,6 @@ fun PersonRoute(
             onAddProof = payments.addProof,
             onRemoveProof = payments.removeProof,
         )
-        val viewerPays = paying
-        if (viewerPays != null && person != null) {
-            RecordPaymentSheet(
-                person = person,
-                saving = paymentSaving,
-                saveProblem = paymentProblem,
-                viewerPays = viewerPays,
-                onDismiss = {
-                    if (!paymentSaving) {
-                        paying = null
-                        paymentProblem = null
-                    }
-                },
-                onSave = { currency, split ->
-                    val me = auth.currentUserId.value ?: return@RecordPaymentSheet
-                    if (!paymentSaving) {
-                        paymentSaving = true
-                        paymentProblem = null
-                        scope.launch {
-                            try {
-                                if (people.recordPayment(me, person, currency, split, viewerPaid = viewerPays) is AppResult.Ok) {
-                                    paying = null
-                                } else {
-                                    paymentProblem = "The payment was not recorded. Check the current group balances and try again."
-                                }
-                            } finally {
-                                paymentSaving = false
-                            }
-                        }
-                    }
-                },
-            )
-        }
     }
 }
 
@@ -386,14 +341,10 @@ fun PaymentsRoute(
         rememberViewerPayments(
             labels.keys.toList(),
             nameOf = { names[it.value] ?: "Someone" },
-            include = { inScope(peopleScope, it.groupId.value, labels) },
+            groupName = { labels[it]?.paymentLabel() },
+            inScope = { inScope(peopleScope, it, labels) },
             // On All groups each row says where it was; filtered, the bar already does.
-            groupLabel =
-                if (peopleScope == PeopleScope.All) {
-                    { gid -> labels[gid]?.let { if (it.isQuick) "One-time" else it.name } }
-                } else {
-                    null
-                },
+            showGroup = peopleScope == PeopleScope.All,
         )
     PaymentsScreen(
         payments = payments.list,

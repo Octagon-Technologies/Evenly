@@ -1,6 +1,7 @@
 package app.splitevenly.data.repository
 
 import app.splitevenly.core.id.UserId
+import app.splitevenly.data.db.dao.BillParticipantDao
 import app.splitevenly.data.db.dao.ExpenseDao
 import app.splitevenly.data.db.dao.ExpenseItemDao
 import app.splitevenly.data.db.dao.ItemClaimDao
@@ -19,24 +20,15 @@ import app.splitevenly.domain.expense.SharedPortion
 import app.splitevenly.domain.expense.TipSplitMode
 import app.splitevenly.domain.expense.splitBill
 
-/**
- * Derives an itemized bill's `shares` from its synced items + claims + item-shares + extras and writes
- * them with **deterministic ids** (`"<expenseId>__<userId>"`). This is the single home of that derivation,
- * used by both [BillRepositoryImpl] (on every claim/edit write) and the [app.splitevenly.data.remote
- * .supabase.SyncEngine] (on pull, and on the push-adoption path for a bill).
- *
- * Bill shares are a **local derived materialization**, never independently pushed and never trusted from
- * the server: the server's `shares` for a bill freeze at the last split-changing edit (often the empty
- * create set), so any device that adopted them blindly would show wrong/missing debts. Every device
- * instead re-derives from the synced source rows — the items/claims/item-shares that DO sync — so all
- * devices converge (P0 #3). The write is a no-op when nothing changed, so it's cheap to run on every pull.
- */
+/** Derive amounts locally. A server share can supply the identity of a moved guest share,
+ * but never its amount, which can be stale or missing on older servers. */
 class BillMaterializer(
     private val expenseDao: ExpenseDao,
     private val expenseItemDao: ExpenseItemDao,
     private val itemClaimDao: ItemClaimDao,
     private val itemShareDao: ItemShareDao,
     private val shareDao: ShareDao,
+    private val participantDao: BillParticipantDao,
 ) {
 
     /**
@@ -45,39 +37,47 @@ class BillMaterializer(
      * left untouched (so re-running on every pull doesn't churn `updated_at`/`row_version`). Never touches
      * the expense row, so a claim change doesn't mark the expense dirty (claims sync on their own).
      */
-    suspend fun materialize(expense: ExpenseEntity, now: Long) {
+    suspend fun materialize(expense: ExpenseEntity, now: Long, remote: List<ShareEntity> = emptyList()) {
         val items = expenseItemDao.getByExpense(expense.id)
         val claims = itemClaimDao.getByExpense(expense.id)
         val sharedRows = itemShareDao.getByExpense(expense.id)
-        val owed = splitBill(
+        val split = splitBill(
             items.map { BillItem(it.id, it.lineTotalSubunits, it.quantity) },
             claims.map { IndividualClaim(it.itemId, UserId(it.userId), it.quantity) },
             sharedRows.toLegacyMembers(),
             expense.toExtras().toEngine(),
             sharedPortions = sharedRows.toEnginePortions(),
-        ).owedByUser
-        val owedUsers = owed.keys.mapTo(HashSet()) { it.value }
-        val existing = shareDao.getByExpense(expense.id).associateBy { it.userId }
-
+            participants = participantDao.getByExpense(expense.id).map { UserId(it.userId) },
+        )
+        // Review still shows the overclaim. Do not turn it into a payable debt.
+        val owed = if (split.overClaimedCount == 0) split.owedByUser else emptyMap()
+        val existing = shareDao.includingRemoved(expense.id)
+        val preferred = remote.filter { it.deletedAt == null }.associate { it.userId to it.id }
+        val keep = mutableSetOf<String>()
         val shares = owed.mapNotNull { (user, amount) ->
-            val current = existing[user.value]
+            val active = existing.firstOrNull { it.userId == user.value && it.deletedAt == null }
+            val hint = preferred[user.value]
+            val paid = shareDao.paidIdentities(expense.id, user.value, hint).singleOrNull()
+            val id = paid ?: active?.id ?: hint ?: existing.firstOrNull { it.userId == user.value }?.id
+                ?: "${expense.id}__${user.value}"
+            keep += id
+            val current = existing.firstOrNull { it.id == id }
             when {
-                // New participant, or a previously-tombstoned share resurrecting (the deterministic id
-                // upserts back onto the tombstone, clearing deleted_at).
                 current == null -> ShareEntity(
-                    id = "${expense.id}__${user.value}",
+                    id = id,
                     expenseId = expense.id,
                     userId = user.value,
                     shareOwedSubunits = amount,
                     createdAt = now,
                     updatedAt = now,
                 )
-                current.shareOwedSubunits != amount ->
-                    current.copy(shareOwedSubunits = amount, updatedAt = now, rowVersion = current.rowVersion + 1)
-                else -> null // unchanged — skip the write so pull-time re-derivation stays cheap
+                current.shareOwedSubunits != amount || current.deletedAt != null || current.userId != user.value ->
+                    current.copy(userId = user.value, shareOwedSubunits = amount, deletedAt = null,
+                        updatedAt = now, rowVersion = current.rowVersion + 1)
+                else -> null
             }
         }
-        val removed = existing.values.filter { it.userId !in owedUsers }.map { it.id }
+        val removed = existing.filter { it.deletedAt == null && it.id !in keep }.map { it.id }
         if (removed.isNotEmpty()) shareDao.softDeleteByIds(removed, now)
         if (shares.isNotEmpty()) shareDao.upsertAll(shares)
     }
@@ -86,10 +86,11 @@ class BillMaterializer(
      * Re-derive every itemized bill's shares across the given groups — the pull-side convergence so a
      * fresh device / non-writing participant materializes correct shares from the synced claims (P0 #3).
      */
-    suspend fun rematerializeGroups(groupIds: List<String>, now: Long) {
+    suspend fun rematerializeGroups(groupIds: List<String>, now: Long, remote: List<ShareEntity> = emptyList()) {
+        val byExpense = remote.groupBy { it.expenseId }
         for (gid in groupIds) {
             for (e in expenseDao.getActiveByGroup(gid)) {
-                if (e.splitMode == SPLIT_MODE_ITEMIZED) materialize(e, now)
+                if (e.splitMode == SPLIT_MODE_ITEMIZED) materialize(e, now, byExpense[e.id].orEmpty())
             }
         }
     }

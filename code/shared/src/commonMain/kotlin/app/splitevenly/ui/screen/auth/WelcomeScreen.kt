@@ -113,7 +113,7 @@ fun WelcomeScreen(
                     WelcomeSlide(
                         title = "Always know ",
                         accent = "your balances.",
-                        body = "See who owes what, per person, never netted into one confusing number.",
+                        body = "See one amount per person, and the expenses behind it.",
                         cardOnTop = false,
                     ) { BalancesCard() }
                 }
@@ -693,7 +693,7 @@ private fun BalancesCard() {
             BalanceRow("SM", "Sam", c.avatarBlue(), c.onAccent, "owes you", "\$6.30", c.blueText)
             Spacer(Modifier.height(12.dp))
             Text(
-                "Shown per person, never blended into one number.",
+                "One amount per person.",
                 color = c.ink3,
                 fontSize = 11.5.sp,
                 textAlign = TextAlign.Center,

@@ -6,10 +6,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Unit tests for [buildDirectedBalances] (spec 03-business-rules.md §2.2, D-02).
- *
- * One debt per (debtor, creditor, currency) direction. Nothing nets: not inside a pair, not across a
- * triangle, not across currencies.
+ * [buildDirectedBalances] keeps both directions for the ledger; [netByPair] is what people read (D-02).
+ * Neither crosses a triangle or a currency.
  */
 class BilateralBalanceTest {
 
@@ -108,8 +106,7 @@ class BilateralBalanceTest {
         assertTrue(debts.isEmpty())
     }
 
-    // The tester case (Nov 2026): Bob owes Tom $50 and Tom owes Bob $100. Both directions come back,
-    // each at exactly what settling it asks for. The old pairwise net showed one "$50" row instead.
+    // Bob owes Tom $50 and Tom owes Bob $100: the ledger view keeps both directions.
     @Test
     fun opposingDebtsInOnePair_bothDirectionsKept() {
         val shares = listOf(
@@ -126,9 +123,9 @@ class BilateralBalanceTest {
         assertEquals(10000L, debts.find(debtor = B, creditor = A)?.amountSubunits)
     }
 
-    // Equal and opposite debts do not cancel: each person still owes the other.
+    // Equal and opposite debts both stay in the ledger view.
     @Test
-    fun equalOpposingDebts_neverCancel() {
+    fun equalOpposingDebts_bothKeptInTheLedgerView() {
         val shares = listOf(
             share(payer = B, participant = A, remaining = 1000L, expenseId = "e1"),
             share(payer = A, participant = B, remaining = 1000L, expenseId = "e2"),
@@ -155,7 +152,7 @@ class BilateralBalanceTest {
         assertEquals(1250L, debts.find(debtor = A, creditor = B)?.amountSubunits)
     }
 
-    // Opposing debts in different currencies stay two rows (they never netted, and still don't).
+    // Opposing debts in different currencies are two rows.
     @Test
     fun opposingDebtsDifferentCurrencies_twoRows() {
         val shares = listOf(
@@ -201,5 +198,36 @@ class BilateralBalanceTest {
         assertEquals(0L, net[A])
         assertEquals(0L, net[B])
         assertEquals(0L, net[C])
+    }
+
+    @Test
+    fun netByPair_showsTheDifferenceInTheLargerDirection() {
+        val debts = listOf(Debt(A, B, USD, 10000L), Debt(B, A, USD, 5000L))
+        assertEquals(listOf(Debt(A, B, USD, 5000L)), netByPair(debts))
+        assertEquals(listOf(Debt(A, B, USD, 5000L)), netByPair(debts.reversed()))
+    }
+
+    @Test
+    fun netByPair_anEvenPairHasNoRow() {
+        assertTrue(netByPair(listOf(Debt(A, B, USD, 1000L), Debt(B, A, USD, 1000L))).isEmpty())
+    }
+
+    @Test
+    fun netByPair_neverCrossesCurrencies() {
+        val debts = listOf(Debt(A, B, USD, 1000L), Debt(B, A, EUR, 1000L))
+        assertEquals(debts, netByPair(debts))
+    }
+
+    @Test
+    fun netByPair_neverSimplifiesATriangle() {
+        val debts = listOf(Debt(A, B, USD, 1000L), Debt(B, C, USD, 1000L), Debt(C, A, USD, 1000L))
+        assertEquals(debts, netByPair(debts))
+    }
+
+    // Several groups' debts handed in together net across those groups.
+    @Test
+    fun netByPair_sumsEveryDebtInThePair() {
+        val debts = listOf(Debt(B, A, USD, 6000L), Debt(A, B, USD, 2000L), Debt(A, B, USD, 500L))
+        assertEquals(listOf(Debt(B, A, USD, 3500L)), netByPair(debts))
     }
 }

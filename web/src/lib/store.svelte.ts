@@ -16,6 +16,7 @@
  * - **Money is computed here, from rows** (§2.10). The server never returns a total.
  */
 
+import { billIntent } from './billIntent.ts';
 import {
   api,
   ApiError,
@@ -64,11 +65,14 @@ export class ClaimStore {
   #inflight = new Map<string, Promise<void>>();
   /** Moves on every save that lands, so a read that started before it cannot put older rows back. */
   #writeSeq = 0;
-  /** The last refused serving save, so the error can offer to send it again. */
-  failedSave = $state<{ itemId: string; servings: string[][] } | null>(null);
+  // A separate retry per line. Done, a poll or a tap on a different line cannot dismiss it.
+  #failed = $state.raw<Record<string, { itemId: string; servings: string[][]; message: string }>>({});
+  get failedSave() { return Object.values(this.#failed)[0] ?? null; }
 
-  /** A failed write or read the guest can retry. Never a silent failure, never a fake success. */
-  error = $state<string | null>(null);
+  #error = $state<string | null>(null);
+  get error() { return this.failedSave?.message ?? this.#error; }
+  set error(value: string | null) { this.#error = value; }
+
   /** Set while a write is in flight, so buttons can show they are working. */
   busy = $state(false);
   /** Set once "I'm done" has been sent, so the summary can offer to undo it. */
@@ -82,7 +86,7 @@ export class ClaimStore {
 
   #stopWatching: (() => void) | null = null;
   #onLeave = (e: BeforeUnloadEvent) => {
-    if (this.saving) e.preventDefault();
+    if (this.saving || this.failedSave) e.preventDefault();
   };
 
   /** The money engine's verdict on the current rows. Recomputed whenever the bill changes.
@@ -262,7 +266,7 @@ export class ClaimStore {
     // Payments live behind their own call, so a poll that only re-reads the bill leaves "what you
     // owe" frozen after the payer records a payment or edits the bill in the app. Once the pay row
     // has loaded them, every poll re-reads them alongside the bill.
-    if (this.myPayments) void this.loadPayments();
+    if (this.myPayments || (this.phase === 'summary' && !this.iAmPayer)) void this.loadPayments();
     try {
       // A save that lands while this read is out carries newer rows than it; read again rather than
       // put the older ones back (one retry, then the next check picks it up).
@@ -366,9 +370,10 @@ export class ClaimStore {
     this.identity = null;
     this.#serverBill = null;
     this.#pending = {};
-    this.failedSave = null;
+    this.#failed = {};
     // Someone else may pick a name next; never show them the last person's payments.
     ++this.#paymentsSeq;
+    this.checkingPayments = false;
     this.myPayments = null;
     this.stopPolling();
     this.phase = 'loading';
@@ -382,7 +387,7 @@ export class ClaimStore {
    * Rebuilds the whole line at once, so a guest may put anyone on any serving, as the app's phone holder can.
    */
   setServings(itemId: string, servings: string[][]): void {
-    this.failedSave = null;
+    this.#failed = without(this.#failed, itemId);
     this.error = null;
     this.#pending = { ...this.#pending, [itemId]: servings };
     if (servings.some((s) => s.includes(this.identity?.userId ?? ''))) {
@@ -402,14 +407,15 @@ export class ClaimStore {
           ({ bill } = await api.servings(this.billToken, this.sessionToken!, itemId, sent));
         } catch (e) {
           // Put the line back as the server has it and say so; the guest can send it again.
+          const latest = this.#pending[itemId] ?? sent;
           this.#writeSeq++;
           this.#pending = without(this.#pending, itemId);
           if (e instanceof ApiError && e.isTerminal) return this.#handle(e);
           const label = this.#serverBill?.items.find((i) => i.id === itemId)?.label ?? 'that line';
-          this.failedSave = { itemId, servings: sent };
-          this.error = e instanceof ApiError && e.code === 'NETWORK'
+          const message = e instanceof ApiError && e.code === 'NETWORK'
             ? `"${label}" didn't save, so it's back how it was. Check your connection and try again.`
             : `"${label}" didn't save, so it's back how it was. Try again.`;
+          this.#failed = { ...this.#failed, [itemId]: { itemId, servings: latest, message } };
           void this.refresh();
           return;
         }
@@ -464,9 +470,16 @@ export class ClaimStore {
     unitPriceSubunits?: number;
   }): Promise<boolean> {
     return this.#write(async () => {
-      const res = await api.edit(this.billToken, this.sessionToken!, edit);
-      if (edit.kind === 'ADD' && res.itemId) {
-        await api.claim(this.billToken, this.sessionToken!, res.itemId, edit.quantity ?? 1);
+      if (edit.kind === 'ADD') {
+        if (!this.bill || !this.identity) throw new ApiError('SESSION_REQUIRED', 401);
+        const intent = billIntent('add', [
+          this.bill.expense.id, this.identity.userId, edit.label, edit.quantity ?? 1, edit.unitPriceSubunits,
+        ]);
+        const res = await api.edit(this.billToken, this.sessionToken!, { ...edit, requestId: intent.id });
+        if (!res.ok || !res.itemId) throw new ApiError('NETWORK', 0);
+        intent.complete();
+      } else {
+        await api.edit(this.billToken, this.sessionToken!, edit);
       }
       await this.refresh();
       return true;
@@ -501,21 +514,49 @@ export class ClaimStore {
     }, false);
   }
 
-  /** Loads what this guest has paid back on this bill. Quietly leaves the last answer on failure. */
+  checkingPayments = $state(false);
+
+  /** A missing share, a stale split or a zero without matching allocations proves nothing. */
+  get verifiedRemaining(): number | null {
+    const view = this.myPayments;
+    if (!view || !Array.isArray(view.payments) || view.owedSubunits !== this.myTotalSubunits || view.owedSubunits <= 0) return null;
+    const paid = view.payments.reduce((sum, p) => sum + p.hereSubunits, 0);
+    return Number.isSafeInteger(paid) && paid >= 0 && Math.max(view.owedSubunits - paid, 0) === view.remainingSubunits
+      ? view.remainingSubunits : null;
+  }
+
   async loadPayments(): Promise<void> {
     if (!this.sessionToken) return;
     const seq = ++this.#paymentsSeq;
+    this.checkingPayments = true;
     try {
       const res = await api.payments(this.billToken, this.sessionToken);
       if (seq === this.#paymentsSeq) this.myPayments = res;
     } catch {
-      // A read the guest did not ask for; the pay row still works without it.
+      if (seq === this.#paymentsSeq) this.myPayments = null;
+    } finally {
+      if (seq === this.#paymentsSeq) this.checkingPayments = false;
     }
   }
 
   /** Records "I paid". Returns what to tell the guest when it was refused, or null once saved. */
   async pay(amountSubunits: number, app: string | null): Promise<string | null> {
-    return this.#paymentWrite(() => api.pay(this.billToken, this.sessionToken!, amountSubunits, app));
+    const payer = this.bill?.payer.userId;
+    const me = this.identity?.userId;
+    const currency = this.currency;
+    if (this.busy || !this.bill || !payer || !me || !this.sessionToken) return 'Check the bill and try again.';
+    let intent: ReturnType<typeof billIntent>;
+    try {
+      intent = billIntent('payment', [this.bill.expense.id, me, payer, currency, amountSubunits, app]);
+    } catch {
+      return 'Allow site storage in this browser before recording a payment.';
+    }
+    return this.#paymentWrite(async () => {
+      const result = await api.pay(this.billToken, this.sessionToken!, amountSubunits, app, intent.id, payer, currency);
+      if (typeof result.ok !== 'boolean') throw new ApiError('NETWORK', 0);
+      intent.complete();
+      return result;
+    });
   }
 
   /** Changes (or, with 0, removes) the guest's own payment. Same return as [pay]. */
@@ -528,11 +569,13 @@ export class ClaimStore {
       ++this.#paymentsSeq;
       const res = await call();
       ++this.#paymentsSeq;
+      this.checkingPayments = false;
       this.myPayments = res;
       if (res.ok) return null;
       if (res.reason === 'ABOVE_CEILING' && res.ceilingSubunits !== null) {
         return `It can't be more than ${money(res.ceilingSubunits, this.currency)}, what you owe on this bill.`;
       }
+      if (res.reason === 'LINKED') return 'This payment settled more than one bill, so it can only be removed whole.';
       if (res.reason === 'NOT_OWED') return "You don't owe anything on this bill.";
       return 'That payment changed. Check it and try again.';
     }, "Couldn't save that. Check your connection and try again.");

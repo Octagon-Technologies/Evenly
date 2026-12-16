@@ -102,4 +102,6 @@ data class EditExpense(
     val categoryId: String? = null,
     /** Who is performing the edit — recorded on the expense's activity log. Null = unattributed. */
     val editedBy: UserId? = null,
+    /** Snapshot the editor actually opened. A fresh read at Save cannot identify a stale draft. */
+    val opened: ExpenseWithShares? = null,
 )

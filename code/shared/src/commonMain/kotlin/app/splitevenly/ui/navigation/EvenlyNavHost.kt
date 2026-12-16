@@ -30,7 +30,6 @@ import app.splitevenly.ui.screen.home.HomeScreen
 import app.splitevenly.ui.screen.home.NewGroupSheet
 import app.splitevenly.ui.screen.settings.GroupSettingsScreen
 import app.splitevenly.ui.screen.settings.ProfileScreen
-import app.splitevenly.ui.screen.settle.SettlePersonScreen
 
 /**
  * Root NavHost (06 §4.5). Screens are decoupled from navigation — each takes plain callbacks, wired
@@ -101,9 +100,7 @@ fun EvenlyNavHost(
             PersonRoute(
                 personKey = r.personKey,
                 initialScope = r.scope,
-                onSettleInGroup = { gid, peer, currency, received ->
-                    navController.navigate(Route.SettlePerson(gid, peer, received = received, currency = currency))
-                },
+                onSettle = { key, scope, currency -> navController.navigate(Route.SettlePerson(key, scope, currency)) },
                 onBack = { navController.popBackStack() },
                 onLinkOtherNames = { navController.navigate(Route.LinkNames(r.personKey)) },
                 onOpenExpense = { e ->
@@ -372,10 +369,9 @@ fun EvenlyNavHost(
         composable<Route.SettlePerson> { entry ->
             val r = entry.toRoute<Route.SettlePerson>()
             SettlePersonRoute(
-                groupId = r.groupId,
-                peerUserId = r.peerUserId,
-                received = r.received,
-                settlementCurrency = r.currency,
+                personKey = r.personKey,
+                scopeKey = r.scope,
+                initialCurrency = r.currency,
                 onBack = { navController.popBackStack() },
                 onSettled = { navController.popBackStack() },
             )

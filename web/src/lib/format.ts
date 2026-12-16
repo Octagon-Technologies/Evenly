@@ -6,21 +6,19 @@
  * (spec §12.3). A guest converting in her head is a guest paying the wrong number.
  */
 
-/** Currencies whose smallest unit is the unit itself, so "1234" is ¥1,234 and not ¥12.34. */
+/** Hide trailing zeros for whole units only. An uneven split can leave fractional yen. */
 const ZERO_DECIMAL = new Set(['JPY', 'KRW', 'VND', 'CLP', 'ISK', 'UGX', 'RWF', 'XAF', 'XOF', 'KMF', 'DJF', 'GNF', 'PYG', 'VUV']);
-const THREE_DECIMAL = new Set(['BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND']);
+// Storage and payment entry match the mobile ledger for every currency.
+export const LEDGER_SCALE = 2;
 
-export function minorUnits(currency: string): number {
-  const code = currency?.toUpperCase() ?? 'USD';
-  if (ZERO_DECIMAL.has(code)) return 0;
-  if (THREE_DECIMAL.has(code)) return 3;
-  return 2;
+function displayDigits(subunits: number, currency: string): number {
+  return subunits % 100 === 0 && ZERO_DECIMAL.has(currency?.toUpperCase()) ? 0 : LEDGER_SCALE;
 }
 
 /** `$34.20`. Falls back to the plain code when a runtime doesn't know the currency. */
 export function money(subunits: number, currency: string): string {
-  const digits = minorUnits(currency);
-  const value = subunits / 10 ** digits;
+  const digits = displayDigits(subunits, currency);
+  const value = subunits / 100;
   try {
     // narrowSymbol: "$23.40" as the app prints it, not the "US$23.40" some locales give.
     return new Intl.NumberFormat(undefined, {
@@ -47,17 +45,18 @@ export function symbol(currency: string): string {
 
 /** `34.20` — the amount column, where the currency symbol would just repeat down the page. */
 export function amount(subunits: number, currency: string): string {
-  const digits = minorUnits(currency);
-  return (subunits / 10 ** digits).toFixed(digits);
+  const digits = displayDigits(subunits, currency);
+  return (subunits / 100).toFixed(digits);
 }
 
 /** Parses "12.34", "$12.34", "12,34" into subunits. Returns null when there is no number in there. */
-export function parseAmount(raw: string, currency: string): number | null {
+export function parseAmount(raw: string, _currency: string): number | null {
   const cleaned = raw.replace(/[^0-9.,-]/g, '').replace(/,/g, '.');
-  if (!cleaned || !/[0-9]/.test(cleaned)) return null;
-  const value = Number(cleaned);
-  if (!Number.isFinite(value)) return null;
-  return Math.round(value * 10 ** minorUnits(currency));
+  const parts = /^(-?)([0-9]*)(?:[.]([0-9]{0,2}))?$/.exec(cleaned);
+  if (!parts || (!parts[2] && !parts[3])) return null;
+  const cents = Number(parts[2] + (parts[3] ?? '').padEnd(LEDGER_SCALE, '0'));
+  if (!Number.isSafeInteger(cents)) return null;
+  return parts[1] ? -cents : cents;
 }
 
 /** `28 Jul` — the evidence strip's date. Input is the DB's `expense_date`. */

@@ -2,7 +2,9 @@ package app.splitevenly.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.time.localToday
@@ -34,7 +36,6 @@ fun OverviewRoute(groupId: String, onBack: () -> Unit) {
     val auth = koinInject<AuthSession>()
     val gid = remember(groupId) { GroupId(groupId) }
     val group by remember(gid) { groups.observeGroup(gid) }.collectAsStateWithLifecycle(null)
-    val expenseList by remember(gid) { expenses.observeExpenses(gid) }.collectAsStateWithLifecycle(emptyList())
     val expensesWithShares by remember(gid) { expenses.observeExpensesWithShares(gid) }.collectAsStateWithLifecycle(emptyList())
     val members by remember(gid) { groups.observeMembers(gid) }.collectAsStateWithLifecycle(emptyList())
     val balances by remember(gid) { expenses.observeBalances(gid) }.collectAsStateWithLifecycle(emptyList())
@@ -42,13 +43,18 @@ fun OverviewRoute(groupId: String, onBack: () -> Unit) {
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
     val today = remember { Clock.System.localToday() }
 
-    val ui = buildOverview(group, expenseList, members, balances, today)
+    val all = expensesWithShares.map { it.expense }
+    val currencies = all.map { it.currency }.distinct().sorted()
+    var selected by remember(gid) { mutableStateOf<String?>(null) }
+    val ui = buildOverview(group, all, members, balances, today, selected?.takeIf { it in currencies })
+    val shown = expensesWithShares.filter { it.expense.currency == ui.currencyCode }
+    val expenseList = shown.map { it.expense }
     GroupOverviewTab(
         groupEmoji = ui.groupEmoji,
         groupName = ui.groupName,
-        personalSpend = buildPersonalCategorySpend(expensesWithShares, userId, categories),
+        personalSpend = buildPersonalCategorySpend(shown, userId, categories),
         groupSpend = buildCategorySpend(expenseList, categories),
-        personalHistory = buildPersonalHistory(expensesWithShares, userId, categories),
+        personalHistory = buildPersonalHistory(shown, userId, categories),
         groupHistory = buildGroupHistory(expenseList, categories),
         byDay = ui.byDay,
         byMember = ui.byMember,
@@ -56,6 +62,8 @@ fun OverviewRoute(groupId: String, onBack: () -> Unit) {
         expenseCount = ui.expenseCount,
         perPersonSubunits = ui.perPersonSubunits,
         currencyCode = ui.currencyCode,
+        currencies = currencies,
+        onCurrency = { selected = it },
         balances = ui.balances,
         onBack = onBack,
     )

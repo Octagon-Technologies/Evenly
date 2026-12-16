@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,10 +53,10 @@ import kotlin.math.roundToInt
 internal fun InviteFriendsCard(
     inviteLink: String,
     onShare: () -> Unit,
-    onCopy: () -> Unit,
+    onCopy: suspend () -> Boolean,
 ) {
     val c = EvenlyTheme.colors
-    val ready = hasInviteToken(inviteLink)
+    val scope = rememberCoroutineScope()
     var copied by remember(inviteLink) { mutableStateOf(false) }
     LaunchedEffect(copied) {
         if (copied) {
@@ -62,12 +64,7 @@ internal fun InviteFriendsCard(
             copied = false
         }
     }
-    val copy = {
-        if (ready) {
-            onCopy()
-            copied = true
-        }
-    }
+    val copy: () -> Unit = { scope.launch { copied = onCopy() } }
     val shape = RoundedCornerShape(16.dp)
     Column(
         Modifier

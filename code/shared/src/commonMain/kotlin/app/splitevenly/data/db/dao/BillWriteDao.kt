@@ -25,6 +25,15 @@ import app.splitevenly.data.db.entity.ExpenseItemEntity
 @Dao
 @Suppress("TooManyFunctions") // Each query is one table's half of the two transactions below.
 interface BillWriteDao {
+    @Query("SELECT * FROM expenses WHERE id = :id")
+    suspend fun editHeader(id: String): ExpenseEntity?
+
+    @Query("SELECT * FROM expense_items WHERE expense_id = :id AND deleted_at IS NULL")
+    suspend fun editItems(id: String): List<ExpenseItemEntity>
+
+    @Query("SELECT * FROM bill_participants WHERE expense_id = :id AND deleted_at IS NULL")
+    suspend fun editParticipants(id: String): List<BillParticipantEntity>
+
     @Upsert
     suspend fun upsertExpense(expense: ExpenseEntity)
 
@@ -144,7 +153,14 @@ interface BillWriteDao {
         removedParticipantIds: List<String>,
         removedUserIds: List<String>,
         ts: Long,
-    ) {
+        expected: ExpenseEntity,
+        expectedItems: List<ExpenseItemEntity>,
+        expectedParticipants: List<BillParticipantEntity>,
+    ): Boolean {
+        if (editHeader(expense.id) != expected ||
+            editItems(expense.id).toSet() != expectedItems.toSet() ||
+            editParticipants(expense.id).toSet() != expectedParticipants.toSet()
+        ) return false
         upsertExpense(expense)
         if (itemUpserts.isNotEmpty()) upsertItems(itemUpserts)
         if (removedItemIds.isNotEmpty()) {
@@ -158,5 +174,6 @@ interface BillWriteDao {
             softDeleteClaimsOfUsers(expense.id, removedUserIds, ts)
             softDeleteItemSharesOfUsers(expense.id, removedUserIds, ts)
         }
+        return true
     }
 }

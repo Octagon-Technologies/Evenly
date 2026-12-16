@@ -8,6 +8,8 @@ import app.splitevenly.domain.people.NameLink
 import app.splitevenly.domain.people.PeopleScope
 import app.splitevenly.domain.people.PeopleSummary
 import app.splitevenly.domain.people.Person
+import app.splitevenly.domain.settlement.NetLeg
+import app.splitevenly.domain.settlement.SettlementRecord
 import app.splitevenly.domain.people.ScopeOption
 import kotlinx.coroutines.flow.Flow
 
@@ -52,16 +54,16 @@ interface PeopleRepository {
     )
 
     /**
-     * Records that [person] paid the viewer, or with [viewerPaid] that the viewer paid [person], as one
-     * ordinary payment per group in [split] (group id to amount, in [currency]). Each allocates oldest-first inside its group. All legs commit in one local
-     * transaction: the first refused leg rolls back every leg and is returned, so a retry never repeats part
-     * of the transfer.
+     * Records a net payment between the viewer and [person]: every leg of a
+     * [app.splitevenly.domain.settlement.NetPayment], as one ordinary payment each, in [currency]. All legs
+     * commit in one local transaction: the first refused leg rolls back every leg and is returned, so a retry
+     * never repeats part of it. Returns the written payments in [legs] order.
      */
     suspend fun recordPayment(
         me: UserId,
         person: Person,
         currency: String,
-        split: Map<String, Long>,
-        viewerPaid: Boolean = false,
-    ): AppResult<Unit>
+        legs: List<NetLeg>,
+        paymentApp: String? = null,
+    ): AppResult<List<SettlementRecord>>
 }

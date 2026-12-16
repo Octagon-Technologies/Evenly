@@ -30,7 +30,7 @@ import androidx.room.Transaction
 @Dao
 interface SignOutWipeDao {
     @Transaction
-    suspend fun wipeSignedOutAccount() {
+    suspend fun wipeSignedOutAccount(owner: String) {
         // Synced tables — the server is the authority for all of these; they rehydrate on next pull.
         clearUsers()
         clearGroups()
@@ -61,12 +61,10 @@ interface SignOutWipeDao {
         clearExpenseSyncState()
         // Device-local caches scoped to the account that just left.
         clearSupersededNotices()
-        clearReceiptUploads()
-        // An unsent feedback ticket dies with the session that wrote it. Keeping it would let the next
-        // account on this device flush a stranger's bug report under their own token, which is the exact
-        // thing the edge function refuses to do server-side. Losing a rare unsent ticket is the cheaper
-        // side of that trade.
-        clearFeedbackOutbox()
+        // Only a confirmed discard may remove unsent work. Retain other owners and
+        // pre-migration drafts whose author cannot be established.
+        clearReceiptUploads(owner)
+        clearFeedbackOutbox(owner)
         clearFxBaked()
     }
 
@@ -148,11 +146,11 @@ interface SignOutWipeDao {
     @Query("DELETE FROM superseded_notices")
     suspend fun clearSupersededNotices()
 
-    @Query("DELETE FROM receipt_uploads")
-    suspend fun clearReceiptUploads()
+    @Query("DELETE FROM receipt_uploads WHERE uploaded_by = :owner")
+    suspend fun clearReceiptUploads(owner: String)
 
-    @Query("DELETE FROM feedback_outbox")
-    suspend fun clearFeedbackOutbox()
+    @Query("DELETE FROM feedback_outbox WHERE owner_user_id = :owner")
+    suspend fun clearFeedbackOutbox(owner: String)
 
     @Query("DELETE FROM fx_baked")
     suspend fun clearFxBaked()

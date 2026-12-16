@@ -197,3 +197,25 @@ dependencies {
     add("kspIosArm64", libs.room.compiler)
     add("kspIosSimulatorArm64", libs.room.compiler)
 }
+
+// The Native simulator runs outside the source tree. Point its migration test at the actual
+// exported schemas so new versions automatically exercise every prior upgrade path.
+val migrationFixture by tasks.registering {
+    val migrationSchemas = layout.projectDirectory.dir("schemas/app.splitevenly.data.db.EvenlyDatabase")
+    val output = layout.buildDirectory.dir("generated/migrationFixture")
+    inputs.dir(migrationSchemas)
+    outputs.dir(output)
+    doLast {
+        val file = output.get().file("MigrationFixture.kt").asFile
+        file.parentFile.mkdirs()
+        val latest = migrationSchemas.asFile.listFiles()!!.mapNotNull { it.nameWithoutExtension.toIntOrNull() }.max()
+        file.writeText(
+            """
+            package app.splitevenly.data.db
+            internal const val SCHEMAS = "${migrationSchemas.asFile.absolutePath}"
+            internal const val LATEST_SCHEMA = $latest
+            """.trimIndent(),
+        )
+    }
+}
+kotlin.sourceSets.matching { it.name == "iosTest" }.configureEach { kotlin.srcDir(migrationFixture) }

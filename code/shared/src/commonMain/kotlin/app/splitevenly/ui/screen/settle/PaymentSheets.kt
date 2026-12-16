@@ -80,6 +80,14 @@ data class PaymentUi(
     val proofFailed: Boolean = false,
     /** The payment's own currency, for a list that spans groups; blank means the list's currency. */
     val currency: String = "",
+    /** One row of a netted payment: it can't be changed on its own from a bill's screen. */
+    val linked: Boolean = false,
+    /** Replaces [title] when no cash moved in this filter ("Cancelled out with Lisbon"). */
+    val titleOverride: String? = null,
+    /** "$20.00 cancelled out with Flat bills". */
+    val cancelNote: String? = null,
+    /** The whole payment, when this row only shows one group's part of it. The sheets always act on this. */
+    val whole: PaymentUi? = null,
 ) {
     val hasProof: Boolean get() = proofUrl != null || proofUploadingModel != null
 
@@ -89,6 +97,7 @@ data class PaymentUi(
     val title: String
         get() =
             when {
+                titleOverride != null -> titleOverride
                 byMe -> "You paid ${payeeName.ifBlank { "them" }}"
                 toMe -> "$payerName paid you"
                 payeeName.isNotBlank() -> "$payerName paid $payeeName"
@@ -155,6 +164,7 @@ fun PaymentActionSheet(
                     if (payment.dateTimeLabel.isNotBlank()) Text(payment.dateTimeLabel, color = c.ink2, fontSize = 13.sp)
                     if (payment.recordedBy.isNotBlank()) Text("recorded by ${payment.recordedBy}", color = c.ink3, fontSize = 13.sp)
                 }
+                payment.cancelNote?.let { Text(it, color = c.ink2, fontSize = 13.sp) }
             }
             if (payment.proofFailed) Text("Screenshot did not upload", color = c.danger, fontSize = 13.sp)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -246,7 +256,9 @@ fun PaymentEditSheet(
             )
             if (payment.billCount > 1 && result.lines.isNotEmpty()) {
                 Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Now covers", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    // Cash plus the cancel-out, so without this a $10.00 payment "covers" $60.00.
+                    val covers = "Now covers" + payment.cancelNote?.let { " (including $it)" }.orEmpty()
+                    Text(covers, color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     EvCard(Modifier.weight(1f, fill = false)) {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
                             result.lines.forEachIndexed { i, line ->
@@ -361,7 +373,7 @@ fun PaymentListSection(
         Text(title, color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         EvCard {
             shown.forEachIndexed { i, p ->
-                PaymentRow(p, currencyCode, divided = i > 0, onOpen = { onOpen(p) }, onOpenProof = { onOpenProof(p) })
+                PaymentRow(p, currencyCode, divided = i > 0, onOpen = { onOpen(p.whole ?: p) }, onOpenProof = { onOpenProof(p.whole ?: p) })
             }
             if (folds) {
                 Row(
@@ -414,6 +426,7 @@ private fun PaymentRow(
                     if (p.billCount > 1) "${p.billCount} bills" else null,
                 ).joinToString(" · ")
             if (sub.isNotEmpty()) Text(sub, color = c.ink2, fontSize = 12.sp)
+            p.cancelNote?.let { Text(it, color = c.ink2, fontSize = 12.sp) }
             if (p.proofFailed) Text("Screenshot did not upload", color = c.danger, fontSize = 12.sp)
         }
         if (p.hasProof) {

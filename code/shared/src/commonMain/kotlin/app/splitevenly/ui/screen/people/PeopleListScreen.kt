@@ -29,16 +29,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.splitevenly.core.time.shortDate
 import app.splitevenly.data.remote.supabase.ListReadiness
+import app.splitevenly.domain.people.GroupNet
 import app.splitevenly.domain.people.PeopleScope
 import app.splitevenly.domain.people.PeopleSummary
 import app.splitevenly.domain.people.Person
-import app.splitevenly.domain.people.PersonGroup
 import app.splitevenly.domain.people.SameNameCard
 import app.splitevenly.domain.people.ScopeOption
 import app.splitevenly.domain.people.capitalizeName
@@ -84,7 +86,7 @@ fun PeopleListScreen(
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
-    var settledOpen by rememberSaveable { mutableStateOf(false) }
+    var earlierOpen by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(c.page)) {
         if (inGroup != null) {
             EvTopBar(title = "Balances", navIcon = { EvIconButton(EvIcons.Back, onClick = inGroup.onBack) }, showDivider = false)
@@ -188,11 +190,15 @@ fun PeopleListScreen(
                         PersonRow(person, youOwe = true, summary.scope) { onOpenPerson(person.key) }
                     }
                     if (summary.settled.isNotEmpty()) {
-                        item(key = "settled-header") {
-                            SectionToggle("All settled · ${summary.settled.size}", settledOpen) { settledOpen = !settledOpen }
+                        item(key = "paid-label") { SectionLabel("Paid up") }
+                    }
+                    items(summary.settledRecently, key = { "s-" + it.key }) { person -> PaidUpRow(person) { onOpenPerson(person.key) } }
+                    if (summary.settledEarlier.isNotEmpty()) {
+                        item(key = "earlier-header") {
+                            SectionToggle("Earlier · ${summary.settledEarlier.size}", earlierOpen) { earlierOpen = !earlierOpen }
                         }
-                        if (settledOpen) {
-                            items(summary.settled, key = { "s-" + it.key }) { person -> SettledRow(person) { onOpenPerson(person.key) } }
+                        if (earlierOpen) {
+                            items(summary.settledEarlier, key = { "s-" + it.key }) { person -> PaidUpRow(person) { onOpenPerson(person.key) } }
                         }
                     }
                     if (paymentCount > 0) {
@@ -290,17 +296,18 @@ private fun PersonRow(
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
-    val groups = if (youOwe) person.youOweGroups else person.groups
-    val totals = if (youOwe) person.youOweTotals else person.totals
+    val totals = if (youOwe) person.netYouOweTotals else person.netTotals
+    // Only the groups behind this row: the same person can have a row per section in different currencies.
+    val groups = person.netGroups.filter { it.group.currency in totals }
     val tint = if (youOwe) c.owe else c.settled
     var expanded by rememberSaveable(person.key, youOwe) { mutableStateOf(false) }
     // Filtered to one group, the group is already on screen: say how many expenses instead.
     val names =
         if (scope is PeopleScope.Group) {
-            val n = if (youOwe) person.youOweExpenses.size else person.expenses.size
+            val n = (person.expenses + person.youOweExpenses).filter { it.currency in totals }.distinctBy { it.expenseId }.size
             listOf(if (n == 1) "1 expense" else "$n expenses")
         } else {
-            groups.map { if (it.isQuick) "One-time" else it.groupName }.distinct()
+            groups.map { if (it.group.isQuick) "One-time" else it.group.groupName }.distinct()
         }
     val extra = names.size - 2
     EvCard(padded = true, onClick = onOpen, modifier = Modifier.animateContentSize()) {
@@ -341,7 +348,7 @@ private fun PersonRow(
             }
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {
-                // The direction in words on every row: with a person in both lists, color alone can't carry it.
+                // The direction in words on every row: color alone can't carry it.
                 Text(if (youOwe) "you owe" else "owes you", style = t.caption.copy(color = tint))
                 totals.entries.sortedByDescending { it.value }.forEach { (cur, v) ->
                     Text(moneySubunits(v, cur), style = t.rowValue.copy(color = tint, fontWeight = FontWeight.Bold))
@@ -353,14 +360,19 @@ private fun PersonRow(
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
             Spacer(Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                groups.forEach { GroupLine(it) }
+                groups.forEach { GroupLine(it, offsets = it.owesYou == youOwe) }
             }
         }
     }
 }
 
+/** One group's part of the row's amount. [offsets] marks a group that runs the other way and comes off it. */
 @Composable
-internal fun GroupLine(g: PersonGroup) {
+private fun GroupLine(
+    net: GroupNet,
+    offsets: Boolean,
+) {
+    val g = net.group
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -373,24 +385,46 @@ internal fun GroupLine(g: PersonGroup) {
         )
         g.alias?.let { Text("  as $it", style = t.caption.copy(color = c.ink3), maxLines = 1) }
         Spacer(Modifier.weight(1f))
-        Text(moneySubunits(g.amountSubunits, g.currency), style = t.rowValue.copy(fontWeight = FontWeight.SemiBold))
+        Text(
+            (if (offsets) "− " else "") + moneySubunits(net.amountSubunits, g.currency),
+            style = t.rowValue.copy(fontWeight = FontWeight.SemiBold),
+        )
     }
 }
 
+/** Someone with nothing owed either way: what they last paid or were paid, greyed so it never reads as a balance. */
 @Composable
-private fun SettledRow(
+private fun PaidUpRow(
     person: Person,
     onOpen: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
+    val paid = person.lastPayment?.takeIf { !person.isEven }
     EvCard(padded = true, onClick = onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            EvAvatar(person.name, size = AvatarSize.Md)
+            EvAvatar(person.name, size = AvatarSize.Md, modifier = Modifier.alpha(0.5f))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(capitalizeName(person.name), style = t.rowTitle.copy(color = c.ink2), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("All settled", style = t.caption.copy(color = c.ink3))
+                Text(
+                    when {
+                        paid != null -> "Paid ${shortDate(paid.settledAt)}"
+                        person.isEven -> "You're even"
+                        else -> "Nothing owed"
+                    },
+                    style = t.caption.copy(color = c.ink3),
+                )
+            }
+            if (paid != null) {
+                Spacer(Modifier.width(8.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("paid", style = t.caption.copy(color = c.ink3))
+                    Text(
+                        moneySubunits(paid.amountSubunits, paid.currency),
+                        style = t.rowValue.copy(color = c.ink3, fontWeight = FontWeight.Bold),
+                    )
+                }
             }
         }
     }

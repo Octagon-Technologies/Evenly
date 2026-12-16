@@ -29,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -119,17 +120,22 @@ class ReceiptUploadManager(
 
     /** Live pending/failed uploads for an expense, for the in-progress thumbnails + progress rings. */
     fun observe(expenseId: ExpenseId): Flow<List<ReceiptUpload>> =
-        uploadDao.observeByExpense(expenseId.value).map { rows -> rows.map { it.toDomain() } }
+        combine(uploadDao.observeByExpense(expenseId.value), auth.currentUserId) { rows, owner ->
+            rows.filter { it.uploadedBy == owner?.value }.map { it.toDomain() }
+        }
 
     /** Live pending/failed payment-proof uploads in a group, keyed by the payment's chain id. */
     fun observeProofUploads(groupId: GroupId): Flow<Map<String, ReceiptUpload>> =
-        uploadDao.observeProofsByGroup(groupId.value).map { rows ->
-            rows.associate { row -> row.settlementId.orEmpty() to row.toDomain() }
+        combine(uploadDao.observeProofsByGroup(groupId.value), auth.currentUserId) { rows, owner ->
+            rows.filter { it.uploadedBy == owner?.value }.associate { row -> row.settlementId.orEmpty() to row.toDomain() }
         }
 
     /** Hook the pipeline into the app lifecycle: recover stranded work, drain once, re-drain on reconnect. */
     private fun bind(scope: CoroutineScope) {
         scheduler.bind(this)
+        scope.launch {
+            auth.currentUserId.collect { if (it != null) scheduler.schedule() }
+        }
         scope.launch {
             // A row left UPLOADING by a killed process is stale — reset it so the next drain re-sends it
             // from the start (whole-file retry).
@@ -269,16 +275,18 @@ class ReceiptUploadManager(
 
     /** Re-queue a FAILED upload from the start, restoring the auto-retry budget (a tap re-arms). */
     suspend fun retry(id: String) {
+        if (uploadDao.getById(id)?.uploadedBy != auth.currentUserId.value?.value) return
         uploadDao.resetForRetry(id, clock.nowEpochMillis())
         scheduler.schedule()
     }
 
     /** Abandon an upload: stop any transfer, drop the outbox row, and delete the sandbox copy. */
     suspend fun cancel(id: String) {
-        val row = uploadDao.getById(id)
+        val row = uploadDao.getById(id) ?: return
+        if (row.uploadedBy != auth.currentUserId.value?.value) return
         scheduler.cancel(id)
         uploadDao.delete(id)
-        row?.let { fileStore.delete(it.localPath) }
+        fileStore.delete(row.localPath)
     }
 
     /**
@@ -317,13 +325,14 @@ class ReceiptUploadManager(
 
     // ── ReceiptUploadDriver ───────────────────────────────────────────────────
     override suspend fun claimPending(): List<PreparedUpload> {
-        val token = tokens.token() ?: return emptyList() // not signed in / no session yet — try again later
+        val owner = auth.currentUserId.value?.value ?: return emptyList()
+        val token = tokens.tokenFor(owner) ?: return emptyList() // not signed in / no session yet — try again later
         val now = clock.nowEpochMillis()
         return uploadDao
             .all()
             // Skip rows in flight (never double-send) and FAILED rows whose auto-retry budget is spent
             // (they wait for a manual retry, which resets the budget).
-            .filter { it.isAutoRetryable() }
+            .filter { it.uploadedBy == owner && it.isAutoRetryable() }
             .map { row ->
                 uploadDao.updateStatus(row.id, ReceiptUploadStatus.UPLOADING.name, now)
                 PreparedUpload(
@@ -347,6 +356,10 @@ class ReceiptUploadManager(
     override suspend fun reportSuccess(id: String) {
         val row = uploadDao.getById(id) ?: return
         val now = clock.nowEpochMillis()
+        if (row.uploadedBy != auth.currentUserId.value?.value) {
+            uploadDao.updateStatus(id, ReceiptUploadStatus.PENDING.name, now)
+            return
+        }
         val chainId = row.settlementId
         if (chainId != null && proofDao != null) {
             publishProof(row, chainId, now)

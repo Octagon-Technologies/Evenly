@@ -1,81 +1,81 @@
 package app.splitevenly.ui.screen.group
 
-import app.splitevenly.core.id.ExpenseId
 import app.splitevenly.core.id.UserId
-import app.splitevenly.domain.balance.OutstandingItem
 import app.splitevenly.domain.balance.Share
 import app.splitevenly.domain.balance.buildDirectedBalances
-import app.splitevenly.domain.balance.outstandingDebts
-import app.splitevenly.domain.group.Member
+import app.splitevenly.domain.balance.netByPair
+import app.splitevenly.domain.people.PeopleLine
+import app.splitevenly.domain.people.PeopleScope
+import app.splitevenly.domain.people.RosterEntry
+import app.splitevenly.domain.people.buildPeople
+import app.splitevenly.ui.screen.home.HomeBalance
+import app.splitevenly.ui.screen.home.homeBalances
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
-/** The Balances tab's rows for the Bob/Tom case: one row per direction, each with its own breakdown. */
+/** The Balances tab (People fixed to one group) and the group's Home card say the same number (N3). */
 class BalanceRowsTest {
-    private val tom = UserId("tom")
-    private val bob = UserId("bob")
+    private val me = UserId("me")
+
+    private fun line(
+        debtor: String,
+        creditor: String,
+        amount: Long,
+        currency: String = "USD",
+    ) = PeopleLine(
+        "lisbon",
+        "Lisbon",
+        "💸",
+        false,
+        "$debtor-$creditor-$currency",
+        "Dinner",
+        "2026-06-10",
+        currency,
+        debtor,
+        creditor,
+        amount,
+    )
+
+    private val roster =
+        listOf("me", "cyn", "dan").map { RosterEntry("lisbon", "Lisbon", "💸", it, it, isPlaceholder = false) }
+
+    private fun tab(lines: List<PeopleLine>) = buildPeople("me", lines, roster, emptyList(), scope = PeopleScope.Group("lisbon"))
+
+    private fun homeCard(lines: List<PeopleLine>) =
+        homeBalances(
+            netByPair(
+                buildDirectedBalances(
+                    lines.map { Share(it.expenseId, it.currency, UserId(it.creditorUserId), UserId(it.debtorUserId), it.remainingSubunits) },
+                ),
+            ),
+            me,
+        )
 
     @Test
-    fun personInBothSectionsGetsTwoRowsWithDistinctKeys() {
-        val debts =
-            buildDirectedBalances(
-                listOf(
-                    Share("e1", "USD", payerUserId = tom, participantUserId = bob, remainingSubunits = 5000),
-                    Share("e2", "USD", payerUserId = bob, participantUserId = tom, remainingSubunits = 10000),
-                ),
-            )
-        val items =
-            listOf(
-                OutstandingItem(
-                    ExpenseId("e1"),
-                    "Groceries",
-                    "2026-06-10",
-                    "USD",
-                    debtorUserId = bob,
-                    creditorUserId = tom,
-                    remainingSubunits = 5000,
-                ),
-                OutstandingItem(
-                    ExpenseId("e2"),
-                    "Concert",
-                    "2026-06-12",
-                    "USD",
-                    debtorUserId = tom,
-                    creditorUserId = bob,
-                    remainingSubunits = 10000,
-                ),
-            )
-        val members =
-            listOf(
-                Member(tom, "Tom", isPlaceholder = false, isAdmin = true, joinedAt = 0),
-                Member(bob, "Bob", isPlaceholder = true, isAdmin = false, joinedAt = 0),
-            )
-
-        val rows = buildBalances(debts, items, members, tom, today = "2026-06-15")
-
-        val youOwe = rows.single { !it.owedToYou }
-        val owesYou = rows.single { it.owedToYou }
-        assertEquals("Bob", youOwe.peerName)
-        assertEquals("Bob", owesYou.peerName)
-        assertEquals(listOf("Concert"), youOwe.lines.map { it.title })
-        assertEquals(listOf("Groceries"), owesYou.lines.map { it.title })
-        assertNotEquals(youOwe.key, owesYou.key, "expanding one row must not expand the other")
+    fun aPairWithMoneyBothWaysIsOneRowAtTheDifference() {
+        val lines = listOf(line("me", "cyn", 10000), line("cyn", "me", 5000))
+        assertEquals(mapOf("USD" to 5000L), tab(lines).youOwe.single().netYouOweTotals)
+        assertTrue(tab(lines).owing.isEmpty())
+        assertEquals(listOf(HomeBalance(owedToViewer = false, currency = "USD", subunits = 5000)), homeCard(lines))
     }
 
     @Test
-    fun debtsAndExpenseBreakdownsKeepNativeCurrencyAndDirection() {
-        val items =
-            listOf(
-                OutstandingItem(ExpenseId("usd"), "Coffee", "2026-06-10", "USD", tom, bob, 2000),
-                OutstandingItem(ExpenseId("eur"), "Taxi", "2026-06-10", "EUR", tom, bob, 1000),
-                OutstandingItem(ExpenseId("received"), "Dinner", "2026-06-10", "EUR", bob, tom, 500),
-            )
-        val debts = outstandingDebts(items)
-        val rows = buildBalances(debts, items, emptyList(), tom, "2026-06-15")
-        assertEquals(3, rows.size)
-        assertEquals(2000L, debts.single { it.currency == "USD" }.amountSubunits)
-        assertEquals(listOf("Taxi"), rows.single { it.currency == "EUR" && !it.owedToYou }.lines.map { it.title })
-        assertEquals(listOf("Dinner"), rows.single { it.currency == "EUR" && it.owedToYou }.lines.map { it.title })
+    fun differentPeopleDoNotNetAgainstEachOther() {
+        val lines = listOf(line("me", "cyn", 10000), line("dan", "me", 4000))
+        assertEquals(
+            listOf(HomeBalance(false, "USD", 10000), HomeBalance(true, "USD", 4000)),
+            homeCard(lines),
+        )
+        assertEquals(mapOf("USD" to 10000L), tab(lines).youOweTotals)
+        assertEquals(mapOf("USD" to 4000L), tab(lines).totals)
+    }
+
+    @Test
+    fun currenciesKeepTheirOwnRows() {
+        val lines = listOf(line("me", "cyn", 2000), line("cyn", "me", 1000, currency = "EUR"))
+        assertEquals(listOf(HomeBalance(false, "USD", 2000), HomeBalance(true, "EUR", 1000)), homeCard(lines))
+        assertEquals(mapOf("USD" to 2000L), tab(lines).youOweTotals)
+        assertEquals(mapOf("EUR" to 1000L), tab(lines).totals)
     }
 }

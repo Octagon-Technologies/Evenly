@@ -3,7 +3,13 @@ package app.splitevenly.ui
 import app.splitevenly.core.id.ExpenseId
 import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.UserId
+import app.splitevenly.domain.balance.Debt
+import app.splitevenly.domain.group.Group
 import app.splitevenly.domain.expense.CategoryDefaults
+import app.splitevenly.ui.screen.expense.DELETE_BILL_BODY
+import app.splitevenly.ui.screen.expense.DELETE_QUICK_SPLIT_BODY
+import app.splitevenly.ui.screen.group.buildGroupExpenses
+import app.splitevenly.ui.screen.group.buildOverview
 import app.splitevenly.domain.expense.Expense
 import app.splitevenly.domain.expense.ExpenseShare
 import app.splitevenly.domain.expense.ExpenseWithShares
@@ -21,6 +27,48 @@ class SpendingTrackerMappingTest {
 
     private val me = UserId("me")
     private val other = UserId("other")
+
+    @Test
+    fun overviewTotalsNeverAddTwoCurrenciesAndUnconvertedDebtKeepsItsUnit() {
+        val usd = expense("u", "Lunch", 1800, "food")
+        val eur = expense("e", "Dinner", 9200, "food").copy(currency = "EUR")
+        val bills = listOf(usd, eur)
+        val debt = Debt(other, me, "EUR", 500)
+        val view = buildOverview(null, bills, emptyList(), listOf(debt), "2026-06-15")
+        assertEquals(1800L, view.totalSubunits)
+        assertEquals(1, view.expenseCount)
+        assertEquals(1800L, view.byMember.single().second)
+        assertEquals(1800L, view.byDay.single().second)
+        assertEquals("EUR", view.balances.single().currency)
+        val second = buildOverview(null, bills, emptyList(), listOf(debt), "2026-06-15", "EUR")
+        assertEquals(9200L, second.totalSubunits)
+        assertEquals("EUR", second.currencyCode)
+    }
+
+    @Test
+    fun creditDoesNotCancelAThirdPersonsDebt() {
+        val bill = expense("u", "Dinner", 6000, "food")
+        val shares = listOf(
+            ExpenseShare("mine", me, 2000, 0),
+            ExpenseShare("credit", other, 2000, -1000),
+            ExpenseShare("debt", UserId("third"), 2000, 1000),
+        )
+        fun item(who: UserId) = buildGroupExpenses(
+            Group(GroupId("g"), "Trip", "", "USD", me, "t", createdAt = 0), listOf(bill), emptyList(), who, "2026-06-15", mapOf("u" to shares),
+        ).days.single().items.single()
+        assertEquals("$10.00", item(me).stakeAmount)
+        assertTrue(item(me).stakeOwedToYou)
+        assertEquals("$10.00", item(other).stakeAmount)
+        assertTrue(item(other).stakeOwedToYou)
+    }
+
+    @Test
+    fun expenseDeletionDoesNotPromiseTheGroupRecoveryFlow() {
+        for (warning in listOf(DELETE_BILL_BODY, DELETE_QUICK_SPLIT_BODY)) {
+            assertTrue("can't restore" in warning)
+            assertTrue("Recently deleted" !in warning && "30 days" !in warning)
+        }
+    }
 
     @Test
     fun personalSpend_attributes_only_your_owed_share_by_category() {

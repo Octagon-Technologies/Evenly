@@ -13,6 +13,7 @@ import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.repository.SettlementRepository
 import app.splitevenly.domain.settlement.NewSettlement
 import app.splitevenly.domain.settlement.PaymentEditRefusal
+import app.splitevenly.domain.settlement.ScopedPayment
 import app.splitevenly.domain.settlement.SettlementRecord
 import app.splitevenly.ui.components.moneySubunits
 import app.splitevenly.ui.screen.expense.paymentMethodLabel
@@ -48,7 +49,28 @@ internal fun paymentUi(
         storedMethod = record.paymentApp,
         settledAt = record.settledAt,
         chainId = record.chainId,
+        linked = record.linkId != null,
     )
+
+/**
+ * What to say about the part of a netted payment that cancelled out, as a row title (when nothing but the
+ * cancel-out happened in this filter) and a line under the row.
+ */
+internal fun cancelOutText(
+    scoped: ScopedPayment,
+    currency: String,
+    groupName: (String) -> String?,
+): Pair<String?, String?> {
+    val names = scoped.cancelledWith.mapNotNull(groupName).distinct()
+    val with = if (scoped.cancelledWith.isEmpty()) "" else " with " + if (names.isEmpty()) "another group" else names.joinToString(" and ")
+    val cancelled = scoped.cancelledSubunits
+    return when {
+        scoped.allCancelled -> "Cancelled out$with" to null
+        cancelled == null -> null to if (with.isEmpty()) null else "Part cancelled out$with"
+        cancelled > 0L -> null to "${moneySubunits(cancelled, currency)} cancelled out$with"
+        else -> null to null
+    }
+}
 
 /** The edit sheet's preview for an entered amount, with the refusal said in plain words. */
 internal suspend fun paymentPreview(
@@ -57,8 +79,9 @@ internal suspend fun paymentPreview(
     amountSubunits: Long,
     currency: String,
     scopeExpenseId: ExpenseId?,
+    viewer: UserId? = null,
 ): PaymentPreviewUi {
-    val r = settlements.previewSettlementEdit(SettlementId(settlementId), amountSubunits, scopeExpenseId)
+    val r = settlements.previewSettlementEdit(SettlementId(settlementId), amountSubunits, scopeExpenseId, viewer)
     if (r !is AppResult.Ok) return PaymentPreviewUi(problem = "This payment can't be changed right now.")
     val p = r.value
     val problem =
@@ -67,6 +90,7 @@ internal suspend fun paymentPreview(
             PaymentEditRefusal.NotPositive -> "Enter an amount. To take the payment off, use \"I didn't pay this\"."
             PaymentEditRefusal.AboveCeiling -> "It can't be more than ${moneySubunits(p.ceilingSubunits, currency)}, what's owed."
             PaymentEditRefusal.NotCovered -> "This payment isn't on this bill."
+            PaymentEditRefusal.Linked -> "This payment settled several bills at once. Change it from People, under Payments."
         }
     return PaymentPreviewUi(
         lines = p.lines.map { PaymentPreviewLineUi(it.title, shortIsoDate(it.expenseDate), it.beforeSubunits, it.afterSubunits) },

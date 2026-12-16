@@ -46,8 +46,12 @@ fun GroupSettingsRoute(
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val share = koinInject<PlatformShare>()
-    val inviteToken = group?.inviteToken
-    val inviteLink = inviteToken?.let { InviteLink.url(it) } ?: "Generating link…"
+    val checkInvite = rememberInviteCheck()
+    var verified by remember(gid, group?.inviteToken, userId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(gid, group?.inviteToken, userId) {
+        if (userId != null && group != null) verified = checkInvite(gid, false)
+    }
+    val inviteLink = verified?.let { InviteLink.url(it) } ?: "Tap Share to check the link"
 
     // The delete confirm sheet's facts. Loaded when the screen opens rather than when the sheet does,
     // so the sheet never renders half-empty; five indexed counts, re-read whenever the roster or the
@@ -133,10 +137,16 @@ fun GroupSettingsRoute(
                 if (emojiChanged) storage.recordRecentEmoji(emoji)
             }
         },
-        onCopyInvite = { inviteToken?.let { clipboard.setText(AnnotatedString(InviteLink.url(it))) } },
+        onCopyInvite = {
+            scope.launch {
+                verified = checkInvite(gid, true)
+                verified?.let { clipboard.setText(AnnotatedString(InviteLink.url(it))) }
+            }
+        },
         onShareInvite = {
-            inviteToken?.let {
-                share.shareText(InviteLink.shareMessage(group?.name, it), "Evenly: ${group?.name ?: "our group"}")
+            scope.launch {
+                verified = checkInvite(gid, true)
+                verified?.let { share.shareText(InviteLink.shareMessage(group?.name, it), "Evenly: ${group?.name ?: "our group"}") }
             }
         },
         onRemoveMember = { row -> scope.launch { groups.removeMember(gid, UserId(row.userId)) } },

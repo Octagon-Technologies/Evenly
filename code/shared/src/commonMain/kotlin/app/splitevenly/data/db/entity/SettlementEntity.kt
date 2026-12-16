@@ -53,4 +53,7 @@ data class SettlementEntity(
     /** The first payment of an edit chain; null until this payment is an edit of another one. */
     @ColumnInfo(name = "original_settlement_id")
     val originalSettlementId: String? = null,
+    /** Shared by the rows of one netted payment, which is written as one row per group and direction. */
+    @ColumnInfo(name = "link_id")
+    val linkId: String? = null,
 )

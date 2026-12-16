@@ -14,6 +14,7 @@ import app.splitevenly.data.remote.supabase.SupabaseConfig
 import app.splitevenly.data.remote.supabase.SyncEngine
 import app.splitevenly.data.remote.supabase.SyncManager
 import app.splitevenly.domain.auth.AuthSession
+import app.splitevenly.domain.auth.CacheIssue
 import app.splitevenly.domain.auth.OAuthProvider
 import app.splitevenly.domain.auth.PLAY_REVIEW_DEMO_EMAIL
 import app.splitevenly.domain.auth.SaveBlocker
@@ -32,6 +33,7 @@ import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.auth.providers.builtin.OTP
+import io.github.jan.supabase.auth.status.SessionSource
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.auth.user.UserInfo
 import io.github.jan.supabase.postgrest.from
@@ -52,6 +54,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -91,28 +95,21 @@ class SupabaseAuthSession(
     // Holds the web bill-link plaintext tokens, which are per-session bearer credentials.
     private val secureStorage: SecureStorage? = null,
 ) : AuthSession {
-    private val _currentUserId =
-        MutableStateFlow(
-            client.auth
-                .currentUserOrNull()
-                ?.id
-                ?.let(::UserId),
-        )
+    private val accountLock = Mutex()
+    private val _currentUserId = MutableStateFlow<UserId?>(null)
     override val currentUserId: StateFlow<UserId?> = _currentUserId.asStateFlow()
+    private val _cacheIssue = MutableStateFlow<CacheIssue?>(null)
+    override val cacheIssue = _cacheIssue.asStateFlow()
 
     init {
-        // Single source of truth for "who is signed in": react to every session change (sign-in via
-        // any provider, refresh, expiry, sign-out) and mirror/clear the local account accordingly.
-        scope.launch {
-            client.auth.sessionStatus.collect {
-                if (client.auth.currentUserOrNull() != null) mirrorCurrentUser() else _currentUserId.value = null
-            }
+        // A token can change while an old sync is queued. Check both identities under
+        // the sync lock, including background delivery and startup.
+        syncEngine?.bindSession { id ->
+            _currentUserId.value?.value == id && client.auth.currentUserOrNull()?.id == id
         }
-        // A restored session (relaunch) should hydrate from the server immediately.
-        client.auth
-            .currentUserOrNull()
-            ?.id
-            ?.let { id -> scope.launch { syncEngine?.pull(id) } }
+        scope.launch {
+            client.auth.sessionStatus.collect { mirrorCurrentUser() }
+        }
         // Live sync (F7): prompt push-on-write + Realtime doorbell pull + a periodic safety net,
         // replacing the old fixed 15s heartbeat. Gated on the app being visible so a backgrounded
         // device holds no socket and runs no loops; with no AppForeground wired (tests) it runs
@@ -136,12 +133,13 @@ class SupabaseAuthSession(
             client.auth.signInAnonymously()
         }
         val user = client.auth.currentUserOrNull() ?: error("Supabase sign-in returned no session")
-        mirrorCurrentUser(fallbackName = displayName.ifBlank { "You" })
+        check(mirrorCurrentUser(fallbackName = displayName.ifBlank { "You" }) == user.id)
         return UserId(user.id)
     }
 
     override suspend fun signInWithProvider(provider: OAuthProvider): AppResult<Unit> =
         runCatching {
+            _cacheIssue.value = null
             when (provider) {
                 OAuthProvider.GOOGLE -> client.auth.signInWith(Google)
                 OAuthProvider.APPLE -> client.auth.signInWith(Apple)
@@ -157,6 +155,7 @@ class SupabaseAuthSession(
         authorizationCode: String?,
     ): AppResult<Unit> =
         runCatching {
+            _cacheIssue.value = null
             client.auth.signInWith(IDToken) {
                 this.idToken = idToken
                 this.provider = Apple
@@ -165,7 +164,7 @@ class SupabaseAuthSession(
             // The ID token flow is synchronous (unlike the browser redirect), so mirror right away
             // rather than waiting on the sessionStatus collector — same as verifyEmailOtp. fullName only
             // ever arrives here, never in Apple's JWT, so it must ride through as the seed fallback now.
-            mirrorCurrentUser(fallbackName = fullName)
+            if (mirrorCurrentUser(fallbackName = fullName) == null) return AppError.SessionExpired.asErr()
             // Best-effort (Apple Sign In native plan §5 P4): links this Apple grant server-side so
             // account deletion can later revoke it via apple-revoke-token. Deliberately swallowed inside
             // linkAppleToken — a missing code, a down function, or no httpClient wired must never turn a
@@ -200,6 +199,7 @@ class SupabaseAuthSession(
     }
 
     override suspend fun sendEmailOtp(email: String): AppResult<Unit> {
+        _cacheIssue.value = null
         val trimmed = email.trim()
         if (isDebugBuild() && trimmed.lowercase().endsWith(DEBUG_TEST_EMAIL_DOMAIN)) return relayDebugOtp(trimmed)
         return runCatching {
@@ -252,9 +252,10 @@ class SupabaseAuthSession(
         token: String,
     ): AppResult<UserId> =
         runCatching {
+            _cacheIssue.value = null
             client.auth.verifyEmailOtp(type = OtpType.Email.EMAIL, email = email.trim(), token = token.trim())
             val user = client.auth.currentUserOrNull() ?: return AppError.SessionExpired.asErr()
-            mirrorCurrentUser()
+            if (mirrorCurrentUser() != user.id) return AppError.SessionExpired.asErr()
             AppResult.Ok(UserId(user.id))
         }.getOrElse { AppError.Unexpected(it).asErr() }
 
@@ -272,12 +273,13 @@ class SupabaseAuthSession(
         password: String,
     ): AppResult<UserId> =
         runCatching {
+            _cacheIssue.value = null
             client.auth.signInWith(Email) {
                 this.email = email.trim()
                 this.password = password
             }
             val user = client.auth.currentUserOrNull() ?: return AppError.SessionExpired.asErr()
-            mirrorCurrentUser()
+            if (mirrorCurrentUser() != user.id) return AppError.SessionExpired.asErr()
             AppResult.Ok(UserId(user.id))
         }.getOrElse { AppError.Unexpected(it).asErr() }
 
@@ -321,33 +323,37 @@ class SupabaseAuthSession(
      *    every push and pull for this account *including the ones already queued*, and holding the sync
      *    lock across both means nothing can dirty a row between counting and wiping, and nothing can
      *    re-land the account's rows into the cache we just emptied. Nulling `currentUserId` only stops
-     *    `SyncManager`'s loops; three other launches never gated on it. See [SyncGate].
+     *    `SyncManager`'s loops; other launches can outlive those loops. See [SyncGate].
      * 4. **Unregister the push token, then sign out of Supabase.** Both need A's session to still
      *    authenticate, so `client.auth.signOut()` stays last.
      *
      * Deliberately NOT reused by [requestAccountDeletion]: a deletion is cancellable within its grace
      * period, so its local state has to survive (Rule 9), and its failure branch must wipe nothing.
      */
-    override suspend fun signOut(discardUnsynced: Boolean): SignOutOutcome {
+    override suspend fun signOut(discardUnsynced: Boolean): SignOutOutcome =
+        accountLock.withLock { signOutLocked(discardUnsynced) }
+
+    private suspend fun signOutLocked(discardUnsynced: Boolean): SignOutOutcome {
         val userId = _currentUserId.value?.value
         val engine = syncEngine
         if (userId != null && engine != null) {
             val pushed = if (discardUnsynced) null else engine.push(userId)
-            val question =
+            val question = try {
                 engine.closeForSignOut(userId) {
-                    // Inside the fence: no push, pull or wipe can interleave with either statement.
-                    val pending =
-                        if (discardUnsynced) 0 else pendingWritesOrUnknown { engine.countPendingLocalWrites() }
-                    val question = unsyncedChangesFor(pending, saveBlockerOf(pushed))
-                    // Best-effort: a failure here must not strand the user signed-in-but-wiped. Room is a
-                    // cache of server truth, so the worst case is a stale row that the next account's pull
-                    // overwrites — whereas refusing to sign out because a DELETE failed is a dead end.
-                    if (question == null) {
-                        runCatching { signOutWipeDao?.wipeSignedOutAccount() }
+                    val pending = if (discardUnsynced) 0 else pendingWritesOrUnknown { engine.countPendingLocalWrites(userId) }
+                    val warning = unsyncedChangesFor(pending, saveBlockerOf(pushed))
+                    if (warning == null) {
+                        signOutWipeDao?.wipeSignedOutAccount(userId)
                         engine.hydration.forget(userId)
                     }
-                    question
+                    warning
                 }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                engine.reopenSync(userId)
+                throw cancelled
+            } catch (_: Exception) {
+                unsyncedChangesFor(PENDING_UNKNOWN, saveBlockerOf(pushed))
+            }
             if (question != null) {
                 // Nothing was touched and the user is still signed in, so sync has to resume — otherwise
                 // "Stay signed in" leaves them with a device that never syncs again.
@@ -369,7 +375,10 @@ class SupabaseAuthSession(
         return SignOutOutcome.SignedOut
     }
 
-    override suspend fun requestAccountDeletion(): AppResult<Long> {
+    override suspend fun requestAccountDeletion(): AppResult<Long> =
+        accountLock.withLock { requestAccountDeletionLocked() }
+
+    private suspend fun requestAccountDeletionLocked(): AppResult<Long> {
         // Server-side: starts the 30-day countdown only (security-definer RPC), nothing is deleted yet.
         // Only sign out once the server confirms (data/AGENTS.md Rule 9: never wipe local state ahead of
         // the server) — a network failure here must surface as an error with the account still live and
@@ -388,8 +397,11 @@ class SupabaseAuthSession(
                 // call the client is making anyway. A user who never linked Apple, or a flaky Apple
                 // endpoint, must never block or fail the deletion countdown.
                 runCatching { callAppleEdgeFunction("apple-revoke-token", "{}") }
-                runCatching { client.auth.signOut() }
+                val departing = _currentUserId.value
                 _currentUserId.value = null
+                departing?.let { runCatching { pushController?.unregisterCurrentToken(it.value) } }
+                runCatching { secureStorage?.clear() }
+                runCatching { client.auth.signOut() }
                 purgeAt.asOk()
             },
             onFailure = { AppError.Unexpected(it).asErr() },
@@ -428,8 +440,43 @@ class SupabaseAuthSession(
      * seed nothing and let the subsequent pull hydrate, rather than risk pushing a default over a real row.
      * An existing local row is left intact except its email, so a user's own edits survive a session refresh.
      */
-    private suspend fun mirrorCurrentUser(fallbackName: String? = null) {
-        val user = client.auth.currentUserOrNull() ?: return
+    private suspend fun mirrorCurrentUser(fallbackName: String? = null): String? = accountLock.withLock {
+        val status = client.auth.sessionStatus.value as? SessionStatus.Authenticated
+        val user = status?.session?.user
+        if (user == null || _currentUserId.value?.value != user.id) _currentUserId.value = null
+        if (user == null) return@withLock null
+
+        val issue = try {
+            val restored = when (val source = status.source) {
+                SessionSource.Storage -> true
+                is SessionSource.Refresh -> source.oldSession.user?.id == user.id
+                else -> false
+            }
+            val blocked = syncEngine?.prepareAccount(user.id, restored) {
+                secureStorage?.clear()
+                analytics?.reset()
+            }
+            if (blocked == null && client.auth.currentUserOrNull()?.id == user.id) {
+                mirrorAdmittedUser(user, fallbackName)
+            }
+            blocked
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            CacheIssue.Unavailable
+        }
+        if (client.auth.currentUserOrNull()?.id != user.id) return@withLock null
+        _cacheIssue.value = issue
+        if (issue != null) {
+            _currentUserId.value = null
+            // Drop the unadmitted device session only. Never sign out other devices.
+            runCatching { client.auth.clearSession() }
+            return@withLock null
+        }
+        _currentUserId.value?.value
+    }
+
+    private suspend fun mirrorAdmittedUser(user: UserInfo, fallbackName: String?) {
         val wasSignedOut = _currentUserId.value == null
         val now = clock.nowEpochMillis()
         val existing = userDao.getById(user.id)
@@ -475,6 +522,7 @@ class SupabaseAuthSession(
                 userDao.upsert(existing.copy(email = user.email, updatedAt = now))
             }
         }
+        if (client.auth.currentUserOrNull()?.id != user.id) return
         _currentUserId.value = UserId(user.id)
         analytics?.identify(user.id)
         if (wasSignedOut) analytics?.capture(AnalyticsEvents.USER_SIGNED_IN)

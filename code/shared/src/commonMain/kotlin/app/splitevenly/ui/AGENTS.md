@@ -19,6 +19,9 @@ design intent.
 1. **Mock it first.** For any new screen or non-trivial UI change, produce a faithful visual mockup for the
    owner to react to *before* writing Kotlin. Naming, controls, density, and flow get settled in the mock.
    This has repeatedly surfaced simplifications that would have been expensive to discover in code.
+   **Mock text is held to the copy rules below, not drafted loose:** no hint line under a control, no caption
+   under a button restating what it does. If the screen already makes it clear, the text goes (owner call,
+   2026-12-15, on "Tick what you're paying off" and "This clears all 3 ticked expenses").
 2. **Run the `ux-firsttimer` skill in build-time mode before calling it done.** Walk the flow cold as the
    relevant persona (usually Sam the invited friend or Diego the dinner claimer — the low-patience ones) and
    clear every P0/P1. The author's curse of knowledge makes everything feel intuitive; it usually isn't.
@@ -240,17 +243,28 @@ other derives and the last-touched field is truth (`EditBillItemUi.driver`), so 
 in without dividing by hand. The extras card is deliberately lean: no per-line split choosers, and the
 discount reads as a deduction (leading "−" plus caption), not a plain positive.
 
-**Balances tab** is two sections (**You owe** / **Owes you**), each row expandable to its per-expense
-breakdown, fed by `ExpenseRepository.observeOutstandingItems` (derived remaining, per-expense currency).
-Nothing nets (D-02, `../domain/AGENTS.md`): one person can have a row in each section, so a row's key is
-direction + person + currency (`DebtUi.key`). The settle screen lists those same lines as checkable
-targets, one side per direction ("Pay X" / "X paid you", `Route.SettlePerson.received`), and highlights the
-member's `preferredPaymentApp` as the default way to pay them. **Anywhere a payment can be recorded, it can
+**Every list shows one amount per person, the difference** (D-02, `../domain/AGENTS.md`,
+`design/brainstorm/people-netted-final.html`). The group **Balances tab is the People list** fixed to one
+group (`GroupPeopleRoute`), so the two cannot disagree; Home and Overview read `observeBalances`, which is
+netted too. A person is under *Owe you* or *You owe*, never both in one currency. Never add a "both ways" tag
+or a net/gross switch (rounds 2 to 5, dropped by the owner): the breakdown lives on the person's page. A row
+opened to its groups shows what each adds, with "−" on a group that runs the other way. **Paid-up people stay
+on the list**, greyed under *Paid up*, newest payment first; quiet for over 30 days folds under *Earlier*. Their
+page opens on history (paid expenses struck through, plus the payments), and nobody's page is ever empty once
+they have dealt with you. Label directions by name ("Cynthia owes you"), never "she": the app does not know
+anyone's pronouns. **Anywhere a payment can be recorded, it can
 be changed there, visibly:** `PaymentListSection` rows carry a chevron into the sheet that names the actions
 (screenshot, Change amount, a red Remove payment; `design/brainstorm/payments-collapsed.html` option A), fold
 to the newest two outside the Payments screen, and show a screenshot only once there is one. `PaymentEditOverlays`
-(`settle/PaymentEditing.kt`) is the one action-sheet → edit-sheet path behind the Balances tab, the settle
-screen and the People person page. Reuse it for a new payments list rather than re-wiring the sheets.
+(`settle/PaymentEditing.kt`) is the one action-sheet → edit-sheet path behind the People person page and
+Payments. **Settle** (`SettlePersonScreen`) opens only from the person page, keeps its group filter, and asks for
+that page's amount: both directions with ticks, one fixed total, one button. Paying less happens on
+`RecordPaymentSheet`, never by editing the total. Reuse it for a new payments list rather than re-wiring the sheets.
+
+**A netted payment reads as one entry.** The row shows the cash, with "$20.00 cancelled out" under it. In one
+group's filter it names the other group ("$20.00 cancelled out with Flat bills"), and a group with none of the
+cash reads "Cancelled out with Lisbon". When several groups shared the cash the split is unknown, so say "Part
+cancelled out" and no number. Tapping any of these opens the whole payment (`PaymentUi.whole`).
 
 **Receipt scans are unlimited and free.** Every scan entry point goes directly to source selection and
 the OCR request. There is no local allowance, meter, upgrade prompt, or paid fallback. A server 429 is

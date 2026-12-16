@@ -324,9 +324,11 @@ class GroupRepositoryTest {
             val group = create() // u1 admin
             addMember(group.id, "u2", joinedAt = 2_000L)
 
+            db.userDao().upsert(userRow("u2", "Sam"))
             assertTrue(repo.leaveGroup(group.id, UserId("u2")) is AppResult.Ok)
 
             assertEquals(listOf("u1"), repo.observeMembers(group.id).first().map { it.userId.value })
+            assertEquals(mapOf("u2" to "Sam"), repo.observeFormerNames(group.id).first())
             assertEquals("u1", db.groupDao().getById(group.id.value)?.adminUserId)
         }
 

@@ -211,6 +211,19 @@ interface SettlementDao {
         softDelete(settlementId, ts)
     }
 
+    /** [voidSettlement] for every row of one netted payment, so it can never be left half undone. */
+    @Transaction
+    suspend fun voidSettlements(
+        settlementIds: List<String>,
+        ts: Long,
+    ) {
+        settlementIds.forEach { softDelete(it, ts) }
+    }
+
+    /** The live rows of one netted payment. */
+    @Query("SELECT * FROM settlements WHERE link_id = :linkId AND deleted_at IS NULL")
+    suspend fun liveByLink(linkId: String): List<SettlementEntity>
+
     /**
      * Correct a payment: void [oldSettlementId] and record [settlement] + [allocations] in ONE
      * transaction.
@@ -234,8 +247,17 @@ interface SettlementDao {
         voidedAt: Long,
         settlement: SettlementEntity,
         allocations: List<SettlementAllocationEntity>,
+    ): Boolean = replaceSettlements(listOf(oldSettlementId), voidedAt, listOf(settlement), allocations)
+
+    /** [replaceSettlement] for a payment written as several rows: all of them change, or none do. */
+    @Transaction
+    suspend fun replaceSettlements(
+        oldSettlementIds: List<String>,
+        voidedAt: Long,
+        settlements: List<SettlementEntity>,
+        allocations: List<SettlementAllocationEntity>,
     ): Boolean {
-        softDelete(oldSettlementId, voidedAt)
+        oldSettlementIds.forEach { softDelete(it, voidedAt) }
         for (a in allocations) {
             if (a.appliedAmountSubunits > (derivedRemainingForShare(a.shareId) ?: 0L)) {
                 // Roll the void back with it. Room only rolls a @Transaction back on a throw, so the
@@ -243,7 +265,7 @@ interface SettlementDao {
                 throw SettlementReplaceRefused()
             }
         }
-        upsert(settlement)
+        upsertAll(settlements)
         upsertAllocations(allocations)
         return true
     }

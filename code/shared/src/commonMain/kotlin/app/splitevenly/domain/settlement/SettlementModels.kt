@@ -25,6 +25,8 @@ data class SettlementRecord(
     val createdBy: UserId? = null,
     /** The first payment of this one's edit chain; null when it was never edited. */
     val originalSettlementId: SettlementId? = null,
+    /** Shared by the rows that together are one netted payment; null when this row is the whole payment. */
+    val linkId: String? = null,
 ) {
     /** The id a payment proof hangs off: stable across edits, which void and replace the row. */
     val chainId: String get() = (originalSettlementId ?: id).value
@@ -69,6 +71,8 @@ data class NewSettlement(
      * millis; clamped to now, since a payment can't be dated in the future.
      */
     val settledAt: Long? = null,
+    /** Marks this as one row of a netted payment; see [SettlementRecord.linkId]. */
+    val linkId: String? = null,
 )
 
 /**

@@ -78,6 +78,7 @@ import app.splitevenly.ui.screen.settle.PaymentPreviewUi
 import app.splitevenly.ui.screen.settle.PaymentProofThumb
 import app.splitevenly.ui.screen.settle.PaymentProofViewer
 import app.splitevenly.ui.screen.settle.PaymentUi
+import app.splitevenly.ui.screen.settle.proofPickerFor
 import app.splitevenly.ui.theme.EvenlyTheme
 import coil3.compose.AsyncImage
 
@@ -287,7 +288,8 @@ fun ExpenseDetailScreen(
                             PersonalStatusBand(
                                 myRow = myRow,
                                 othersOwedSubunits = debtors.sumOf { it.owedSubunits },
-                                othersRemainingSubunits = debtors.sumOf { it.remainingSubunits },
+                                othersRemainingSubunits = debtors.sumOf { it.remainingSubunits.coerceAtLeast(0L) },
+                                creditsSubunits = debtors.sumOf { -it.remainingSubunits.coerceAtMost(0L) },
                                 currencyCode = currencyCode,
                                 modifier = Modifier.padding(top = 14.dp),
                             )
@@ -657,7 +659,7 @@ fun ExpenseDetailScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Delete this bill?", color = c.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        "It will move to Recently deleted for 30 days. Balances will update for everyone in the group.",
+                        DELETE_BILL_BODY,
                         color = c.ink2,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
@@ -692,6 +694,7 @@ fun ExpenseDetailScreen(
         )
     }
 
+    val replaceProof = proofPickerFor(onAddProof)
     viewingProof?.let { p ->
         // Re-read from the live list so a removal or a finished upload shows at once.
         val live = payments.firstOrNull { it.id == p.id } ?: p
@@ -712,7 +715,7 @@ fun ExpenseDetailScreen(
                 if (live.canEdit) {
                     {
                         viewingProof = null
-                        onAddProof(live)
+                        replaceProof(live)
                     }
                 } else {
                     null
@@ -752,6 +755,7 @@ private fun PersonalStatusBand(
     myRow: DetailShareUi?,
     othersOwedSubunits: Long,
     othersRemainingSubunits: Long,
+    creditsSubunits: Long,
     currencyCode: String,
     modifier: Modifier = Modifier,
 ) {
@@ -759,19 +763,28 @@ private fun PersonalStatusBand(
     if (myRow == null) return
     val state =
         if (myRow.payer) {
-            if (othersOwedSubunits == 0L) return // solo expense — no one to collect from
+            if (othersOwedSubunits == 0L && creditsSubunits == 0L) return // solo expense — no one to collect from
             val collected = othersOwedSubunits - othersRemainingSubunits
-            val done = othersRemainingSubunits == 0L
+            val refundOnly = othersRemainingSubunits == 0L && creditsSubunits > 0L
+            val done = othersRemainingSubunits == 0L && !refundOnly
             BandState(
-                label = if (done) "Everyone paid you back" else "You're owed back",
-                amount = if (done) null else moneySubunits(othersRemainingSubunits, currencyCode),
-                fraction = collected.toFloat() / othersOwedSubunits,
-                caption = "Collected ${moneySubunits(collected, currencyCode)} of ${moneySubunits(othersOwedSubunits, currencyCode)}",
+                label = when {
+                    refundOnly -> "You owe back"
+                    done -> "Everyone paid you back"
+                    else -> "You're owed back"
+                },
+                amount = if (done) null else moneySubunits(if (refundOnly) creditsSubunits else othersRemainingSubunits, currencyCode),
+                fraction = collected.toFloat() / othersOwedSubunits.coerceAtLeast(1L),
+                caption = when {
+                    refundOnly -> "Review the overpayments below"
+                    creditsSubunits > 0L -> "You also owe ${moneySubunits(creditsSubunits, currencyCode)} back"
+                    else -> "Collected ${moneySubunits(collected, currencyCode)} of ${moneySubunits(othersOwedSubunits, currencyCode)}"
+                },
                 done = done,
-                owedToYou = !done,
+                owedToYou = !done && !refundOnly,
             )
         } else {
-            if (myRow.owedSubunits == 0L) return
+            if (myRow.owedSubunits == 0L && myRow.remainingSubunits == 0L) return
             // Negative remaining = you paid more than you now owe (a split edited down after you paid) → in credit.
             val overpaid = myRow.remainingSubunits < 0L
             val done = myRow.remainingSubunits == 0L
@@ -788,7 +801,7 @@ private fun PersonalStatusBand(
                         done -> null
                         else -> moneySubunits(myRow.remainingSubunits, currencyCode)
                     },
-                fraction = myRow.paidSubunits.toFloat() / myRow.owedSubunits,
+                fraction = myRow.paidSubunits.toFloat() / myRow.owedSubunits.coerceAtLeast(1L),
                 caption = "Paid ${moneySubunits(
                     myRow.paidSubunits,
                     currencyCode,

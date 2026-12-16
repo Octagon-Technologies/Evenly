@@ -4,8 +4,7 @@
 // the design mockup used, because email clients (Outlook desktop, Gmail app) strip or ignore a plain
 // CSS layout that a browser would render fine.
 //
-// Copy here is a first-pass placeholder, not final. It exists to prove the layout renders with real
-// text at real lengths; expect it to be rewritten wholesale in a separate pass.
+// The welcome copy is final (Dec 2026). The waitlist copy is still first-pass.
 
 export interface EmailContent {
   subject: string;
@@ -66,7 +65,18 @@ const ICON_SPLIT = "M12 3v18M5 8 3 12l2 4M19 8l2 4-2 4";
 /** `mailto:`, not a suppression-list link: there is no unsubscribe endpoint or send-suppression table
  *  yet, so a fake `{{unsubscribe_url}}` would print literally in the sent mail. A reply is the honest
  *  v1, same call the codebase already made for feedback resolution ("v1 is manual"). */
-function shell(eyebrow: string, heading: string, bodyHtml: string, opts: { preheader: string }): string {
+function shell(
+  eyebrow: string | null,
+  heading: string | null,
+  bodyHtml: string,
+  opts: { preheader: string },
+): string {
+  const hero = eyebrow && heading
+    ? `
+          <div style="height:24px;line-height:24px;font-size:0;">&nbsp;</div>
+          <div style="font-family:'Rethink Sans',Arial,sans-serif;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:${MUTED};margin-bottom:10px;">${eyebrow}</div>
+          <div style="font-family:'Rethink Sans',Arial,sans-serif;font-size:26px;line-height:1.2;font-weight:800;color:${INK};letter-spacing:-.01em;">${heading}</div>`
+    : "";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -83,10 +93,7 @@ function shell(eyebrow: string, heading: string, bodyHtml: string, opts: { prehe
         <tr><td style="background:${BG};background-image:radial-gradient(120% 140% at 50% -20%, rgba(55,98,227,.35), transparent 60%);border-radius:20px 20px 0 0;padding:36px 30px 30px;">
           <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="font-family:'Rethink Sans',Arial,sans-serif;font-size:16px;font-weight:800;color:${INK};">
             ${WORDMARK}Evenly
-          </td></tr></table>
-          <div style="height:24px;line-height:24px;font-size:0;">&nbsp;</div>
-          <div style="font-family:'Rethink Sans',Arial,sans-serif;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:${MUTED};margin-bottom:10px;">${eyebrow}</div>
-          <div style="font-family:'Rethink Sans',Arial,sans-serif;font-size:26px;line-height:1.2;font-weight:800;color:${INK};letter-spacing:-.01em;">${heading}</div>
+          </td></tr></table>${hero}
         </td></tr>
         <tr><td style="background:${BG};padding:0 30px;">
           ${bodyHtml}
@@ -117,6 +124,21 @@ function paragraph(text: string, lead = false): string {
   const size = lead ? "16.5px" : "15.5px";
   const color = lead ? INK : "#c9d1e5";
   return `<div style="font-family:'Rethink Sans',Arial,sans-serif;font-size:${size};line-height:1.65;color:${color};margin:0 0 18px;">${text}</div>`;
+}
+
+/** Table rows rather than `<ul>`: Outlook and the Gmail app each indent and space list markup
+ *  differently, so a list drifts out of line with the paragraphs around it. */
+function bulletList(items: { lead: string; rest: string }[]): string {
+  const rows = items.map(({ lead, rest }) => `
+      <tr>
+        <td width="22" valign="top" style="padding:9px 0 0;"><div style="width:7px;height:7px;border-radius:4px;background:${BRAND_BLUE};font-size:0;line-height:0;">&nbsp;</div></td>
+        <td valign="top" style="font-family:'Rethink Sans',Arial,sans-serif;font-size:15.5px;line-height:1.65;color:#c9d1e5;padding:0 0 12px;">
+          <span style="font-weight:700;color:${INK};">${lead}</span> ${rest}
+        </td>
+      </tr>`).join("");
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 22px;">${rows}
+    </table>`;
 }
 
 function ctaButton(label: string, url: string): string {
@@ -155,20 +177,34 @@ export function waitlistEmail(firstName: string | null): EmailContent {
 }
 
 export function welcomeEmail(firstName: string | null): EmailContent {
-  const hi = firstName ? `Hi ${escapeHtml(firstName)},` : "Hi,";
+  const hi = firstName ? `Hi ${escapeHtml(firstName)},` : "Hi there,";
   const body = `
-    ${paragraph(hi, true)}
-    ${paragraph("Thank you for signing up. I started Evenly after one too many trips where the “who owes what” math happened on a napkin, and a good evening ended with everyone quietly annoyed over a few pounds nobody could quite remember.")}
-    ${paragraph("My hope is that Evenly disappears into the background of your life with friends. You snap a receipt, everyone taps what they had, and the money part is just done. No spreadsheets, no guilt, no chasing.")}
-    ${FEATURE_ROW}
+    <div style="height:28px;line-height:28px;font-size:0;">&nbsp;</div>
+    ${paragraph(`${hi} welcome to Evenly. I'm really glad you're here.`, true)}
+    ${paragraph("I started Evenly after a dinner at Olive Garden with a big group of friends. I covered the bill, then spent the next two weeks working out what everyone owed me (tax and tip included) and chasing down who had ordered what. I wanted that part to just work, so I built Evenly.")}
+    ${paragraph("Here's what it does:")}
+    ${bulletList([
+      {
+        lead: "Snap a receipt.",
+        rest: "Evenly pulls out every item and its price, and your friends tap what they had.",
+      },
+      {
+        lead: "Your friends don't need the app.",
+        rest: "Send them a link and they can see everything in their browser.",
+      },
+      {
+        lead: "See your balances at a glance.",
+        rest: "Check what you owe and what you're owed, see which expenses are settled or still pending, and get a full cost breakdown for the trip.",
+      },
+    ])}
     ${ctaButton("Open Evenly", "https://split-evenly.app")}
-    ${paragraph("Thanks again for trusting us this early. If anything ever feels off, just reply, I read every one of these myself.")}
+    ${paragraph("If anything feels off, just reply to this email. I read every one myself and I'm happy to help.")}
     ${signoff("Andrew", "Founder, Evenly")}
   `;
   return {
-    subject: "Welcome to Evenly, truly",
-    html: shell("You're in", "Welcome. I'm genuinely glad you're here.", body, {
-      preheader: "Thank you for signing up, and a bit of why Evenly exists.",
+    subject: "Welcome to Evenly",
+    html: shell(null, null, body, {
+      preheader: "Group trips and dinners, minus the math",
     }),
   };
 }

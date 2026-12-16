@@ -22,6 +22,8 @@
  */
 
 import { ApiError, setTransport, type ApiErrorCode } from './api.ts';
+import { splitBill, toSplitInput } from './money/index.ts';
+import type { BillResponse } from './api.ts';
 import { allocate } from './money/allocate.ts';
 import { rememberLink, saveInviteSession, saveSessionToken } from './session.ts';
 
@@ -90,9 +92,9 @@ const state = {
   doneAt: null as number | null,
   payerUserId: 'u-andrew',
   me: null as string | null,
-  /** The guest's payments back to the payer (one-time-splits B4). Owed is fixed: a walkthrough, not math. */
+  /** The guest's payments back to the payer (one-time-splits B4). The ceiling comes from the same bill as the summary. */
   myPayments: [] as Array<{ id: string; amountSubunits: number; hereSubunits: number; app: string | null; settledAt: number }>,
-  myOwedSubunits: 2105,
+  myOwedSubunits: 0,
   seq: 0,
 };
 
@@ -217,11 +219,15 @@ const groupState = {
     { id: 'gx-uber', title: 'Airport Uber', date: '2026-11-18', createdAt: 2, amountSubunits: 4960, currency: 'USD',
       payerUserId: 'u-andrew', splitMode: 'EVEN', splitVersion: 1, createdBy: 'u-andrew',
       shares: evenShares(4960, ['u-andrew', 'u-purity', 'u-mo', 'u-kim']), participantIds: [], lineCount: 0 },
+    // Purity and Mary owe each other (Groceries the other way), so Balances shows the difference.
+    { id: 'gx-coffee', title: 'Coffee run', date: '2026-11-17', createdAt: 1, amountSubunits: 1800, currency: 'USD',
+      payerUserId: 'u-purity', splitMode: 'EVEN', splitVersion: 1, createdBy: 'u-purity',
+      shares: evenShares(1800, ['u-purity', 'u-mary']), participantIds: [], lineCount: 0 },
   ] as MockExpense[],
   edits: [] as Array<{ id: string; expenseId: string; actorUserId: string; before: unknown; after: unknown; createdAt: number; undone: boolean; snapshot: MockExpense }>,
   payments: [] as Array<{
     id: string; fromUserId: string; toUserId: string; amountSubunits: number; currency: string; settledAt: number;
-    paymentApp: string | null; createdBy: string; chainId: string; applied: Array<{ expenseId: string; subunits: number }>;
+    paymentApp: string | null; createdBy: string; chainId: string; linkId?: string; applied: Array<{ expenseId: string; subunits: number }>;
     proof: { id: string; url: string; uploadedBy: string } | null;
   }>,
   comments: {} as Record<string, Array<{ id: string; userId: string; body: string; createdAt: number }>>,
@@ -321,15 +327,12 @@ export function installMockTransport(): void {
     // A returning guest on the invite page has this browser's session stored, as after a real join.
     const invite = location.pathname.match(/^\/j\/([^/]+)/)?.[1];
     if (invite) saveInviteSession(invite, 'Tulum trip', 'mock-session');
-    state.me = 'u-purity';
-    ensureParticipant('u-purity');
-  }
     // And on a bill link, so "Viewing as" and Back can let go of the name as they do for a real guest.
     const bill = new URLSearchParams(location.search).get('b');
     if (bill) saveSessionToken(bill, 'Tuk Tuk Kitchen', 'mock-session');
-
-  // The doorbell's stand-in: every write moves it, and `bill` / `group-view` carry it, as on the server.
-  let version = 1;
+    state.me = 'u-purity';
+    ensureParticipant('u-purity');
+  }
   // `&home=many`: "Your groups" with more than this group on it: the mock bill, a one-time split, and a group
   // whose link was since revoked (its name remembered from an earlier visit).
   if (flag('home') === 'many') {
@@ -338,6 +341,9 @@ export function installMockTransport(): void {
     saveSessionToken('mockgonegonegone', 'Gone', 'mock-session');
     rememberLink('mockgonegonegone', { version: 1, name: "Dad's 60th", emoji: '🎂' });
   }
+
+  // The doorbell's stand-in: every write moves it, and `bill` / `group-view` carry it, as on the server.
+  let version = 1;
   const READS = new Set(['home', 'bill', 'group-view', 'payments', 'resolve', 'invite-resolve', 'invite-preview']);
   setTransport(async (action, body) => {
     // `?latency=1500` slows every call, to watch the page under a slow connection.
@@ -348,6 +354,11 @@ export function installMockTransport(): void {
     // `?failsave` refuses every serving save, to see the page put a tap back and say so.
     if (action === 'servings' && flag('failsave') !== null) fail('NETWORK', 0);
     if (!READS.has(action)) version++;
+    if (['payments', 'pay-once', 'payment'].includes(action) && state.me) {
+      const bill = await route('bill', body) as BillResponse;
+      state.myOwedSubunits = bill.fixedShares?.find((s) => s.userId === state.me)?.owedSubunits
+        ?? splitBill(toSplitInput(bill)).owedByUser[state.me] ?? 0;
+    }
     const res = await route(action, body);
     if ((action === 'bill' || action === 'group-view') && res && typeof res === 'object') return { ...res, version };
     if (action === 'servings') return { ok: true, bill: { ...((await route('bill', body)) as object), version } };
@@ -356,9 +367,6 @@ export function installMockTransport(): void {
 
   async function route(action: string, body: Record<string, unknown>): Promise<unknown> {
     switch (action) {
-      case 'invite-preview':
-        return { groupName: 'Tulum trip' };
-
       case 'home': {
         // Canned rows, one per link the page sent; the real numbers come from `web-claim` `home`.
         const rows: Record<string, unknown> = {
@@ -385,6 +393,9 @@ export function installMockTransport(): void {
         );
         return { entries };
       }
+
+      case 'invite-preview':
+        return { groupName: 'Tulum trip' };
 
       case 'invite-resolve': {
         const header = { groupName: 'Tulum trip', emoji: '🏝️', memberCount: 5, memberNames: ['Andrew', 'Mary', 'Bob', 'Steve'] };
@@ -563,6 +574,7 @@ export function installMockTransport(): void {
         return { ok: true };
       }
 
+      case 'add-once':
       case 'edit': {
         // Applies, in one step, exactly like `apply_web_bill_edit` does server-side. previous_* are
         // captured here from the row as it stands, because they are what Undo restores.
@@ -582,6 +594,7 @@ export function installMockTransport(): void {
         if (kind === 'ADD') {
           const quantity = Math.max(Number(body.quantity ?? 1), 1);
           itemId = nextId('i');
+          state.claims.push({ id: nextId('c'), item_id: itemId, user_id: state.me!, quantity });
           state.items = [
             ...state.items,
             {
@@ -692,7 +705,7 @@ export function installMockTransport(): void {
       case 'payments':
         return paymentsView();
 
-      case 'pay': {
+      case 'pay-once': {
         const amount = Number(body.amountSubunits);
         const room = paymentsView().remainingSubunits;
         if (!(amount > 0) || amount > room) {
@@ -730,27 +743,34 @@ export function installMockTransport(): void {
         const me = state.me ?? 'u-purity';
         // "They paid me" (fromUserId) flips who owes whom; the guest is always one side.
         const from = body.fromUserId ? String(body.fromUserId) : me;
-        const to = body.fromUserId ? me : body.toUserId;
-        let left = Number(body.amountSubunits);
-        const open = groupState.expenses
-          .filter((e) => e.payerUserId === to && (!body.expenseId || e.id === body.expenseId))
-          .flatMap((e) => e.shares.filter((s) => s.userId === from && s.owedSubunits - s.paid > 0))
+        const to = body.fromUserId ? me : String(body.toUserId);
+        const openShares = (debtor: string, payer: string) => groupState.expenses
+          .filter((e) => e.payerUserId === payer && (!body.expenseId || e.id === body.expenseId))
+          .flatMap((e) => e.shares.filter((s) => s.userId === debtor && s.owedSubunits - s.paid > 0))
           .reverse();
-        const ceiling = open.reduce((t, s) => t + s.owedSubunits - s.paid, 0);
-        if (left > ceiling) return { ok: false, reason: 'ABOVE_CEILING', ceilingSubunits: ceiling };
-        const applied: Array<{ expenseId: string; subunits: number }> = [];
-        for (const s of open) {
-          const apply = Math.min(left, s.owedSubunits - s.paid);
-          s.paid += apply;
-          left -= apply;
-          const e = groupState.expenses.find((x) => x.shares.includes(s))!;
-          if (apply > 0) applied.push({ expenseId: e.id, subunits: apply });
-        }
+        const total = (list: MockShare[]) => list.reduce((t, s) => t + s.owedSubunits - s.paid, 0);
+        const cancel = body.net ? total(openShares(to, from)) : 0;
+        const cash = Number(body.amountSubunits);
+        const ceiling = Math.max(total(openShares(from, to)) - cancel, 0);
+        if (!(cash > 0) || cash > ceiling) return { ok: false, reason: 'ABOVE_CEILING', ceilingSubunits: ceiling };
         const id = `gp-${Date.now()}`;
-        groupState.payments.push({
-          id, fromUserId: me, toUserId: String(body.toUserId), amountSubunits: Number(body.amountSubunits), currency: 'USD',
-          settledAt: Date.now(), paymentApp: null, createdBy: me, chainId: id, applied, proof: null,
-        });
+        const record = (rowId: string, debtor: string, payer: string, amount: number) => {
+          const applied: Array<{ expenseId: string; subunits: number }> = [];
+          let left = amount;
+          for (const s of openShares(debtor, payer)) {
+            const apply = Math.min(left, s.owedSubunits - s.paid);
+            s.paid += apply;
+            left -= apply;
+            const e = groupState.expenses.find((x) => x.shares.includes(s))!;
+            if (apply > 0) applied.push({ expenseId: e.id, subunits: apply });
+          }
+          groupState.payments.push({
+            id: rowId, fromUserId: debtor, toUserId: payer, amountSubunits: amount, currency: 'USD', settledAt: Date.now(),
+            paymentApp: null, createdBy: me, chainId: rowId, linkId: cancel > 0 ? id : undefined, applied, proof: null,
+          });
+        };
+        record(id, from, to, cash + cancel);
+        if (cancel > 0) record(`${id}-back`, to, from, cancel);
         return { ok: true, reason: null, settlementId: id };
       }
 

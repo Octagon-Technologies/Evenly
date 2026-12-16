@@ -106,7 +106,7 @@ interface UserDao {
         name: String,
         currency: String,
         now: Long,
-    )
+    ): Int
 
     /** Change only the default currency for new groups (Profile editor). */
     @Query("UPDATE users SET base_currency = :currency, updated_at = :now, row_version = row_version + 1 WHERE id = :id")

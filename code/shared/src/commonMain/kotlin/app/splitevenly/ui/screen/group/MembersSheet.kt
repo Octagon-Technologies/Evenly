@@ -106,7 +106,7 @@ internal fun MembersSheet(
     inviteLink: String,
     sharingInvite: Boolean,
     onInviteWithLink: () -> Unit,
-    onCopyInvite: () -> Unit,
+    onCopyInvite: suspend () -> Boolean,
     onAddMember: suspend (name: String) -> String?,
     onDismiss: () -> Unit,
     knownPeople: List<KnownPersonUi> = emptyList(),
@@ -500,11 +500,12 @@ private fun InviteQrPage(
     inviteLink: String,
     sharing: Boolean,
     onShare: () -> Unit,
-    onCopy: () -> Unit,
+    onCopy: suspend () -> Boolean,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = EvenlyTheme.colors
+    val scope = rememberCoroutineScope()
     var copied by remember(inviteLink) { mutableStateOf(false) }
     Column(modifier) {
         SheetPageHeader("Invite to group", onBack)
@@ -560,8 +561,7 @@ private fun InviteQrPage(
             EvButton(
                 text = if (copied) "Link copied" else "Copy link",
                 onClick = {
-                    onCopy()
-                    copied = true
+                    scope.launch { copied = onCopy() }
                 },
                 modifier = Modifier.weight(1f),
                 variant = ButtonVariant.Secondary,

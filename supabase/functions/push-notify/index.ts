@@ -13,9 +13,9 @@
 // Callers today: the `notify_expense_inserted` / `notify_settlement_inserted` triggers in schema.sql.
 //
 // Auth: the caller MUST present `PUSH_NOTIFY_SECRET` (what the DB triggers send, read from Vault) or the
-// project's service-role key (manual/admin calls) as the Bearer. Title/body/data are fully
-// caller-controlled and this function fans a push out to every device in a group, so an anon-key caller
-// (the shipped app's key) must NOT be able to reach it — that would be arbitrary-content push spam to any
+// project's service-role key (manual/admin calls) as the Bearer. Event details are
+// caller-controlled. This function fans a generic nudge out to devices in a group, so an anon-key caller
+// (the shipped app's key) must NOT be able to reach it — that would be push spam to any
 // group (P1 #14). This check MUST stay in place before the FCM secret is ever configured.
 //
 // Why a dedicated secret: the triggers first sent the legacy service-role JWT, and every call was refused,
@@ -127,8 +127,10 @@ Deno.serve(async (req) => {
         body: JSON.stringify({
           message: {
             token,
-            notification: { title: payload.title, body: payload.body },
-            data: payload.data ?? {},
+            // A valid FCM token identifies an installation, not the account currently using it.
+            // Offline logout can leave the old association in place. Fetch details only under
+            // the app's current authenticated session. No ledger IDs in the data envelope either.
+            notification: { title: "Evenly", body: "Open Evenly to check for updates." },
             // FCM's bare `notification` is silent on both OSes; ask for the default sound explicitly.
             android: { notification: { sound: "default" } },
             apns: { payload: { aps: { sound: "default" } } },

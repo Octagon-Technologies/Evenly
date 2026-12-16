@@ -61,12 +61,13 @@ class PaymentProofs internal constructor(
         return manager.stage(picked.take(1)).firstOrNull()
     }
 
-    /** Queues [staged] as the screenshot of the payment chain [chainId]. */
+    /** Queues [staged] as the screenshot of the payment chain [chainId], which is in [inGroup]. */
     suspend fun attach(
         chainId: String,
         staged: StagedReceipt,
+        inGroup: GroupId = groupId,
     ) {
-        uploads?.attachProof(chainId, groupId, listOf(staged))
+        uploads?.attachProof(chainId, inGroup, listOf(staged))
     }
 
     /** Pick, then attach straight away: for a payment that is already recorded. */

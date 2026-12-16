@@ -56,7 +56,8 @@ second *claim* screen that is not in `design/web-claim-mockup.html`, stop and re
 **The group page (`/j/` after "who are you?") is the deliberate exception**, decided 2026-11-23
 (`docs/features/web-group-page.md`, mockup `design/web-group-page-mockup.html`): one person has the app,
 everyone else uses the link. A guest sees the app's group screen: an Expenses tab (Active / All / Settled, as the
-app) and a Balances tab on a bottom bar, their bilateral balances, a "Needs your pick" section for itemized bills that list them, and can
+app) and a Balances tab on a bottom bar, their balances (one amount per person, the difference: `netByPair`, the twin of the Kotlin one; a settle with
+no `expenseId` sends `net: true`, so **deploy `web-claim` before the bundle**, or an old function records only one side), a "Needs your pick" section for itemized bills that list them, and can
 settle up, edit an expense (applies at once, logged, anyone may undo; an itemized bill edits only its title, date, category, payer, tax and tip, and its items stay on the claim page), add people by name
 (`group-member-add`, placeholders) and add an expense (evenly, percentage, or typed items; a By-items save
 lands on Finish splitting). As of 2026-11-23 adding can also start from a receipt photo
@@ -133,6 +134,13 @@ fixture behind `?mock` and is dead code in a build.
 480px mobile column) is now `.claim-shell`, applied only around the claim-flow branch in
 `App.svelte`. Putting it back on `#app` itself reintroduces a 480px cap on the marketing pages —
 found once already; don't reintroduce it.
+
+## Ledger scale
+
+Stored amounts use hundredths for every currency, including JPY. Whole yen can hide trailing zeros,
+but uneven splits must display their fractional amount. Browser requests carry `ledgerScale: 2`.
+Keep rejecting incompatible unversioned amounts in web-claim. Older bundles used ISO exponents.
+Never rescale historical rows without evidence of how they were entered.
 
 ## The money port is a copy, and the copy is gated
 

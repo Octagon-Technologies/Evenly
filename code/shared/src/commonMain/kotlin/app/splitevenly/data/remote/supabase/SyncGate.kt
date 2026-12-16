@@ -7,16 +7,16 @@ import kotlinx.coroutines.sync.withLock
 /**
  * Serialises every sync operation, and fences sign-out's cache wipe against the ones already queued.
  *
- * **The mutex alone was not enough, and that is the whole reason this class exists.** Three sync
- * launches run on `SupabaseAuthSession`'s process-lifetime scope and never gate on `currentUserId`:
- * the restore-pull in `init`, `mirrorCurrentUser`'s `syncNow`, and `PushController`'s pull on a
+ * **The mutex alone was not enough, and that is the whole reason this class exists.** Sync
+ * launches on the process-lifetime scope can outlive an account, including
+ * `mirrorCurrentUser`'s `syncNow` and `PushController`'s pull on a
  * delivered push (deliberately ungated — background FCM → pull is intended). Sign-out used to (1) push,
  * (2) null `currentUserId`, (3) wipe Room, (4) sign out of Supabase. A pull queued behind step 1's push
  * acquired the mutex the moment that push released it, ran with account A's session still fully valid
  * (step 4 is last), and re-landed A's groups, expenses, and members into the cache step
  * 3 had just emptied. The mutex did not prevent that — it *scheduled* it, by holding the pull until
  * exactly the window the wipe runs in. Nulling `currentUserId` cancels `SyncManager`'s loops, which
- * are children of the gate collector, and none of the three above.
+ * are children of the gate collector, and neither of the above.
  *
  * Two rules close it:
  *
@@ -30,6 +30,14 @@ import kotlinx.coroutines.sync.withLock
  */
 internal class SyncGate {
     private val mutex = Mutex()
+    private val admitted = MutableStateFlow<(String) -> Boolean>({ true })
+
+    fun bindSession(matches: (String) -> Boolean) {
+        admitted.value = matches
+    }
+
+    /** Transfer cache ownership while no account is admitted to sync. */
+    suspend fun <T> changeAccount(block: suspend () -> T): T = mutex.withLock { block() }
 
     /** The account sync is closed for, or null. Set *before* the lock is taken — see rule 1. */
     private val closedFor = MutableStateFlow<String?>(null)
@@ -42,7 +50,7 @@ internal class SyncGate {
     suspend fun <T> withSync(
         userId: String,
         block: suspend () -> T,
-    ): T? = mutex.withLock { if (closedFor.value == userId) null else block() }
+    ): T? = mutex.withLock { if (closedFor.value == userId || !admitted.value(userId)) null else block() }
 
     /**
      * Close sync for [userId], then run [block] with the lock held.

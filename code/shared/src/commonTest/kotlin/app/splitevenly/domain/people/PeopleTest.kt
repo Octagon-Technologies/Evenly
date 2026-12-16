@@ -41,14 +41,13 @@ class PeopleTest {
         entries.toList() + entries.map { it.groupId }.distinct().map { member(it, me, "Me", false) }
 
     @Test
-    fun amountInAGroupIsWhatTheyOweThereNeverNettedAgainstWhatYouOweThem() {
+    fun groupAmountsStayGrossWhileThePersonsTotalIsTheDifference() {
         val lines =
             listOf(
                 line("boston", "p", me, 7000),
                 line("boston", me, "p", 1000),
                 line("nyc", "p", me, 4500),
                 line("nyc", me, "p", 9000),
-                // A group where only the viewer owes stays out of "owes you".
                 line("la", me, "p", 300),
             )
         val people =
@@ -59,10 +58,10 @@ class PeopleTest {
                 emptyList(),
             )
         val purity = people.owing.single()
-        // Each figure equals that group's "Owes you" row (D-02), even in nyc where the viewer owes more.
         assertEquals(listOf("boston" to 7000L, "nyc" to 4500L), purity.groups.map { it.groupId to it.amountSubunits })
         assertEquals(mapOf("USD" to 11500L), purity.totals)
-        assertEquals(listOf("boston" to 1000L, "nyc" to 9000L), purity.offsets.map { it.groupId to it.amountSubunits }.sortedBy { it.first })
+        assertEquals(listOf("nyc" to 9000L, "boston" to 1000L, "la" to 300L), purity.youOweGroups.map { it.groupId to it.amountSubunits })
+        assertEquals(mapOf("USD" to 1200L), purity.netTotals)
     }
 
     @Test
