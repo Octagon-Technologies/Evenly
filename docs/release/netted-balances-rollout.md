@@ -87,8 +87,7 @@ supabase functions deploy export_group --project-ref wfpfgbipjmkysalfmyub
 ```
 
 `web-claim` is required. `export_group` is the matching half of `export_group_snapshot`; the old one keeps
-working until then. `push-notify` also has an undeployed change (notifications stop showing names and
-amounts). It is independent of netted balances, so deploy it or not on its own merits.
+working until then. `push-notify` needs no deploy.
 
 ## 6. Merge to `main`
 
