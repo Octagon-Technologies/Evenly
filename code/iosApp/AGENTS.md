@@ -68,6 +68,11 @@ invisible to every other check in this repo.
 Release/TestFlight steps, signing, and the App Store Connect prerequisites live in
 `../RELEASE_SIGNING.md` (Android upload key) and `IOS_RELEASE.md` (archive + upload).
 
+**Xcode Cloud** archives every push to `main`. Its machines have no JDK and no `local.properties`, so
+`ci_scripts/ci_post_clone.sh` supplies both. Keep its Corretto version matched to
+`../gradle/gradle-daemon-jvm.properties`. `POSTHOG_API_KEY` comes from the workflow's environment variables
+in App Store Connect; without it the build still succeeds but has no analytics.
+
 ## Kotlin/Native gotchas, all of them learned the hard way
 
 - **A type-safe nav `Route` arg that is an enum crashes the NavHost on Native.** Use `String`; the tab arg
