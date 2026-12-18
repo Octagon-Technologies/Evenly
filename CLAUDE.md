@@ -14,10 +14,11 @@ others). These notes apply only to Claude Code.
 - **Hooks in `.claude/settings.json`** are the enforcement layer, not prose: `em-dash-guard` (Kotlin string
   literals) and `kmp-footgun-guard` (JVM-only APIs in commonMain) run on Write/Edit; `block-risky-git`
   (`--no-verify`/`--no-gpg-sign`/force-push to main), `schema-before-entity` (Room `@Entity` staged without
-  `supabase/schema.sql`), `secret-scan`, `pre-commit-lint` (ktlint auto-fix + detekt baseline check), and the
+  `supabase/schema.sql`), `secret-scan`, `pre-commit-lint` (ktlint auto-fix + detekt check), and the
   non-blocking AGENTS.md-sync nudge all run on `git` commands. See `AI_WORKFLOW_PLAYBOOK.md` §2 for the
-  rationale behind each. `detekt`'s pre-existing debt is grandfathered in `.claude/config/detekt-baseline.xml`
-  — only NEW findings block a commit.
+  rationale behind each. `pre-commit-lint` only reports detekt findings on lines the commit changes, and
+  *denies* the commit back to you, not to the owner: fix the findings (or `@Suppress` with a reason), re-stage,
+  and re-run the same commit. Rule overrides live in `.claude/config/detekt.yml`.
 - **Skills:** run `ux-firsttimer` before finishing any UI change (build-time mode), not only when asked to
   audit. `kmp-parity-review` walks a commonMain diff for cross-target compile/behavior parity — run it
   alongside `ux-firsttimer` gating, or before committing any `expect`/`actual` change. `android-cli` handles

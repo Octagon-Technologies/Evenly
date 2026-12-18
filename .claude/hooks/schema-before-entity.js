@@ -11,6 +11,7 @@
  */
 
 const { execSync } = require("child_process");
+const { gitTargetDir } = require("./lib/git-target");
 
 let raw = "";
 process.stdin.on("data", (d) => (raw += d));
@@ -24,10 +25,10 @@ process.stdin.on("end", () => {
 
   if (payload.tool_name !== "Bash") process.exit(0);
   const cmd = (payload.tool_input || {}).command || "";
-  if (!/\bgit\s+commit\b/.test(cmd)) process.exit(0);
+  if (!/\bgit\s+(?:-C\s+\S+\s+)?commit\b/.test(cmd)) process.exit(0);
   if (/--no-verify\b/.test(cmd)) process.exit(0); // block-risky-git.js already denies this
 
-  const cwd = process.env.CLAUDE_PROJECT_DIR || payload.cwd || ".";
+  const cwd = gitTargetDir(payload, cmd, /\bgit\s+(?:-C\s+\S+\s+)?commit\b/);
 
   let staged;
   try {
