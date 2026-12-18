@@ -1,6 +1,7 @@
 package app.splitevenly.ui.screen.people
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -161,8 +163,9 @@ internal fun OpenExpenseRow(
                 EvProgress(
                     (e.paidBackSubunits.toFloat() / e.owedSubunits).coerceIn(0f, 1f),
                     Modifier.fillMaxWidth(),
-                    fill = c.settled,
-                    track = c.settledTint2,
+                    // Colored by direction like the amount: green when they owe you, blue when you owe them.
+                    fill = if (e.youOwe) c.owe else c.settled,
+                    track = if (e.youOwe) c.blueTint2 else c.settledTint2,
                 )
             }
         }
@@ -233,4 +236,20 @@ internal fun TimelinePaymentRow(
             }
         }
     }
+}
+
+/** A section's total in a pill tinted to its direction, so it reads as the sum and not one more row. */
+@Composable
+internal fun TotalChip(total: PersonExpense) {
+    val c = EvenlyTheme.colors
+    val t = EvenlyTheme.text
+    val ink = if (total.youOwe) c.owe else c.settled
+    val fill = if (total.youOwe) c.blueTint else c.settledTint
+    val edge = if (total.youOwe) c.blueTint2 else c.settledTint2
+    val shape = RoundedCornerShape(99.dp)
+    Text(
+        moneySubunits(total.amountSubunits, total.currency),
+        style = t.rowValue.copy(color = ink, fontWeight = FontWeight.ExtraBold),
+        modifier = Modifier.background(fill, shape).border(1.dp, edge, shape).padding(horizontal = 12.dp, vertical = 5.dp),
+    )
 }

@@ -88,7 +88,7 @@ fun CombineScreen(
         people: List<Person>,
     ) {
         item(key = label) {
-            Text(label.uppercase(), style = t.sectionLabel.copy(color = c.ink3), modifier = Modifier.padding(top = 6.dp, start = 4.dp))
+            Text(label.uppercase(), style = t.sectionLabel, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
         }
         items(people, key = { it.key }) { p ->
             EvCard(padded = true, onClick = {
@@ -222,7 +222,7 @@ fun CombineConfirmSheet(
                 }
             }
             ui.combined?.let { one ->
-                Text("SIMPLIFIED", style = t.sectionLabel.copy(color = c.ink3), modifier = Modifier.padding(top = 8.dp, start = 4.dp))
+                Text("SIMPLIFIED", style = t.sectionLabel, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
                 Box(
                     Modifier
                         .fillMaxWidth()

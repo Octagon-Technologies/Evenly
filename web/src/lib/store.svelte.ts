@@ -87,6 +87,8 @@ export class ClaimStore {
   claimEntry = $state<'welcome_back' | 'who' | 'group' | null>(null);
   /** Opened from the group page's "Pick items" (`?from=group`): a known guest skips welcome back, once. */
   #fromGroup = typeof location !== 'undefined' && new URLSearchParams(location.search).get('from') === 'group';
+  /** The same fact, kept: the group page's own "Pick items" must reach the items, never bounce back to the group. */
+  readonly #openedFromGroup = this.#fromGroup;
 
   #stopWatching: (() => void) | null = null;
   #onLeave = (e: BeforeUnloadEvent) => {
@@ -214,6 +216,8 @@ export class ClaimStore {
         case 'welcome_back':
           this.identity = res.identity;
           if (this.sessionToken) saveSessionToken(this.billToken, res.header.groupName, this.sessionToken);
+          // A group bill's link opens the group for someone it already knows, as the invite link does.
+          if (this.#toGroupPage()) break;
           if (this.#fromGroup) {
             // They picked their name on the group page and tapped "Pick items": go straight to the items.
             this.#fromGroup = false;
@@ -246,6 +250,8 @@ export class ClaimStore {
   async enterClaiming(from?: 'group'): Promise<void> {
     // Read the bill before switching screens: switching first rendered the claim list for a frame on a
     // shares-only bill (no bill yet, so not known to be shares-only) before the right page replaced it.
+    // A group bill's link opens the group once the guest has a name; only a quick split's stays on the bill.
+    if (!from && this.#toGroupPage()) return;
     const entry = from ?? (this.phase === 'welcome_back' ? 'welcome_back' : 'who');
     this.busy = true;
     try {
@@ -257,6 +263,25 @@ export class ClaimStore {
     this.claimEntry = entry;
     this.phase = 'claiming';
     this.startPolling();
+  }
+
+  /**
+   * Every link into a group lands on the group (owner, 2026-12-18): a group bill's `/b/` link asks "Who are
+   * you?" and then opens the group page (`/j/<group token>`), where this bill waits under "Needs your pick"
+   * with everything else in the group. The session is already filed under the group's name
+   * (`saveSessionToken`), so the group page recognises the guest without asking again. `replace`, not a new
+   * entry: Back from the group must not land on this bill's "Who are you?" and send them round again.
+   * A quick split (`/s/`) has no group to open and stays the one-time bill page; the group page's own
+   * "Pick items" (`?from=group`) comes here on purpose and stays too. False when nothing was opened.
+   */
+  #toGroupPage(): boolean {
+    const groupToken = this.header?.kind === 'group' ? this.header.groupToken : null;
+    if (!groupToken || this.#openedFromGroup || !this.sessionToken || typeof location === 'undefined') return false;
+    this.stopPolling();
+    this.phase = 'loading';
+    capture('bill_link_opened_group');
+    location.replace(`/j/${encodeURIComponent(groupToken)}`);
+    return true;
   }
 
   /** The phone's Back on the claim list after welcome back: that screen again, with nothing let go of. */

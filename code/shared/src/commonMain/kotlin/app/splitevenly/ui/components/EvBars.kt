@@ -162,7 +162,7 @@ fun EvBottomNav(
     }
 }
 
-/** Android: edge-to-edge `page` bar with a top hairline; active blue, inactive `ink3`. */
+/** Android: edge-to-edge `page` bar with a top hairline; active blue, inactive `ink`. */
 @Composable
 private fun MaterialBottomNav(
     items: List<BottomNavItem>,
@@ -186,7 +186,8 @@ private fun MaterialBottomNav(
                     if (on) {
                         if (c.isDark) Color.White else c.blue
                     } else {
-                        c.ink3
+                        // Ink, not grey: unselected tabs were too faint to read (owner, 2026-12-18).
+                        c.ink
                     },
                     EvMotion.quick(),
                 )
@@ -205,7 +206,7 @@ private fun MaterialBottomNav(
                         EvIcon(item.icon, size = 23.dp, tint = tint)
                         item.badge?.let { NavBadge(it) }
                     }
-                    Text(item.label, color = tint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(item.label, color = tint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -214,7 +215,7 @@ private fun MaterialBottomNav(
 
 /**
  * iOS: a floating, inset, softly-shadowed `page` island (Tinder-style). The active tab sits in a
- * blue-tint pill with a blue icon+label; inactive tabs are `ink3`. The bar background stays transparent
+ * blue-tint pill with a blue icon+label; inactive tabs are `ink`. The bar background stays transparent
  * so the screen color shows through behind the island and the system home-indicator inset, giving the
  * card its lift. Scales from the 2-tab root nav to the 3–4-tab in-group nav.
  */
@@ -250,7 +251,8 @@ private fun IosFloatingNav(
                     if (on) {
                         if (c.isDark) Color.White else c.blue
                     } else {
-                        c.ink3
+                        // Ink, not grey: unselected tabs were too faint to read (owner, 2026-12-18).
+                        c.ink
                     },
                     EvMotion.quick(),
                 )
@@ -273,7 +275,7 @@ private fun IosFloatingNav(
                             EvIcon(item.icon, size = 23.dp, tint = tint)
                             item.badge?.let { NavBadge(it) }
                         }
-                        Text(item.label, color = tint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(item.label, color = tint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

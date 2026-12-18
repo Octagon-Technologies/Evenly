@@ -891,8 +891,9 @@
     border: none;
     border-radius: 22px;
     background: none;
-    color: var(--ink-2);
-    font: 600 14px var(--font);
+    /* Ink, not grey: unselected tabs were too faint to read (owner, 2026-12-18). Blue when on, ink when off. */
+    color: var(--ink);
+    font: 600 15px var(--font);
     cursor: pointer;
   }
   .bnav button.on {

@@ -25,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -58,6 +60,9 @@ fun EvAmountInput(
     amountFontSize: TextUnit = 26.sp,
     helper: String? = null,
     helperColor: androidx.compose.ui.graphics.Color = EvenlyTheme.colors.ink3,
+    /** "of KES 656.25" at the field's end, in place of the pencil (the amount picker's toggle says it's editable). */
+    ofLabel: String? = null,
+    focusRequester: FocusRequester? = null,
 ) {
     val c = EvenlyTheme.colors
     val interaction = remember { MutableInteractionSource() }
@@ -93,6 +98,7 @@ fun EvAmountInput(
             textStyle = TextStyle(color = c.ink, fontSize = amountFontSize, fontWeight = FontWeight.SemiBold, fontFamily = EvenlyTheme.monoFamily),
             cursorBrush = SolidColor(c.blue),
             interactionSource = interaction,
+            modifier = if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             decorationBox = { inner ->
                 Row(
@@ -107,7 +113,11 @@ fun EvAmountInput(
                         if (text.isEmpty()) Text("0.00", color = c.ink3, fontSize = amountFontSize, fontWeight = FontWeight.SemiBold, fontFamily = EvenlyTheme.monoFamily)
                         inner()
                     }
-                    EvIcon(EvIcons.Edit, size = 18.dp, tint = if (focused) c.blue else c.ink3)
+                    if (ofLabel != null) {
+                        Text(ofLabel, color = c.ink2, fontSize = 14.sp, fontFamily = EvenlyTheme.monoFamily, maxLines = 1)
+                    } else {
+                        EvIcon(EvIcons.Edit, size = 18.dp, tint = if (focused) c.blue else c.ink3)
+                    }
                 }
             },
         )

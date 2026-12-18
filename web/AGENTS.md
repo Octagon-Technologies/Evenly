@@ -21,12 +21,12 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
   `#2563EB` like the app's `EvBlue`. `#3762E3` is the launch/logo blue only, not a UI token.
 - **The whole web app's type is deliberately larger than the app's** (owner, 2026-12-12, after testing showed
   12-14px grey text unreadable at the table). Anything a guest reads to decide is at least 15px and `--ink`
-  or `--ink-2`, never `--ink-3`; item names and prices 17px, the bill card's claimed amount 22px. The claim
+  or `--ink-2`, never `--ink-3`; item names and prices 17px. The bill card's "Claimed" and "Items total" are one size (19px), each under its own label, never a big claimed beside a small "of total" (owner, 2026-12-18). The claim
   list, welcome back and "Who are you?" headers use `components/BillCard.svelte` and the "Viewing as" pill
   (mockups `design/web-claim-readability-mockup.html`, `design/web-claim-header-c-variants.html` C3). Do not
   shrink these back toward `Type.kt` for parity. **The group page follows the same floor since 2026-12-16**
   (owner: "I really have to struggle to read"): expense titles 18px, amounts 19px semibold in `--ink`, nothing
-  a guest reads under 15px or in `--ink-3`. Initials, the nav labels and "Viewing as" are the only smaller text.
+  a guest reads under 15px or in `--ink-3`. Initials and "Viewing as" are the only smaller text; the bottom nav is 15px, ink when off and blue when on (owner, 2026-12-18).
 - **A group-page expense row never shows the bill total twice.** It sits on the right, or beside "X paid" when
   the right side shows what you owe or "Settled". The row has no payer badge: it repeated the name and cut it off.
 - **Balances never says "All settled" over a bill it could not count.** An itemized bill with no shares (nobody
@@ -61,6 +61,11 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
 **The bill page (`/b/`) is still one bill, one job.** Spec §9 holds for the claim screens: one bill's
 lines, its claims and its payments, until the link is revoked or the bill is deleted. If you are adding a
 second *claim* screen that is not in `design/web-claim-mockup.html`, stop and re-read it.
+**A group bill's `/b/` link opens its group** (owner, 2026-12-18: every link into a group lands on the group,
+every quick-split link on the bill): after "Who are you?", or straight away for a known guest, `store`'s
+`#toGroupPage` does `location.replace('/j/<header.groupToken>')`, and the group page recognises them by the
+group-name filing. Only `?from=group` (the group page's own "Pick items") and quick splits stay on the claim
+list. `groupToken` comes from `web-claim`'s header; an older function omits it and the page stays on the bill.
 
 **The group page (`/j/` after "who are you?") is the deliberate exception**, decided 2026-11-23
 (`docs/features/web-group-page.md`, mockup `design/web-group-page-mockup.html`): one person has the app,
@@ -267,7 +272,7 @@ section exists to prevent.
 **The claim summary is direction B of `design/web-claim-summary-directions.html`** (owner, 2026-12-13): a
 blue header with the expense title, the group, what you owe and to whom, then "What you had" with name chips
 (two, then "+N"). "Pay {payer}" opens `PaySheet`: amount (typing anything but the full amount flips to "Part
-of it"), then the payer's app pre-filled via `lib/payLink.ts` (a port of `DeepLinkBuilder.kt`, USD only; keep
+of it"; the group page's `SettleSheet` has the same All of it / Part of it toggle, owner 2026-12-18), then the payer's app pre-filled via `lib/payLink.ts` (a port of `DeepLinkBuilder.kt`, USD only; keep
 the two in step) and "Did it go through?", or copy-and-confirm for Zelle, or just "I paid" with no app. The claim list's bill card has an "Edit" pill that
 opens `screens/BillDetails.svelte`: the group page's `ExpenseSheet` on this one bill (the bill token works for
 the `group-*` actions), so editing and its change log are the same screen everywhere.

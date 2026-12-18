@@ -34,6 +34,7 @@ import app.splitevenly.domain.expense.expenseDateChipLabel
 import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvAmountInput
+import app.splitevenly.ui.components.EvPayAmountPicker
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvSheetScaffold
 import app.splitevenly.ui.components.amountTextToSubunits
@@ -117,12 +118,14 @@ fun RecordPaymentSheet(
     EvSheetScaffold(onDismiss = onDismiss, title = title, dismissRequested = closing) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (left > 0) {
-                EvAmountInput(
+                val after = left - entered
+                EvPayAmountPicker(
                     text = amountText,
                     onTextChange = { amountText = it },
+                    fullSubunits = left,
                     currency = currencyCode,
                     amountFontSize = 28.sp,
-                    helper = problem ?: "${moneySubunits(left, currencyCode)} left of ${moneySubunits(person.owedSubunits, currencyCode)}",
+                    helper = problem ?: if (entered in 1L until left) "${moneySubunits(after, currencyCode)} left after this." else null,
                     helperColor = if (problem != null) c.danger else c.ink3,
                 )
                 MethodAndDateRow(method, date, today, onMethod = { showMethods = true }, onDate = { showDate = true })

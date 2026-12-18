@@ -72,15 +72,18 @@ fun EvDot(
     Box(modifier.size(size).clip(CircleShape).background(color))
 }
 
-/** `.sc-section-label` — uppercase 12/600 +0.6 tracking, ink-3, used above cards/sections. */
+/** `.sc-section-label` — uppercase 13/600 +0.6 tracking, ink, used above cards/sections. */
 @Composable
 fun EvSectionLabel(
     text: String,
     modifier: Modifier = Modifier,
+    /** Null keeps the style's colour (ink: section titles are black since 2026-12-18). */
+    color: Color? = null,
 ) {
+    val style = EvenlyTheme.text.sectionLabel
     Text(
         text = text.uppercase(),
         modifier = modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
-        style = EvenlyTheme.text.sectionLabel,
+        style = if (color != null) style.copy(color = color) else style,
     )
 }
