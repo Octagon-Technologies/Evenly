@@ -259,6 +259,10 @@ section exists to prevent.
 - **Requests go as `text/plain`** (`api.ts` transport), which makes them CORS "simple requests" with no
   OPTIONS preflight: that preflight was a whole extra round trip on most calls. Never add a custom header or
   switch back to `application/json`, or the preflight comes back.
+- **Every request pins `web-claim` to the database's region** (`?forceFunctionRegion=us-east-1`, `api.ts`
+  `FUNCTION_REGION`, 2026-12-18). Unpinned, Supabase runs it nearest the guest, and each of an action's ~10
+  serial queries then crosses an ocean: from ap-south-1, `group-view` was 2.7s p50 and opening a group link
+  about 6s. Never drop the parameter or swap it for the `x-region` header (a preflight). Move it with the DB.
 - **The app prompt is a block on "Who are you?" only** (decided 2026-12-10, superseding §2.8's
   one-line footnote): `components/AppBlock.svelte`, an app icon, a line, and one button. It opens
   the app where a deep link exists (`splitevenly://j/<token>` on the invite page, `splitevenly://s/<token>`

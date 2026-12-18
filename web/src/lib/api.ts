@@ -15,6 +15,18 @@ import type { BillPayload } from './money/fromApi.ts';
 
 const BASE: string = (import.meta.env.VITE_WEB_CLAIM_URL as string | undefined)?.replace(/\/+$/, '') ?? '';
 
+/**
+ * Runs `web-claim` next to the database (ShareCost is us-east-1), not next to the guest. Left to itself
+ * Supabase runs the function in the region nearest the caller, and every one of an action's serial
+ * queries then crosses an ocean: on 2026-12-18 `group-view` took a p50 of 2.7s from ap-south-1 against
+ * 0.9s nearer the database, and opening a group link took about 6s. One hop from the guest to Virginia
+ * is far cheaper than ten hops from Mumbai to it.
+ *
+ * A query parameter, never the `x-region` header: a custom header brings back the CORS preflight that
+ * `text/plain` exists to avoid (see the transport below). Move this if the database ever moves.
+ */
+const FUNCTION_REGION = 'us-east-1';
+
 /** Error codes the edge function returns. `NETWORK` is ours, for a request that never landed. */
 export type ApiErrorCode =
   | 'GONE'
@@ -185,7 +197,7 @@ export type Transport = (action: string, body: Record<string, unknown>) => Promi
 let transport: Transport = async (action, body) => {
   let res: Response;
   try {
-    res = await fetch(`${BASE}/${action}`, {
+    res = await fetch(`${BASE}/${action}?forceFunctionRegion=${FUNCTION_REGION}`, {
       method: 'POST',
       // text/plain, not application/json: it makes this a CORS "simple request", so the browser sends
       // it straight away instead of first asking the server's permission with an OPTIONS round trip.
