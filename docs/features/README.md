@@ -38,6 +38,7 @@ Precedence is unchanged: the nearest `AGENTS.md` > root `AGENTS.md` > `design/` 
 | Membership, payment-handle + receipt-storage hardening (audit 1–3) | Planned; server SQL prototyped locally | [membership-and-storage-hardening.md](membership-and-storage-hardening.md) |
 | "Where are my books?" after sign-up (W9) | Future, not scheduled | [claim-your-books.md](claim-your-books.md) |
 | Membership, payment-handle + receipt-storage hardening (audit 1–3) | Live on server; app change in PR | [membership-and-storage-hardening.md](membership-and-storage-hardening.md) |
+| Pull to refresh (group tabs, expense details, Assign the items) | Built; Android verified, iOS not run | [pull-to-refresh.md](pull-to-refresh.md) |
 | Payment handle ask after you pay (replaces onboarding step) | Built | [payment-handle-ask.md](payment-handle-ask.md) |
 | Overpayments (extra money pays the next bill) | Built, server change not applied | [overpayments.md](overpayments.md) |
 | Netted balances (one amount per person, breakdown on their page) | Design locked, not started | [netted-balances.md](netted-balances.md) |

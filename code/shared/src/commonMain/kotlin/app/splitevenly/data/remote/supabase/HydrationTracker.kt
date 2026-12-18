@@ -2,6 +2,10 @@ package app.splitevenly.data.remote.supabase
 
 import app.splitevenly.core.error.AppError
 import app.splitevenly.core.error.AppResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -46,6 +50,8 @@ sealed interface ListReadiness {
  */
 class HydrationTracker(
     private val assumeHydrated: Boolean = false,
+    // App-lifetime, so a manual refresh is not cancelled half-way when the screen that asked goes away.
+    private val refreshScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     private val phases = MutableStateFlow<Map<String, HydrationState>>(emptyMap())
     private val pendingGroups = MutableStateFlow<Set<String>>(emptySet())
@@ -63,6 +69,14 @@ class HydrationTracker(
     suspend fun retry(userId: String) {
         syncer?.invoke(userId)
     }
+
+    /**
+     * Pull-to-refresh: a full sync for [userId] (push, then a network pull of every group), with its
+     * result so the screen can say when it failed. Runs on [refreshScope], not the caller's: the caller
+     * can stop waiting (leave the screen) without cancelling a sync that is half-way through. `Ok`
+     * without a sync engine (offline/stub builds), where there is nothing to fetch.
+     */
+    suspend fun refresh(userId: String): AppResult<Unit> = refreshScope.async { syncer?.invoke(userId) ?: AppResult.Ok(Unit) }.await()
 
     fun observe(userId: String): Flow<HydrationState> =
         if (assumeHydrated) {

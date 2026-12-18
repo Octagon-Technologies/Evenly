@@ -226,17 +226,20 @@ fun EvenlyNavHost(
         // ── Expense ─────────────────────────────────────────────────────
         composable<Route.ExpenseDetail> { entry ->
             val r = entry.toRoute<Route.ExpenseDetail>()
-            ExpenseDetailRoute(
-                groupId = r.groupId,
-                expenseId = r.expenseId,
-                onBack = { navController.popBackStack() },
-                onEdit = { navController.navigate(Route.EditExpense(r.groupId, r.expenseId)) },
-                // The card's own Share button covers the QR path, so picking skips the chooser.
-                onOpenClaim = { navController.navigate(Route.ClaimBill(r.groupId, r.expenseId)) },
-                onShareItems = { navController.navigate(Route.ShareBillLink(r.groupId, r.expenseId)) },
-                onEditBill = { navController.navigate(Route.SplitBill(r.groupId, r.expenseId)) },
-                onDeleted = { navController.popBackStack() },
-            )
+            // Pull down to fetch the latest. The detail screen draws under the status bar.
+            SyncRefresh(underStatusBar = true) {
+                ExpenseDetailRoute(
+                    groupId = r.groupId,
+                    expenseId = r.expenseId,
+                    onBack = { navController.popBackStack() },
+                    onEdit = { navController.navigate(Route.EditExpense(r.groupId, r.expenseId)) },
+                    // The card's own Share button covers the QR path, so picking skips the chooser.
+                    onOpenClaim = { navController.navigate(Route.ClaimBill(r.groupId, r.expenseId)) },
+                    onShareItems = { navController.navigate(Route.ShareBillLink(r.groupId, r.expenseId)) },
+                    onEditBill = { navController.navigate(Route.SplitBill(r.groupId, r.expenseId)) },
+                    onDeleted = { navController.popBackStack() },
+                )
+            }
         }
         composable<Route.AddExpense> { entry ->
             val r = entry.toRoute<Route.AddExpense>()
@@ -320,16 +323,19 @@ fun EvenlyNavHost(
         composable<Route.ClaimBill> { entry ->
             val r = entry.toRoute<Route.ClaimBill>()
             val focusRequest by entry.savedStateHandle.getStateFlow<String?>(FOCUS_ITEM_KEY, null).collectAsStateWithLifecycle()
-            BillAssignRoute(
-                groupId = r.groupId,
-                expenseId = r.expenseId,
-                focusItemId = r.focusItemId,
-                focusRequest = focusRequest,
-                onFocusConsumed = { entry.savedStateHandle[FOCUS_ITEM_KEY] = null },
-                onBack = { navController.popBackStack() },
-                onReviewEdits = { navController.navigate(Route.ReviewBillEdits(r.groupId, r.expenseId)) },
-                onReview = { navController.navigate(Route.BillReview(r.groupId, r.expenseId)) },
-            )
+            // Pull down to see what others claimed meanwhile. The assign screen draws under the status bar.
+            SyncRefresh(underStatusBar = true) {
+                BillAssignRoute(
+                    groupId = r.groupId,
+                    expenseId = r.expenseId,
+                    focusItemId = r.focusItemId,
+                    focusRequest = focusRequest,
+                    onFocusConsumed = { entry.savedStateHandle[FOCUS_ITEM_KEY] = null },
+                    onBack = { navController.popBackStack() },
+                    onReviewEdits = { navController.navigate(Route.ReviewBillEdits(r.groupId, r.expenseId)) },
+                    onReview = { navController.navigate(Route.BillReview(r.groupId, r.expenseId)) },
+                )
+            }
         }
         composable<Route.BillReview> { entry ->
             val r = entry.toRoute<Route.BillReview>()

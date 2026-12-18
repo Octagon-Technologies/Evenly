@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -146,17 +148,20 @@ fun PeopleListScreen(
                     )
                 }
                 if (empty) {
-                    Box(Modifier.padding(horizontal = 16.dp)) { topContent() }
-                    EvEmptyState(
-                        title = if (summary.scope == PeopleScope.All) "Nobody owes anyone" else "All settled here",
-                        text =
-                            if (summary.scope == PeopleScope.All) {
-                                "When someone owes you or you owe them in any group, they show up here."
-                            } else {
-                                "No one owes anyone$inScope right now."
-                            },
-                        icon = EvIcons.Users,
-                    )
+                    // Scrolls although it fits, so a group's Balances tab can still be pulled to refresh.
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        Box(Modifier.padding(horizontal = 16.dp)) { topContent() }
+                        EvEmptyState(
+                            title = if (summary.scope == PeopleScope.All) "Nobody owes anyone" else "All settled here",
+                            text =
+                                if (summary.scope == PeopleScope.All) {
+                                    "When someone owes you or you owe them in any group, they show up here."
+                                } else {
+                                    "No one owes anyone$inScope right now."
+                                },
+                            icon = EvIcons.Users,
+                        )
+                    }
                     return@Column
                 }
                 LazyColumn(

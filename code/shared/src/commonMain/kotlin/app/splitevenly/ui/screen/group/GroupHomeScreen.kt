@@ -2,7 +2,6 @@ package app.splitevenly.ui.screen.group
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -26,6 +25,7 @@ import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.navigation.GroupDeletedRoute
 import app.splitevenly.ui.navigation.GroupTab
 import app.splitevenly.ui.navigation.OverviewRoute
+import app.splitevenly.ui.navigation.SyncRefresh
 import app.splitevenly.ui.theme.EvMotion
 import app.splitevenly.ui.theme.EvenlyTheme
 import org.koin.compose.koinInject
@@ -92,7 +92,8 @@ fun GroupHomeScreen(
 
     Column(Modifier.fillMaxSize().background(c.page)) {
         StatusBarScrim(c.page)
-        Box(Modifier.weight(1f)) {
+        // Pull down on any tab to fetch every group from the server again.
+        SyncRefresh(Modifier.weight(1f)) {
             CompositionLocalProvider(LocalSheetDockedAboveNav provides true) {
                 Crossfade(targetState = tab, animationSpec = EvMotion.standard()) { current ->
                     when (current) {
