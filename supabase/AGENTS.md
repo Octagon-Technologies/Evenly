@@ -571,8 +571,10 @@ cron (`postgres`). So no RPC needs a flag to bypass them, unlike `regroup_guard`
   in `private.member_join_grants`. With no grant and `private.join_grants_enforced()` true, the row is
   stored `LEFT` (with `updated_at + 1`), never raised: a raise would wedge that device's whole membership
   batch. Self-promotion to admin and changes to `id`/`group_id`/`user_id` are coerced back the same way.
-- **Removing a real account rotates the group's invite token** (`private.rotate_invite_token`), so the
-  removed person's copy stops working. Removing a placeholder, leaving, or a claim does not.
+- **Nothing rotates the invite token** (owner, 2026-12-18, superseding D1): links stay valid as long as
+  possible so the web opens a returning guest in one call. A removed real account's copy keeps working and
+  can rejoin through it. `private.rotate_invite_token` is kept, unused, for a future "reset link"; bringing
+  it back means changing the web with it (`web/AGENTS.md`, the `/j/` one-call open).
 - `groups_guard` makes `invite_token`, `invite_token_rotated_at` and `created_by` server-owned; a stale
   full-row push keeps the server's values and gets a newer `updated_at` so the device re-pulls them.
 - **Upsert gotcha:** `INSERT … ON CONFLICT DO UPDATE` fires `BEFORE INSERT` on the proposed row even when it

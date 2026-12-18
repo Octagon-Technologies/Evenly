@@ -6413,7 +6413,8 @@ language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.users u where u.id = p_user_id and not u.is_placeholder)
 $$;
 
--- D1: a removed real account's copy of the link stops working. Bumps updated_at so every device pulls it.
+-- Issues the group a new invite link and voids pending join grants. Bumps updated_at so every device pulls it.
+-- Unused since 2026-12-18 (removal no longer rotates, see members_guard); kept for a future "reset link".
 create or replace function private.rotate_invite_token(p_group_id text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare v_now bigint := (extract(epoch from now()) * 1000)::bigint;
@@ -6503,9 +6504,11 @@ begin
       new.is_admin := false;
       new.updated_at := greatest(new.updated_at, old.updated_at) + 1;
     end if;
-  elsif old.status = 'ACTIVE' and new.status <> 'ACTIVE' and private.is_real_account(old.user_id) then
-    perform private.rotate_invite_token(new.group_id);
   end if;
+  -- Removing someone no longer rotates the invite link (owner, 2026-12-18, superseding D1): a link stays
+  -- valid as long as possible, so a guest's saved session opens the group page in one call. The cost is that
+  -- a removed real account's copy keeps working and can rejoin through it. A future "reset link" would call
+  -- private.rotate_invite_token again, and the web would change with it.
   return new;
 end $$;
 revoke all on function private.members_guard() from public, anon, authenticated;
@@ -6526,7 +6529,7 @@ revoke all on function private.users_guard() from public, anon, authenticated;
 create or replace trigger users_guard before update on public.users
   for each row execute function private.users_guard();
 
--- The invite token is server-owned now (rotated on removal); created_by vouches for the creator bootstrap.
+-- The invite token is server-owned (nothing rotates it today); created_by vouches for the creator bootstrap.
 -- A stale full-row push keeps the server's values and gets a newer updated_at so it re-pulls them.
 create or replace function private.groups_guard() returns trigger
 language plpgsql security invoker set search_path = '' as $$

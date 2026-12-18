@@ -139,16 +139,18 @@ end $$;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000b1","role":"authenticated"}', true);
 do $$ declare n int; begin
   perform public._t_upsert_member('mg-m-b', 'mg-g1', '00000000-0000-4000-8000-0000000000b1', 'ACTIVE', false, null, 21);
+  -- Removal keeps the link (owner, 2026-12-18): B's copy still resolves. Resolving after the upsert gives B
+  -- a grant too late to matter here, so M7 below still checks the self re-activation alone.
   select count(*) into n from public.resolve_group_by_invite_token((select v from ctx where k = 'tok0'));
-  if n <> 0 then insert into fails (c) values ('M8: old token still resolves'); end if;
+  if n <> 1 then insert into fails (c) values ('M8: link stopped resolving after a removal'); end if;
 exception when others then insert into fails (c) values ('M7/M8: raised: ' || sqlerrm);
 end $$;
 
 reset role;
 do $$ declare g public.groups%rowtype; begin
   select * into g from public.groups where id = 'mg-g1';
-  if g.invite_token = (select v from ctx where k = 'tok0') or g.invite_token_rotated_at is null then
-    insert into fails (c) values ('M6: token not rotated on removal');
+  if g.invite_token <> (select v from ctx where k = 'tok0') or g.invite_token_rotated_at is not null then
+    insert into fails (c) values ('M6: token rotated on removal');
   end if;
   if (select status from public.members where id = 'mg-m-b') <> 'LEFT' then
     insert into fails (c) values ('M7: removed member re-activated');
