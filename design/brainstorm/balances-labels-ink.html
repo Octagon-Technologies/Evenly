@@ -1,0 +1,93 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Balances: black labels, scope chip</title>
+<style>
+  :root{--ink:#0B1220;--ink2:#5B6577;--ink3:#9AA3B2;--page:#fff;--surface:#F5F7FB;--border:#E3E7EF;--blue:#2563EB;--tint:#EAF0FE;--green:#16A34A}
+  body{margin:0;background:#E9ECF2;font-family:"IBM Plex Sans",-apple-system,system-ui,sans-serif;color:var(--ink);padding:24px}
+  h1{font-size:20px;margin:0 0 4px} .sub{color:var(--ink2);margin:0 0 20px;font-size:14px}
+  .frames{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+  .cap{font-weight:700;font-size:15px;margin:0 0 8px;min-height:76px}
+  .cap small{display:block;font-weight:400;color:var(--ink2);font-size:13px;margin-top:2px;max-width:393px}
+  .phone{width:393px;height:760px;background:var(--page);border-radius:36px;overflow:hidden;box-shadow:0 10px 30px rgba(11,18,32,.12);position:relative}
+  .sb{height:44px;display:flex;justify-content:space-between;align-items:center;padding:0 28px;font-weight:600;font-size:15px}
+  .top{display:flex;align-items:center;gap:22px;padding:14px 20px 8px;font-size:23px;font-weight:700}
+  .row{display:flex;justify-content:space-between;align-items:center;padding:4px 16px 10px}
+  .gchip{background:var(--tint);color:var(--blue);font-weight:600;font-size:13px;padding:7px 12px;border-radius:99px}
+  .link{color:var(--blue);font-weight:600;font-size:15px}
+  .cards{display:flex;gap:10px;padding:0 16px}
+  .card{flex:1;border:1px solid var(--border);border-radius:16px;padding:14px}
+  .lbl{font-size:14px;font-weight:600}
+  .scope{font-size:14px;color:var(--ink3)}
+  .amt{font-size:23px;font-weight:800;margin-top:4px;letter-spacing:-.4px}
+  .g{color:var(--green)} .b{color:var(--blue)}
+  .pill{display:inline-flex;align-items:center;gap:5px;margin-top:6px;max-width:100%;padding:3px 9px;border-radius:99px;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pill--neutral{background:var(--surface);border:1px solid var(--border);color:var(--ink)}
+  .pill--blue{background:var(--tint);color:var(--blue)}
+  .sec{font-size:13px;font-weight:600;letter-spacing:.6px;padding:16px 20px 8px}
+  .person{margin:0 16px 10px;border:1px solid var(--border);border-radius:16px;padding:14px;display:flex;align-items:center;gap:12px}
+  .av{width:38px;height:38px;border-radius:50%;background:var(--surface);border:1px solid var(--border);display:grid;place-items:center;font-weight:600;color:var(--ink2)}
+  .nm{flex:1} .nm b{display:block;font-size:17px} .nm span{color:var(--ink3);font-size:14px}
+  .rt{text-align:right} .rt span{display:block;font-size:14px} .rt b{font-size:17px;font-weight:800}
+  .nav{position:absolute;bottom:0;left:0;right:0;height:72px;border-top:1px solid var(--border);display:flex;justify-content:space-around;align-items:center;font-size:12px;font-weight:600;color:var(--ink3)}
+  .nav .on{color:var(--blue)}
+  .old .lbl{color:var(--ink3)} .old .sec{color:var(--ink3)}
+  .new .lbl{color:var(--ink)} .new .sec{color:var(--ink)}
+</style></head><body>
+<h1>Balances: black labels, group as a chip</h1>
+<p class="sub">Card labels and section titles go from grey to black. "in Dummy" moves into a chip inside each card.</p>
+<div class="frames">
+
+<!-- BEFORE -->
+<div><p class="cap">Now<small>Labels and section titles in light grey; "in Dummy" a grey second line.</small></p>
+<div class="phone old">
+  <div class="sb"><span>12:14</span><span>●●● 53</span></div>
+  <div class="top">←&nbsp;Balances</div>
+  <div class="row"><span class="gchip">🧳 Dummy</span><span class="link">See all groups</span></div>
+  <div class="cards">
+    <div class="card"><div class="lbl">Owed to you</div><div class="scope">in Dummy</div><div class="amt g">KES 250.00</div></div>
+    <div class="card"><div class="lbl">You owe</div><div class="scope">in Dummy</div><div class="amt b">KES 531.25</div></div>
+  </div>
+  <div class="sec">OWE YOU</div>
+  <div class="person"><div class="av">K</div><div class="nm"><b>Karanei</b><span>1 expense</span></div><div class="rt"><span class="g">owes you</span><b class="g">KES 125.00</b></div></div>
+  <div class="person"><div class="av">S</div><div class="nm"><b>Soita</b><span>1 expense</span></div><div class="rt"><span class="g">owes you</span><b class="g">KES 125.00</b></div></div>
+  <div class="sec">YOU OWE</div>
+  <div class="person"><div class="av">J</div><div class="nm"><b>Joel</b><span>2 expenses</span></div><div class="rt"><span class="b">you owe</span><b class="b">KES 531.25</b></div></div>
+  <div class="nav"><span>Expenses</span><span class="on">Balances</span><span>Overview</span></div>
+</div></div>
+
+<!-- A -->
+<div><p class="cap">A · Neutral chip<small>Black labels and titles. The group sits in a plain grey chip with black text, so it doesn't compete with the blue group chip above.</small></p>
+<div class="phone new">
+  <div class="sb"><span>12:14</span><span>●●● 53</span></div>
+  <div class="top">←&nbsp;Balances</div>
+  <div class="row"><span class="gchip">🧳 Dummy</span><span class="link">See all groups</span></div>
+  <div class="cards">
+    <div class="card"><div class="lbl">Owed to you</div><span class="pill pill--neutral">🧳 Dummy</span><div class="amt g">KES 250.00</div></div>
+    <div class="card"><div class="lbl">You owe</div><span class="pill pill--neutral">🧳 Dummy</span><div class="amt b">KES 531.25</div></div>
+  </div>
+  <div class="sec">OWE YOU</div>
+  <div class="person"><div class="av">K</div><div class="nm"><b>Karanei</b><span>1 expense</span></div><div class="rt"><span class="g">owes you</span><b class="g">KES 125.00</b></div></div>
+  <div class="person"><div class="av">S</div><div class="nm"><b>Soita</b><span>1 expense</span></div><div class="rt"><span class="g">owes you</span><b class="g">KES 125.00</b></div></div>
+  <div class="sec">YOU OWE</div>
+  <div class="person"><div class="av">J</div><div class="nm"><b>Joel</b><span>2 expenses</span></div><div class="rt"><span class="b">you owe</span><b class="b">KES 531.25</b></div></div>
+  <div class="nav"><span>Expenses</span><span class="on">Balances</span><span>Overview</span></div>
+</div></div>
+
+<!-- B -->
+<div><p class="cap">B · Blue chip<small>Same, but the chip matches the blue group chip at the top of the screen.</small></p>
+<div class="phone new">
+  <div class="sb"><span>12:14</span><span>●●● 53</span></div>
+  <div class="top">←&nbsp;Balances</div>
+  <div class="row"><span class="gchip">🧳 Dummy</span><span class="link">See all groups</span></div>
+  <div class="cards">
+    <div class="card"><div class="lbl">Owed to you</div><span class="pill pill--blue">🧳 Dummy</span><div class="amt g">KES 250.00</div></div>
+    <div class="card"><div class="lbl">You owe</div><span class="pill pill--blue">🧳 Dummy</span><div class="amt b">KES 531.25</div></div>
+  </div>
+  <div class="sec">OWE YOU</div>
+  <div class="person"><div class="av">K</div><div class="nm"><b>Karanei</b><span>1 expense</span></div><div class="rt"><span class="g">owes you</span><b class="g">KES 125.00</b></div></div>
+  <div class="person"><div class="av">S</div><div class="nm"><b>Soita</b><span>1 expense</span></div><div class="rt"><span class="g">owes you</span><b class="g">KES 125.00</b></div></div>
+  <div class="sec">YOU OWE</div>
+  <div class="person"><div class="av">J</div><div class="nm"><b>Joel</b><span>2 expenses</span></div><div class="rt"><span class="b">you owe</span><b class="b">KES 531.25</b></div></div>
+  <div class="nav"><span>Expenses</span><span class="on">Balances</span><span>Overview</span></div>
+</div></div>
+
+</div></body></html>

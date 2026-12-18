@@ -1,6 +1,7 @@
 package app.splitevenly.ui.screen.people
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -164,7 +165,13 @@ fun PeopleListScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     item(key = "top") { topContent() }
-                    item(key = "totals") { TotalCards(summary, inScope) }
+                    val scopeChip =
+                        when {
+                            summary.scope == PeopleScope.All -> ""
+                            inGroup != null -> "${inGroup.groupEmoji}  ${inGroup.groupName}"
+                            else -> scopeName.orEmpty()
+                        }
+                    item(key = "totals") { TotalCards(summary, scopeChip) }
                     // Linking names is about the whole person, so its prompts only show on All groups.
                     val cards = if (summary.scope == PeopleScope.All) sameNameCards else emptyList()
                     items(cards, key = { "same-" + it.key }) { card ->
@@ -219,23 +226,27 @@ data class InGroupBalances(
     val onSeeAllGroups: () -> Unit,
 )
 
-/** "Owed to you" and "You owe" side by side, each per currency, each naming the scope when filtered (D5). */
+/**
+ * "Owed to you" and "You owe" side by side, each per currency, each naming the scope in a chip when filtered (D5).
+ * Labels are ink, not grey, and the scope is a chip rather than a grey "in Dummy" line (owner, 2026-12-18,
+ * `design/brainstorm/balances-labels-ink.html` option A).
+ */
 @Composable
 private fun TotalCards(
     summary: PeopleSummary,
-    inScope: String,
+    scopeChip: String,
 ) {
     val c = EvenlyTheme.colors
     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        TotalCard("Owed to you", inScope, summary.totals, c.settled, Modifier.weight(1f))
-        TotalCard("You owe", inScope, summary.youOweTotals, c.owe, Modifier.weight(1f))
+        TotalCard("Owed to you", scopeChip, summary.totals, c.settled, Modifier.weight(1f))
+        TotalCard("You owe", scopeChip, summary.youOweTotals, c.owe, Modifier.weight(1f))
     }
 }
 
 @Composable
 private fun TotalCard(
     label: String,
-    inScope: String,
+    scopeChip: String,
     totals: Map<String, Long>,
     tint: Color,
     modifier: Modifier,
@@ -243,10 +254,21 @@ private fun TotalCard(
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
     EvCard(modifier.fillMaxHeight(), padded = true) {
-        Text(label, style = t.caption.copy(color = c.ink3, fontWeight = FontWeight.SemiBold), maxLines = 1)
-        // The scope gets its own line so a long group name shortens instead of cutting the label in half.
-        if (inScope.isNotEmpty()) {
-            Text(inScope.trim(), style = t.caption.copy(color = c.ink3), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = t.caption.copy(color = c.ink, fontWeight = FontWeight.SemiBold), maxLines = 1)
+        // A neutral chip, so it doesn't compete with the blue group chip above; a long name shortens inside it.
+        if (scopeChip.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                scopeChip,
+                style = t.chip.copy(color = c.ink),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier =
+                    Modifier
+                        .background(c.surface, RoundedCornerShape(99.dp))
+                        .border(1.dp, c.border, RoundedCornerShape(99.dp))
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
+            )
         }
         Spacer(Modifier.height(4.dp))
         if (totals.isEmpty()) {
@@ -266,7 +288,7 @@ private fun TotalCard(
 private fun SectionLabel(text: String) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
-    Text(text.uppercase(), style = t.sectionLabel.copy(color = c.ink3), modifier = Modifier.padding(top = 6.dp, start = 4.dp))
+    Text(text.uppercase(), style = t.sectionLabel.copy(color = c.ink), modifier = Modifier.padding(top = 6.dp, start = 4.dp))
 }
 
 /** The way into every payment you made or received in this scope. */
