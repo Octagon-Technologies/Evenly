@@ -410,6 +410,7 @@ private fun PeopleLine.toExpense(
         youOwe = youOwe,
         isExtra = isExtra,
         coveredSubunits = coveredSubunits,
+        owedSubunits = owedSubunits.coerceAtLeast(remainingSubunits),
     )
 
 private fun sharesGroup(
