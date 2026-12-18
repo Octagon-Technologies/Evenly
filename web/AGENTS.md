@@ -267,7 +267,7 @@ section exists to prevent.
 **The claim summary is direction B of `design/web-claim-summary-directions.html`** (owner, 2026-12-13): a
 blue header with the expense title, the group, what you owe and to whom, then "What you had" with name chips
 (two, then "+N"). "Pay {payer}" opens `PaySheet`: amount (typing anything but the full amount flips to "Part
-of it"), then the payer's app pre-filled via `lib/payLink.ts` (a port of `DeepLinkBuilder.kt`, USD only; keep
+of it"; the group page's `SettleSheet` has the same All of it / Part of it toggle, owner 2026-12-18), then the payer's app pre-filled via `lib/payLink.ts` (a port of `DeepLinkBuilder.kt`, USD only; keep
 the two in step) and "Did it go through?", or copy-and-confirm for Zelle, or just "I paid" with no app. The claim list's bill card has an "Edit" pill that
 opens `screens/BillDetails.svelte`: the group page's `ExpenseSheet` on this one bill (the bill token works for
 the `group-*` actions), so editing and its change log are the same screen everywhere.
