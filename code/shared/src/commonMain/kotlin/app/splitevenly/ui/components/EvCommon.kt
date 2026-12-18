@@ -77,10 +77,13 @@ fun EvDot(
 fun EvSectionLabel(
     text: String,
     modifier: Modifier = Modifier,
+    /** Null keeps the style's ink-3; pass ink where the owner asked for a black title. */
+    color: Color? = null,
 ) {
+    val style = EvenlyTheme.text.sectionLabel
     Text(
         text = text.uppercase(),
         modifier = modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
-        style = EvenlyTheme.text.sectionLabel,
+        style = if (color != null) style.copy(color = color) else style,
     )
 }
