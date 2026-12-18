@@ -5581,6 +5581,27 @@ as $$
                  or exists (select 1 from public.item_shares c where c.expense_id = e.id and c.user_id = p_user_id and c.deleted_at is null),
         'iAmDone', exists (select 1 from public.bill_participants bp where bp.expense_id = e.id and bp.user_id = p_user_id
                              and bp.deleted_at is null and bp.done_at is not null),
+        -- Lines with servings nobody holds yet, counted like web/src/lib/lines.ts `buildLines`: explicit
+        -- portions define a line's sharing, else a legacy null-portion set takes all of it, else solo claims.
+        -- The group page stops asking anyone to pick on a bill once this is 0.
+        'openLines', (
+          select count(*) from public.expense_items i
+           where i.expense_id = e.id and i.deleted_at is null
+             and i.quantity > case
+               when exists (select 1 from public.item_shares s where s.item_id = i.id and s.expense_id = e.id
+                              and s.deleted_at is null and s.portion_id is not null)
+                 then coalesce((select sum(c.quantity) from public.item_claims c where c.item_id = i.id
+                                  and c.expense_id = e.id and c.deleted_at is null and c.quantity > 0), 0)
+                    + coalesce((select sum(p.quantity) from (
+                        select distinct on (s.portion_id) s.quantity from public.item_shares s
+                         where s.item_id = i.id and s.expense_id = e.id and s.deleted_at is null
+                           and s.portion_id is not null order by s.portion_id) p), 0)
+               when exists (select 1 from public.item_shares s where s.item_id = i.id and s.expense_id = e.id
+                              and s.deleted_at is null and s.portion_id is null)
+                 then i.quantity
+               else coalesce((select sum(c.quantity) from public.item_claims c where c.item_id = i.id
+                                and c.expense_id = e.id and c.deleted_at is null and c.quantity > 0), 0)
+             end),
         'receipts', coalesce((
           select jsonb_agg(jsonb_build_object('id', r.id, 'url', r.url, 'mimeType', r.mime_type) order by r.created_at)
             from public.receipts r where r.expense_id = e.id and r.deleted_at is null), '[]'::jsonb),

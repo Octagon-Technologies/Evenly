@@ -82,7 +82,11 @@ export class ClaimStore {
 
   /** Which screen led into the claim list, so the phone's Back returns there (`App.svelte`). Welcome back is
    *  a screen to return to; "Who are you?" is reached again only by letting go of the name. */
-  claimEntry = $state<'welcome_back' | 'who' | null>(null);
+  /** How the claim list was reached, which decides what Back does there. 'group' is the group page's
+   *  "Pick items" by someone it already knows: Back returns to the group and keeps the name. */
+  claimEntry = $state<'welcome_back' | 'who' | 'group' | null>(null);
+  /** Opened from the group page's "Pick items" (`?from=group`): a known guest skips welcome back, once. */
+  #fromGroup = typeof location !== 'undefined' && new URLSearchParams(location.search).get('from') === 'group';
 
   #stopWatching: (() => void) | null = null;
   #onLeave = (e: BeforeUnloadEvent) => {
@@ -192,17 +196,16 @@ export class ClaimStore {
     const stored = tokenForBill(this.billToken);
     try {
       let res = await api.resolve(this.billToken, stored);
-      if (!stored && res.state !== 'welcome_back') {
-        const byGroup = tokenForGroup(res.header.groupName);
-        if (byGroup) {
-          const second = await api.resolve(this.billToken, byGroup);
-          if (second.state === 'welcome_back' || second.state === 'claimed_elsewhere') {
-            res = second;
-            this.sessionToken = byGroup;
-          }
+      if (stored && (res.state === 'welcome_back' || res.state === 'claimed_elsewhere')) this.sessionToken = stored;
+      // The group filing is the name picked last on any of this group's pages, so it wins over an older
+      // filing for this one bill, and over one the server no longer knows (the name is picked once per group).
+      const byGroup = tokenForGroup(res.header.groupName);
+      if (byGroup && byGroup !== stored) {
+        const second = await api.resolve(this.billToken, byGroup);
+        if (second.state === 'welcome_back' || second.state === 'claimed_elsewhere') {
+          res = second;
+          this.sessionToken = byGroup;
         }
-      } else if (stored) {
-        this.sessionToken = stored;
       }
 
       this.header = res.header;
@@ -211,6 +214,12 @@ export class ClaimStore {
         case 'welcome_back':
           this.identity = res.identity;
           if (this.sessionToken) saveSessionToken(this.billToken, res.header.groupName, this.sessionToken);
+          if (this.#fromGroup) {
+            // They picked their name on the group page and tapped "Pick items": go straight to the items.
+            this.#fromGroup = false;
+            await this.enterClaiming('group');
+            if (this.phase === 'claiming') break;
+          }
           this.phase = 'welcome_back';
           break;
         case 'pick_name':
@@ -234,10 +243,10 @@ export class ClaimStore {
   }
 
   /** Enters the claim list and starts polling. */
-  async enterClaiming(): Promise<void> {
+  async enterClaiming(from?: 'group'): Promise<void> {
     // Read the bill before switching screens: switching first rendered the claim list for a frame on a
     // shares-only bill (no bill yet, so not known to be shares-only) before the right page replaced it.
-    const entry = this.phase === 'welcome_back' ? 'welcome_back' : 'who';
+    const entry = from ?? (this.phase === 'welcome_back' ? 'welcome_back' : 'who');
     this.busy = true;
     try {
       await this.refresh();

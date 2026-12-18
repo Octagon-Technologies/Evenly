@@ -61,7 +61,11 @@
         ((store.phase === 'claiming' || store.phase === 'summary') && store.claimEntry === 'welcome_back')),
   );
   $effect(() => (welcomeRoot ? openBackLayer(() => void store.release()) : undefined));
-  const pastWho = $derived(isBill && (store.phase === 'claiming' || store.phase === 'summary'));
+  // Reached from the group page's "Pick items": no layer, so Back is the browser's own and returns to the
+  // group with the name kept. Letting go of it here would sign the group page out too (one session).
+  const pastWho = $derived(
+    isBill && (store.phase === 'claiming' || store.phase === 'summary') && store.claimEntry !== 'group',
+  );
   $effect(() => {
     if (!pastWho) return;
     // Back to "Who are you?" lets go of the name, as "Viewing as" does: the list only offers unclaimed names.

@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>People: history, net view, settle up</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Follows unified-balances.html. Every phone is the same live component started in a different state. */
+:root{
+  --page:#F4F6FB; --paper:#FFFFFF; --ink:#141A2E; --ink2:#5A6378; --ink3:#6F778C; --line:#E3E7F0;
+  --blue:#3762E3; --blueText:#2B52C9; --blueTint:#EAF0FF; --owe:#A8620A; --owed:#1A7A4B; --owedTint:#E6F6EE;
+  --phoneBg:#F6F8FC; --frame:#1B2133;
+  --display:"Space Grotesk",ui-sans-serif,system-ui,sans-serif; --body:Inter,ui-sans-serif,system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.55 var(--body);padding:40px 16px 80px}
+.wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:64px}
+h1,h2,h3{font-family:var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+h1{font-size:clamp(28px,5vw,38px);line-height:1.1} h2{font-size:24px} h3{font-size:16px}
+p{margin:0;max-width:70ch} .sub{color:var(--ink2)}
+header,section{display:flex;flex-direction:column;gap:14px}
+ol,ul{margin:0;padding-left:20px;max-width:70ch} li+li{margin-top:6px}
+.phones{display:flex;flex-wrap:wrap;gap:32px 28px;margin-top:8px}
+.col{width:326px;max-width:100%;display:flex;flex-direction:column;gap:10px}
+.cap{font-size:13.5px;color:var(--ink2);min-height:84px} .cap b{display:block;color:var(--ink);font-size:14.5px}
+.pick{color:var(--blueText);font-weight:600}
+.live{display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start}
+.live>div:last-child{flex:1;min-width:280px;display:flex;flex-direction:column;gap:14px}
+
+button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.phone{width:326px;max-width:100%;height:668px;border-radius:40px;border:8px solid var(--frame);background:var(--phoneBg);position:relative;overflow:hidden;display:flex;flex-direction:column;line-height:1.4}
+.bar{display:flex;align-items:center;padding:18px 16px 8px;gap:8px;flex:none}
+.bar b{flex:1;font:700 22px var(--display)} .bar.s b{font-size:17px}
+.bar .back{font-size:26px;line-height:1;color:var(--blueText);width:28px;height:32px}
+.me{width:28px;height:28px;border-radius:50%;background:var(--blue);color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center}
+.scope{margin:0 14px 10px;height:42px;border-radius:99px;background:var(--paper);border:1px solid var(--line);padding:0 5px 0 16px;display:flex;align-items:center;font-size:13.5px;font-weight:600;flex:none}
+.scope i{margin-left:auto;width:32px;height:32px;border-radius:50%;background:var(--blueTint);color:var(--blueText);display:grid;place-items:center;font-style:normal}
+.list{flex:1;overflow:auto;padding:0 14px 20px;display:flex;flex-direction:column;gap:8px}
+.list>*{flex:none}
+.seg{display:flex;background:#E7EBF5;border-radius:12px;padding:3px}
+.seg button{flex:1;text-align:center;padding:7px 4px;border-radius:9px;font-size:12.5px;font-weight:600;color:var(--ink2)}
+.seg button.on{background:var(--paper);color:var(--ink);box-shadow:0 1px 3px rgba(20,26,46,.14)}
+.seg small{display:block;font-size:11.5px;font-weight:600}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px;width:100%}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.k{font-size:11.5px;color:var(--ink3);font-weight:600} .v{font:700 20px var(--display)}
+.in{color:var(--owed)}.out{color:var(--owe)}
+.ln{display:flex;justify-content:space-between;font-size:13px;padding:2px 0} .ln b{font-variant-numeric:tabular-nums}
+.res{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);margin-top:8px;padding-top:9px}
+.hd{display:flex;align-items:center;justify-content:space-between;margin:8px 2px 0}
+.hd>span{font-size:14px;font-weight:700;font-family:var(--display)}
+.chips{display:flex;gap:6px}
+.chips button{font-size:12px;font-weight:600;padding:6px 13px;border-radius:99px;background:var(--paper);border:1px solid var(--line);color:var(--ink2)}
+.chips button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.lbl{font-size:12px;font-weight:600;color:var(--ink3);margin:6px 2px 0}
+.row{display:flex;gap:10px;align-items:center}
+.av{width:32px;height:32px;border-radius:50%;color:#fff;font-size:12.5px;font-weight:600;display:grid;place-items:center;flex:none}
+.m{flex:1;min-width:0} .m b{display:block;font-size:13.5px;font-weight:600} .m span{display:block;font-size:11.5px;color:var(--ink3)}
+.m b,.m span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a{text-align:right;font-size:13.5px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums} .a span{display:block;font-size:11px;font-weight:500}
+.d{width:30px;text-align:center;font-size:10.5px;color:var(--ink3);line-height:1.15;flex:none} .d b{display:block;font-size:14px;color:var(--ink)}
+.past{background:transparent} .past b,.past .a,.past .d b{color:var(--ink3);font-weight:500} .past .av{background:#A9B0C2!important}
+.btn{display:block;width:100%;text-align:center;background:var(--blue);color:#fff;font-weight:600;font-size:14px;border-radius:12px;padding:12px}
+.btn.sm{width:auto;font-size:12.5px;padding:8px 14px;border-radius:10px;white-space:nowrap} .btn.g{background:var(--blueTint);color:var(--blueText)}
+.foot{border-top:1px solid var(--line);padding:12px 14px 18px;display:flex;flex-direction:column;gap:8px;flex:none}
+.foot p{font-size:11.5px;color:var(--ink3);text-align:center}
+.ck{width:20px;height:20px;border-radius:6px;border:1.5px solid #B9C1D3;display:grid;place-items:center;color:#fff;font-size:12px;flex:none} .ck.on{background:var(--blue);border-color:var(--blue)}
+.tick{padding:10px 12px;border-top:1px solid var(--line);width:100%} .tick:first-child{border-top:0}
+.nav{display:flex;border-top:1px solid var(--line);background:var(--paper);padding:10px 0 16px;flex:none}
+.nav span{flex:1;text-align:center;font-size:11px;color:var(--ink3);font-weight:600} .nav .on{color:var(--blueText)}
+.more{font-size:12.5px;font-weight:600;color:var(--blueText);padding:10px;text-align:center;width:100%}
+.empty{text-align:center;padding:26px 12px 8px;color:var(--ink2);font-size:13px} .empty b{display:block;font:700 16px var(--display);color:var(--ink)}
+.toast{position:absolute;left:14px;right:14px;bottom:70px;background:var(--ink);color:#fff;border-radius:12px;padding:11px 14px;font-size:12.5px}
+</style>
+</head>
+<body><div class="wrap">
+
+<header>
+  <h1>People: past expenses, one net number, and settling up</h1>
+  <p class="sub">Every phone works, so tap around. Sample data throughout: Cynthia owes you $92.00 and you owe Cynthia $47.50.</p>
+</header>
+
+<section>
+  <h2>Try the whole thing</h2>
+  <div class="live">
+    <div data-phone='{}'></div>
+    <div>
+      <h3>Walk your own case</h3>
+      <ol>
+        <li>Tap <b>Net</b>. The list does the subtraction you did in the calculator app.</li>
+        <li>Open <b>Cynthia</b>, then <b>Settle up</b>. Switch to <b>You pay</b> or <b>Paid you</b>, go back, and open it again. It stays where you left it.</li>
+        <li>Choose <b>Net</b> and record it. Both sides clear with one payment of $44.50.</li>
+        <li>The expenses stay on Cynthia's page in grey, and Cynthia moves to <b>All</b> on the People list.</li>
+      </ol>
+      <h3>What this combines</h3>
+      <ul>
+        <li><b>Current / All</b> chips for history (option A below).</li>
+        <li><b>Separate / Net</b> switch on the list (option A below). Separate is the default.</li>
+        <li>One <b>Settle up</b> button in place of "Record payment" and "Pay Cynthia".</li>
+      </ul>
+      <button class="pick" onclick="location.reload()">Reset the phones</button>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>1. Past expenses stay visible</h2>
+  <p>Totals always show what is owed now. The chips only change which expenses and people are listed.</p>
+  <div class="phones">
+    <div class="col"><div class="cap"><b>A. Current</b>Only what is unpaid. <span class="pick">Recommended, with the next phone.</span></div><div data-phone='{"screen":"person"}'></div></div>
+    <div class="col"><div class="cap"><b>A. All</b>Everything by month. Paid ones are grey with the day they were cleared. Part-paid ones show what is left.</div><div data-phone='{"screen":"person","hist":"all"}'></div></div>
+    <div class="col"><div class="cap"><b>B. No chips, past ones below</b>Nothing to tap, but old expenses sit under the current ones and you scroll past to reach them.</div><div data-phone='{"screen":"person","below":true}'></div></div>
+    <div class="col"><div class="cap"><b>The same chips on the People list</b>People you have cleared with stay here in grey. Tap one for the full history.</div><div data-phone='{"hist":"all"}'></div></div>
+    <div class="col"><div class="cap"><b>Right after you clear everything</b>A fully settled person opens on All, so the page is never blank.</div><div data-phone='{"screen":"person","person":"d"}'></div></div>
+  </div>
+</section>
+
+<section>
+  <h2>2. One net number</h2>
+  <p>The subtraction is always written out, so a net amount never looks like a mistake.</p>
+  <div class="phones">
+    <div class="col"><div class="cap"><b>A. Separate (default)</b>As today: Cynthia is in both lists, once each way. <span class="pick">Recommended, with the next phone.</span></div><div data-phone='{}'></div></div>
+    <div class="col"><div class="cap"><b>A. Net</b>Each person once, on the side they land on after the subtraction. The app remembers which view you used last.</div><div data-phone='{"mode":"net"}'></div></div>
+    <div class="col"><div class="cap"><b>B. No switch</b>One row per person with both amounts and the net. One less control, but busier rows, and you lose the two separate lists.</div><div data-phone='{"math":true}'></div></div>
+  </div>
+</section>
+
+<section>
+  <h2>3. Settling up</h2>
+  <p>Amounts sit on the tabs, so you can see which side you are on before reading anything else. The last tab you used is remembered for each person.</p>
+  <div class="phones">
+    <div class="col"><div class="cap"><b>You pay</b>Leave from here and the next time you open Cynthia, you are back here.</div><div data-phone='{"screen":"settle","side":{"c":"out"}}'></div></div>
+    <div class="col"><div class="cap"><b>Net</b>New. One payment clears both sides. Untick anything you want to leave out and the sum updates.</div><div data-phone='{"screen":"settle","side":{"c":"net"}}'></div></div>
+    <div class="col"><div class="cap"><b>Only one side owed</b>No tabs, because there is nothing to choose.</div><div data-phone='{"screen":"settle","person":"p"}'></div></div>
+  </div>
+</section>
+
+<section>
+  <h2>Rules behind it</h2>
+  <ul>
+    <li>Currencies are never mixed. Dollars net against dollars, shillings against shillings, each on its own line.</li>
+    <li>If a remembered tab has nothing left to settle, the screen opens on the side that does.</li>
+    <li>If two people owe each other the same amount, Net shows $0.00 and lets you clear both sides.</li>
+    <li>Group pages record what really cleared: $92.00 from Cynthia and $47.50 from you. Cynthia sees the same two entries.</li>
+  </ul>
+</section>
+</div>
+
+<script>
+const PEOPLE={c:["Cynthia","#C2557A"],m:["Marcus","#6D4BD0"],p:["Purity","#2E7F7B"],d:["Dennis","#B8772A"],v:["Vivian","#4B7BD8"]};
+// person, direction (in: they owe you), title, place, day, month, full share, still unpaid, cleared on
+const DATA=[
+["c","in","Groceries","Apartment",10,"December",3400,3400],["c","out","Uber home","Boston trip",8,"December",1750,1750],
+["c","in","Concert tickets","One-time",6,"December",7800,5800],["c","out","Dinner at Zuma","Boston trip",3,"December",3000,3000],
+["c","in","Utilities","Apartment",24,"November",4120,0,"Nov 28"],["c","out","Brunch","Boston trip",19,"November",2200,0,"Nov 28"],
+["m","out","Ski rental","Boston trip",9,"December",6325,6325],["m","in","Parking","Boston trip",9,"December",1200,1200],
+["p","in","Birthday cake","One-time",5,"December",2600,2600],
+["d","in","Airbnb","Lake weekend",14,"November",9600,0,"Nov 21"],["d","out","Gas","Lake weekend",13,"November",1640,0,"Nov 21"],
+["v","in","Pizza night","One-time",27,"October",1800,0,"Oct 30"]];
+const $=c=>"$"+(Math.abs(c)/100).toFixed(2);
+const sum=a=>a.reduce((s,x)=>s+x.left,0);
+function mount(el){
+  const s=Object.assign({screen:"list",person:"c",mode:"sep",hist:"cur",side:{},off:{}},JSON.parse(el.dataset.phone));
+  const x=DATA.map(([p,dir,t,g,d,m,full,left,paid],id)=>({id,p,dir,t,g,d,m,full,left,paid}));
+  const get=(p,dir)=>x.filter(e=>(!p||e.p==p)&&(!dir||e.dir==dir)&&e.left>0);
+  const net=p=>sum(get(p,"in"))-sum(get(p,"out"));
+  const nm=p=>PEOPLE[p][0], av=p=>`<span class="av" style="background:${PEOPLE[p][1]}">${nm(p)[0]}</span>`;
+  const btn=(a,v,c,h)=>`<button data-a="${a}" data-v="${v}" class="${c}">${h}</button>`;
+  const chips=()=>`<div class="chips">${btn("hist","cur",s.hist=="cur"?"on":"","Current")}${btn("hist","all",s.hist=="all"?"on":"","All")}</div>`;
+  const places=a=>[...new Set(a.map(e=>e.g))].join(", ");
+  const prow=(p,sub,word,c,amt,cls="")=>btn("open",p,"card row "+cls,`${av(p)}<span class="m"><b>${nm(p)}</b><span>${sub}</span></span><span class="a ${c}"><span>${word}</span>${amt}</span>`);
+  const mathCard=(a,b,res,extra="")=>`<div class="card"><div class="ln"><span>${a[0]}</span><b class="in">${$(a[1])}</b></div><div class="ln"><span>${b[0]}</span><b class="out">− ${$(b[1])}</b></div><div class="res"><div><div class="k">${res}</div><div class="v ${a[1]>=b[1]?"in":"out"}">${$(a[1]-b[1])}</div></div>${extra}</div></div>`;
+
+  function list(){
+    const ids=Object.keys(PEOPLE),I=sum(get(0,"in")),O=sum(get(0,"out"));
+    const open=ids.filter(p=>get(p).length),done=ids.filter(p=>!get(p).length);
+    const both=p=>get(p,"in").length&&get(p,"out").length;
+    let h=`<div class="bar"><b>People</b><span class="me">A</span></div><div class="scope">All groups<i>⌄</i></div><div class="list">`;
+    if(!s.math)h+=`<div class="seg">${btn("mode","sep",s.mode=="sep"?"on":"","Separate")}${btn("mode","net",s.mode=="net"?"on":"","Net")}</div>`;
+    if(s.mode=="sep"&&!s.math)h+=`<div class="two"><div class="card"><div class="k">Owed to you</div><div class="v in">${$(I)}</div></div><div class="card"><div class="k">You owe</div><div class="v out">${$(O)}</div></div></div>`;
+    else h+=mathCard(["Owed to you",I],["You owe",O],I>=O?"Overall, you're owed":"Overall, you owe");
+    h+=`<div class="hd"><span>People</span>${chips()}</div>`;
+    const sec=(t,rows)=>rows.length?`<div class="lbl">${t}</div>`+rows.join(""):"";
+    const byAmt=f=>(a,b)=>f(b)-f(a);
+    if(s.mode=="sep"&&!s.math){
+      for(const[dir,t,w]of[["in","Owe you","owes you"],["out","You owe","you owe"]])
+        h+=sec(t,open.filter(p=>get(p,dir).length).sort(byAmt(p=>sum(get(p,dir)))).map(p=>prow(p,places(get(p,dir)),w,dir,$(sum(get(p,dir))))));
+    }else{
+      const r=p=>prow(p,both(p)?`${$(sum(get(p,"in")))} − ${$(sum(get(p,"out")))}`:places(get(p)),net(p)>0?"owes you":net(p)<0?"you owe":"even",net(p)>=0?"in":"out",$(net(p)));
+      if(s.math)h+=open.sort(byAmt(p=>Math.abs(net(p)))).map(r).join("");
+      else h+=sec("Owe you",open.filter(p=>net(p)>0).sort(byAmt(net)).map(r))+sec("You owe",open.filter(p=>net(p)<0).sort((a,b)=>net(a)-net(b)).map(r))+sec("Even",open.filter(p=>net(p)==0).map(r));
+    }
+    if(!open.length)h+=`<div class="empty"><b>All settled</b>Nobody owes anyone.</div>`;
+    if(s.hist=="all")h+=sec("Settled",done.map(p=>{const a=x.filter(e=>e.p==p);return prow(p,`${a.length} expense${a.length>1?"s":""}, ${places(a)}`,"settled","",a.map(e=>e.paid).find(Boolean),"past")}));
+    else if(done.length)h+=btn("hist","all","more",`${done.length} settled ${done.length>1?"people":"person"} in All`);
+    return h+`</div><div class="nav"><span>Groups</span><span class="on">People</span></div>`;
+  }
+  const erow=e=>{const past=!e.left;return`<div class="card row ${past?"past":""}"><span class="d"><b>${e.d}</b>${e.m.slice(0,3)}</span><span class="m"><b>${e.t}</b><span>${past?"Paid "+e.paid:e.left<e.full?"Left of "+$(e.full):(e.dir=="in"?"Owes you":"You owe")}, ${e.g}</span></span><span class="a ${past?"":e.dir}">${$(past?e.full:e.left)}</span></div>`};
+  function months(a){let h="",m;for(const e of a){if(e.m!=m)h+=`<div class="lbl">${m=e.m} 2026</div>`;h+=erow(e)}return h}
+  function person(){
+    const p=s.person,all=x.filter(e=>e.p==p),cur=all.filter(e=>e.left),I=sum(get(p,"in")),O=sum(get(p,"out"));
+    const go=btn("settle",p,"btn sm","Settle up");
+    let h=`<div class="bar s">${btn("back","list","back","‹")}<b>${nm(p)}</b></div><div class="list">`;
+    if(I&&O)h+=mathCard(["Owes you",I],["You owe",O],I==O?"You're even":I>O?`${nm(p)} owes you`:`You owe ${nm(p)}`,go);
+    else if(I||O)h+=`<div class="card row"><div class="m"><div class="k">${I?"Owes you":"You owe"}</div><div class="v ${I?"in":"out"}">${$(I||O)}</div></div>${go}</div>`;
+    else h+=`<div class="card row">${av(p)}<div class="m"><b>All settled</b><span>Nothing owed either way</span></div></div>`;
+    const hist=cur.length?s.hist:"all";
+    h+=`<div class="hd"><span>Expenses</span>${s.below||!cur.length?"":chips()}</div>`;
+    if(s.below)h+=months(cur)+`<div class="hd"><span>Settled</span></div>`+all.filter(e=>!e.left).map(erow).join("");
+    else if(hist=="all")h+=months(all);
+    else{h+=months(cur);const n=all.length-cur.length;if(n)h+=btn("hist","all","more",`${n} paid expense${n>1?"s":""} in All`)}
+    return h+`</div>`;
+  }
+  function sides(p){const r=[];if(get(p,"out").length)r.push("out");if(get(p,"in").length)r.push("in");if(r.length==2)r.push("net");return r}
+  function settle(){
+    const p=s.person,n=nm(p),av=sides(p),side=av.includes(s.side[p])?s.side[p]:av[0];
+    const items=get(p,side=="net"?0:side),on=items.filter(e=>!s.off[e.id]);
+    const I=sum(on.filter(e=>e.dir=="in")),O=sum(on.filter(e=>e.dir=="out")),amt=I-O;
+    const tot={out:sum(get(p,"out")),in:sum(get(p,"in"))};
+    let h=`<div class="bar s">${btn("back","person","back","‹")}<b>Settle with ${n}</b></div><div class="list">`;
+    if(av.length>1)h+=`<div class="seg">${btn("side","out",side=="out"?"on":"",`You pay<small class="out">${$(tot.out)}</small>`)}${btn("side","in",side=="in"?"on":"",`Paid you<small class="in">${$(tot.in)}</small>`)}${btn("side","net",side=="net"?"on":"",`Net<small class="${tot.in>=tot.out?"in":"out"}">${$(tot.in-tot.out)}</small>`)}</div>`;
+    const head=amt==0?"You're even":amt>0?`${n} pays you`:`You pay ${n}`;
+    if(side=="net")h+=mathCard([n+" owes you",I],["You owe "+n,O],head);
+    else h+=`<div class="card"><div class="k">${side=="in"?n+" paid you":"You pay "+n}</div><div class="v ${side}">${$(amt)}</div></div>`;
+    h+=`<div class="lbl">Tick what this covers</div><div class="card" style="padding:0">`+items.map(e=>btn("tick",e.id,"row tick",`<span class="ck ${s.off[e.id]?"":"on"}">${s.off[e.id]?"":"✓"}</span><span class="m"><b>${e.t}</b><span>${e.m.slice(0,3)} ${e.d}, ${e.g}</span></span><span class="a ${side=="net"?e.dir:""}">${side=="net"&&e.dir=="out"?"− ":""}${$(e.left)}</span>`)).join("")+`</div></div><div class="foot">`;
+    const c=on.length,cap=c?`Clears ${c} expense${c>1?"s":""}.`:"Tick at least one expense.";
+    if(amt==0&&c)h+=btn("pay","","btn","Clear both sides");
+    else if(amt>=0)h+=btn("pay","","btn",`Record ${$(amt)} from ${n}`);
+    else h+=btn("pay","","btn",`Pay ${$(amt)} with Venmo`)+btn("pay","","btn g","Mark as paid");
+    return h+`<p>${cap}</p></div>`;
+  }
+  let timer;
+  function draw(keep){const l=el.querySelector(".list"),y=keep&&l?l.scrollTop:0;
+    el.className="phone";el.innerHTML=({list,person,settle})[s.screen]()+(s.toast?`<div class="toast" role="status">${s.toast}</div>`:"");
+    el.querySelector(".list").scrollTop=y}
+  el.onclick=ev=>{const b=ev.target.closest("[data-a]");if(!b)return;const{a,v}=b.dataset;let keep=false;
+    if(a=="open"){s.person=v;s.screen="person"}
+    if(a=="back")s.screen=v;
+    if(a=="settle"){s.screen="settle";s.off={}}
+    if(a=="side"){s.side[s.person]=v;s.off={}}
+    if(a=="hist"||a=="mode"){s[a]=v;keep=true}
+    if(a=="tick"){s.off[v]=!s.off[v];keep=true}
+    if(a=="pay"){
+      const av=sides(s.person),side=av.includes(s.side[s.person])?s.side[s.person]:av[0];
+      const on=get(s.person,side=="net"?0:side).filter(e=>!s.off[e.id]);
+      if(!on.length)return;
+      on.forEach(e=>{e.left=0;e.paid="Dec 14"});s.screen="person";
+      s.toast=`Recorded. ${on.length} expense${on.length>1?"s":""} cleared.`;clearTimeout(timer);timer=setTimeout(()=>{s.toast="";draw(true)},2600)}
+    draw(keep)};
+  draw();
+}
+document.querySelectorAll("[data-phone]").forEach(mount);
+</script>
+</body></html>

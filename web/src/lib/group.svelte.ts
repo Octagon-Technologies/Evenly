@@ -65,10 +65,18 @@ export class GroupStore {
     return myDebts(netByPair(buildDirectedBalances(open)), this.me);
   });
 
-  /** Itemized bills that list the viewer and that they have not claimed anything on yet (scenario 4). */
+  /**
+   * Itemized bills the viewer has not claimed on yet, while some line still has a serving nobody holds
+   * (scenario 4). A fully claimed bill is never prompted, whoever claimed it: there is nothing left to pick.
+   */
   waiting = $derived(
     (this.view?.expenses ?? []).filter(
-      (e) => e.splitMode === 'ITEMIZED' && this.view?.billTokens[e.id] && !e.iClaimed && !e.iAmDone,
+      (e) =>
+        e.splitMode === 'ITEMIZED' &&
+        this.view?.billTokens[e.id] &&
+        !e.iClaimed &&
+        !e.iAmDone &&
+        (e.openLines ?? 1) > 0,
     ),
   );
 

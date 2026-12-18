@@ -254,7 +254,7 @@
             </button>
             {#if picksOpen}
               {#each store.waiting as e (e.id)}
-                <a class="picks-r" href={`/b/${store.billToken(e)}`}>
+                <a class="picks-r" href={`/b/${store.billToken(e)}?from=group`}>
                   <span class="grow">
                     <span class="picks-t">{e.title}</span>
                     <span class="picks-s">{store.name(e.payerUserId)} paid · {money(e.amountSubunits, e.currency)}</span>
