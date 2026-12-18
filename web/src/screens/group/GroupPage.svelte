@@ -54,7 +54,8 @@
   $effect(() => (tab === 'balances' ? openBackLayer(() => (tab = 'expenses')) : undefined));
 
   onMount(() => {
-    void store.load();
+    // A store handed a view it already read starts drawn; the change check below keeps it fresh.
+    if (!store.view) void store.load();
     // Another person's change shows in about 3s: a tiny "anything new?" check, then a full read only
     // when the group's doorbell moved (lib/changePoll.ts).
     return watchChanges({

@@ -28,7 +28,7 @@ import {
   type PaymentWriteResult,
 } from './api.ts';
 import { capitalizeName, money } from './format.ts';
-import { clearSessionToken, saveSessionToken, tokenForBill, tokenForGroup } from './session.ts';
+import { clearSessionToken, saveInviteSession, saveSessionToken, tokenForBill, tokenForGroup } from './session.ts';
 import { splitBill, toSplitInput, type BillResult, type ItemStatus } from './money/index.ts';
 import { buildChanges, buildLines, claimProgress, withPendingServings, type ChangeView, type LineView } from './lines.ts';
 import { watchChanges } from './changePoll.ts';
@@ -277,6 +277,9 @@ export class ClaimStore {
   #toGroupPage(): boolean {
     const groupToken = this.header?.kind === 'group' ? this.header.groupToken : null;
     if (!groupToken || this.#openedFromGroup || !this.sessionToken || typeof location === 'undefined') return false;
+    // Filed under the invite link too, so the group page opens on its one-call path rather than first
+    // asking with no session, finding the group filing, and asking again (`JoinStore.#openKnownGuest`).
+    if (this.header) saveInviteSession(groupToken, this.header.groupName, this.sessionToken);
     this.stopPolling();
     this.phase = 'loading';
     capture('bill_link_opened_group');

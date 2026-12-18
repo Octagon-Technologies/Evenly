@@ -739,6 +739,9 @@ export function installMockTransport(): void {
 
 
       case 'group-view':
+        // Like the server, the group needs a session it still knows: an unknown visitor holding an old one
+        // is refused, and the invite page falls back to "Who are you?".
+        if (!state.me || !body.sessionToken) fail('SESSION_REQUIRED', 401);
         return groupView(state.me ?? 'u-purity', body.token === 'mockmockmockmock' && !QUICK);
 
       case 'group-pay': {

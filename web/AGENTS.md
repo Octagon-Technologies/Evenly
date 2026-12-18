@@ -187,7 +187,10 @@ who is in it; the "no account needed" line was dropped 2026-12-13); the separate
 as a second screen asking the same thing. It is the bill flow's identity half and nothing more: "Are any of these you?" or a typed name makes the same placeholder member + group-scoped
 session as a bill does (`web-claim` actions `invite-resolve` / `invite-name` / `invite-claim`), filed under
 the group's name so a later bill link in that group recognises them. Once joined, the same page renders the
-group (`screens/group/`, state in `lib/group.svelte.ts`, `web-claim` actions `group-*`). Anyone with the app installed never reaches this page:
+group (`screens/group/`, state in `lib/group.svelte.ts`, `web-claim` actions `group-*`). **A returning guest
+opens in one call** (`JoinStore.#openKnownGuest`, 2026-12-18): `group-view` with the held session proves
+everything `invite-resolve` would, and its view is handed to the group page. `invite-resolve` runs only for a
+new guest or a session the server refused. A bill's redirect files its session under the invite link for this. Anyone with the app installed never reaches this page:
 the link is an iOS universal link / Android App Link (`public/.well-known/`), so the page is built for the
 friend without the app.
 
