@@ -48,6 +48,9 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
   Flow steps are layers too (2026-12-13): on `/b/` "Who are you?" is the root, and summary → claim list →
   welcome back (if that led in) → "Who are you?" (`release()`) each step back one (`App.svelte`,
   `store.claimEntry`); on `/j/` a group joined this visit returns to "Who are you?" via `forget()` (`Join.svelte`).
+  A group page's links into a bill carry `?from=group`: a known guest lands on the claim list with no layer, so
+  Back returns to the group with the name kept (a `release()` there would sign the group page out too, one
+  session). On both pages the group-name filing wins over the link's own, as the name picked last (2026-12-18).
   A new step needs the same, and its effect is declared after the step it replaces so the entry is reused.
   Entries carry the page load that made them; after a reload Back steps past the old load's entries rather
   than spending presses on them. A returning guest on `/j/` lands on the group with "Your groups"
