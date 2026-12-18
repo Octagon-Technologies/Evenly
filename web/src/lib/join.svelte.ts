@@ -85,15 +85,14 @@ export class JoinStore {
       const stored = tokenForInvite(this.token);
       let res = await inviteApi.resolve(this.token, stored);
       this.#sessionToken = stored;
-      // A guest who first met this group on a bill link is filed under the group's name instead.
-      if (!stored && res.state !== 'welcome_back') {
-        const byGroup = tokenForGroup(res.header.groupName);
-        if (byGroup) {
-          const second = await inviteApi.resolve(this.token, byGroup);
-          if (second.state === 'welcome_back' || second.state === 'claimed_elsewhere') {
-            res = second;
-            this.#sessionToken = byGroup;
-          }
+      // The group filing is the name picked last on any of this group's pages (a bill link included), so it
+      // wins over this invite's own filing when the two differ.
+      const byGroup = tokenForGroup(res.header.groupName);
+      if (byGroup && byGroup !== stored) {
+        const second = await inviteApi.resolve(this.token, byGroup);
+        if (second.state === 'welcome_back' || second.state === 'claimed_elsewhere') {
+          res = second;
+          this.#sessionToken = byGroup;
         }
       }
       this.header = res.header;

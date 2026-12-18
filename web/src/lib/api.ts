@@ -432,6 +432,8 @@ export interface GroupExpense {
   lineCount: number;
   iClaimed: boolean;
   iAmDone: boolean;
+  /** Itemized lines with servings nobody holds yet; absent from a server older than 2026-12-18. */
+  openLines?: number;
   /** Receipt photos the app attached. Public URLs, same as the app renders. */
   receipts: Array<{ id: string; url: string | null; mimeType: string }>;
   comments: GroupComment[];
