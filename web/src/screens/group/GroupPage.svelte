@@ -129,9 +129,10 @@
     </span>
     <span class="xmid">
       <span class="xt">{e.title}</span>
-      <!-- The total, only where the right side is showing something else: never the same number twice. -->
+      <!-- As in the app: the total lives here, in grey, so the right side is only ever what it means for you. -->
       <span class="xs">
-        {payer} paid{#if done || stake}{' '}<span class="mono xs-a">{money(e.amountSubunits, e.currency)}</span>{/if}
+        <Avatar name={payer} me={e.payerUserId === store.me} />
+        <span class="xs-t">{payer} paid · {money(e.amountSubunits, e.currency)}</span>
       </span>
     </span>
     <span class="xend">
@@ -667,23 +668,26 @@
     gap: 3px;
   }
   .xt {
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 600;
     color: var(--ink);
-    white-space: normal;
+    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* Wraps rather than cutting off: who paid is the point of the line. No initials badge, unlike the app,
-     because it repeats the name and costs the width the larger type needs. */
+  /* ExpenseRowCard's sub line: payer badge, then "X paid · total" in grey. */
   .xs {
-    font-size: 16px;
-    line-height: 1.35;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 14px;
     color: var(--ink-2);
   }
-  .xs-a {
-    font-weight: 500;
-    color: var(--ink);
+  .xs-t {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .xend {
     flex: none;
@@ -695,6 +699,7 @@
     color: var(--ink-3);
     display: flex;
   }
+  /* Owed to you is green; you owe is plain ink. Label small, amount large, as in the app. */
   .stake {
     display: flex;
     flex-direction: column;
@@ -705,17 +710,16 @@
     color: var(--green);
   }
   .stake-l {
-    font-size: 15px;
+    font-size: 12px;
     font-weight: 600;
   }
   .stake-v {
-    font-size: 19px;
+    font-size: 17px;
     font-weight: 600;
   }
   .xamt {
-    font-size: 19px;
-    font-weight: 600;
-    color: var(--ink);
+    font-size: 15px;
+    color: var(--ink-2);
   }
 
   /* Bills with no split to add up yet, so no balance here can include them. */
