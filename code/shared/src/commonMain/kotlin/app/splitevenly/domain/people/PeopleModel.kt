@@ -105,7 +105,12 @@ data class PersonExpense(
     val isExtra: Boolean = false,
     /** How much of it extra money paid. */
     val coveredSubunits: Long = 0L,
-)
+    /** The whole share before anything was paid back; [amountSubunits] is what is left of it while open. */
+    val owedSubunits: Long = amountSubunits,
+) {
+    /** Paid back so far, by payments or extra money. */
+    val paidBackSubunits: Long get() = if (paid) owedSubunits else (owedSubunits - amountSubunits).coerceAtLeast(0L)
+}
 
 /** Where money paid ahead goes: the group the two last shared an expense in. */
 data class ExtraHome(
@@ -178,7 +183,11 @@ data class Person(
         (expenses + youOweExpenses).filter { it.isExtra }.groupBy { it.currency to !it.youOwe }.map { (key, left) ->
             val (currency, fromViewer) = key
             // Whoever paid ahead is the one whose own shares it covers.
-            val used = (expenses + youOweExpenses + paidExpenses).filter { it.coveredSubunits > 0 && it.currency == currency && it.youOwe == fromViewer }
+            val used =
+                (expenses + youOweExpenses + paidExpenses).filter {
+                    it.coveredSubunits > 0 && it.currency == currency &&
+                        it.youOwe == fromViewer
+                }
             PersonExtra(currency, fromViewer, left.sumOf { it.amountSubunits }, used.sortedByDescending { it.expenseDate })
         }
 

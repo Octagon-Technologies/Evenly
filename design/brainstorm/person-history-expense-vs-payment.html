@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Person page: telling expenses and payments apart</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root{
+  --page:#F4F6FB; --paper:#FFFFFF; --ink:#141A2E; --ink2:#5A6378; --ink3:#6F778C; --line:#E3E7F0;
+  --blue:#3762E3; --blueText:#2B52C9; --blueTint:#EAF0FF; --owe:#A8620A; --oweTint:#FDF1E1; --owed:#1A7A4B; --owedTint:#E6F6EE;
+  --phoneBg:#F6F8FC; --frame:#1B2133;
+  --display:"Space Grotesk",ui-sans-serif,system-ui,sans-serif; --body:Inter,ui-sans-serif,system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.55 var(--body);padding:40px 16px 80px}
+.wrap{max-width:1420px;margin:0 auto;display:flex;flex-direction:column;gap:48px}
+h1,h2,h3{font-family:var(--display);margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(28px,5vw,38px);line-height:1.1}
+p{margin:0;max-width:72ch} .sub{color:var(--ink2)}
+header{display:flex;flex-direction:column;gap:12px}
+.phones{display:flex;flex-wrap:wrap;gap:36px 28px}
+.col{width:326px;max-width:100%;display:flex;flex-direction:column;gap:12px}
+.cap b{display:block;font:700 17px var(--display);margin-bottom:4px}
+.cap{font-size:13.5px;color:var(--ink2);flex:1}
+.cap ul{margin:6px 0 0;padding-left:18px} .cap li+li{margin-top:3px}
+.tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3);margin-bottom:2px}
+.pro{color:var(--owed)} .con{color:var(--owe)}
+
+.phone{width:326px;max-width:100%;height:640px;border-radius:40px;border:8px solid var(--frame);background:var(--paper);position:relative;overflow:hidden;display:flex;flex-direction:column;line-height:1.35}
+.bar{display:flex;align-items:center;padding:20px 16px 8px;gap:12px;flex:none}
+.bar .back{font-size:22px;color:var(--ink)} .bar b{font:700 20px var(--display)}
+.scope{margin:0 14px 10px;height:40px;border-radius:99px;background:#F4F6FB;border:1px solid var(--line);padding:0 5px 0 14px;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;flex:none}
+.scope i{margin-left:auto;width:30px;height:30px;border-radius:50%;background:var(--blueTint);color:var(--blueText);display:grid;place-items:center;font-style:normal;font-size:12px}
+.body{flex:1;overflow:auto;padding:0 14px 20px;display:flex;flex-direction:column;gap:8px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:12px}
+.hero{display:flex;gap:12px;align-items:center}
+.av{width:38px;height:38px;border-radius:50%;background:#EEF1F7;border:1px solid var(--line);display:grid;place-items:center;font-weight:600;color:var(--ink2);flex:none}
+.hero b{display:block;font:700 20px var(--display);color:var(--ink2)} .hero span{font-size:12px;color:var(--ink3)}
+.ob{display:block;width:100%;text-align:center;border:1px solid var(--line);border-radius:99px;padding:9px;font-size:13.5px;font-weight:600;color:var(--blueText);margin-top:8px}
+.month{font-size:11.5px;font-weight:700;letter-spacing:.06em;color:var(--ink3);margin:10px 4px 0}
+
+/* generic row */
+.row{display:flex;align-items:center;gap:10px}
+.d{width:30px;text-align:center;font-size:10.5px;color:var(--ink3);line-height:1.15;flex:none} .d b{display:block;font-size:15px;color:var(--ink)}
+.m{flex:1;min-width:0} .m b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .m span{display:block;font-size:11.5px;color:var(--ink3)}
+.a{text-align:right;font-size:14px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums} .a span{display:block;font-size:10.5px;font-weight:500;color:var(--ink3)}
+.strike{text-decoration:line-through;color:var(--ink3);font-weight:500}
+.muted .m b{color:var(--ink3)}
+
+/* Option A: icon tiles + signed amounts */
+.ic{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:none;font-size:17px}
+.ic.exp{background:#EEF1F7;color:var(--ink2)}
+.ic.pay{background:var(--owedTint);color:var(--owed);border-radius:50%}
+.m .pill{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:99px;margin-left:4px;vertical-align:1px}
+.pill.ok{background:var(--owedTint);color:var(--owed)}
+.in{color:var(--owed)}
+
+/* Option B: running-balance ledger */
+.ledger{position:relative;padding-left:22px}
+.ledger:before{content:"";position:absolute;left:7px;top:8px;bottom:8px;width:2px;background:var(--line)}
+.lg{position:relative;padding:8px 0}
+.lg .dot{position:absolute;left:-22px;top:13px;width:16px;height:16px;border-radius:50%;border:2px solid var(--paper);display:grid;place-items:center;font-size:9px;color:#fff;font-weight:700}
+.lg.e .dot{background:var(--owe)} .lg.p .dot{background:var(--owed)}
+.lg.e .card{padding:10px 12px}
+.lg.p .slim{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--owed);font-weight:600;padding:2px 2px}
+.lg.p .slim span{font-weight:500;color:var(--ink3);font-size:11.5px;display:block}
+.bal{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink3);margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
+.bal b{font-variant-numeric:tabular-nums;color:var(--ink2)}
+.bal b.o{color:var(--owe)}
+.now{display:flex;justify-content:space-between;align-items:center;background:#F4F6FB;border-radius:12px;padding:9px 12px;font-size:13px;font-weight:600}
+
+/* Option C: payment nested inside the expense it settled */
+.seg{display:flex;background:#E7EBF5;border-radius:12px;padding:3px;margin-top:6px}
+.seg span{flex:1;text-align:center;padding:7px 4px;border-radius:9px;font-size:12.5px;font-weight:600;color:var(--ink2)}
+.seg span.on{background:var(--paper);color:var(--ink);box-shadow:0 1px 3px rgba(20,26,46,.14)}
+.nest{margin-top:10px;background:#F4F6FB;border-radius:12px;padding:9px 10px;display:flex;align-items:center;gap:8px;font-size:12.5px}
+.nest .ck{width:20px;height:20px;border-radius:50%;background:var(--owed);color:#fff;display:grid;place-items:center;font-size:11px;flex:none}
+.nest b{font-weight:600} .nest .go{margin-left:auto;color:var(--blueText);font-weight:600}
+.split{display:flex;justify-content:space-between;font-size:12px;color:var(--ink3);margin-top:8px}
+.split b{color:var(--ink)}
+.prog{height:5px;border-radius:99px;background:var(--line);margin-top:6px;overflow:hidden} .prog i{display:block;height:100%;background:var(--owed)}
+
+.compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;font-size:13.5px}
+.compare .card{padding:14px 16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Person page: telling expenses and payments apart</h1>
+  <p class="sub">Today both kinds of row share one card shape: date, title, subtitle, amount. "Purity paid you · Payment · $182.59" and "Jambojet flight · Paid · $182.59" read as the same thing, and "Paid" on the expense collides with the payment row. Three ways to separate them, same data in every phone (Purity's $182.59 share of the flight, then her $182.59 payment).</p>
+</header>
+
+<div class="phones">
+
+  <!-- TODAY -->
+  <div class="col">
+    <div class="cap"><span class="tag">Today</span><b>Same card for both</b>Only the strikethrough and a one-word subtitle differ. Both say some form of "paid".</div>
+    <div class="phone">
+      <div class="bar"><span class="back">←</span><b>Purity</b></div>
+      <div class="scope">🏖️ Winter in Diani<i>⌄</i></div>
+      <div class="body">
+        <div class="card"><div class="hero"><div class="av">P</div><div><b>All paid up</b><span>Paid Dec 15 in Winter in Diani</span></div></div>
+          <span class="ob">Record payment</span><span class="ob">Same person as someone else?</span></div>
+        <div class="month">DECEMBER 2026</div>
+        <div class="card row"><div class="d"><b>15</b>Dec</div><div class="m"><b>Purity paid you</b><span>Payment</span></div><div class="a">$182.59 ›</div></div>
+        <div class="card row muted"><div class="d"><b>14</b>Dec</div><div class="m"><b>Jambojet flight to Diani</b><span>Paid</span></div><div class="a strike">$182.59</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- A -->
+  <div class="col">
+    <div class="cap"><span class="tag">Option A</span><b>Icon + money direction</b>Each row leads with what it is: a receipt tile for a bill, a green arrow coin for money that moved. Payments carry a signed green amount; bills show <i>her share</i>, not a struck-out number.
+      <ul><li class="pro">Smallest change; the list stays one timeline.</li><li class="pro">Kills the "Paid" vs "Payment" collision ("Settled" pill instead).</li><li class="con">Relies on icon + colour; still two cards of the same height.</li></ul></div>
+    <div class="phone">
+      <div class="bar"><span class="back">←</span><b>Purity</b></div>
+      <div class="scope">🏖️ Winter in Diani<i>⌄</i></div>
+      <div class="body">
+        <div class="card"><div class="hero"><div class="av">P</div><div><b>All paid up</b><span>Paid Dec 15 in Winter in Diani</span></div></div>
+          <span class="ob">Record payment</span><span class="ob">Same person as someone else?</span></div>
+        <div class="month">DECEMBER 2026</div>
+        <div class="card row"><div class="ic pay">↙</div><div class="m"><b>Purity paid you</b><span>Dec 15 · M-Pesa</span></div><div class="a in">+$182.59<span>received</span></div></div>
+        <div class="card row"><div class="ic exp">🧾</div><div class="m"><b>Jambojet flight to Diani</b><span>Dec 14 · Bill <span class="pill ok">Settled</span></span></div><div class="a">$182.59<span>her share</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- B -->
+  <div class="col">
+    <div class="cap"><span class="tag">Option B</span><b>Running-balance ledger</b>Bills are cards that push the balance up (amber dot); payments are slim green lines between them that pull it down. Every step shows the balance after it, so cause and effect are visible.
+      <ul><li class="pro">Shape alone tells them apart, no reading needed.</li><li class="pro">Answers "how did we get to $0?" at a glance.</li><li class="con">Denser; running balance gets odd across groups or when scope is "All groups".</li></ul></div>
+    <div class="phone">
+      <div class="bar"><span class="back">←</span><b>Purity</b></div>
+      <div class="scope">🏖️ Winter in Diani<i>⌄</i></div>
+      <div class="body">
+        <div class="card"><div class="hero"><div class="av">P</div><div><b>All paid up</b><span>Paid Dec 15 in Winter in Diani</span></div></div>
+          <span class="ob">Record payment</span><span class="ob">Same person as someone else?</span></div>
+        <div class="now"><span>Balance now</span><span>$0.00</span></div>
+        <div class="month">DECEMBER 2026</div>
+        <div class="ledger">
+          <div class="lg p"><span class="dot">✓</span>
+            <div class="slim"><div>− $182.59 Purity paid you<span>Dec 15 · Payment</span></div><span>›</span></div>
+            <div class="bal"><span>Balance after</span><b>$0.00</b></div>
+          </div>
+          <div class="lg e"><span class="dot">+</span>
+            <div class="card"><div class="row"><div class="m"><b>Jambojet flight to Diani</b><span>Dec 14 · You paid $365.18</span></div><div class="a">+$182.59<span>her share</span></div></div>
+              <div class="bal"><span>She owed you</span><b class="o">$182.59</b></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- C -->
+  <div class="col">
+    <div class="cap"><span class="tag">Option C</span><b>Payments live inside the bill</b>The list is bills only. A payment shows as a green strip inside the bill it settled, with a progress bar for partial pay. A Payments tab still lists every payment on its own.
+      <ul><li class="pro">Impossible to confuse: payments are never a sibling row.</li><li class="pro">Partial payments read naturally ("$100 of $182.59").</li><li class="con">One payment covering several bills repeats in each; needs the allocation data per bill.</li></ul></div>
+    <div class="phone">
+      <div class="bar"><span class="back">←</span><b>Purity</b></div>
+      <div class="scope">🏖️ Winter in Diani<i>⌄</i></div>
+      <div class="body">
+        <div class="card"><div class="hero"><div class="av">P</div><div><b>All paid up</b><span>Paid Dec 15 in Winter in Diani</span></div></div>
+          <span class="ob">Record payment</span><span class="ob">Same person as someone else?</span></div>
+        <div class="seg"><span class="on">Bills · 1</span><span>Payments · 1</span></div>
+        <div class="month">DECEMBER 2026</div>
+        <div class="card">
+          <div class="row"><div class="d"><b>14</b>Dec</div><div class="m"><b>Jambojet flight to Diani</b><span>You paid $365.18</span></div><div class="a">$182.59<span>her share</span></div></div>
+          <div class="split"><span>Paid back</span><b>$182.59 of $182.59</b></div>
+          <div class="prog"><i style="width:100%"></i></div>
+          <div class="nest"><span class="ck">✓</span><span><b>Purity paid you $182.59</b> · Dec 15</span><span class="go">›</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<section class="compare">
+  <div class="card"><b>Pick A</b> if you want the quick fix: an hour of Compose, no data change.</div>
+  <div class="card"><b>Pick B</b> if the question people ask is "why is the balance what it is". Works best with one group selected.</div>
+  <div class="card"><b>Pick C</b> if people think in bills ("did she pay for the flight?"). Uses the oldest-first allocation we already compute.</div>
+</section>
+</div>
+</body>
+</html>

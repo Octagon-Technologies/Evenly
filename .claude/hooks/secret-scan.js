@@ -15,6 +15,7 @@
 const { execSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
+const { gitTargetDir } = require("./lib/git-target");
 
 const NAME_PATTERNS = [
   /\.p8$/i,
@@ -48,7 +49,7 @@ process.stdin.on("end", () => {
   const cmd = (payload.tool_input || {}).command || "";
   if (!/\bgit\s+add\b/.test(cmd)) process.exit(0);
 
-  const cwd = process.env.CLAUDE_PROJECT_DIR || payload.cwd || ".";
+  const cwd = gitTargetDir(payload, cmd, /\bgit\s+(?:-C\s+\S+\s+)?add\b/);
 
   // Scope arg extraction to the single line containing "git add" (not the whole command
   // string) — a multi-line Bash invocation would otherwise leak unrelated tokens in as "args".

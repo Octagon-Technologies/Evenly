@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Person page: final (Take 1 with tabs)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root{
+  --page:#F4F6FB; --paper:#FFFFFF; --ink:#141A2E; --ink2:#5A6378; --ink3:#6F778C; --line:#E3E7F0;
+  --blue:#3762E3; --blueText:#2B52C9; --blueTint:#EAF0FF; --owe:#A8620A; --oweTint:#FDF1E1; --owed:#1A7A4B; --owedTint:#E6F6EE;
+  --frame:#1B2133;
+  --display:"Space Grotesk",ui-sans-serif,system-ui,sans-serif; --body:Inter,ui-sans-serif,system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.55 var(--body);padding:40px 16px 80px}
+.wrap{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
+h1{font:700 clamp(28px,5vw,38px)/1.1 var(--display);margin:0;letter-spacing:-.01em}
+p{margin:0;max-width:78ch} .sub{color:var(--ink2)}
+header{display:flex;flex-direction:column;gap:12px}
+header ul{margin:0;padding-left:20px;color:var(--ink2);font-size:14px} header li+li{margin-top:3px}
+.phones{display:flex;flex-wrap:wrap;gap:36px 30px}
+.col{width:326px;max-width:100%;display:flex;flex-direction:column;gap:12px}
+.cap{font-size:13.5px;color:var(--ink2);flex:1}
+.cap b{display:block;font:700 17px var(--display);color:var(--ink);margin-bottom:4px}
+.cap ul{margin:6px 0 0;padding-left:18px} .cap li+li{margin-top:3px}
+.tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3);margin-bottom:2px}
+.pro{color:var(--owed)} .con{color:var(--owe)}
+
+.phone{width:326px;max-width:100%;height:720px;border-radius:40px;border:8px solid var(--frame);background:var(--paper);overflow:hidden;display:flex;flex-direction:column;line-height:1.35}
+.bar{display:flex;align-items:center;padding:20px 16px 8px;gap:12px;flex:none}
+.bar .back{font-size:22px} .bar b{font:700 20px var(--display)}
+.scope{margin:0 14px 10px;height:40px;border-radius:99px;background:#F4F6FB;border:1px solid var(--line);padding:0 5px 0 14px;display:flex;align-items:center;font-size:14px;font-weight:600;flex:none}
+.scope i{margin-left:auto;width:30px;height:30px;border-radius:50%;background:var(--blueTint);color:var(--blueText);display:grid;place-items:center;font-style:normal;font-size:12px}
+.body{flex:1;overflow:auto;padding:0 14px 24px;display:flex;flex-direction:column;gap:8px}
+.body>*{flex:none}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:12px}
+.hero{display:flex;gap:12px;align-items:center}
+.av{width:38px;height:38px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font-weight:600;flex:none}
+.hero .t{flex:1} .hero b{display:block;font:700 20px var(--display);color:var(--owe)} .hero span{font-size:12px;color:var(--ink3)}
+.btn{display:block;text-align:center;border-radius:99px;padding:9px;font-size:13.5px;font-weight:600;background:var(--blue);color:#fff;margin-top:10px}
+.gh{display:flex;justify-content:space-between;align-items:baseline;margin:10px 4px 0}
+.gh b{font:700 14px var(--display)} .gh span{font-size:13px;font-weight:700}
+.owe{color:var(--owe)} .ok{color:var(--owed)} .mute{color:var(--ink3)}
+
+.row{display:flex;align-items:center;gap:10px}
+.d{width:28px;text-align:center;font-size:10.5px;color:var(--ink3);line-height:1.15;flex:none} .d b{display:block;font-size:15px;color:var(--ink)}
+.m{flex:1;min-width:0} .m b{display:block;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.m>span{display:block;font-size:11.5px;color:var(--ink3)}
+.a{text-align:right;font-size:14px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.a small{display:block;font-size:11px;font-weight:500;color:var(--ink3)}
+.big{font:700 18px var(--display);font-variant-numeric:tabular-nums}
+.chev{color:var(--ink3);font-size:14px;flex:none}
+
+/* grouped list card */
+.list{background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.li{padding:11px 12px;border-top:1px solid var(--line)} .li:first-child{border-top:0}
+.ck{width:22px;height:22px;border-radius:50%;background:var(--owedTint);color:var(--owed);display:grid;place-items:center;font-size:12px;flex:none}
+.done .m b{font-weight:500}
+
+/* today's payment card, reused as-is */
+.pay{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:12px}
+.pay .m b{font-weight:600} .pay .a{font:700 15px var(--display);color:var(--ink2)}
+
+/* partial-payment treatments */
+.bar2{height:4px;border-radius:99px;background:var(--oweTint);overflow:hidden;margin-top:7px} .bar2 i{display:block;height:100%;background:var(--owed);border-radius:99px}
+.paidline{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink3);margin-top:2px}
+.paidline .dot{width:7px;height:7px;border-radius:50%;background:var(--owed)}
+.open{border-left:4px solid var(--owe)}
+.split2{display:flex;justify-content:space-between;font-size:11.5px;margin-top:5px;font-variant-numeric:tabular-nums}
+.ring{width:30px;height:30px;border-radius:50%;flex:none;position:relative}
+.ring:after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--paper)}
+
+/* expandable payments */
+.exh{display:flex;align-items:center;gap:10px;padding:12px;background:var(--paper);border:1px solid var(--line);border-radius:16px}
+.exh .coin{width:30px;height:30px;border-radius:50%;background:var(--owedTint);color:var(--owed);display:grid;place-items:center;font-weight:700;flex:none;font-size:14px}
+.exh .m b{font-weight:600}
+.exwrap{background:#F4F6FB;border:1px solid var(--line);border-radius:18px;padding:6px;display:flex;flex-direction:column;gap:6px}
+.exwrap .exh{border:0;background:none;padding:6px 6px 4px}
+.texttog{display:flex;align-items:center;justify-content:space-between;margin:10px 4px 0;font:700 14px var(--display)}
+.texttog span{font:600 13px var(--body);color:var(--blueText)}
+.pillbtn{align-self:center;border:1px solid var(--line);background:var(--paper);border-radius:99px;padding:7px 14px;font-size:12.5px;font-weight:600;color:var(--blueText)}
+.nest{display:flex;flex-direction:column;gap:6px}
+.mini{display:flex;gap:12px;align-items:center;font-size:11.5px;color:var(--ink3);margin-top:6px}
+.mini span{display:inline-flex;align-items:center;gap:6px}
+.mini i{display:inline-block;width:52px;height:96px;border-radius:12px;border:1px solid var(--line);background:var(--paper)}
+
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;font-size:13.5px}
+.notes .card{padding:14px 16px}
+.seg{display:flex;background:#E7EBF5;border-radius:12px;padding:3px}
+.seg span{flex:1;text-align:center;padding:8px 4px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink2)}
+.seg span.on{background:var(--paper);color:var(--ink);box-shadow:0 1px 3px rgba(20,26,46,.14)}
+.month{font-size:11.5px;font-weight:700;letter-spacing:.06em;color:var(--ink3);margin:10px 4px 0}
+.phones{justify-content:flex-start}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Person page: final</h1>
+  <p class="sub">Take 1, with two tabs under the header. Same data as before; two bill names are made longer on purpose to show wrapping.</p>
+  <ul>
+    <li><b>Expenses</b> (default) holds "Still owed" and "Paid back". With nothing owed, "Still owed" disappears and the header reads "All paid up".</li>
+    <li><b>Payments</b> lists each payment as today's payment card, newest first, under month headings. Opening one shows which bills it paid off.</li>
+    <li>Bill names never get cut off: a long name wraps onto the next line, and the date column, check and amount stay centred against the whole row.</li>
+  </ul>
+</header>
+<div class="phones">
+<div class="col"><div class="cap"><span class="tag">Tab 1</span><b>Expenses</b></div>
+  <div class="phone">
+    <div class="bar"><span class="back">←</span><b>Purity</b></div>
+    <div class="scope">🏖️ Winter in Diani<i>⌄</i></div>
+    <div class="body">
+      <div class="card"><div class="hero"><div class="av">P</div><div class="t"><b>Owes you $70.00</b><span>Across 2 bills in Winter in Diani</span></div></div><span class="btn">Record payment</span></div>
+      <div class="seg"><span class="on">Expenses</span><span>Payments</span></div>
+
+      <div class="gh"><b>Still owed</b><span class="owe">$70.00</span></div>
+      <div class="list">
+        <div class="li row"><div class="d"><b>17</b>Dec</div><div class="m"><b>Dinner at Ali Barbour's Cave, Diani Beach</b></div><div class="a owe big">$40.00</div></div>
+        <div class="li row"><div class="d"><b>16</b>Dec</div>
+          <div class="m"><b>Boat trip to Wasini</b><span>$30 of $60 paid</span><div class="bar2"><i style="width:50%"></i></div></div>
+          <div class="a owe big">$30.00</div></div>
+      </div>
+
+      <div class="gh"><b>Paid back</b></div>
+      <div class="list">
+        <div class="li row done"><span class="ck">✓</span><div class="m"><b>Airbnb in Diani</b><span>Dec 15</span></div><div class="a mute">$120.00</div></div>
+        <div class="li row done"><span class="ck">✓</span><div class="m"><b>Jambojet flight to Diani for the whole group</b><span>Dec 14</span></div><div class="a mute">$182.59</div></div>
+      </div>
+    </div>
+  </div></div>
+<div class="col"><div class="cap"><span class="tag">Tab 2</span><b>Payments</b></div>
+  <div class="phone">
+    <div class="bar"><span class="back">←</span><b>Purity</b></div>
+    <div class="scope">🏖️ Winter in Diani<i>⌄</i></div>
+    <div class="body">
+      <div class="card"><div class="hero"><div class="av">P</div><div class="t"><b>Owes you $70.00</b><span>Across 2 bills in Winter in Diani</span></div></div><span class="btn">Record payment</span></div>
+      <div class="seg"><span>Expenses</span><span class="on">Payments</span></div>
+      <div class="month">DECEMBER 2026</div>
+      <div class="nest">
+        <div class="pay row"><div class="d"><b>17</b>Dec</div><div class="m"><b>Purity paid you</b><span>Payment</span></div><div class="a">$150.00</div><span class="chev">›</span></div>
+        <div class="pay row"><div class="d"><b>15</b>Dec</div><div class="m"><b>Purity paid you</b><span>Payment</span></div><div class="a">$182.59</div><span class="chev">›</span></div>
+      </div>
+    </div>
+  </div></div>
+</div>
+</div>
+</body>
+</html>

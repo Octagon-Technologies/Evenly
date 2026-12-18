@@ -1,0 +1,11 @@
+# Overrides on top of detekt's default config (used with --build-upon-default-config).
+
+naming:
+  FunctionNaming:
+    # Compose functions are PascalCase by convention.
+    ignoreAnnotated: ['Composable']
+
+style:
+  MaxLineLength:
+    # Matches ktlint's default (140). At detekt's default of 120, code ktlint accepts gets flagged.
+    maxLineLength: 140

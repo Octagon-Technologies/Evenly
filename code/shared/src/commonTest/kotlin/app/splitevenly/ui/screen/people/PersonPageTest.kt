@@ -8,6 +8,7 @@ import app.splitevenly.domain.people.buildPeople
 import app.splitevenly.ui.screen.settle.PaymentUi
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PersonPageTest {
@@ -51,5 +52,58 @@ class PersonPageTest {
         val timeline = personTimeline(listOf(expense("old", "2026-11-30"), expense("same", "2026-12-02")), listOf(payment))
         assertEquals(listOf("December 2026", "November 2026"), timeline.keys.toList())
         assertEquals(listOf("p-p", "e-gsame"), timeline.getValue("December 2026").map { it.key })
+    }
+
+    private fun open(
+        left: Long,
+        owed: Long,
+        youOwe: Boolean = false,
+        currency: String = "USD",
+    ) = PersonExpense(
+        "e",
+        "g",
+        "Lisbon",
+        false,
+        "Boat trip",
+        "2026-12-16",
+        currency,
+        left,
+        alias = null,
+        youOwe = youOwe,
+        owedSubunits = owed,
+    )
+
+    @Test
+    fun aPartPaidShareSaysHowMuchOfItIsPaid() {
+        assertEquals("$30.00 of $60.00 paid", partPaidText(open(left = 3000, owed = 6000)))
+    }
+
+    @Test
+    fun anUntouchedOrPaidShareHasNoPartPaidLine() {
+        assertNull(partPaidText(open(left = 4000, owed = 4000)))
+        assertNull(partPaidText(open(left = 6000, owed = 6000).copy(paid = true)))
+    }
+
+    @Test
+    fun stillOwedTotalsOnlyOneDirectionInOneCurrency() {
+        assertEquals(7000L, stillOwedTotal(listOf(open(4000, 4000), open(3000, 6000)))?.amountSubunits)
+        assertNull(stillOwedTotal(listOf(open(4000, 4000), open(3000, 6000, youOwe = true))))
+        assertNull(stillOwedTotal(listOf(open(4000, 4000), open(3000, 6000, currency = "EUR"))))
+        assertNull(stillOwedTotal(emptyList()))
+    }
+
+    @Test
+    fun anOpenExpenseCarriesItsWholeShareFromTheLine() {
+        val p =
+            buildPeople(
+                "me",
+                listOf(PeopleLine("g", "Lisbon", "💸", false, "e", "Boat", "2026-12-16", "USD", "cyn", "me", 3000, owedSubunits = 6000)),
+                listOf(RosterEntry("g", "Lisbon", "💸", "cyn", "cynthia", isPlaceholder = false)),
+                emptyList(),
+            ).everyone.single()
+        val e = p.expenses.single()
+        assertEquals(3000L, e.amountSubunits)
+        assertEquals(6000L, e.owedSubunits)
+        assertEquals(3000L, e.paidBackSubunits)
     }
 }

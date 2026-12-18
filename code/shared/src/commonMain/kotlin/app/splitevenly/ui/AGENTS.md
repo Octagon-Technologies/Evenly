@@ -254,8 +254,9 @@ group (`GroupPeopleRoute`), so the two cannot disagree; Home and Overview read `
 netted too. A person is under *Owe you* or *You owe*, never both in one currency. Never add a "both ways" tag
 or a net/gross switch (rounds 2 to 5, dropped by the owner): the breakdown lives on the person's page. A row
 opened to its groups shows what each adds, with "−" on a group that runs the other way. **Paid-up people stay
-on the list**, greyed under *Paid up*, newest payment first; quiet for over 30 days folds under *Earlier*. Their
-page opens on history (paid expenses struck through, plus the payments), and nobody's page is ever empty once
+on the list**, greyed under *Paid up*, newest payment first; quiet for over 30 days folds under *Earlier*. A
+person's page splits into Expenses (Still owed above Paid back) and Payments tabs, so a payment never sits in a
+list of bills looking like one (`design/brainstorm/person-history-final.html`); nobody's page is ever empty once
 they have dealt with you. Label directions by name ("Cynthia owes you"), never "she": the app does not know
 anyone's pronouns. **Anywhere a payment can be recorded, it can
 be changed there, visibly:** `PaymentListSection` rows carry a chevron into the sheet that names the actions

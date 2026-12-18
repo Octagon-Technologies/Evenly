@@ -1,21 +1,31 @@
 package app.splitevenly.ui.screen.people
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.splitevenly.core.time.localIsoDate
 import app.splitevenly.domain.people.PersonExpense
 import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.EvCard
+import app.splitevenly.ui.components.EvDivider
+import app.splitevenly.ui.components.EvProgress
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.moneySubunits
@@ -51,14 +61,14 @@ fun personTimeline(
 ): Map<String, List<TimelineRow>> =
     (payments.map { TimelineRow.Payment(it) } + expenses.map { TimelineRow.Expense(it) })
         .sortedWith(
-            compareByDescending<TimelineRow> { it.day.take(10) }.thenBy { it is TimelineRow.Expense }
+            compareByDescending<TimelineRow> { it.day.take(10) }
+                .thenBy { it is TimelineRow.Expense }
                 .thenByDescending { (it as? TimelineRow.Payment)?.payment?.settledAt ?: 0L }
                 .thenBy { it.key },
-        )
-        .groupBy { monthLabel(it.day) }
+        ).groupBy { monthLabel(it.day) }
 
 @Composable
-private fun DayColumn(iso: String) {
+internal fun DayColumn(iso: String) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
     Column(Modifier.width(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -67,63 +77,122 @@ private fun DayColumn(iso: String) {
     }
 }
 
-/** An expense, saying which way it runs. A paid one is greyed with its amount struck through. */
-@Composable
-internal fun TimelineExpenseRow(
+/** "Dec 15" from an ISO day. */
+internal fun shortDay(iso: String): String = "${monthShort(iso)} ${iso.take(10).takeLast(2).trimStart('0')}".trim()
+
+/** "$30.00 of $60.00 paid" while part of an open share is paid back; null before any of it is. */
+internal fun partPaidText(e: PersonExpense): String? =
+    if (e.paid || e.paidBackSubunits <= 0L) {
+        null
+    } else {
+        "${moneySubunits(e.paidBackSubunits, e.currency)} of ${moneySubunits(e.owedSubunits, e.currency)} paid"
+    }
+
+/** The one total over "Still owed", only when every open share runs the same way in one currency. */
+internal fun stillOwedTotal(open: List<PersonExpense>): PersonExpense? {
+    val first = open.firstOrNull() ?: return null
+    if (open.any { it.currency != first.currency || it.youOwe != first.youOwe }) return null
+    return first.copy(amountSubunits = open.sumOf { it.amountSubunits })
+}
+
+private fun whereText(
     e: PersonExpense,
-    name: String,
+    showGroup: Boolean,
+): String? =
+    if (!showGroup) {
+        null
+    } else if (e.isQuick) {
+        "One-time"
+    } else {
+        e.groupName
+    }
+
+/** Expenses as rows in one card, a hairline between each. */
+@Composable
+internal fun ExpenseListCard(
+    expenses: List<PersonExpense>,
+    row: @Composable (PersonExpense) -> Unit,
+) {
+    EvCard {
+        expenses.forEachIndexed { i, e ->
+            if (i > 0) EvDivider()
+            row(e)
+        }
+    }
+}
+
+/**
+ * A share still owed: what is left on the right, and a bar under the name once part of it is paid back. The name
+ * wraps rather than clips, and the day and amount stay centred on the whole row.
+ */
+@Composable
+internal fun OpenExpenseRow(
+    e: PersonExpense,
     showGroup: Boolean,
     onClick: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
-    EvCard(padded = true, onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            DayColumn(e.expenseDate)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    e.title,
-                    style = if (e.paid) t.rowTitle.copy(color = c.ink3) else t.rowTitle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DayColumn(e.expenseDate)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(e.title, style = t.rowTitle)
+            val meta =
+                listOfNotNull(
+                    whereText(e, showGroup),
+                    e.alias?.let { "as ${capitalizeName(it)}" },
                 )
-                val where =
-                    if (!showGroup) {
-                        null
-                    } else if (e.isQuick) {
-                        "One-time"
-                    } else {
-                        e.groupName
-                    }
-                val whose = if (e.youOwe) "your" else "$name's"
-                val covered = moneySubunits(e.coveredSubunits, e.currency)
-                val direction =
-                    when {
-                        !e.paid -> owesLabel(name, e.youOwe)
-                        e.coveredSubunits == 0L -> "Paid"
-                        e.coveredSubunits == e.amountSubunits -> "Paid from $whose extra"
-                        else -> "Paid, $covered from $whose extra"
-                    }
-                val partly = if (!e.paid && e.coveredSubunits > 0L) "$covered paid from $whose extra" else null
-                Text(
-                    listOfNotNull(direction, partly, where, e.alias?.let { "as ${capitalizeName(it)}" }).joinToString(" · "),
-                    style = t.caption.copy(color = c.ink3),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            if (meta.isNotEmpty()) Text(meta.joinToString(" · "), style = t.caption.copy(color = c.ink3))
+            partPaidText(e)?.let { part ->
+                Text(part, style = t.caption.copy(color = c.ink3))
+                Spacer(Modifier.height(6.dp))
+                EvProgress(
+                    (e.paidBackSubunits.toFloat() / e.owedSubunits).coerceIn(0f, 1f),
+                    Modifier.fillMaxWidth(),
+                    fill = c.settled,
+                    track = c.settledTint2,
                 )
             }
-            Spacer(Modifier.width(8.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            moneySubunits(e.amountSubunits, e.currency),
+            style = t.rowValue.copy(color = if (e.youOwe) c.owe else c.settled, fontWeight = FontWeight.Bold),
+        )
+    }
+}
+
+/** A share paid back in full: a tick, the name, its day, and the share greyed. */
+@Composable
+internal fun PaidExpenseRow(
+    e: PersonExpense,
+    showGroup: Boolean,
+    onClick: () -> Unit,
+) {
+    val c = EvenlyTheme.colors
+    val t = EvenlyTheme.text
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(24.dp).clip(CircleShape).background(c.settledTint), contentAlignment = Alignment.Center) {
+            EvIcon(EvIcons.Check, size = 14.dp, tint = c.settled)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(e.title, style = t.rowTitle)
             Text(
-                moneySubunits(e.amountSubunits, e.currency),
-                style =
-                    if (e.paid) {
-                        t.rowValue.copy(color = c.ink3, textDecoration = TextDecoration.LineThrough)
-                    } else {
-                        t.rowValue.copy(color = if (e.youOwe) c.owe else c.settled, fontWeight = FontWeight.Bold)
-                    },
+                listOfNotNull(shortDay(e.expenseDate), whereText(e, showGroup), e.alias?.let { "as ${capitalizeName(it)}" })
+                    .joinToString(" · "),
+                style = t.caption.copy(color = c.ink3),
             )
         }
+        Spacer(Modifier.width(10.dp))
+        Text(moneySubunits(e.amountSubunits, e.currency), style = t.rowValue.copy(color = c.ink3))
     }
 }
 

@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Person page, bills first: variants of option C</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root{
+  --page:#F4F6FB; --paper:#FFFFFF; --ink:#141A2E; --ink2:#5A6378; --ink3:#6F778C; --line:#E3E7F0;
+  --blue:#3762E3; --blueText:#2B52C9; --blueTint:#EAF0FF; --owe:#A8620A; --oweTint:#FDF1E1; --owed:#1A7A4B; --owedTint:#E6F6EE;
+  --frame:#1B2133;
+  --display:"Space Grotesk",ui-sans-serif,system-ui,sans-serif; --body:Inter,ui-sans-serif,system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.55 var(--body);padding:40px 16px 80px}
+.wrap{max-width:1780px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
+h1,h2{font-family:var(--display);margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(28px,5vw,38px);line-height:1.1}
+p{margin:0;max-width:78ch} .sub{color:var(--ink2)}
+header{display:flex;flex-direction:column;gap:12px}
+.data{display:flex;flex-wrap:wrap;gap:8px;font-size:12.5px}
+.data span{background:var(--paper);border:1px solid var(--line);border-radius:99px;padding:4px 11px;color:var(--ink2)}
+.data b{color:var(--ink)}
+.phones{display:flex;flex-wrap:wrap;gap:36px 26px}
+.col{width:326px;max-width:100%;display:flex;flex-direction:column;gap:12px}
+.cap{font-size:13.5px;color:var(--ink2);flex:1}
+.cap b{display:block;font:700 17px var(--display);color:var(--ink);margin-bottom:4px}
+.cap ul{margin:6px 0 0;padding-left:18px} .cap li+li{margin-top:3px}
+.tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3);margin-bottom:2px}
+.pro{color:var(--owed)} .con{color:var(--owe)}
+
+.phone{width:326px;max-width:100%;height:680px;border-radius:40px;border:8px solid var(--frame);background:var(--paper);overflow:hidden;display:flex;flex-direction:column;line-height:1.35}
+.bar{display:flex;align-items:center;padding:20px 16px 8px;gap:12px;flex:none}
+.bar .back{font-size:22px} .bar b{font:700 20px var(--display)}
+.scope{margin:0 14px 10px;height:40px;border-radius:99px;background:#F4F6FB;border:1px solid var(--line);padding:0 5px 0 14px;display:flex;align-items:center;font-size:14px;font-weight:600;flex:none}
+.scope i{margin-left:auto;width:30px;height:30px;border-radius:50%;background:var(--blueTint);color:var(--blueText);display:grid;place-items:center;font-style:normal;font-size:12px}
+.body{flex:1;overflow:auto;padding:0 14px 24px;display:flex;flex-direction:column;gap:8px}
+.body>*{flex:none}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:12px}
+.hero{display:flex;gap:12px;align-items:center}
+.av{width:38px;height:38px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font-weight:600;flex:none}
+.hero .t{flex:1} .hero b{display:block;font:700 20px var(--display);color:var(--owe)} .hero span{font-size:12px;color:var(--ink3)}
+.btns{display:flex;gap:6px;margin-top:10px}
+.btn{flex:1;text-align:center;border-radius:99px;padding:8px;font-size:13px;font-weight:600;background:var(--blue);color:#fff}
+.btn.o{background:none;border:1px solid var(--line);color:var(--blueText)}
+.month{font-size:11.5px;font-weight:700;letter-spacing:.06em;color:var(--ink3);margin:8px 4px 0}
+.seg{display:flex;background:#E7EBF5;border-radius:12px;padding:3px}
+.seg span{flex:1;text-align:center;padding:7px 4px;border-radius:9px;font-size:12.5px;font-weight:600;color:var(--ink2)}
+.seg span.on{background:var(--paper);color:var(--ink);box-shadow:0 1px 3px rgba(20,26,46,.14)}
+
+.row{display:flex;align-items:center;gap:10px}
+.d{width:28px;text-align:center;font-size:10.5px;color:var(--ink3);line-height:1.15;flex:none} .d b{display:block;font-size:15px;color:var(--ink)}
+.m{flex:1;min-width:0} .m b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .m>span{display:block;font-size:11.5px;color:var(--ink3)}
+.a{text-align:right;font-size:14px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums} .a span{display:block;font-size:10.5px;font-weight:500;color:var(--ink3)}
+.owe{color:var(--owe)} .ok{color:var(--owed)}
+.num{font-variant-numeric:tabular-nums}
+
+/* V1 strips */
+.prog{height:5px;border-radius:99px;background:var(--line);margin-top:9px;overflow:hidden;display:flex} .prog i{display:block;height:100%;background:var(--owed)}
+.pl{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink3);margin-top:5px}
+.pl b{font-weight:600}
+.strip{margin-top:8px;background:#F4F6FB;border-radius:10px;padding:7px 9px;display:flex;align-items:center;gap:8px;font-size:12px}
+.strip .ck{width:18px;height:18px;border-radius:50%;background:var(--owed);color:#fff;display:grid;place-items:center;font-size:10px;flex:none}
+.strip .tx{flex:1;min-width:0} .strip .tx span{display:block;color:var(--ink3);font-size:11px}
+.strip .go{color:var(--blueText);font-weight:600}
+.strip.none{background:var(--oweTint);color:var(--owe);font-weight:600}
+.strip.none .ck{background:var(--owe)}
+
+/* V2 grouped */
+.gh{display:flex;justify-content:space-between;align-items:baseline;margin:8px 4px 0}
+.gh b{font:700 14px var(--display)} .gh span{font-size:12.5px;font-weight:700}
+.open{border-left:4px solid var(--owe)}
+.a .left{display:block;font:700 18px var(--display);color:var(--owe)}
+.chiprow{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.chip{font-size:11px;font-weight:600;padding:3px 8px;border-radius:99px;background:var(--owedTint);color:var(--owed)}
+.chip.g{background:#F0F2F7;color:var(--ink3)}
+.done{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line)}
+.done:last-child{border-bottom:0}
+.done .ck{width:22px;height:22px;border-radius:50%;background:var(--owedTint);color:var(--owed);display:grid;place-items:center;font-size:12px;flex:none}
+.done .m b{font-weight:500}
+.more{font-size:12.5px;font-weight:600;color:var(--blueText);text-align:center;padding:8px}
+
+/* V3 statement */
+.stmt{margin-top:9px;border-top:1px dashed #CBD2E1;padding-top:7px;font-size:12px}
+.sl{display:flex;justify-content:space-between;padding:2px 0;color:var(--ink2)}
+.sl b{font-variant-numeric:tabular-nums;font-weight:600}
+.sl.pay b{color:var(--owed)}
+.sl.tot{border-top:1px solid var(--line);margin-top:4px;padding-top:6px;font-weight:700;color:var(--ink)}
+.sl.tot b{font-weight:700} .sl.tot.owe{color:var(--owe)} .sl.tot.ok{color:var(--owed)}
+.sl small{color:var(--ink3);font-size:11px}
+
+/* V4 collapsed */
+.ring{width:34px;height:34px;border-radius:50%;flex:none;display:grid;place-items:center;position:relative}
+.ring:after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--paper)}
+.ring em{position:relative;z-index:1;font-style:normal;font-size:12px;font-weight:700}
+.list{background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.li{padding:11px 12px;border-top:1px solid var(--line)} .li:first-child{border-top:0}
+.li.exp{background:#FAFBFE}
+.tl{margin:10px 0 2px 16px;border-left:2px solid var(--line);padding-left:14px;display:flex;flex-direction:column;gap:9px;font-size:12px}
+.tl div{position:relative} .tl div:before{content:"";position:absolute;left:-20px;top:4px;width:10px;height:10px;border-radius:50%;background:var(--ink3);border:2px solid #FAFBFE}
+.tl div.p:before{background:var(--owed)} .tl div.o:before{background:var(--owe)}
+.tl b{font-weight:600} .tl span{display:block;color:var(--ink3);font-size:11px}
+.chev{color:var(--ink3);font-size:13px;margin-left:2px}
+
+/* V5 payments tab */
+.pay .tops{display:flex;align-items:center;gap:10px}
+.coin{width:34px;height:34px;border-radius:50%;background:var(--owedTint);color:var(--owed);display:grid;place-items:center;font-weight:700;flex:none}
+.cov{margin-top:9px;padding-top:8px;border-top:1px solid var(--line);font-size:12px}
+.cov .sl{color:var(--ink2)}
+
+.verdict{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;font-size:13.5px}
+.verdict .card{padding:14px 16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Bills first, payments inside: four ways to show it</h1>
+  <p class="sub">Every phone uses the same, harder data set than the last round, so each variant has to handle a fully paid bill, one payment split across two bills, a part-paid bill, and an unpaid bill. Payments go to the oldest bill first inside a group, which is how <code>applySettlement</code> already allocates.</p>
+  <div class="data">
+    <span>Flight, Dec 14: her share <b>$182.59</b>, paid by Dec 15 payment</span>
+    <span>Airbnb, Dec 15: <b>$120</b>, paid by $120 of the Dec 17 <b>$150</b> payment</span>
+    <span>Boat trip, Dec 16: <b>$60</b>, $30 from that same payment, <b>$30 left</b></span>
+    <span>Dinner, Dec 17: <b>$40</b>, nothing paid</span>
+    <span>She owes you <b>$70.00</b></span>
+  </div>
+</header>
+
+<div class="phones">
+
+<!-- V1 -->
+<div class="col">
+  <div class="cap"><span class="tag">C1 · refined from last round</span><b>Progress bar + payment strips</b>Every bill shows how much of her share is paid back, with a strip for each payment that went to it. The split payment says plainly that only part of it landed here.
+    <ul><li class="pro">Every bill reads the same way, no matter its status.</li><li class="pro">"$120 of her $150" explains a split payment in place.</li><li class="con">Tallest cards; a long trip means a lot of scrolling.</li></ul></div>
+  <div class="phone">
+    <div class="bar"><span class="back">←</span><b>Purity</b></div>
+    <div class="scope">🏖️ Winter in Diani<i>⌄</i></div>
+    <div class="body">
+      <div class="card"><div class="hero"><div class="av">P</div><div class="t"><b>Owes you $70.00</b><span>Paid back $332.59 so far</span></div></div>
+        <div class="btns"><span class="btn">Record payment</span></div></div>
+      <div class="seg"><span class="on">Bills · 4</span><span>Payments · 2</span></div>
+      <div class="month">DECEMBER 2026</div>
+
+      <div class="card">
+        <div class="row"><div class="d"><b>17</b>Dec</div><div class="m"><b>Dinner at Ali Barbour's</b><span>You paid $160</span></div><div class="a">$40.00<span>her share</span></div></div>
+        <div class="strip none"><span class="ck">!</span><span class="tx">Nothing paid back yet</span></div>
+      </div>
+
+      <div class="card">
+        <div class="row"><div class="d"><b>16</b>Dec</div><div class="m"><b>Boat trip to Wasini</b><span>You paid $240</span></div><div class="a">$60.00<span>her share</span></div></div>
+        <div class="prog"><i style="width:50%"></i></div>
+        <div class="pl"><span>Paid back <b class="ok">$30.00</b></span><span><b class="owe">$30.00 left</b></span></div>
+        <div class="strip"><span class="ck">✓</span><span class="tx"><b>$30 of her $150 payment</b><span>Dec 17 · the rest went to Airbnb</span></span><span class="go">›</span></div>
+      </div>
+
+      <div class="card">
+        <div class="row"><div class="d"><b>15</b>Dec</div><div class="m"><b>Airbnb in Diani</b><span>You paid $480</span></div><div class="a">$120.00<span>her share</span></div></div>
+        <div class="prog"><i style="width:100%"></i></div>
+        <div class="pl"><span class="ok"><b>Paid back</b></span><span>$120.00 of $120.00</span></div>
+        <div class="strip"><span class="ck">✓</span><span class="tx"><b>$120 of her $150 payment</b><span>Dec 17</span></span><span class="go">›</span></div>
+      </div>
+
+      <div class="card">
+        <div class="row"><div class="d"><b>14</b>Dec</div><div class="m"><b>Jambojet flight to Diani</b><span>You paid $365.18</span></div><div class="a">$182.59<span>her share</span></div></div>
+        <div class="prog"><i style="width:100%"></i></div>
+        <div class="pl"><span class="ok"><b>Paid back</b></span><span>$182.59 of $182.59</span></div>
+        <div class="strip"><span class="ck">✓</span><span class="tx"><b>Purity paid you $182.59</b><span>Dec 15</span></span><span class="go">›</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- V2 -->
+<div class="col">
+  <div class="cap"><span class="tag">C2</span><b>Open bills first, paid bills folded</b>The list splits into "Still owed" and "Paid back". Open bills lead with what's <i>left</i>, and payments show as small green chips. Paid bills collapse to one line each.
+    <ul><li class="pro">The top of the list answers "what does she still owe?"</li><li class="pro">Old, finished trips shrink instead of piling up.</li><li class="con">Not in date order; a payment's chips are spread across sections.</li></ul></div>
+  <div class="phone">
+    <div class="bar"><span class="back">←</span><b>Purity</b></div>
+    <div class="scope">🏖️ Winter in Diani<i>⌄</i></div>
+    <div class="body">
+      <div class="card"><div class="hero"><div class="av">P</div><div class="t"><b>Owes you $70.00</b><span>On 2 bills in Winter in Diani</span></div></div>
+        <div class="btns"><span class="btn">Record payment</span></div></div>
+
+      <div class="gh"><b>Still owed</b><span class="owe">$70.00</span></div>
+      <div class="card open">
+        <div class="row"><div class="m"><b>Dinner at Ali Barbour's</b><span>Dec 17 · her share $40.00</span></div><div class="a"><span class="left">$40.00</span><span>left</span></div></div>
+        <div class="chiprow"><span class="chip g">No payments yet</span></div>
+      </div>
+      <div class="card open">
+        <div class="row"><div class="m"><b>Boat trip to Wasini</b><span>Dec 16 · her share $60.00</span></div><div class="a"><span class="left">$30.00</span><span>left</span></div></div>
+        <div class="chiprow"><span class="chip">✓ $30 paid Dec 17</span></div>
+      </div>
+
+      <div class="gh"><b>Paid back</b><span class="ok">2 bills</span></div>
+      <div class="card" style="padding:2px 12px">
+        <div class="done"><span class="ck">✓</span><div class="m"><b>Airbnb in Diani</b><span>$120.00 · paid Dec 17</span></div><span class="chev">›</span></div>
+        <div class="done"><span class="ck">✓</span><div class="m"><b>Jambojet flight to Diani</b><span>$182.59 · paid Dec 15</span></div><span class="chev">›</span></div>
+      </div>
+      <div class="more">See her 2 payments</div>
+    </div>
+  </div>
+</div>
+
+<!-- V3 -->
+<div class="col">
+  <div class="cap"><span class="tag">C3</span><b>Mini statement per bill</b>Each bill has a short sum under it: her share, minus each payment, and what's left. It reads like a receipt, so the arithmetic is the explanation.
+    <ul><li class="pro">Shows the math; works well for people who check numbers.</li><li class="pro">Payments are lines in a sum, so they can't pass for bills.</li><li class="con">Number-heavy; settled bills repeat "$0.00 left".</li></ul></div>
+  <div class="phone">
+    <div class="bar"><span class="back">←</span><b>Purity</b></div>
+    <div class="scope">🏖️ Winter in Diani<i>⌄</i></div>
+    <div class="body">
+      <div class="card"><div class="hero"><div class="av">P</div><div class="t"><b>Owes you $70.00</b><span>Paid back $332.59 so far</span></div></div>
+        <div class="btns"><span class="btn">Record payment</span></div></div>
+      <div class="month">DECEMBER 2026</div>
+
+      <div class="card">
+        <div class="row"><div class="d"><b>17</b>Dec</div><div class="m"><b>Dinner at Ali Barbour's</b><span>You paid $160</span></div></div>
+        <div class="stmt">
+          <div class="sl"><span>Her share</span><b>$40.00</b></div>
+          <div class="sl tot owe"><span>Left to pay</span><b>$40.00</b></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row"><div class="d"><b>16</b>Dec</div><div class="m"><b>Boat trip to Wasini</b><span>You paid $240</span></div></div>
+        <div class="stmt">
+          <div class="sl"><span>Her share</span><b>$60.00</b></div>
+          <div class="sl pay"><span>Paid Dec 17 <small>(part of $150)</small></span><b>− $30.00</b></div>
+          <div class="sl tot owe"><span>Left to pay</span><b>$30.00</b></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row"><div class="d"><b>15</b>Dec</div><div class="m"><b>Airbnb in Diani</b><span>You paid $480</span></div></div>
+        <div class="stmt">
+          <div class="sl"><span>Her share</span><b>$120.00</b></div>
+          <div class="sl pay"><span>Paid Dec 17 <small>(part of $150)</small></span><b>− $120.00</b></div>
+          <div class="sl tot ok"><span>✓ Paid back</span><b>$0.00</b></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row"><div class="d"><b>14</b>Dec</div><div class="m"><b>Jambojet flight to Diani</b><span>You paid $365.18</span></div></div>
+        <div class="stmt">
+          <div class="sl"><span>Her share</span><b>$182.59</b></div>
+          <div class="sl pay"><span>Paid Dec 15</span><b>− $182.59</b></div>
+          <div class="sl tot ok"><span>✓ Paid back</span><b>$0.00</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- V4 -->
+<div class="col">
+  <div class="cap"><span class="tag">C4</span><b>One line each, tap to open</b>Bills are single rows with a ring that fills as she pays. Tapping one opens a short timeline inside the row: the bill, each payment, and what's left. The boat trip is shown open.
+    <ul><li class="pro">Densest list; scales to long trips.</li><li class="pro">The ring shows paid / part / unpaid without reading.</li><li class="con">Payment details are one tap away, not on screen.</li></ul></div>
+  <div class="phone">
+    <div class="bar"><span class="back">←</span><b>Purity</b></div>
+    <div class="scope">🏖️ Winter in Diani<i>⌄</i></div>
+    <div class="body">
+      <div class="card"><div class="hero"><div class="av">P</div><div class="t"><b>Owes you $70.00</b><span>Paid back $332.59 so far</span></div></div>
+        <div class="btns"><span class="btn">Record payment</span></div></div>
+      <div class="month">DECEMBER 2026</div>
+      <div class="list">
+        <div class="li row">
+          <span class="ring" style="background:conic-gradient(var(--line) 0 100%)"><em class="owe">!</em></span>
+          <div class="m"><b>Dinner at Ali Barbour's</b><span>Dec 17 · not paid yet</span></div>
+          <div class="a owe">$40.00<span>left</span></div><span class="chev">⌄</span>
+        </div>
+        <div class="li exp">
+          <div class="row">
+            <span class="ring" style="background:conic-gradient(var(--owed) 0 50%,var(--line) 50% 100%)"><em class="ok">½</em></span>
+            <div class="m"><b>Boat trip to Wasini</b><span>Dec 16 · part paid</span></div>
+            <div class="a owe">$30.00<span>left</span></div><span class="chev">⌃</span>
+          </div>
+          <div class="tl">
+            <div><b>Her share $60.00</b><span>Dec 16 · you paid $240</span></div>
+            <div class="p"><b class="ok">She paid $30.00</b><span>Dec 17 · part of a $150 payment ›</span></div>
+            <div class="o"><b class="owe">$30.00 left</b><span>Record payment</span></div>
+          </div>
+        </div>
+        <div class="li row">
+          <span class="ring" style="background:var(--owed)"><em class="ok">✓</em></span>
+          <div class="m"><b>Airbnb in Diani</b><span>Dec 15 · paid back Dec 17</span></div>
+          <div class="a">$120.00<span>her share</span></div><span class="chev">⌄</span>
+        </div>
+        <div class="li row">
+          <span class="ring" style="background:var(--owed)"><em class="ok">✓</em></span>
+          <div class="m"><b>Jambojet flight to Diani</b><span>Dec 14 · paid back Dec 15</span></div>
+          <div class="a">$182.59<span>her share</span></div><span class="chev">⌄</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- V5 -->
+<div class="col">
+  <div class="cap"><span class="tag">Any variant · Payments tab</span><b>The other way round</b>Every variant still needs a place to see a payment on its own (to edit it or check it arrived). Here each payment lists the bills it paid off, so the split $150 adds up.
+    <ul><li class="pro">Same "inside" idea, flipped: bills live inside the payment.</li><li class="pro">Where an overpayment would show ("$10 extra").</li></ul></div>
+  <div class="phone">
+    <div class="bar"><span class="back">←</span><b>Purity</b></div>
+    <div class="scope">🏖️ Winter in Diani<i>⌄</i></div>
+    <div class="body">
+      <div class="card"><div class="hero"><div class="av">P</div><div class="t"><b>Owes you $70.00</b><span>Paid back $332.59 so far</span></div></div>
+        <div class="btns"><span class="btn">Record payment</span></div></div>
+      <div class="seg"><span>Bills · 4</span><span class="on">Payments · 2</span></div>
+      <div class="month">DECEMBER 2026</div>
+      <div class="card pay">
+        <div class="tops"><span class="coin">↙</span><div class="m"><b>Purity paid you</b><span>Dec 17 · recorded by you</span></div><div class="a ok">$150.00</div></div>
+        <div class="cov">
+          <div class="sl"><span>Airbnb in Diani</span><b>$120.00</b></div>
+          <div class="sl"><span>Boat trip to Wasini <small>(part)</small></span><b>$30.00</b></div>
+        </div>
+      </div>
+      <div class="card pay">
+        <div class="tops"><span class="coin">↙</span><div class="m"><b>Purity paid you</b><span>Dec 15 · recorded by you</span></div><div class="a ok">$182.59</div></div>
+        <div class="cov">
+          <div class="sl"><span>Jambojet flight to Diani</span><b>$182.59</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<section class="verdict">
+  <div class="card"><b>C1</b> is the safest step from the earlier mock: one card shape that covers every case, at the cost of height.</div>
+  <div class="card"><b>C2</b> fits best if people open this page to chase money. It's the only one where "what's left" is the first thing below the header.</div>
+  <div class="card"><b>C4</b> fits best for long trips. It pairs well with C2's sorting (open bills on top) if you want both.</div>
+</section>
+</div>
+</body>
+</html>

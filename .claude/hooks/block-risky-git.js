@@ -8,6 +8,8 @@
  * A force push to a feature branch (e.g. after a rebase) is left alone.
  */
 
+const { segmentsWithDirs } = require("./lib/git-target");
+
 let raw = "";
 process.stdin.on("data", (d) => (raw += d));
 process.stdin.on("end", () => {
@@ -22,20 +24,15 @@ process.stdin.on("end", () => {
   const cmd = (payload.tool_input || {}).command || "";
   if (!/\bgit\b/.test(cmd)) process.exit(0);
 
-  const cwd = process.env.CLAUDE_PROJECT_DIR || payload.cwd || ".";
-
-  for (const part of splitChained(cmd)) {
-    const reason = checkPart(part.trim(), cwd);
+  // Each segment is checked against the repo it runs in (after any `cd` / `git -C`), so a
+  // force-push from a worktree on main is caught even when the main checkout is on a branch.
+  for (const { part, dir } of segmentsWithDirs(payload, cmd)) {
+    const reason = checkPart(part, dir);
     if (reason) return deny(reason);
   }
 
   process.exit(0);
 });
-
-function splitChained(cmd) {
-  // Good enough for our purposes: split on shell chaining operators and newlines, not inside quotes.
-  return cmd.split(/&&|\|\||;|\n/);
-}
 
 function checkPart(part, cwd) {
   if (!/\bgit\b/.test(part)) return null;

@@ -23,6 +23,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.splitevenly.domain.people.LinkCandidate
@@ -35,22 +37,22 @@ import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.EvIconButton
+import app.splitevenly.ui.components.EvSegmented
 import app.splitevenly.ui.components.EvTopBar
 import app.splitevenly.ui.components.StatusBarScrim
 import app.splitevenly.ui.components.icon.EvIcons
+import app.splitevenly.ui.components.moneySubunits
 import app.splitevenly.ui.screen.settle.PaymentEditOverlays
-import app.splitevenly.ui.screen.settle.PAYMENTS_COLLAPSED
-import app.splitevenly.ui.screen.settle.PaymentListSection
 import app.splitevenly.ui.screen.settle.PaymentPreviewUi
 import app.splitevenly.ui.screen.settle.PaymentUi
 import app.splitevenly.ui.screen.settle.rememberPaymentEditState
 import app.splitevenly.ui.theme.EvenlyTheme
 
 /**
- * One person's page (`design/brainstorm/people-netted-final.html`): the amount between you, the two sides it
- * comes from, Settle up, then the expenses behind it. Someone with nothing owed opens on their history
- * instead: paid expenses and the payments that cleared them on one timeline. Tapping an expense opens it
- * where editing already lives. [person] null renders the bare page while the data loads.
+ * One person's page (`design/brainstorm/person-history-final.html`): the amount between you, then two tabs.
+ * Expenses lists what is still owed above what is paid back; Payments lists the payments on their own, so a
+ * payment never sits in a list of bills looking like one. Tapping an expense opens it where editing already
+ * lives. [person] null renders the bare page while the data loads.
  */
 @Composable
 fun PersonScreen(
@@ -78,7 +80,7 @@ fun PersonScreen(
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
     val paymentSheets = rememberPaymentEditState()
-    var paidOpen by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable(person?.key) { mutableStateOf(PersonTab.Expenses) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(c.page)) {
             StatusBarScrim(c.page)
@@ -94,11 +96,9 @@ fun PersonScreen(
             val scopeName = scopeOptions.firstOrNull { it.scope == scope }?.let(::scopeLabel)
             val inScope = if (scope == PeopleScope.All || scopeName == null) "" else " in $scopeName"
             val name = capitalizeName(person.name)
-            val open = (person.expenses + person.youOweExpenses).filterNot { it.isExtra }
-            // With only extra money open there is no expense to list, so the history explains it instead.
-            val owed = (person.owesYou || person.youOweThem) && open.isNotEmpty()
-            val timeline =
-                if (owed) personTimeline(open) else personTimeline(open + person.paidExpenses, payments)
+            val open = (person.expenses + person.youOweExpenses).filterNot { it.isExtra }.sortedWith(NEWEST_FIRST)
+            val paid = person.paidExpenses.sortedWith(NEWEST_FIRST)
+            val bothWays = open.any { it.youOwe } && open.any { !it.youOwe }
             val showGroup = scope !is PeopleScope.Group
             // A same-name match is a question about this person's total, so it outranks the list; linked names are not.
             val namesFirst = person.sameNameMatches.isNotEmpty() && scope == PeopleScope.All
@@ -109,29 +109,35 @@ fun PersonScreen(
                 item(key = "names") { NamesCard(person, onLinkMatch, onRuleOut, onUnlink) }
             }
 
-            fun LazyListScope.rows(
-                months: Map<String, List<TimelineRow>>,
-                prefix: String,
+            fun LazyListScope.heading(
+                key: String,
+                label: String,
+                total: PersonExpense? = null,
             ) {
-                months.forEach { (month, rows) ->
-                    item(key = "$prefix-m-$month") {
-                        Text(
-                            month.uppercase(),
-                            style = t.sectionLabel.copy(color = c.ink3),
-                            modifier = Modifier.padding(top = 10.dp, start = 4.dp),
-                        )
-                    }
-                    items(rows, key = { prefix + it.key }) { row ->
-                        when (row) {
-                            is TimelineRow.Expense -> {
-                                TimelineExpenseRow(row.expense, name, showGroup) { onOpenExpense(row.expense) }
-                            }
-
-                            is TimelineRow.Payment -> {
-                                TimelinePaymentRow(row.payment) { paymentSheets.action = row.payment.whole ?: row.payment }
-                            }
+                item(key = key) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(label, style = t.rowTitle, modifier = Modifier.weight(1f))
+                        total?.let {
+                            Text(
+                                moneySubunits(it.amountSubunits, it.currency),
+                                style = t.rowValue.copy(color = if (it.youOwe) c.owe else c.settled, fontWeight = FontWeight.Bold),
+                            )
                         }
                     }
+                }
+            }
+
+            fun LazyListScope.emptyNote(text: String) {
+                item(key = "empty") {
+                    Text(
+                        text,
+                        style = t.body.copy(color = c.ink3),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+                    )
                 }
             }
             LazyColumn(
@@ -141,25 +147,50 @@ fun PersonScreen(
             ) {
                 item(key = "hero") { PersonHero(person, inScope, onSettle, onRecordPayment, onCombine) }
                 if (namesFirst) names()
-                rows(timeline, "t")
-                if (owed && payments.isNotEmpty()) {
-                    item(key = "payments") {
-                        Box(Modifier.padding(top = 8.dp)) {
-                            PaymentListSection(
-                                payments,
-                                currencyCode = payments.first().currency,
-                                onOpen = { paymentSheets.action = it },
-                                onOpenProof = { paymentSheets.viewingProof = it },
-                                collapsedCount = PAYMENTS_COLLAPSED,
-                            )
+                item(key = "tabs") {
+                    EvSegmented(PersonTab.entries.map { it.label }, tab.label, { l -> tab = PersonTab.entries.first { it.label == l } })
+                }
+                when (tab) {
+                    PersonTab.Expenses -> {
+                        // Both ways at once: one section per direction, so no row has to say which way it runs.
+                        val sections =
+                            if (bothWays) {
+                                open.partition { !it.youOwe }.toList().zip(listOf(false, true)).map { (list, youOwe) ->
+                                    owesLabel(name, youOwe) to list
+                                }
+                            } else {
+                                listOf("Still owed" to open)
+                            }
+                        sections.filter { it.second.isNotEmpty() }.forEachIndexed { i, (label, list) ->
+                            heading("owed-h$i", label, stillOwedTotal(list))
+                            item(key = "owed$i") {
+                                ExpenseListCard(list) { e -> OpenExpenseRow(e, showGroup) { onOpenExpense(e) } }
+                            }
+                        }
+                        if (paid.isNotEmpty()) {
+                            heading("paid-h", "Paid back")
+                            item(key = "paid") {
+                                ExpenseListCard(paid) { e -> PaidExpenseRow(e, showGroup) { onOpenExpense(e) } }
+                            }
+                        }
+                        if (open.isEmpty() && paid.isEmpty()) emptyNote("No expenses with $name yet")
+                    }
+
+                    PersonTab.Payments -> {
+                        if (payments.isEmpty()) emptyNote("No payments with $name yet")
+                        personTimeline(emptyList(), payments).forEach { (month, rows) ->
+                            item(key = "m-$month") {
+                                Text(
+                                    month.uppercase(),
+                                    style = t.sectionLabel.copy(color = c.ink3),
+                                    modifier = Modifier.padding(top = 10.dp, start = 4.dp),
+                                )
+                            }
+                            items(rows.filterIsInstance<TimelineRow.Payment>(), key = { it.key }) { row ->
+                                TimelinePaymentRow(row.payment) { paymentSheets.action = row.payment.whole ?: row.payment }
+                            }
                         }
                     }
-                }
-                if (owed && person.paidExpenses.isNotEmpty()) {
-                    item(key = "paid-toggle") {
-                        SectionToggle("Paid expenses · ${person.paidExpenses.size}", paidOpen) { paidOpen = !paidOpen }
-                    }
-                    if (paidOpen) rows(personTimeline(person.paidExpenses), "p")
                 }
                 if (!namesFirst) names()
             }
@@ -236,6 +267,16 @@ private fun NamesCard(
         }
     }
 }
+
+/** Tabs are screen state, not routes, so Back leaves the page instead of cycling them. */
+private enum class PersonTab(
+    val label: String,
+) {
+    Expenses("Expenses"),
+    Payments("Payments"),
+}
+
+private val NEWEST_FIRST = compareByDescending<PersonExpense> { it.expenseDate }.thenBy { it.expenseId }
 
 private val MONTHS =
     listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
