@@ -14,13 +14,15 @@ object InviteLink {
     fun url(token: String): String = "https://$HOST/j/$token"
 
     /**
-     * The text the group's Share button sends. The link leads so chat apps unfurl it, and the sentence
-     * ends on "No app needed." because that is what gets a friend without Evenly to tap it.
+     * The text the group's Share button sends. The link sits alone on the last line, after a blank line,
+     * so copying it or selecting it gives the bare URL; text glued to it was pasted into browsers as a
+     * search. Chat apps unfurl a link wherever it sits, and iMessage splits a trailing one into its own
+     * preview bubble.
      */
     fun shareMessage(
         groupName: String?,
         token: String,
-    ): String = "${url(token)}\nSee what you owe and settle up for ${groupName ?: "our group"} on the web. No app needed."
+    ): String = "See what you owe and settle up for ${groupName ?: "our group"} on the web. No app needed.\n\n${url(token)}"
 
     /**
      * The invite token in [raw], or null when [raw] holds no invite. Finds the link anywhere in the text,

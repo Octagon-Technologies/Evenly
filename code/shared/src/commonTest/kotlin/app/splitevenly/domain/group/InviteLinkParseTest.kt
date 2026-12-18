@@ -38,9 +38,10 @@ class InviteLinkParseTest {
     }
 
     @Test
-    fun shareMessageEndsOnNoAppNeededAndStillParses() {
+    fun shareMessageEndsOnTheBareLinkAndStillParses() {
         val msg = InviteLink.shareMessage("Orlando", token)
-        assertTrue(msg.endsWith("settle up for Orlando on the web. No app needed."), msg)
+        assertTrue(msg.startsWith("See what you owe and settle up for Orlando on the web. No app needed."), msg)
+        assertEquals(InviteLink.url(token), msg.lines().last())
         assertEquals(token, InviteLink.tokenFrom(msg))
     }
 }
