@@ -21,7 +21,7 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
   `#2563EB` like the app's `EvBlue`. `#3762E3` is the launch/logo blue only, not a UI token.
 - **The whole web app's type is deliberately larger than the app's** (owner, 2026-12-12, after testing showed
   12-14px grey text unreadable at the table). Anything a guest reads to decide is at least 15px and `--ink`
-  or `--ink-2`, never `--ink-3`; item names and prices 17px, the bill card's claimed amount 22px. The claim
+  or `--ink-2`, never `--ink-3`; item names and prices 17px. The bill card's "Claimed" and "Items total" are one size (19px), each under its own label, never a big claimed beside a small "of total" (owner, 2026-12-18). The claim
   list, welcome back and "Who are you?" headers use `components/BillCard.svelte` and the "Viewing as" pill
   (mockups `design/web-claim-readability-mockup.html`, `design/web-claim-header-c-variants.html` C3). Do not
   shrink these back toward `Type.kt` for parity. **The group page follows the same floor since 2026-12-16**

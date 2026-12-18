@@ -267,7 +267,9 @@ to the newest two outside the Payments screen, and show a screenshot only once t
 (`settle/PaymentEditing.kt`) is the one action-sheet → edit-sheet path behind the People person page and
 Payments. **Settle** (`SettlePersonScreen`) opens only from the person page, keeps its group filter, and asks for
 that page's amount: both directions with ticks, one fixed total, one button. Paying less happens on
-`RecordPaymentSheet`, never by editing the total. Reuse it for a new payments list rather than re-wiring the sheets.
+`RecordPaymentSheet`, never by editing the total. Every sheet that records a payment against what is owed (both
+`RecordPaymentSheet`s) asks through `EvPayAmountPicker`: the field reads "of <owed>" over an All of it / Part of it
+toggle, the web Pay sheet's pattern (owner, 2026-12-18), because a pre-filled field alone did not read as editable. Reuse it for a new payments list rather than re-wiring the sheets.
 
 **A netted payment reads as one entry.** The row shows the cash, with "$20.00 cancelled out" under it. In one
 group's filter it names the other group ("$20.00 cancelled out with Flat bills"), and a group with none of the
