@@ -83,14 +83,16 @@ per-platform color code.
 ## Brand assets have exactly one source
 
 The Evenly feather is a traced outline that lives **only** in `components/EvWordmark.kt`
-(`EvenlyMark` + `EvWordmark` + `EvWordmarkStacked`). The Android launcher/splash vector drawables and
+(`EvenlyMark` + `EvWordmark` + `EvWordmarkStacked`). The Android launcher vector drawables and
 the iOS icon PNGs are *generated from that same outline* — if the mark ever changes, regenerate them
 rather than hand-editing one and letting the two drift.
 
 `screen/SplashScreen.kt` holds `EvenlySplashBlue`, which is deliberately **not** a theme token: the
 Android `windowSplashScreenBackground` and the iOS `UILaunchScreen` colour are baked into resources
 that cannot read the Compose theme, so all three must be edited together. White-on-blue is why the
-splash needs no dark-mode variant. See root `AGENTS.md` §4.8.
+splash needs no dark-mode variant. See root `AGENTS.md` §4.8. Both OS launch screens are plain blue
+with no mark: `SplashScreen` draws the feather in (the web `FeatherLoader` animation, without its ring)
+and `App.kt` keeps it over the start screen until one full draw has played.
 
 Components use the **`Ev` prefix** (`EvButton`, `EvChip`, `EvDragSheet`). The old `Sc` prefix was
 ShareCost-era and is fully retired; do not reintroduce it.

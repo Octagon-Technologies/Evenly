@@ -83,10 +83,11 @@ in App Store Connect; without it the build still succeeds but has no analytics.
   `ServiceLoader` on Native, so nothing auto-registers.
 - **Empty AppIcon dark/tinted slots break the build.** Fill every slot in the asset catalog or remove the
   variants entirely. The catalog ships a single opaque 1024 `app-icon-1024.png` (no alpha, square: iOS
-  applies its own mask) plus `LaunchMark.imageset` / `LaunchBackground.colorset` for the launch screen.
+  applies its own mask) plus `LaunchBackground.colorset` for the launch screen.
 - **The launch screen is `UILaunchScreen` in `Info.plist`, not a storyboard.** It paints
-  `LaunchBackground` (brand blue) with `LaunchMark` (white feather) centred. Compose then draws the same
-  blue in `SplashScreen.kt`, so the two must stay the same hex or the hand-off flickers. Root
+  `LaunchBackground` (brand blue) with no image: `SplashScreen.kt` draws the feather in on the same blue,
+  so a launch image would blink out. The two blues must stay the same hex or the hand-off flickers.
+  The simulator caches launch screens: delete and reinstall the app to see a change to it. Root
   `AGENTS.md` §4.8 lists all three places that blue is declared.
 - **The simulator rejects Supabase TLS on some managed WiFi.** If sync fails only on the sim and only on a
   corporate/university network, suspect the network before the code.

@@ -30,18 +30,19 @@ import org.jetbrains.compose.resources.stringResource
  * The Android launcher and iOS icon assets are generated from this same outline.
  */
 val EvenlyMark: ImageVector by lazy {
-    ImageVector.Builder(
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 100f,
-        viewportHeight = 100f,
-    ).run {
-        addPath(
-            pathData = PathParser().parsePathString(EVENLY_MARK_PATH).toNodes(),
-            fill = SolidColor(Color.White),
-        )
-        build()
-    }
+    ImageVector
+        .Builder(
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 100f,
+            viewportHeight = 100f,
+        ).run {
+            addPath(
+                pathData = PathParser().parsePathString(EVENLY_MARK_PATH).toNodes(),
+                fill = SolidColor(Color.White),
+            )
+            build()
+        }
 }
 
 /**
@@ -79,7 +80,7 @@ fun EvWordmark(
     }
 }
 
-private const val EVENLY_MARK_PATH: String =
+internal const val EVENLY_MARK_PATH: String =
     "M96.32 0.05C85.02 1.19 73.68 3.79 63 7.66C55.8 10.28 48.59 13.69 42.62 18.58C37.62 22.67 33.67 " +
         "27.64 30.77 33.43C29.69 35.6 28.63 37.83 27.86 40.13C27.74 40.49 27.17 42.43 26.82 42.42C26.12 " +
         "42.39 25.48 40.76 25.2 40.24C23.93 37.92 23.09 35.3 22.97 32.65C22.93 31.71 23.11 30.79 23.25 " +

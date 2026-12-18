@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- The launch theme. core-splashscreen renders this identically from API 24 up, so the branded
-         launch is not a 31+ luxury. White mark on brand blue is deliberately theme-independent: the
-         same asset is correct in light and dark mode, which is why no -night variant exists. -->
+    <!-- The launch theme. core-splashscreen renders this identically from API 24 up. It is plain brand
+         blue with a transparent icon, because Compose's SplashScreen draws the feather in on the same
+         blue; a static mark here would blink out when that draw starts. The icon must be set to
+         something transparent, not left out: without it Android 12+ shows the launcher icon. Blue is
+         theme-independent, which is why no -night variant exists. -->
     <style name="Theme.Evenly.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/evenly_blue</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_mark</item>
+        <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>
         <item name="postSplashScreenTheme">@style/Theme.Evenly</item>
     </style>
 
