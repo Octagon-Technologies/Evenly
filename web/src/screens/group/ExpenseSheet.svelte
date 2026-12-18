@@ -239,7 +239,7 @@
           <Icon name="receipt" size={18} />{expense.iClaimed ? 'Change your items' : 'Pick your items'}
         </button>
       {:else if token}
-        <a class="btn btn--tonal" style="margin-top:12px;text-decoration:none" href={`/b/${token}`}>
+        <a class="btn btn--tonal" style="margin-top:12px;text-decoration:none" href={`/b/${token}?from=group`}>
           <Icon name="receipt" size={18} />{expense.iClaimed ? 'Change your items' : 'Pick your items'}
         </a>
       {:else}

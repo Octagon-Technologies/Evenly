@@ -49,7 +49,7 @@
       <span class="ico"><Icon name="phone" size={22} /></span>
       <h3>Assign on this phone</h3>
       <p>Pick yours, or choose for anyone. Others can pick later.</p>
-      <a class="btn" href={`/b/${billToken}`}>Assign on this phone</a>
+      <a class="btn" href={`/b/${billToken}?from=group`}>Assign on this phone</a>
     </div>
     <div class="evcard opt">
       <span class="ico"><Icon name="share" size={22} /></span>
