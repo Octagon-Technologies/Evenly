@@ -32,8 +32,9 @@ split, where it comes from, and lets you record one payment that is spread acros
 
 **List (bottom nav: Groups, People).**
 - A total card "Owed to you" shows the sum per currency (never summed across currencies).
-- One row per person: name, grey group line with at most two group names, then a blue "+N more" that
-  expands the row in place to every group with its amount. One or two groups: no "more", no expander.
+- One row per person: name, then their groups as pills (emoji and name), as many as fit on one line and
+  at most two, then a "+N others" pill. Nothing expands; the person page breaks the amount down by group
+  (owner call 2026-12-18, `design/brainstorm/people-card-groups-and-person-totals.html` option A).
 - A person's amount in a group is that group's own balance between you and them (the same number the
   group's Balances tab shows). A group where you owe them, or are even, is left out.
 - A blue dot after a name means their page has a same-name match to review.
@@ -104,7 +105,7 @@ owed"); a full-width total card; "+ Link other names" shown alone when there is 
 box when the payment covers a single group.
 
 **Known gaps / unverified:**
-- That account has one bill, so "+N more", same-name matches, linking, a multi-group split and "People you
+- That account has one bill, so "+N others", same-name matches, linking, a multi-group split and "People you
   know" have only unit-test coverage, not a run with real data.
 - "People you know" is on the Members sheet's Add new member page (`MembersSheet.kt`) only, under the name
   field as you type, not the add-expense participant sheet or the bill flow. Group settings no longer adds

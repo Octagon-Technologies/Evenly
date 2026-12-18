@@ -1,6 +1,5 @@
 package app.splitevenly.ui.screen.people
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,7 +37,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.splitevenly.core.time.shortDate
 import app.splitevenly.data.remote.supabase.ListReadiness
-import app.splitevenly.domain.people.GroupNet
 import app.splitevenly.domain.people.PeopleScope
 import app.splitevenly.domain.people.PeopleSummary
 import app.splitevenly.domain.people.Person
@@ -310,7 +308,7 @@ private fun PaymentsRow(
     }
 }
 
-/** The grey group line: up to two group names, then a blue "+N more" that opens every group in place. */
+/** A person's row: name, their groups as pills (see [GroupPillRow]), and the amount. */
 @Composable
 private fun PersonRow(
     person: Person,
@@ -324,12 +322,11 @@ private fun PersonRow(
     // Only the groups behind this row: the same person can have a row per section in different currencies.
     val groups = person.netGroups.filter { it.group.currency in totals }
     val tint = if (youOwe) c.owe else c.settled
-    var expanded by rememberSaveable(person.key, youOwe) { mutableStateOf(false) }
     // Filtered to one group, the group is already on screen: say how many expenses instead.
     val open = (person.expenses + person.youOweExpenses).filter { it.currency in totals }
-    val names =
+    val pills =
         if (open.isNotEmpty() && open.all { it.isExtra }) {
-            listOf(paidExtraLabel(capitalizeName(person.name), fromViewer = !youOwe))
+            listOf(GroupPill(null, paidExtraLabel(capitalizeName(person.name), fromViewer = !youOwe)))
         } else if (scope is PeopleScope.Group) {
             val n = open.filterNot { it.isExtra }.distinctBy { it.expenseId }.size
             val paidExtra =
@@ -340,12 +337,13 @@ private fun PersonRow(
                     ) { it.leftSubunits }
                     .mapValues { it.value.sum() }
             val count = if (n == 1) "1 expense" else "$n expenses"
-            listOf(if (paidExtra.isEmpty()) count else "$count + ${totalsText(paidExtra)} paid extra")
+            listOf(GroupPill(null, if (paidExtra.isEmpty()) count else "$count + ${totalsText(paidExtra)} paid extra"))
         } else {
-            groups.map { if (it.group.isQuick) "One-time" else it.group.groupName }.distinct()
+            groups
+                .map { if (it.group.isQuick) GroupPill(QUICK_EMOJI, "One-time") else GroupPill(it.group.groupEmoji, it.group.groupName) }
+                .distinctBy { it.text }
         }
-    val extra = names.size - 2
-    EvCard(padded = true, onClick = onOpen, modifier = Modifier.animateContentSize()) {
+    EvCard(padded = true, onClick = onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             EvAvatar(person.name, size = AvatarSize.Md)
             Spacer(Modifier.width(12.dp))
@@ -363,23 +361,8 @@ private fun PersonRow(
                         Box(Modifier.size(7.dp).background(c.blueText, CircleShape))
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        names.take(2).joinToString(", "),
-                        style = t.caption.copy(color = c.ink3),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (extra > 0) {
-                        Text(
-                            if (expanded) "  Show less" else "  +$extra more",
-                            style = t.caption.copy(color = c.blueText, fontWeight = FontWeight.SemiBold),
-                            maxLines = 1,
-                            modifier = Modifier.clickable { expanded = !expanded },
-                        )
-                    }
-                }
+                Spacer(Modifier.height(5.dp))
+                GroupPillRow(pills)
             }
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {
@@ -390,42 +373,11 @@ private fun PersonRow(
                 }
             }
         }
-        if (expanded && extra > 0) {
-            Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
-            Spacer(Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                groups.forEach { GroupLine(it, offsets = it.owesYou == youOwe) }
-            }
-        }
     }
 }
 
-/** One group's part of the row's amount. [offsets] marks a group that runs the other way and comes off it. */
-@Composable
-private fun GroupLine(
-    net: GroupNet,
-    offsets: Boolean,
-) {
-    val g = net.group
-    val c = EvenlyTheme.colors
-    val t = EvenlyTheme.text
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            "${g.groupEmoji}  ${g.groupName}",
-            style = t.body,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        g.alias?.let { Text("  as $it", style = t.caption.copy(color = c.ink3), maxLines = 1) }
-        Spacer(Modifier.weight(1f))
-        Text(
-            (if (offsets) "− " else "") + moneySubunits(net.amountSubunits, g.currency),
-            style = t.rowValue.copy(fontWeight = FontWeight.SemiBold),
-        )
-    }
-}
+/** A one-time split's pill: the same receipt the Home card draws for it. */
+private const val QUICK_EMOJI = "🧾"
 
 /** Someone with nothing owed either way: what they last paid or were paid, greyed so it never reads as a balance. */
 @Composable
