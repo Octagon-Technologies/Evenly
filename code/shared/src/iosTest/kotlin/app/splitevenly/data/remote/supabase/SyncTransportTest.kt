@@ -42,6 +42,8 @@ import io.ktor.http.headersOf
 import io.ktor.util.date.GMTDate
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNamingStrategy
@@ -65,14 +67,32 @@ class SyncTransportTest {
         val writes = mutableListOf<Pair<String, String>>()
         var respond: (String, String, Int) -> String = { _, _, _ -> "[]" }
 
+        /** The exact total a table reports in Content-Range, or null to report none (the old fixture). */
+        var totals: (String) -> Int? = { null }
+
+        /** Every GET, by table. Pull reads now run in parallel, so the list is guarded. */
+        val reads = mutableListOf<String>()
+        private val readsLock = Mutex()
+
         override suspend fun execute(data: HttpRequestData): HttpResponseData {
             val table = data.url.encodedPath.substringAfterLast('/')
             val body = (data.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
             if (data.method.value == "POST") writes += table to body
+            if (data.method.value == "GET") readsLock.withLock { reads += table }
             val result = respond(table, body, data.url.parameters["offset"]?.toInt() ?: 0)
+            val total = totals(table)
+            val headers =
+                if (total == null) {
+                    headersOf(HttpHeaders.ContentType, "application/json")
+                } else {
+                    headersOf(
+                        HttpHeaders.ContentType to listOf("application/json"),
+                        HttpHeaders.ContentRange to listOf("*/$total"),
+                    )
+                }
             return HttpResponseData(
                 if (result == "deny") HttpStatusCode.Forbidden else HttpStatusCode.OK,
-                GMTDate(), headersOf(HttpHeaders.ContentType, "application/json"), HttpProtocolVersion.HTTP_1_1,
+                GMTDate(), headers, HttpProtocolVersion.HTTP_1_1,
                 ByteReadChannel(if (result == "deny") """{"code":"42501","message":"denied"}""" else result), callContext(),
             )
         }
@@ -116,6 +136,46 @@ class SyncTransportTest {
         assertTrue(engine.pull("a") is AppResult.Ok)
         assertEquals(setOf("g", "second"), db.memberDao().allForSync().map { it.id }.toSet())
         assertEquals(setOf("first", "last"), db.expenseDao().allForSync().map { it.id }.toSet())
+    }
+
+    @Test
+    fun aReportedTotalEndsEachQueryWithoutATrailingEmptyRequest() = withDb { db, engine, fake ->
+        fake.respond = { table, _, offset ->
+            when (table) {
+                "members" -> json.encodeToString(listOf(member("g"), member("second")).drop(offset))
+                "expenses" -> json.encodeToString(listOf(expense("first"), expense("last")).drop(offset))
+                else -> "[]"
+            }
+        }
+        fake.totals = { table -> if (table == "members" || table == "expenses") 2 else 0 }
+        assertTrue(engine.pull("a") is AppResult.Ok)
+        assertEquals(
+            setOf("first", "last"),
+            db
+                .expenseDao()
+                .allForSync()
+                .map { it.id }
+                .toSet(),
+        )
+        // One request per query: the membership lookup and the roster both read `members` once.
+        assertEquals(2, fake.reads.count { it == "members" })
+        assertEquals(1, fake.reads.count { it == "expenses" })
+    }
+
+    @Test
+    fun aQueryFailingMidPullLandsNothing() = withDb { db, engine, fake ->
+        fake.respond = { table, _, offset ->
+            when (table) {
+                "members" -> json.encodeToString(listOf(member("g")).drop(offset))
+                "expenses" -> json.encodeToString(listOf(expense("first")).drop(offset))
+                // Expense-keyed, so it runs after the group-level queries have already answered.
+                "receipts" -> "deny"
+                else -> "[]"
+            }
+        }
+        assertTrue(engine.pull("a") is AppResult.Err)
+        assertTrue(db.memberDao().allForSync().isEmpty())
+        assertTrue(db.expenseDao().allForSync().isEmpty())
     }
 
     @Test

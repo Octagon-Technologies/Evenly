@@ -29,6 +29,10 @@ design intent.
 3. **Never leave a silent dead end.** Keep action buttons live and validate on tap, showing what's missing
    (hint plus tap-to-reveal). Do not grey out a control with no cue explaining why.
 
+**Pull to refresh goes through `SyncRefresh`** (`docs/features/pull-to-refresh.md`), wrapped at the route or
+tab host, never inside a screen: the group tabs (`GroupHomeScreen`), expense details and Assign the items
+(`EvenlyNavHost`). The wrapped screen must scroll, empty states included, or the pull never starts.
+
 ## Screens stay DI-free — Route wrappers do the wiring
 
 Screens take plain callbacks so `@Preview` works. The **Route wrapper** in `ui/navigation/` is what
