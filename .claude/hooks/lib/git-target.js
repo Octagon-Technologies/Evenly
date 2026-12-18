@@ -62,4 +62,4 @@ function topLevel(dir) {
   }
 }
 
-module.exports = { gitTargetDir, segmentsWithDirs };
+module.exports = { gitTargetDir, segmentsWithDirs, topLevel };

@@ -61,7 +61,7 @@ fun personTimeline(
 ): Map<String, List<TimelineRow>> =
     (payments.map { TimelineRow.Payment(it) } + expenses.map { TimelineRow.Expense(it) })
         .sortedWith(
-            compareByDescending<TimelineRow> { it.day.take(10) }
+            compareByDescending<TimelineRow> { isoDate(it.day) }
                 .thenBy { it is TimelineRow.Expense }
                 .thenByDescending { (it as? TimelineRow.Payment)?.payment?.settledAt ?: 0L }
                 .thenBy { it.key },
@@ -72,13 +72,21 @@ internal fun DayColumn(iso: String) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
     Column(Modifier.width(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(iso.take(10).takeLast(2).trimStart('0'), style = t.rowTitle)
+        Text(dayOfMonth(iso), style = t.rowTitle)
         Text(monthShort(iso), style = t.micro.copy(color = c.ink3))
     }
 }
 
 /** "Dec 15" from an ISO day. */
-internal fun shortDay(iso: String): String = "${monthShort(iso)} ${iso.take(10).takeLast(2).trimStart('0')}".trim()
+internal fun shortDay(iso: String): String = "${monthShort(iso)} ${dayOfMonth(iso)}".trim()
+
+/** Length of the "yyyy-MM-dd" prefix of an ISO timestamp. */
+private const val ISO_DATE_LENGTH = 10
+
+private fun isoDate(iso: String): String = iso.take(ISO_DATE_LENGTH)
+
+/** "5" from "2026-12-05...". */
+private fun dayOfMonth(iso: String): String = isoDate(iso).takeLast(2).trimStart('0')
 
 /** "$30.00 of $60.00 paid" while part of an open share is paid back; null before any of it is. */
 internal fun partPaidText(e: PersonExpense): String? =
@@ -90,8 +98,8 @@ internal fun partPaidText(e: PersonExpense): String? =
 
 /** The one total over "Still owed", only when every open share runs the same way in one currency. */
 internal fun stillOwedTotal(open: List<PersonExpense>): PersonExpense? {
-    val first = open.firstOrNull() ?: return null
-    if (open.any { it.currency != first.currency || it.youOwe != first.youOwe }) return null
+    val first = open.firstOrNull()
+    if (first == null || open.any { it.currency != first.currency || it.youOwe != first.youOwe }) return null
     return first.copy(amountSubunits = open.sumOf { it.amountSubunits })
 }
 

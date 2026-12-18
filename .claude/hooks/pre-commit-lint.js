@@ -14,13 +14,20 @@
  * (or anywhere in the tree) would otherwise block every commit. The baseline still grandfathers
  * known debt on top of that.
  *
- * ktlint only rewrites files with no unstaged changes: re-staging a partially staged file would
- * pull unstaged hunks (possibly another session's work) into the commit.
+ * It checks what the commit will actually record (lib/commit-scope.js): the index for a plain
+ * commit, working-tree content for `-a` or `git commit -- <files>`. For a plain commit, detekt
+ * reads the staged blobs, not the files on disk, so unstaged edits can't hide or invent findings.
+ *
+ * ktlint only rewrites files whose content goes into the commit as-is. For a plain commit that
+ * means files with no unstaged changes: re-staging a partially staged file would pull unstaged
+ * hunks (possibly another session's work) into the commit.
  */
 
 const { execFileSync } = require("child_process");
 const path = require("path");
-const { gitTargetDir } = require("./lib/git-target");
+const fs = require("fs");
+const os = require("os");
+const { commitScope } = require("./lib/commit-scope");
 
 let raw = "";
 process.stdin.on("data", (d) => (raw += d));
@@ -37,16 +44,15 @@ process.stdin.on("end", () => {
   if (!/\bgit\s+(?:-C\s+\S+\s+)?commit\b/.test(cmd)) process.exit(0);
   if (/--no-verify\b/.test(cmd)) process.exit(0);
 
-  const cwd = gitTargetDir(payload, cmd, /\bgit\s+(?:-C\s+\S+\s+)?commit\b/);
-
-  let staged;
+  let scope;
   try {
-    staged = git(cwd, ["diff", "--cached", "--name-only", "--diff-filter=ACMR"])
-      .split("\n")
-      .filter((f) => f.endsWith(".kt"));
+    scope = commitScope(payload, cmd);
   } catch {
     process.exit(0);
   }
+  if (!scope) process.exit(0);
+  const cwd = scope.dir;
+  const staged = scope.files.filter((f) => f.endsWith(".kt"));
   if (staged.length === 0) process.exit(0);
 
   if (!hasBinary("ktlint") || !hasBinary("detekt")) {
@@ -59,13 +65,16 @@ process.stdin.on("end", () => {
     return;
   }
 
-  // 1. ktlint --format on fully staged files only, then re-stage them.
+  // 1. ktlint --format. A plain commit: fully staged files only, then re-stage them.
+  // -a / pathspec: the working-tree files are what gets committed, so format them in place.
   let partlyStaged = new Set();
-  try {
-    partlyStaged = new Set(git(cwd, ["diff", "--name-only"]).split("\n").filter(Boolean));
-  } catch {
-    // If unstaged state is unknown, format nothing rather than risk staging stray hunks.
-    partlyStaged = new Set(staged);
+  if (scope.mode === "index") {
+    try {
+      partlyStaged = new Set(git(cwd, ["diff", "--name-only"]).split("\n").filter(Boolean));
+    } catch {
+      // If unstaged state is unknown, format nothing rather than risk staging stray hunks.
+      partlyStaged = new Set(staged);
+    }
   }
   const formattable = staged.filter((f) => !partlyStaged.has(f));
   if (formattable.length > 0) {
@@ -74,14 +83,28 @@ process.stdin.on("end", () => {
     } catch {
       // Non-zero when it fixed something or found unfixable issues; either way, continue.
     }
-    try {
-      execFileSync("git", ["add", "--", ...formattable], { cwd, stdio: "pipe" });
-    } catch {
-      // best-effort re-stage
+    if (scope.mode === "index") {
+      try {
+        execFileSync("git", ["add", "--", ...formattable], { cwd, stdio: "pipe" });
+      } catch {
+        // best-effort re-stage
+      }
     }
   }
 
-  // 2. detekt on the staged files, then keep only findings on changed lines.
+  // 2. detekt on the content being committed, then keep only findings on changed lines.
+  // A plain commit lints the staged blobs, exported under a temp dir with the same relative paths.
+  let root = path.resolve(cwd);
+  let tmp = null;
+  if (scope.mode === "index") {
+    try {
+      tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pre-commit-lint-"));
+      execFileSync("git", ["checkout-index", `--prefix=${tmp}/`, "--", ...staged], { cwd, stdio: "pipe" });
+      root = fs.realpathSync(tmp);
+    } catch {
+      root = path.resolve(cwd); // fall back to the working tree
+    }
+  }
   // The hook's own config, not the target repo's: a worktree cut from an older commit may lack it.
   const configDir = path.resolve(__dirname, "../config");
   let detektOutput = "";
@@ -91,7 +114,7 @@ process.stdin.on("end", () => {
       "detekt",
       [
         "--input",
-        staged.map((f) => path.resolve(cwd, f)).join(","),
+        staged.map((f) => path.join(root, f)).join(","),
         "--config",
         path.join(configDir, "detekt.yml"),
         "--build-upon-default-config",
@@ -104,6 +127,7 @@ process.stdin.on("end", () => {
     exitCode = e.status;
     detektOutput = ((e.stdout || "") + (e.stderr || "")).toString();
   }
+  if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
   if (exitCode === 0) process.exit(0);
   if (exitCode !== 2) {
     // 1 = detekt crashed, 3 = bad config. Not the commit's fault; don't block on it.
@@ -116,18 +140,18 @@ process.stdin.on("end", () => {
     return;
   }
 
-  const changed = changedLines(cwd, staged);
+  const changed = changedLines(cwd, staged, scope.diffArgs);
   const findings = detektOutput
     .split("\n")
     .map((l) => l.trim())
     .filter((l) => {
       const m = /^(.+\.kt):(\d+):\d+: /.exec(l);
       if (!m) return false;
-      const rel = path.relative(path.resolve(cwd), m[1]);
+      const rel = path.relative(root, m[1]);
       const lines = changed.get(rel);
       return lines !== undefined && (lines === "all" || lines.has(Number(m[2])));
     })
-    .map((l) => l.replace(path.resolve(cwd) + path.sep, ""));
+    .map((l) => l.replace(root + path.sep, ""));
 
   if (findings.length === 0) process.exit(0);
 
@@ -139,19 +163,19 @@ process.stdin.on("end", () => {
     permissionDecisionReason:
       `pre-commit-lint: commit blocked. detekt found ${findings.length} issue(s) on lines this ` +
       `commit changes:\n\n${shown.join("\n")}${more}\n\n` +
-      `Fix them, stage the fixes, and run the same commit again. If a rule genuinely shouldn't ` +
+      `Fix them, stage the fixes (if this commit uses the index), and run the same commit again. If a rule genuinely shouldn't ` +
       `apply, add an inline @Suppress("RuleName") with a one-line reason instead of editing the ` +
       `baseline. Keep the fix within this commit's scope. ktlint has already reformatted the ` +
       `fully staged files.`,
   });
 });
 
-/** Maps each staged file to the line numbers its staged diff adds or changes ("all" for new files). */
-function changedLines(cwd, files) {
+/** Maps each file to the line numbers the commit adds or changes ("all" for new files). */
+function changedLines(cwd, files, diffArgs) {
   const result = new Map();
   let diff = "";
   try {
-    diff = git(cwd, ["diff", "--cached", "-U0", "--diff-filter=ACMR", "--", ...files]);
+    diff = git(cwd, [...diffArgs, "-U0", "--diff-filter=ACMR", "--", ...files]);
   } catch {
     // Unknown diff: fall back to whole files, so the check over-reports rather than skips.
     files.forEach((f) => result.set(f, "all"));
@@ -173,7 +197,7 @@ function changedLines(cwd, files) {
     }
   }
   try {
-    git(cwd, ["diff", "--cached", "--name-only", "--diff-filter=A", "--", ...files])
+    git(cwd, [...diffArgs, "--name-only", "--diff-filter=A", "--", ...files])
       .split("\n")
       .filter(Boolean)
       .forEach((f) => result.set(f, "all"));

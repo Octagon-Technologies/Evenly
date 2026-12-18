@@ -10,8 +10,7 @@
  * checks against, not the migrations folder.
  */
 
-const { execSync } = require("child_process");
-const { gitTargetDir } = require("./lib/git-target");
+const { commitScope } = require("./lib/commit-scope");
 
 let raw = "";
 process.stdin.on("data", (d) => (raw += d));
@@ -28,13 +27,12 @@ process.stdin.on("end", () => {
   if (!/\bgit\s+(?:-C\s+\S+\s+)?commit\b/.test(cmd)) process.exit(0);
   if (/--no-verify\b/.test(cmd)) process.exit(0); // block-risky-git.js already denies this
 
-  const cwd = gitTargetDir(payload, cmd, /\bgit\s+(?:-C\s+\S+\s+)?commit\b/);
-
+  // What the commit records, including `-a` and `git commit -- <files>`, not just the index.
   let staged;
   try {
-    staged = execSync("git diff --cached --name-only", { cwd, encoding: "utf8" })
-      .split("\n")
-      .filter(Boolean);
+    const scope = commitScope(payload, cmd);
+    if (!scope) process.exit(0);
+    staged = [...scope.files, ...scope.deleted];
   } catch {
     process.exit(0); // not a git repo, or nothing staged — don't block on our own failure
   }
