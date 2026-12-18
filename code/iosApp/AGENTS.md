@@ -86,8 +86,13 @@ in App Store Connect; without it the build still succeeds but has no analytics.
   applies its own mask) plus `LaunchBackground.colorset` for the launch screen.
 - **The launch screen is `UILaunchScreen` in `Info.plist`, not a storyboard.** It paints
   `LaunchBackground` (brand blue) with no image: `SplashScreen.kt` draws the feather in on the same blue,
-  so a launch image would blink out. The two blues must stay the same hex or the hand-off flickers.
-  The simulator caches launch screens: delete and reinstall the app to see a change to it. Root
+  so a launch image would blink out. The two blues must match or the hand-off flickers. iOS shows the
+  launch colour's sRGB values as if they were Display P3 (more saturated), so `LaunchBackground` holds
+  #3762E3's P3 coordinates (0.256, 0.380, 0.859) labelled sRGB, not the raw hex; verified on the sim
+  as pixel-identical to Compose. Recompute it if the brand blue changes.
+  iOS caches the launch screen per build number, through uninstalls and reboots: to see a change to
+  it, build once with a different `CURRENT_PROJECT_VERSION` (`Configuration/Config.xcconfig`), then
+  put it back. Root
   `AGENTS.md` §4.8 lists all three places that blue is declared.
 - **The simulator rejects Supabase TLS on some managed WiFi.** If sync fails only on the sim and only on a
   corporate/university network, suspect the network before the code.
