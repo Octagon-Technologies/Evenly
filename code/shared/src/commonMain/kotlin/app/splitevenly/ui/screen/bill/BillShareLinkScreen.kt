@@ -85,8 +85,9 @@ data class ShareBillLinkState(
  * "Let everyone claim" — the QR the payer holds up at the table (WEB_CLAIM_SPEC.md §3.9.3).
  *
  * **The QR is primary.** Holding up a screen beats messaging eleven people who are standing up to leave.
- * A group bill uses its own confirmed /b/ link. A one-time split uses /s/. The /j/ invitation
- * belongs in group settings because it also grants access to the rest of the ledger.
+ * A group bill uses its own confirmed /b/ link. A one-time split uses /s/. On the web a group bill's
+ * link asks "Who are you?" and then opens the whole group (web/AGENTS.md), so friends see this bill
+ * under "Needs your pick" beside everything else in the group; a one-time split's stays on the bill.
  *
  * The link sits under the QR as text with a copy button, for anyone who isn't at the table to scan it.
  * DI-free.

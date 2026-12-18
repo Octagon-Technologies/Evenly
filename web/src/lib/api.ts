@@ -77,6 +77,9 @@ export interface BillHeader {
   kind?: 'group' | 'quick';
   /** Set for a quick split only. */
   payerName?: string | null;
+  /** A group bill's group invite token: once the guest has a name, the page opens `/j/<token>`. Null for a
+   *  quick split, and absent from a function deployed before it. */
+  groupToken?: string | null;
   groupName: string;
   title: string;
   currency: string;

@@ -313,6 +313,11 @@ async function buildHeader(sb: SupabaseClient, ctx: LinkContext) {
   return {
     kind,
     payerName,
+    // A group bill's link opens its group once the guest has said who they are (owner, 2026-12-18): every
+    // link into a group lands on the group, so the page needs the group's own link. Never for a quick split,
+    // whose hidden group is the bill. The bill token already makes a group-scoped session, so this hands the
+    // holder nothing their session does not already reach through the app's invite.
+    groupToken: kind === "group" ? ((ctx.group.invite_token as string | null) ?? null) : null,
     groupName: ctx.group.name,
     title: ctx.expense.title,
     currency: ctx.expense.currency,

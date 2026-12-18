@@ -61,6 +61,11 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
 **The bill page (`/b/`) is still one bill, one job.** Spec §9 holds for the claim screens: one bill's
 lines, its claims and its payments, until the link is revoked or the bill is deleted. If you are adding a
 second *claim* screen that is not in `design/web-claim-mockup.html`, stop and re-read it.
+**A group bill's `/b/` link opens its group** (owner, 2026-12-18: every link into a group lands on the group,
+every quick-split link on the bill): after "Who are you?", or straight away for a known guest, `store`'s
+`#toGroupPage` does `location.replace('/j/<header.groupToken>')`, and the group page recognises them by the
+group-name filing. Only `?from=group` (the group page's own "Pick items") and quick splits stay on the claim
+list. `groupToken` comes from `web-claim`'s header; an older function omits it and the page stays on the bill.
 
 **The group page (`/j/` after "who are you?") is the deliberate exception**, decided 2026-11-23
 (`docs/features/web-group-page.md`, mockup `design/web-group-page-mockup.html`): one person has the app,
