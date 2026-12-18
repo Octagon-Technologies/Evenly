@@ -377,7 +377,7 @@
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--ink-2);
+    color: var(--ink);
   }
   .cards {
     display: flex;

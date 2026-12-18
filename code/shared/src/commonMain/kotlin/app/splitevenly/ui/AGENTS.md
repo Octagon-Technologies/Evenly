@@ -99,6 +99,8 @@ ShareCost-era and is fully retired; do not reintroduce it.
 
 ## Design tokens that bite
 
+- **Section titles and the bottom nav are ink, never grey** (owner, 2026-12-18: grey was hard to read). The
+  `sectionLabel` style is ink; an unselected nav tab is ink and a selected one blue. Don't copy them back to `ink3`.
 - **Use `c.blueText` for foreground blue text and icons.** `c.blue` is fill-only — it blends into the page in
   dark mode and the text disappears.
 - **Owe/owed colors are deliberate, not a bug:** amber for "you owe", green for "you're owed / settled". The
@@ -255,7 +257,7 @@ discount reads as a deduction (leading "−" plus caption), not a plain positive
 group (`GroupPeopleRoute`), so the two cannot disagree; Home and Overview read `observeBalances`, which is
 netted too. A person is under *Owe you* or *You owe*, never both in one currency. Never add a "both ways" tag
 or a net/gross switch (rounds 2 to 5, dropped by the owner): the breakdown lives on the person's page. A row
-opened to its groups shows what each adds, with "−" on a group that runs the other way. **Paid-up people stay
+shows its groups as pills that never expand (`GroupPillRow`); wherever a list is cut short it says "+N others". **Paid-up people stay
 on the list**, greyed under *Paid up*, newest payment first; quiet for over 30 days folds under *Earlier*. A
 person's page splits into Expenses (Still owed above Paid back) and Payments tabs, so a payment never sits in a
 list of bills looking like one (`design/brainstorm/person-history-final.html`); nobody's page is ever empty once

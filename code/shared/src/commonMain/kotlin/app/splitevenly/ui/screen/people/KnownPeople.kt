@@ -68,7 +68,7 @@ fun KnownPeopleList(
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
     Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text("PEOPLE YOU KNOW", style = t.sectionLabel.copy(color = c.ink3), modifier = Modifier.padding(bottom = 4.dp))
+        Text("PEOPLE YOU KNOW", style = t.sectionLabel, modifier = Modifier.padding(bottom = 4.dp))
         matches.forEach { k ->
             Row(
                 Modifier.fillMaxWidth().clickable { onPick(k) }.padding(vertical = 8.dp),

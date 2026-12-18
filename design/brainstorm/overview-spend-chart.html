@@ -1,0 +1,98 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Overview: spending chart without the overlap</title>
+<style>
+  :root{--ink:#0B1220;--ink2:#5B6577;--ink3:#9AA3B2;--surface:#F5F7FB;--border:#E3E7EF;--blue:#2563EB;--c1:#94A3B8;--c2:#818CF8;--c3:#F59E0B}
+  body{margin:0;background:#E9ECF2;font-family:"IBM Plex Sans",-apple-system,system-ui,sans-serif;color:var(--ink);padding:24px}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+  h1{font-size:20px;margin:0 0 4px} .sub{color:var(--ink2);margin:0 0 20px;font-size:14px}
+  .frames{display:flex;gap:24px;align-items:flex-start}
+  .cap{font-weight:700;font-size:15px;margin:0 0 8px;min-height:76px}
+  .cap small{display:block;font-weight:400;color:var(--ink2);font-size:13px;margin-top:2px;max-width:393px}
+  .phone{width:393px;background:#fff;border-radius:36px;overflow:hidden;box-shadow:0 10px 30px rgba(11,18,32,.12);padding:16px 16px 22px;box-sizing:border-box}
+  .seg{display:flex;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:3px;margin-bottom:14px}
+  .seg span{flex:1;text-align:center;font-weight:600;font-size:14px;padding:9px;color:var(--ink2);border-radius:9px}
+  .seg .on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.1)}
+  .card{border:1px solid var(--border);border-radius:16px;padding:16px}
+  .lbl{font-size:13px;font-weight:600;letter-spacing:.6px;text-transform:uppercase}
+  .old .lbl{color:var(--ink3)} .new .lbl{color:var(--ink)}
+  .row{display:flex;align-items:center;gap:16px;margin-top:14px}
+  .donut{position:relative;flex:none}
+  .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .center small{font-size:11px;color:var(--ink2)} .center b{font-size:14px;white-space:nowrap}
+  .legend{flex:1;display:flex;flex-direction:column;gap:10px;min-width:0}
+  .li{display:flex;align-items:center;gap:8px;font-size:13px}
+  .dot{width:10px;height:10px;border-radius:50%;flex:none}
+  .li .n{flex:1;font-weight:600} .li .p{color:var(--ink2);font-size:12px} .li .a{font-weight:600}
+  .total{margin-top:12px} .total small{display:block;font-size:14px;color:var(--ink2)}
+  .total b{font-size:26px;font-weight:700;letter-spacing:-.3px}
+  .bar{display:flex;gap:3px;height:14px;margin:14px 0 6px}
+  .bar i{border-radius:4px;display:block}
+  .rows{display:flex;flex-direction:column}
+  .r{display:flex;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--border);font-size:16px}
+  .r:first-child{border-top:none}
+  .r .n{flex:1;font-weight:600} .r .p{color:var(--ink2);font-size:15px;width:44px;text-align:right} .r .a{font-weight:600;min-width:118px;text-align:right}
+  .r .dot{width:12px;height:12px}
+  .tag{display:inline-block;font-size:12px;font-weight:700;color:#B45309;background:#FEF3C7;border-radius:6px;padding:1px 6px;margin-left:6px}
+</style></head><body>
+<h1>Overview: spending by category</h1>
+<p class="sub">The total in the ring runs into the ring once the amount is long. Shown with a longer amount (KES 12,781.25) and three categories, where it breaks worst.</p>
+<div class="frames">
+
+<div><p class="cap">Now<small>Total squeezed into a 84dp hole; legend crammed beside a 128dp ring at 12-13sp.</small></p>
+<div class="phone old">
+  <div class="seg"><span class="on">Personal</span><span>Group</span></div>
+  <div class="card">
+    <div class="lbl">Your spending by category</div>
+    <div class="row">
+      <div class="donut">
+        <svg width="128" height="128" viewBox="0 0 128 128"><g transform="rotate(-90 64 64)" fill="none" stroke-width="22">
+          <circle cx="64" cy="64" r="53" stroke="var(--c1)" stroke-dasharray="233 400"/>
+          <circle cx="64" cy="64" r="53" stroke="var(--c2)" stroke-dasharray="66 400" stroke-dashoffset="-235"/>
+          <circle cx="64" cy="64" r="53" stroke="var(--c3)" stroke-dasharray="30 400" stroke-dashoffset="-303"/></g></svg>
+        <div class="center"><small>You</small><b class="mono">KES 12,781.25</b></div>
+      </div>
+      <div class="legend">
+        <div class="li"><span class="dot" style="background:var(--c1)"></span><span class="n">Other</span><span class="p">70%</span><span class="a mono">8,946.88</span></div>
+        <div class="li"><span class="dot" style="background:var(--c2)"></span><span class="n">Transport</span><span class="p">20%</span><span class="a mono">2,556.25</span></div>
+        <div class="li"><span class="dot" style="background:var(--c3)"></span><span class="n">Food</span><span class="p">10%</span><span class="a mono">1,278.12</span></div>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+<div><p class="cap">A · Total above the ring<span class="tag">smallest change</span><small>Keeps the ring, empty in the middle and centred. The total moves up as a headline, and each category gets a full-width row.</small></p>
+<div class="phone new">
+  <div class="seg"><span class="on">Personal</span><span>Group</span></div>
+  <div class="card">
+    <div class="lbl">Your spending by category</div>
+    <div class="total"><small>You spent</small><b class="mono">KES 12,781.25</b></div>
+    <div style="display:flex;justify-content:center;margin:14px 0 6px">
+        <svg width="140" height="140" viewBox="0 0 128 128"><g transform="rotate(-90 64 64)" fill="none" stroke-width="20">
+          <circle cx="64" cy="64" r="53" stroke="var(--c1)" stroke-dasharray="233 400"/>
+          <circle cx="64" cy="64" r="53" stroke="var(--c2)" stroke-dasharray="66 400" stroke-dashoffset="-235"/>
+          <circle cx="64" cy="64" r="53" stroke="var(--c3)" stroke-dasharray="30 400" stroke-dashoffset="-303"/></g></svg>
+    </div>
+    <div class="rows">
+      <div class="r"><span class="dot" style="background:var(--c1)"></span><span class="n">Other</span><span class="p">70%</span><span class="a mono">KES 8,946.88</span></div>
+      <div class="r"><span class="dot" style="background:var(--c2)"></span><span class="n">Transport</span><span class="p">20%</span><span class="a mono">KES 2,556.25</span></div>
+      <div class="r"><span class="dot" style="background:var(--c3)"></span><span class="n">Food</span><span class="p">10%</span><span class="a mono">KES 1,278.12</span></div>
+    </div>
+  </div>
+</div></div>
+
+<div><p class="cap">B · One bar, full-width rows<span class="tag" style="color:#1D4ED8;background:#EAF0FE">recommended</span><small>Total as the headline, one stacked bar for the split, then a full-width row per category. Nothing can overlap, and amounts get room to be read at 16sp.</small></p>
+<div class="phone new">
+  <div class="seg"><span class="on">Personal</span><span>Group</span></div>
+  <div class="card">
+    <div class="lbl">Your spending by category</div>
+    <div class="total"><small>You spent</small><b class="mono">KES 12,781.25</b></div>
+    <div class="bar"><i style="flex:70;background:var(--c1)"></i><i style="flex:20;background:var(--c2)"></i><i style="flex:10;background:var(--c3)"></i></div>
+    <div class="rows">
+      <div class="r"><span class="dot" style="background:var(--c1)"></span><span class="n">Other</span><span class="p">70%</span><span class="a mono">KES 8,946.88</span></div>
+      <div class="r"><span class="dot" style="background:var(--c2)"></span><span class="n">Transport</span><span class="p">20%</span><span class="a mono">KES 2,556.25</span></div>
+      <div class="r"><span class="dot" style="background:var(--c3)"></span><span class="n">Food</span><span class="p">10%</span><span class="a mono">KES 1,278.12</span></div>
+    </div>
+  </div>
+</div></div>
+
+</div></body></html>

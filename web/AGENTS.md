@@ -26,7 +26,7 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
   (mockups `design/web-claim-readability-mockup.html`, `design/web-claim-header-c-variants.html` C3). Do not
   shrink these back toward `Type.kt` for parity. **The group page follows the same floor since 2026-12-16**
   (owner: "I really have to struggle to read"): expense titles 18px, amounts 19px semibold in `--ink`, nothing
-  a guest reads under 15px or in `--ink-3`. Initials, the nav labels and "Viewing as" are the only smaller text.
+  a guest reads under 15px or in `--ink-3`. Initials and "Viewing as" are the only smaller text; the bottom nav is 15px, ink when off and blue when on (owner, 2026-12-18).
 - **A group-page expense row never shows the bill total twice.** It sits on the right, or beside "X paid" when
   the right side shows what you owe or "Settled". The row has no payer badge: it repeated the name and cut it off.
 - **Balances never says "All settled" over a bill it could not count.** An itemized bill with no shares (nobody

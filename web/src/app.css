@@ -174,13 +174,13 @@ body {
   font-weight: 700;
   line-height: 1.3;
 }
-/* EvSectionLabel, larger and darker than the app's (web/AGENTS.md, type is deliberately larger). */
+/* EvSectionLabel, larger than the app's (web/AGENTS.md, type is deliberately larger). Ink, as the app's since 2026-12-18. */
 .sec {
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--ink-2);
+  color: var(--ink);
   padding: 0 4px 8px;
 }
 .sub {

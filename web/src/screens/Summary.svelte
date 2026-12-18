@@ -250,9 +250,9 @@
     padding-top: 16px;
   }
   .sm-sec {
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 600;
-    color: var(--ink-2);
+    color: var(--ink);
     text-transform: uppercase;
     letter-spacing: 0.4px;
     margin: 2px 4px 8px;

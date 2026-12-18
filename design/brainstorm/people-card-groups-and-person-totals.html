@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>People card groups + person page totals</title>
+<style>
+  :root{
+    --blue:#2563EB; --blue-tint:#EFF4FF; --blue-tint-2:#DBE6FF;
+    --green:#16A34A; --green-tint:#E7F4EC; --green-tint-2:#C7E7D2;
+    --ink:#0B1220; --ink2:#5B6577; --ink3:#9AA3B2;
+    --page:#fff; --surface:#F6F8FB; --border:#E6EAF0; --border-strong:#D6DCE6;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#EEF1F6;font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;color:var(--ink);padding:32px}
+  h1{font-size:22px;margin:0 0 4px}
+  h2{font-size:18px;margin:40px 0 4px}
+  p.lead{color:var(--ink2);margin:0 0 20px;font-size:14px;max-width:900px}
+  .row{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
+  .phone{width:380px;background:var(--page);border-radius:28px;padding:18px 16px 22px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+  .tag{font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--blue);text-transform:uppercase;margin-bottom:4px}
+  .title{font-size:16px;font-weight:700;margin-bottom:4px}
+  .note{font-size:13px;color:var(--ink2);margin:0 0 14px;min-height:54px}
+  .card{border:1px solid var(--border);border-radius:16px;padding:14px;display:flex;align-items:center;gap:12px;margin-bottom:10px}
+  .av{width:44px;height:44px;border-radius:50%;background:var(--surface);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-weight:600;color:var(--ink2);flex:none;position:relative}
+  .mid{flex:1;min-width:0}
+  .name{font-size:17px;font-weight:700;margin-bottom:5px}
+  .amt{text-align:right;flex:none}
+  .amt .dir{font-size:13px}
+  .amt .val{font-size:17px;font-weight:700}
+  .owe{color:var(--blue)} .owed{color:var(--green)}
+  .chips{display:flex;gap:6px;align-items:center;flex-wrap:nowrap;overflow:hidden}
+
+  /* A: pills */
+  .pill{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px 0 7px;border-radius:13px;background:var(--surface);border:1px solid var(--border);font-size:13px;font-weight:600;color:var(--ink2);white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+  .pill span.t{overflow:hidden;text-overflow:ellipsis}
+  .more{display:inline-flex;align-items:center;justify-content:center;height:26px;min-width:30px;padding:0 8px;border-radius:13px;background:#fff;border:1px dashed var(--border-strong);font-size:12px;font-weight:700;color:var(--ink2)}
+
+  /* B: emoji stack */
+  .stack{display:flex;align-items:center}
+  .dot{width:26px;height:26px;border-radius:50%;background:var(--surface);border:2px solid #fff;box-shadow:0 0 0 1px var(--border);display:flex;align-items:center;justify-content:center;font-size:13px;margin-left:-7px}
+  .dot:first-child{margin-left:0}
+  .dot.n{font-size:11px;font-weight:700;color:var(--ink2)}
+  .stackname{font-size:14px;font-weight:600;color:var(--ink2);margin-left:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* C: avatar badge + square tag */
+  .badge{position:absolute;right:-5px;bottom:-5px;width:22px;height:22px;border-radius:7px;background:#fff;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:12px}
+  .sq{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:7px;font-size:13px;font-weight:600;white-space:nowrap;max-width:170px;overflow:hidden;text-overflow:ellipsis}
+  .sq.owe{background:var(--blue-tint);color:#1E40AF}
+  .sq.owed{background:var(--green-tint);color:#15803D}
+  .plus{font-size:13px;font-weight:600;color:var(--ink2);white-space:nowrap}
+
+  /* Person page */
+  .top{display:flex;align-items:center;gap:14px;font-size:20px;font-weight:700;margin:4px 4px 12px}
+  .scope{border:1px solid var(--border);background:var(--surface);border-radius:22px;height:44px;display:flex;align-items:center;padding:0 16px;font-weight:600;margin-bottom:6px}
+  .head{display:flex;align-items:center;justify-content:space-between;padding:0 4px}
+  .head .l{font-size:16px;font-weight:700}
+  .total{font-size:15px;font-weight:800;padding:5px 12px;border-radius:999px}
+  .total.owed{background:var(--green-tint);color:#15803D;border:1px solid var(--green-tint-2)}
+  .total.owe{background:var(--blue-tint);color:#1E40AF;border:1px solid var(--blue-tint-2)}
+  .list{border:1px solid var(--border);border-radius:16px;margin-top:8px}
+  .ex{display:flex;align-items:center;gap:10px;padding:12px;border-top:1px solid var(--border)}
+  .ex:first-child{border-top:none}
+  .day{width:34px;text-align:center;flex:none}
+  .day b{display:block;font-size:16px}
+  .day small{color:var(--ink3);font-size:12px}
+  .ex .t{flex:1;min-width:0}
+  .ex .t b{display:block;font-size:15px}
+  .ex .t small{display:block;color:var(--ink3);font-size:13px}
+  .bar{height:5px;border-radius:3px;margin-top:6px;overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:3px}
+  .bar.owed{background:var(--green-tint-2)} .bar.owed i{background:var(--green)}
+  .bar.owe{background:var(--blue-tint-2)} .bar.owe i{background:var(--blue)}
+  .ex .v{font-weight:700;font-size:15px}
+  .gap-old{height:10px}
+  .gap-new{height:28px}
+  .cap{font-size:12px;color:var(--ink2);margin:10px 4px 0}
+</style>
+</head>
+<body>
+<h1>People tab: how a person's groups show</h1>
+<p class="lead">Each option shows at most what fits on one line (one or two groups), with a count for the rest. No "Show more / Show less": the person page already breaks the amount down by group. Group text moves from light grey (ink-3) to a darker ink-2 on a shaped background so it reads.</p>
+
+<div class="row">
+  <!-- A -->
+  <div class="phone">
+    <div class="tag">Option A</div>
+    <div class="title">Pills</div>
+    <p class="note">Each group is a rounded pill with its emoji. Two if they fit, then a "+N" pill. Closest to chips used elsewhere in the app.</p>
+    <div class="card">
+      <div class="av">J</div>
+      <div class="mid"><div class="name">Joel</div>
+        <div class="chips"><span class="pill">🏷️ <span class="t">Dummy</span></span></div></div>
+      <div class="amt"><div class="dir owe">you owe</div><div class="val owe">KES 531.25</div></div>
+    </div>
+    <div class="card">
+      <div class="av">P</div>
+      <div class="mid"><div class="name">Purity</div>
+        <div class="chips"><span class="pill">❤️ <span class="t">My baby</span></span><span class="more">+2</span></div></div>
+      <div class="amt"><div class="dir owe">you owe</div><div class="val owe">$40.47</div></div>
+    </div>
+    <div class="card">
+      <div class="av">S</div>
+      <div class="mid"><div class="name">Sam</div>
+        <div class="chips"><span class="pill">🧾 <span class="t">One-time</span></span><span class="pill">🏖️ <span class="t">Diani</span></span></div></div>
+      <div class="amt"><div class="dir owed">owes you</div><div class="val owed">$18.20</div></div>
+    </div>
+  </div>
+
+  <!-- B -->
+  <div class="phone">
+    <div class="tag">Option B</div>
+    <div class="title">Emoji stack</div>
+    <p class="note">Group emojis overlap in a small stack (like avatar stacks), then the biggest group's name in darker text. Most compact; the name is always one group only.</p>
+    <div class="card">
+      <div class="av">J</div>
+      <div class="mid"><div class="name">Joel</div>
+        <div class="chips"><div class="stack"><span class="dot">🏷️</span></div><span class="stackname">Dummy</span></div></div>
+      <div class="amt"><div class="dir owe">you owe</div><div class="val owe">KES 531.25</div></div>
+    </div>
+    <div class="card">
+      <div class="av">P</div>
+      <div class="mid"><div class="name">Purity</div>
+        <div class="chips"><div class="stack"><span class="dot">❤️</span><span class="dot">🏖️</span><span class="dot">🏖️</span></div><span class="stackname">My baby +2</span></div></div>
+      <div class="amt"><div class="dir owe">you owe</div><div class="val owe">$40.47</div></div>
+    </div>
+    <div class="card">
+      <div class="av">S</div>
+      <div class="mid"><div class="name">Sam</div>
+        <div class="chips"><div class="stack"><span class="dot">🧾</span><span class="dot">🏖️</span></div><span class="stackname">One-time +1</span></div></div>
+      <div class="amt"><div class="dir owed">owes you</div><div class="val owed">$18.20</div></div>
+    </div>
+  </div>
+
+  <!-- C -->
+  <div class="phone">
+    <div class="tag">Option C</div>
+    <div class="title">Avatar badge + tag</div>
+    <p class="note">The main group's emoji sits as a badge on the avatar; under the name, one tinted tag in the row's color (blue you owe, green owes you), then "+N".</p>
+    <div class="card">
+      <div class="av">J<span class="badge">🏷️</span></div>
+      <div class="mid"><div class="name">Joel</div>
+        <div class="chips"><span class="sq owe">Dummy</span></div></div>
+      <div class="amt"><div class="dir owe">you owe</div><div class="val owe">KES 531.25</div></div>
+    </div>
+    <div class="card">
+      <div class="av">P<span class="badge">❤️</span></div>
+      <div class="mid"><div class="name">Purity</div>
+        <div class="chips"><span class="sq owe">My baby</span><span class="plus">+2</span></div></div>
+      <div class="amt"><div class="dir owe">you owe</div><div class="val owe">$40.47</div></div>
+    </div>
+    <div class="card">
+      <div class="av">S<span class="badge">🧾</span></div>
+      <div class="mid"><div class="name">Sam</div>
+        <div class="chips"><span class="sq owed">One-time</span><span class="plus">+1</span></div></div>
+      <div class="amt"><div class="dir owed">owes you</div><div class="val owed">$18.20</div></div>
+    </div>
+  </div>
+</div>
+
+<h2>Person page: section spacing, total chip, bar color</h2>
+<p class="lead">More space above "You owe Purity" so it doesn't run into the card above. Each section total sits in a chip tinted to its direction. A part-paid bar follows its section: green where Purity owes you, blue where you owe Purity.</p>
+<div class="row">
+  <div class="phone">
+    <div class="tag">Before</div>
+    <div class="top">←&nbsp; Purity</div>
+    <div class="scope">All groups</div>
+    <div class="gap-old"></div>
+    <div class="head"><span class="l">Purity owes you</span><span class="val owed" style="font-weight:700">$91.07</span></div>
+    <div class="list">
+      <div class="ex"><div class="day"><b>15</b><small>Dec</small></div><div class="t"><b>Flights to Cancun</b><small>Spring Break in Cancun</small><small>$624.74 of $676.61 paid</small><div class="bar owed"><i style="width:92%"></i></div></div><div class="v owed">$51.87</div></div>
+    </div>
+    <div class="gap-old"></div>
+    <div class="head"><span class="l">You owe Purity</span><span class="val owe" style="font-weight:700">$131.54</span></div>
+    <div class="list">
+      <div class="ex"><div class="day"><b>18</b><small>Dec</small></div><div class="t"><b>Phone plus Jacinta blankie</b><small>My baby</small><small>$8.00 of $58.00 paid</small><div class="bar owed"><i style="width:14%"></i></div></div><div class="v owe">$50.00</div></div>
+      <div class="ex"><div class="day"><b>14</b><small>Dec</small></div><div class="t"><b>Dinner at Continental Mid-town</b><small>My baby</small></div><div class="v owe">$51.30</div></div>
+    </div>
+  </div>
+
+  <div class="phone">
+    <div class="tag">After</div>
+    <div class="top">←&nbsp; Purity</div>
+    <div class="scope">All groups</div>
+    <div class="gap-old"></div>
+    <div class="head"><span class="l">Purity owes you</span><span class="total owed">$91.07</span></div>
+    <div class="list">
+      <div class="ex"><div class="day"><b>15</b><small>Dec</small></div><div class="t"><b>Flights to Cancun</b><small>Spring Break in Cancun</small><small>$624.74 of $676.61 paid</small><div class="bar owed"><i style="width:92%"></i></div></div><div class="v owed">$51.87</div></div>
+    </div>
+    <div class="gap-new"></div>
+    <div class="head"><span class="l">You owe Purity</span><span class="total owe">$131.54</span></div>
+    <div class="list">
+      <div class="ex"><div class="day"><b>18</b><small>Dec</small></div><div class="t"><b>Phone plus Jacinta blankie</b><small>My baby</small><small>$8.00 of $58.00 paid</small><div class="bar owe"><i style="width:14%"></i></div></div><div class="v owe">$50.00</div></div>
+      <div class="ex"><div class="day"><b>14</b><small>Dec</small></div><div class="t"><b>Dinner at Continental Mid-town</b><small>My baby</small></div><div class="v owe">$51.30</div></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
