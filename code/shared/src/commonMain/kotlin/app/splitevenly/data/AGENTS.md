@@ -70,7 +70,10 @@ edits is safe: `keepNewer` keeps the newer local copy. Sign-out reports *why* a 
 (`SaveBlocker`) so the dialog never offers "Try again" for a refusal that retrying cannot change.
 
 **Transport boundaries.** Page every pull in stable ID order, including the first membership query.
-The URL chunk size cannot tell you how many rows matched. Send a dirty bill through `save_bill` with
+The URL chunk size cannot tell you how many rows matched. A query ends at the exact total PostgREST
+reports (`count=exact`, `SyncEngine.pagedSelect`), never at a short page: `max_rows` can cap a page below
+what was asked. `pull` downloads everything through `fetchLedger` in parallel (`PULL_PARALLELISM`) and
+only then writes Room, so a failed query lands nothing. Keep every Room write after the download. Send a dirty bill through `save_bill` with
 its children, including in the normal background push. On supersession restore the server menu and
 the local notice in one Room transaction. Send a new payment with all its allocations via `save_payment`.
 A rejected write stays dirty. Bootstrap the caller's ACTIVE membership separately, then send peers.
