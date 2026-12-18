@@ -148,7 +148,7 @@ fun GroupOverviewTab(
             // spending donut + category breakdown
             EvCard(padded = true) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    EvSectionLabel(if (personal) "Your spending by category" else "Group spending by category", color = c.ink)
+                    EvSectionLabel(if (personal) "Your spending by category" else "Group spending by category")
                     if (spend.isEmpty()) {
                         Text(
                             if (personal) "Nothing attributed to you yet." else "No spending yet.",
@@ -208,7 +208,7 @@ fun GroupOverviewTab(
 
             // history list of cards (your share / full amount)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                EvSectionLabel(if (personal) "Your spending" else "All expenses", color = c.ink)
+                EvSectionLabel(if (personal) "Your spending" else "All expenses")
                 if (history.isEmpty()) {
                     Text(
                         if (personal) "You haven't spent anything on this trip yet." else "No expenses yet.",

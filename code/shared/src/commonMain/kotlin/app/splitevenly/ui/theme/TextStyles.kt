@@ -84,7 +84,7 @@ internal fun evTextStyles(
     screenTitle = TextStyle(fontFamily = sans, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, color = colors.ink),
     sheetTitle = TextStyle(fontFamily = sans, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, color = colors.ink),
     sectionTitle = TextStyle(fontFamily = sans, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp, color = colors.ink),
-    sectionLabel = TextStyle(fontFamily = sans, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = colors.ink3),
+    sectionLabel = TextStyle(fontFamily = sans, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = colors.ink),
     rowTitle = TextStyle(fontFamily = sans, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp, color = colors.ink),
     itemTitle = TextStyle(fontFamily = sans, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp, color = colors.ink),
     body = TextStyle(fontFamily = sans, fontSize = 16.sp, fontWeight = FontWeight.Normal, lineHeight = 22.sp, color = colors.ink),

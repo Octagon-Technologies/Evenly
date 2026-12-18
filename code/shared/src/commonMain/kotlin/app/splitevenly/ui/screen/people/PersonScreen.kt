@@ -182,7 +182,7 @@ fun PersonScreen(
                             item(key = "m-$month") {
                                 Text(
                                     month.uppercase(),
-                                    style = t.sectionLabel.copy(color = c.ink3),
+                                    style = t.sectionLabel,
                                     modifier = Modifier.padding(top = 10.dp, start = 4.dp),
                                 )
                             }

@@ -288,9 +288,8 @@ private fun TotalCard(
 
 @Composable
 private fun SectionLabel(text: String) {
-    val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
-    Text(text.uppercase(), style = t.sectionLabel.copy(color = c.ink), modifier = Modifier.padding(top = 6.dp, start = 4.dp))
+    Text(text.uppercase(), style = t.sectionLabel, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
 }
 
 /** The way into every payment you made or received in this scope. */
@@ -480,6 +479,6 @@ internal fun SectionToggle(
     ) {
         EvIcon(EvIcons.ChevR, size = 16.dp, tint = c.ink3, modifier = Modifier.rotate(if (open) 90f else 0f))
         Spacer(Modifier.width(6.dp))
-        Text(label.uppercase(), style = t.sectionLabel.copy(color = c.ink3))
+        Text(label.uppercase(), style = t.sectionLabel)
     }
 }
