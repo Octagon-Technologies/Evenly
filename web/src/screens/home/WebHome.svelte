@@ -12,9 +12,13 @@
   import Feather from '../../components/Feather.svelte';
   import FeatherLoader from '../../components/FeatherLoader.svelte';
   import AppBlock from '../../components/AppBlock.svelte';
-  import { homeApi, type HomeAmount, type HomeEntry } from '../../lib/api.ts';
-  import { forgetLink, joinedLinks, rememberLink, seenLink, type JoinedLink } from '../../lib/session.ts';
+  import { api, homeApi, type HomeAmount, type HomeEntry } from '../../lib/api.ts';
+  import { forgetLink, joinedLinks, rememberLink, saveInviteSession, seenLink, type JoinedLink } from '../../lib/session.ts';
   import { money } from '../../lib/format.ts';
+  import { openInPlace } from '../../lib/navigate.ts';
+  import { prefetchView } from '../../lib/prefetch.ts';
+  import { ClaimStore } from '../../lib/store.svelte.ts';
+  import ClaimLayer from '../ClaimLayer.svelte';
 
   interface Props {
     /** The invite token of the group this page sits under: its row reopens it without a reload. */
@@ -33,7 +37,8 @@
   let tab = $state<'All' | 'Groups' | 'One-time'>('All');
 
   async function load() {
-    phase = 'loading';
+    // Rows already on screen stay there while they are read again.
+    if (phase !== 'ready') phase = 'loading';
     const links = joinedLinks();
     try {
       const { entries } = await homeApi.read(links.map((l) => ({ token: l.token, sessionToken: l.sessionToken })));
@@ -69,8 +74,12 @@
         .sort((a, b) => b.version - a.version);
       dead = gone;
       phase = 'ready';
+      // The groups most likely to be opened next, so opening one is not a wait.
+      for (const r of live.filter((l) => l.kind === 'group' && l.link.token !== currentToken).slice(0, 3)) {
+        prefetchView(r.link.token, r.link.sessionToken);
+      }
     } catch {
-      phase = 'failed';
+      if (phase !== 'ready') phase = 'failed';
     }
   }
 
@@ -81,13 +90,37 @@
     !hasBoth || tab === 'All' ? live : live.filter((r) => (tab === 'One-time' ? r.quick : !r.quick)),
   );
 
-  function open(row: Live) {
+  /** A one-time bill, open over this page. */
+  let bill = $state.raw<ClaimStore | null>(null);
+  let toast = $state<string | null>(null);
+
+  function flash(message: string) {
+    toast = message;
+    setTimeout(() => (toast = null), 3500);
+  }
+
+  async function open(row: Live) {
     if (row.kind === 'group' && row.link.token === currentToken) {
       onopencurrent();
       return;
     }
-    const path = row.kind === 'group' ? `/j/${row.link.token}` : `/${row.quick ? 's' : 'b'}/${row.link.token}`;
-    window.location.href = path;
+    if (row.kind === 'group') {
+      openInPlace(`/j/${row.link.token}`);
+      return;
+    }
+    if (row.quick) {
+      bill = new ClaimStore();
+      void bill.openFromHome(row.link.token);
+      return;
+    }
+    // A bill link in a group this phone has not opened yet: every link into a group lands on the group.
+    const { header } = await api.resolve(row.link.token, row.link.sessionToken).catch(() => ({ header: null }));
+    if (header?.groupToken) {
+      saveInviteSession(header.groupToken, header.groupName, row.link.sessionToken);
+      openInPlace(`/j/${header.groupToken}`);
+    } else {
+      window.location.href = `/b/${row.link.token}`;
+    }
   }
 
   function remove(row: Dead) {
@@ -173,8 +206,31 @@
     <AppBlock benefit="See your groups on any phone, not just this one." />
   </div>
 </div>
+{#if toast}<div class="wh-toast" role="status">{toast}</div>{/if}
+{#if bill}
+  <ClaimLayer
+    store={bill}
+    onclose={() => {
+      bill = null;
+      void load();
+    }}
+    onproblem={flash}
+  />
+{/if}
 
 <style>
+  .wh-toast {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(40px + env(safe-area-inset-bottom));
+    z-index: 60;
+    padding: 11px 16px;
+    border-radius: 14px;
+    background: var(--ink);
+    color: #fff;
+    font-size: 15px;
+  }
   .wh-top {
     display: flex;
     align-items: center;

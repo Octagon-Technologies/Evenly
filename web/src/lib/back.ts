@@ -38,9 +38,25 @@ let here: unknown = typeof window === 'undefined' ? null : history.state;
  *  past every entry of this page, which all show the screen already on it. */
 let chain: 'leftovers' | 'all' | null = null;
 
+/** The page's address since an in-place navigation, null before one. Entries made earlier still carry the old one. */
+let pageUrl: string | null = null;
+
+/** Gives the page a new address without a reload. Entries it already owns are corrected as Back reaches them, so
+ *  reloading on any of them opens the page that is on screen. */
+export function replaceUrl(path: string): void {
+  pageUrl = path;
+  fixUrl();
+}
+
+function fixUrl() {
+  if (pageUrl === null || isLeftover(history.state) || location.pathname === pageUrl) return;
+  history.replaceState(history.state, '', pageUrl);
+}
+
 function onPop() {
   const started = here;
   here = history.state;
+  fixUrl();
   if (swallow > 0) {
     swallow--;
     return;

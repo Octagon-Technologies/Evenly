@@ -48,8 +48,7 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
   Flow steps are layers too (2026-12-13): on `/b/` "Who are you?" is the root, and summary → claim list →
   welcome back (if that led in) → "Who are you?" (`release()`) each step back one (`App.svelte`,
   `store.claimEntry`); on `/j/` a group joined this visit returns to "Who are you?" via `forget()` (`Join.svelte`).
-  A group page's links into a bill carry `?from=group`: a known guest lands on the claim list with no layer, so
-  Back returns to the group with the name kept (a `release()` there would sign the group page out too, one
+  The group page opens a bill as a layer over itself (`ClaimLayer`), so Back returns to the group with the name kept (a `release()` there would sign the group page out too, one
   session). On both pages the group-name filing wins over the link's own, as the name picked last (2026-12-18).
   A new step needs the same, and its effect is declared after the step it replaces so the entry is reused.
   Entries carry the page load that made them; after a reload Back steps past the old load's entries rather
@@ -58,12 +57,21 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
   leaves. It lists every link `session.ts` `joinedLinks()` holds a session on, read live in one `web-claim`
   `home` call (deploy the function with the bundle), and carries the one other `AppBlock`.
 
+- **Moving around inside the site never reloads it, and the feather loader is for the first open only** (owner,
+  2026-12-18). A reload plus `resolve`, `resolve`, `bill` one after another made "Pick items" take seconds.
+  A bill opens over the page it was tapped on: `store.openFromGroup` draws it from the group page's own data and
+  the rows `lib/prefetch.ts` read ahead, and settles `resolve` behind it. Another group, or a bill link's group,
+  goes through `openInPlace` (`lib/navigate.ts`). Never use `location.href` or `location.replace` between our own
+  pages. Links keep a real `href` (`/b/<token>?from=group`) for a new tab. `FeatherLoader` turns into a small
+  delayed spinner after its first showing, so any later wait can use it as is. Prefetched rows older than the
+  group's version are never shown: one tap rewrites a whole line, so stale rows could undo someone's pick.
+
 **The bill page (`/b/`) is still one bill, one job.** Spec §9 holds for the claim screens: one bill's
 lines, its claims and its payments, until the link is revoked or the bill is deleted. If you are adding a
 second *claim* screen that is not in `design/web-claim-mockup.html`, stop and re-read it.
 **A group bill's `/b/` link opens its group** (owner, 2026-12-18: every link into a group lands on the group,
 every quick-split link on the bill): after "Who are you?", or straight away for a known guest, `store`'s
-`#toGroupPage` does `location.replace('/j/<header.groupToken>')`, and the group page recognises them by the
+`#toGroupPage` does `openInPlace('/j/<header.groupToken>')`, and the group page recognises them by the
 group-name filing. Only `?from=group` (the group page's own "Pick items") and quick splits stay on the claim
 list. `groupToken` comes from `web-claim`'s header; an older function omits it and the page stays on the bill.
 

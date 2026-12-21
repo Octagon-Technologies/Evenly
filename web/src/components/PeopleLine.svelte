@@ -31,6 +31,8 @@
     shown = Infinity;
     short = false;
     await tick();
+    // Closed in between: Back can take the page away at any moment.
+    if (!box) return;
     const names = [...box.querySelectorAll<HTMLElement>('.pl-n')];
     const faces = box.querySelector<HTMLElement>('.pl-faces');
     const probe = box.querySelector<HTMLElement>('.pl-probe');

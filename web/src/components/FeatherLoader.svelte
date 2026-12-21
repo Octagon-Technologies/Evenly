@@ -1,20 +1,36 @@
+<script module lang="ts">
+  /** Set once the first loader is done: from then on the guest is inside the site. */
+  let opened = false;
+</script>
+
 <script lang="ts">
   /**
    * The whole-page loader for a link the guest just opened: the app icon with its feather drawing in
    * and filling. It replaces a bare spinner because this is the guest's first sight of Evenly.
+   *
+   * Only that first sight (owner, 2026-12-18): every later wait is moving around inside the site, so it shows
+   * nothing for a moment and then a small spinner.
    */
+  import { onDestroy } from 'svelte';
   import { FEATHER_PATH } from '../lib/feather.ts';
 
   const { label }: { label: string } = $props();
+
+  const quiet = opened;
+  onDestroy(() => (opened = true));
 </script>
 
 <div class="page">
+  {#if quiet}
+    <div class="fl fl--quiet" role="status" aria-label={label}><span class="spin"></span></div>
+  {:else}
   <div class="fl" role="status" aria-live="polite">
     <div class="fl-badge">
       <svg viewBox="0 0 100 100" aria-hidden="true"><path d={FEATHER_PATH} pathLength="100" /></svg>
     </div>
     <p class="sub">{label}</p>
   </div>
+  {/if}
 </div>
 
 <style>
@@ -26,6 +42,16 @@
     justify-content: center;
     gap: 18px;
     padding-bottom: 60px;
+  }
+  .fl--quiet {
+    animation: fl-late 0.2s 0.35s both;
+  }
+  .fl--quiet .spin {
+    width: 24px;
+    height: 24px;
+  }
+  @keyframes fl-late {
+    from { opacity: 0; }
   }
   .fl-badge {
     width: 88px;

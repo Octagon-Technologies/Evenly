@@ -24,6 +24,7 @@ import {
   type BillResponse,
   type Candidate,
   type EditKind,
+  type GroupView,
   type MyPayments,
   type PaymentWriteResult,
 } from './api.ts';
@@ -33,6 +34,8 @@ import { splitBill, toSplitInput, type BillResult, type ItemStatus } from './mon
 import { buildChanges, buildLines, claimProgress, withPendingServings, type ChangeView, type LineView } from './lines.ts';
 import { watchChanges } from './changePoll.ts';
 import { capture } from './analytics.ts';
+import { openInPlace } from './navigate.ts';
+import { peekBill, pendingBill, putBill } from './prefetch.ts';
 
 export type Phase =
   | 'loading'
@@ -88,7 +91,13 @@ export class ClaimStore {
   /** Opened from the group page's "Pick items" (`?from=group`): a known guest skips welcome back, once. */
   #fromGroup = typeof location !== 'undefined' && new URLSearchParams(location.search).get('from') === 'group';
   /** The same fact, kept: the group page's own "Pick items" must reach the items, never bounce back to the group. */
-  readonly #openedFromGroup = this.#fromGroup;
+  #openedFromGroup = this.#fromGroup;
+  /** Set when the page underneath owns the name (the group page): letting go of it is that page's to finish. */
+  #onRelease: (() => void) | null = null;
+  /** A read already on its way when the page opened; the first refresh uses it instead of asking again. */
+  #early: Promise<BillResponse> | null = null;
+  /** This one bill as the group page has it, so "Edit" opens drawn. */
+  details: GroupView | null = null;
 
   #stopWatching: (() => void) | null = null;
   #onLeave = (e: BeforeUnloadEvent) => {
@@ -179,6 +188,95 @@ export class ClaimStore {
     }
     this.billToken = billToken;
     await this.resolve();
+  }
+
+  /**
+   * Opens the bill over the group page for someone it already knows, with no loader: the claim list draws from what
+   * the group page holds (the header, and the rows if they were prefetched) while the server is asked for the rest.
+   */
+  openFromGroup(from: {
+    billToken: string;
+    sessionToken: string;
+    identity: { userId: string; name: string };
+    header: BillHeader;
+    /** The group's version, below which prefetched rows are too old to start from. */
+    version: number;
+    details: GroupView | null;
+    onrelease: () => void;
+  }): void {
+    this.billToken = from.billToken;
+    this.sessionToken = from.sessionToken;
+    this.identity = from.identity;
+    this.header = from.header;
+    this.details = from.details;
+    this.#onRelease = from.onrelease;
+    this.#fromGroup = false;
+    this.#openedFromGroup = true;
+    const bill = peekBill(from.billToken, from.version);
+    if (bill) this.#applyBill(bill);
+    else this.#early = pendingBill(from.billToken);
+    this.claimEntry = 'group';
+    this.phase = 'claiming';
+    this.#viewed = true;
+    capture('claim_page_viewed');
+    this.startPolling();
+    void this.#confirm();
+  }
+
+  /** What `resolve` settles before the page on a cold link, asked behind the page instead: that the session still
+   *  stands, and that this guest is listed on the bill (`resolve` adds them). */
+  async #confirm(): Promise<void> {
+    const session = this.sessionToken;
+    const read = this.refresh();
+    try {
+      const res = await api.resolve(this.billToken, session);
+      // The guest let go of the name, or left, while this was out.
+      if (this.sessionToken !== session || this.phase === 'loading') return;
+      this.header = res.header;
+      if (res.state === 'welcome_back') {
+        this.identity = res.identity;
+        saveSessionToken(this.billToken, res.header.groupName, session!);
+        await read;
+        if (this.bill && !this.bill.participants.some((p) => p.userId === res.identity.userId)) await this.refresh();
+        return;
+      }
+      this.stopPolling();
+      if (res.state === 'claimed_elsewhere') {
+        this.phase = 'claimed_elsewhere';
+        return;
+      }
+      this.sessionToken = null;
+      this.identity = null;
+      this.candidates = res.state === 'pick_name' ? res.candidates : [];
+      this.phase = res.state;
+    } catch (e) {
+      // Anything short of a dead link is the bill read's to report.
+      if (e instanceof ApiError && e.isTerminal) this.#handle(e);
+    }
+  }
+
+  /** Opens a one-time bill over "Your groups" with the session this phone holds on it. The bill is read alongside
+   *  `resolve` rather than after it. */
+  async openFromHome(billToken: string): Promise<void> {
+    this.#fromGroup = true;
+    this.#openedFromGroup = true;
+    this.#early = api.bill(billToken);
+    // Unhandled until the refresh that uses it.
+    this.#early.catch(() => {});
+    await this.start(billToken);
+  }
+
+  /** The layer closed. Picks still on their way finish behind the page underneath, which is told what to say if one
+   *  was refused: this screen, with its "Try again", is gone. */
+  async leave(): Promise<string | null> {
+    this.#stopWatching?.();
+    this.#stopWatching = null;
+    await this.whenSaved();
+    const failed = this.failedSave;
+    this.stopPolling();
+    if (!failed) return null;
+    const label = this.#serverBill?.items.find((i) => i.id === failed.itemId)?.label ?? 'A line';
+    return `"${label}" didn't save. Open the bill to try again.`;
   }
 
   /**
@@ -283,7 +381,7 @@ export class ClaimStore {
     this.stopPolling();
     this.phase = 'loading';
     capture('bill_link_opened_group');
-    location.replace(`/j/${encodeURIComponent(groupToken)}`);
+    openInPlace(`/j/${encodeURIComponent(groupToken)}`);
     return true;
   }
 
@@ -309,7 +407,9 @@ export class ClaimStore {
       // put the older ones back (one retry, then the next check picks it up).
       for (let attempt = 0; attempt < 2; attempt++) {
         const seq = this.#writeSeq;
-        const bill = await api.bill(this.billToken);
+        const early = this.#early;
+        this.#early = null;
+        const bill = await (early?.catch(() => api.bill(this.billToken)) ?? api.bill(this.billToken));
         if (seq !== this.#writeSeq) continue;
         this.#applyBill(bill);
         // A refused save's message stays until the guest acts on it; this read is what put the line back.
@@ -323,6 +423,7 @@ export class ClaimStore {
 
   #applyBill(bill: BillResponse): void {
     this.#serverBill = bill;
+    putBill(this.billToken, bill);
     const me = this.identity?.userId;
     this.doneAt = me ? (bill.participants.find((p) => p.userId === me)?.doneAt ?? null) : null;
   }
@@ -413,6 +514,10 @@ export class ClaimStore {
     this.checkingPayments = false;
     this.myPayments = null;
     this.stopPolling();
+    if (this.#onRelease) {
+      this.#onRelease();
+      return;
+    }
     this.phase = 'loading';
     await this.resolve();
   }
