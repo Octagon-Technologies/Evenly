@@ -41,9 +41,10 @@ import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.EvCurrencyPickerModal
 import app.splitevenly.ui.components.EmojiDeck
+import app.splitevenly.ui.components.EmojiDraft
 import app.splitevenly.ui.components.EvEmojiDefaultDeck
 import app.splitevenly.ui.components.EvEmojiPicker
-import app.splitevenly.ui.components.EvField
+import app.splitevenly.ui.components.EvGroupNameAndEmoji
 import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvModalScaffold
 import app.splitevenly.ui.components.EvSectionLabel
@@ -86,7 +87,7 @@ fun GroupSettingsScreen(
     inviteLink: String = "https://split-evenly.app/j/8Kk2-Tulum",
     storageUsedBytes: Long = 212L * 1024 * 1024,
     onBack: () -> Unit = {},
-    onRename: (name: String, emoji: String) -> Unit = { _, _ -> },
+    onRename: (name: String, emoji: String, emojiDraft: EmojiDraft) -> Unit = { _, _, _ -> },
     onCopyInvite: () -> Unit = {},
     onShareInvite: () -> Unit = {},
     onRemoveMember: (MemberRowUi) -> Unit = {},
@@ -291,18 +292,22 @@ fun GroupSettingsScreen(
 
     if (showRename) {
         var draft by remember { mutableStateOf(groupName) }
-        var draftEmoji by remember { mutableStateOf(groupEmoji) }
+        var emojiDraft by remember { mutableStateOf(EmojiDraft()) }
+        val draftEmoji = emojiDraft.selection(groupEmoji)
+        var showEmojiPicker by remember { mutableStateOf(false) }
         EvModalScaffold(onDismiss = { showRename = false }) {
-            Text("Emoji & name", style = t.sheetTitle, modifier = Modifier.padding(bottom = 12.dp))
-            EvField("Emoji") { EvEmojiPicker(selected = draftEmoji, onSelect = { draftEmoji = it }, recents = recentEmojis) }
-            Spacer(Modifier.height(16.dp))
-            EvField("Name") { EvTextField(draft, { draft = it }, placeholder = "Group name") }
+            EvGroupNameAndEmoji(
+                name = draft,
+                onNameChange = { draft = it },
+                emoji = draftEmoji,
+                onEmojiClick = { showEmojiPicker = true },
+            )
             Box(Modifier.fillMaxWidth().padding(top = 16.dp)) {
                 EvButton(
                     "Save",
                     {
                         if (draft.isNotBlank()) {
-                            onRename(draft.trim(), draftEmoji)
+                            onRename(draft.trim(), draftEmoji, emojiDraft)
                             showRename = false
                         }
                     },
@@ -312,6 +317,15 @@ fun GroupSettingsScreen(
             Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                 EvButton("Cancel", { showRename = false }, variant = ButtonVariant.Dismiss)
             }
+        }
+        if (showEmojiPicker) {
+            EvEmojiPicker(
+                name = draft,
+                selected = draftEmoji,
+                recents = emojiDraft.deckFrom(recentEmojis),
+                onSelect = { emojiDraft = emojiDraft.select(it) },
+                onDismiss = { showEmojiPicker = false },
+            )
         }
     }
 

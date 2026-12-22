@@ -576,7 +576,7 @@ fun NewGroupRoute(
         currencies = currencies,
         initialCurrency = profile?.baseCurrency ?: "USD",
         recentEmojis = recentEmojis,
-        onCreate = { name, emoji, baseCurrency ->
+        onCreate = { name, emoji, baseCurrency, emojiDraft ->
             val uid = auth.currentUserId.value
             if (uid == null) {
                 creationFailed = true
@@ -591,7 +591,7 @@ fun NewGroupRoute(
                         val id = result.value.id.value
                         // Preferences must never turn a committed group into a failed Create.
                         try {
-                            storage.recordRecentEmoji(emoji)
+                            storage.recordRecentEmojis(emojiDraft)
                             storage.queueShareTip(id)
                         } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
                             throw cancelled

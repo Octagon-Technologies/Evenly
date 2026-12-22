@@ -81,7 +81,7 @@ fun GroupSettingsRoute(
 
     val rows = members.toMemberRows(userId)
     val storage = koinInject<SecureStorage>()
-    val recentEmojis by rememberRecentEmojis(storage)
+    var recentEmojis by rememberRecentEmojis(storage)
 
     GroupSettingsScreen(
         groupName = group?.name ?: "",
@@ -129,12 +129,11 @@ fun GroupSettingsRoute(
             }
         },
         onBack = onBack,
-        onRename = { name, emoji ->
-            // Only a changed emoji counts as a use; re-saving a name shouldn't evict a recent.
-            val emojiChanged = emoji != group?.emoji
+        onRename = { name, emoji, emojiDraft ->
             scope.launch {
-                groups.renameGroup(gid, name, emoji)
-                if (emojiChanged) storage.recordRecentEmoji(emoji)
+                if (groups.renameGroup(gid, name, emoji) is AppResult.Ok && emojiDraft.picks.isNotEmpty()) {
+                    recentEmojis = storage.recordRecentEmojis(emojiDraft)
+                }
             }
         },
         onCopyInvite = {
