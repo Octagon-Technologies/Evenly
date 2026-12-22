@@ -11,9 +11,10 @@
  * land, never a "you're in" that is not true.
  */
 
-import { ApiError, groupApi, inviteApi, type Candidate, type GroupView, type InviteHeader } from './api.ts';
+import { ApiError, inviteApi, type Candidate, type GroupView, type InviteHeader } from './api.ts';
 import { clearInviteSession, saveInviteSession, seenLink, tokenForGroup, tokenForInvite } from './session.ts';
 import { capture } from './analytics.ts';
+import { takeView } from './prefetch.ts';
 
 export type JoinPhase =
   | 'loading'
@@ -147,7 +148,7 @@ export class JoinStore {
       if (!session) continue;
       let view: GroupView;
       try {
-        view = await groupApi.view(this.token, session);
+        view = await takeView(this.token, session);
       } catch (e) {
         if (e instanceof ApiError && e.code === 'SESSION_REQUIRED') continue;
         if (e instanceof ApiError && e.isTerminal) {

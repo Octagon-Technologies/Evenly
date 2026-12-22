@@ -37,9 +37,11 @@
     topAction?: Snippet;
     /** Opened from this bill's own claim page: "Change your items" goes back there instead of linking. */
     onitems?: () => void;
+    /** Opens this bill's claim page over the group page. The link stays a real one for a new tab. */
+    onpick?: (event: MouseEvent, billToken: string) => void;
   }
 
-  const { store, expense, onclose, onsaved, standalone = false, footer, afterHero, topAction, onitems }: Props = $props();
+  const { store, expense, onclose, onsaved, standalone = false, footer, afterHero, topAction, onitems, onpick }: Props = $props();
 
   let editing = $state(false);
   let paying = $state(false);
@@ -239,7 +241,7 @@
           <Icon name="receipt" size={18} />{expense.iClaimed ? 'Change your items' : 'Pick your items'}
         </button>
       {:else if token}
-        <a class="btn btn--tonal" style="margin-top:12px;text-decoration:none" href={`/b/${token}?from=group`}>
+        <a class="btn btn--tonal" style="margin-top:12px;text-decoration:none" href={`/b/${token}?from=group`} onclick={(e) => onpick?.(e, token)}>
           <Icon name="receipt" size={18} />{expense.iClaimed ? 'Change your items' : 'Pick your items'}
         </a>
       {:else}

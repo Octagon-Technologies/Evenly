@@ -13,9 +13,10 @@
     title: string;
     billToken: string;
     onclose: () => void;
+    onpick: (event: MouseEvent, billToken: string) => void;
   }
 
-  const { title, billToken, onclose }: Props = $props();
+  const { title, billToken, onclose, onpick }: Props = $props();
 
   let copied = $state<string | null>(null);
   const link = $derived(`${window.location.origin}/b/${billToken}`);
@@ -49,7 +50,7 @@
       <span class="ico"><Icon name="phone" size={22} /></span>
       <h3>Assign on this phone</h3>
       <p>Pick yours, or choose for anyone. Others can pick later.</p>
-      <a class="btn" href={`/b/${billToken}?from=group`}>Assign on this phone</a>
+      <a class="btn" href={`/b/${billToken}?from=group`} onclick={(e) => onpick(e, billToken)}>Assign on this phone</a>
     </div>
     <div class="evcard opt">
       <span class="ico"><Icon name="share" size={22} /></span>

@@ -14,7 +14,7 @@
 
   const { claim, onclose }: { claim: ClaimStore; onclose: () => void } = $props();
 
-  const store = new GroupStore(claim.billToken, claim.sessionToken ?? '');
+  const store = new GroupStore(claim.billToken, claim.sessionToken ?? '', untrack(() => claim.details));
   let toast = $state<string | null>(null);
 
   onMount(() => {

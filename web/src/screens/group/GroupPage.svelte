@@ -28,6 +28,9 @@
   import FinishSplitting from './FinishSplitting.svelte';
   import { openBackLayer } from '../../lib/back.ts';
   import { watchChanges } from '../../lib/changePoll.ts';
+  import ClaimLayer from '../ClaimLayer.svelte';
+  import { ClaimStore } from '../../lib/store.svelte.ts';
+  import { prefetchBill } from '../../lib/prefetch.ts';
 
   interface Props {
     store: GroupStore;
@@ -48,6 +51,8 @@
   let finishing = $state<{ title: string; billToken: string } | null>(null);
   let openId = $state<string | null>(null);
   let toast = $state<string | null>(null);
+  /** The bill whose items are being picked, over this page. */
+  let picking = $state.raw<ClaimStore | null>(null);
 
   // Switching tabs is not a Back step, but Back from Balances lands on Expenses before leaving the site,
   // as Android's back does on the app's bottom bar.
@@ -62,7 +67,8 @@
       token: () => store.token,
       known: () => store.view?.version,
       reload: () => store.load(),
-      paused: () => store.busy || store.phase === 'gone',
+      // A bill open over the page runs its own check; closing it re-reads the group.
+      paused: () => store.busy || store.phase === 'gone' || picking !== null,
     });
   });
 
@@ -86,6 +92,52 @@
     return out;
   });
   const opened = $derived(view?.expenses.find((e) => e.id === openId) ?? null);
+
+  // The bills most likely to be tapped next are read ahead, and again whenever the group changes, so "Pick items"
+  // opens with its items on screen. Capped: a long "Needs your pick" list is not worth a call per row.
+  $effect(() => {
+    if (!view || view.readOnly || picking) return;
+    const next = [opened, ...store.waiting.slice(0, 3)].map((e) => (e ? store.billToken(e) : null));
+    for (const token of new Set([finishing?.billToken ?? null, ...next])) {
+      if (token) prefetchBill(token, view.version ?? 0);
+    }
+  });
+
+  function pick(event: MouseEvent, billToken: string) {
+    if (!view || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const expense = view.expenses.find((e) => store.billToken(e) === billToken) ?? null;
+    const claim = new ClaimStore();
+    claim.openFromGroup({
+      billToken,
+      sessionToken: store.sessionToken,
+      identity: { ...view.me },
+      header: {
+        kind: 'group',
+        groupName: view.header.groupName,
+        title: expense?.title ?? finishing?.title ?? 'Bill',
+        currency: expense?.currency ?? view.header.baseCurrency,
+        totalSubunits: expense?.amountSubunits ?? 0,
+        itemCount: expense?.lineCount ?? 0,
+        claimedCount: 0,
+        participantCount: expense?.participantIds.length ?? 0,
+      },
+      version: view.version ?? 0,
+      details: expense ? { ...view, expenses: [expense], extras: [] } : null,
+      onrelease: () => {
+        picking = null;
+        onNotMe();
+      },
+    });
+    picking = claim;
+    // Its question is answered; Back from the items goes to the group, not to asking it again.
+    finishing = null;
+  }
+
+  function closePick() {
+    picking = null;
+    void store.load();
+  }
 
   /** What is open between the guest and [peer], both directions, for the card's breakdown. Extra money has no date. */
   function linesFor(peer: string, currency: string) {
@@ -255,7 +307,7 @@
             </button>
             {#if picksOpen}
               {#each store.waiting as e (e.id)}
-                <a class="picks-r" href={`/b/${store.billToken(e)}?from=group`}>
+                <a class="picks-r" href={`/b/${store.billToken(e)}?from=group`} onclick={(ev) => pick(ev, store.billToken(e)!)}>
                   <span class="grow">
                     <span class="picks-t">{e.title}</span>
                     <span class="picks-s">{store.name(e.payerUserId)} paid · {money(e.amountSubunits, e.currency)}</span>
@@ -440,7 +492,7 @@
     />
   {/if}
   {#if opened}
-    <ExpenseSheet {store} expense={opened} onclose={() => (openId = null)} onsaved={flash} />
+    <ExpenseSheet {store} expense={opened} onclose={() => (openId = null)} onsaved={flash} onpick={pick} />
   {/if}
   {#if addingMember}
     <MembersSheet {store} onclose={() => (addingMember = false)} />
@@ -457,7 +509,10 @@
     />
   {/if}
   {#if finishing}
-    <FinishSplitting title={finishing.title} billToken={finishing.billToken} onclose={() => (finishing = null)} />
+    <FinishSplitting title={finishing.title} billToken={finishing.billToken} onclose={() => (finishing = null)} onpick={pick} />
+  {/if}
+  {#if picking}
+    <ClaimLayer store={picking} onclose={closePick} onproblem={flash} />
   {/if}
 {/if}
 {#if store.phase === 'ready' && !view}

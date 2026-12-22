@@ -40,7 +40,7 @@
 
   /** The app's "Share the link": the phone's share sheet, or a copy where there is none (a computer). */
   async function shareLink() {
-    const url = `${window.location.origin}${window.location.pathname}`;
+    const url = `${window.location.origin}/${claim.isQuickSplit ? 's' : 'b'}/${claim.billToken}`;
     const title = expense?.title ?? 'Our bill';
     if (navigator.share) {
       try {
