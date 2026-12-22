@@ -18,7 +18,7 @@ async function fixture(t: TestContext, transport: Transport, fixed = false) {
   const { ClaimStore } = await vite.ssrLoadModule('/src/lib/store.svelte.ts') as typeof import('../src/lib/store.svelte.ts');
   api.setTransport(async (action, body) => action === 'bill' ? {
     expense: { id: 'bill', currency: 'USD', title: 'Dinner', splitVersion: 1 },
-    payer: { userId: 'alice' }, participants: [], items: fixed ? [] : [{ id: 'line', label: 'Soup' }], fixedShares: fixed ? [{ userId: 'diego', owedSubunits: 2400 }] : [],
+    payer: { userId: 'alice' }, participants: [], items: fixed ? [] : [{ id: 'line', label: 'Soup', quantity: 1, line_total_subunits: 2400 }, { id: 'other', label: 'Salad', quantity: 1, line_total_subunits: 1000 }], fixedShares: fixed ? [{ userId: 'diego', owedSubunits: 2400 }] : [],
     shares: [], claims: [], pendingEdits: [], namesByUser: {},
   } : transport(action, body));
   return async () => {
@@ -128,4 +128,24 @@ test('only the current matching credit can prove a bill paid, including after a 
   answer = { owedSubunits: 2400, remainingSubunits: 1900, payments: [{ hereSubunits: 500 }] };
   await store.loadPayments();
   assert.equal(store.verifiedRemaining, 1900);
+});
+
+test('stale take-off sends the full displayed snapshot and redraws without offering undo', async (t) => {
+  const attempts: Record<string, unknown>[] = [];
+  const reopen = await fixture(t, async (action, body) => {
+    assert.equal(action, 'servings');
+    attempts.push(body);
+    return { ok: false, reason: 'STALE' };
+  });
+  const store = await reopen();
+  const shown = {
+    ...store.lines[0], status: 'OVERCLAIMED' as const, quantity: 1, assigned: 2,
+    slots: [['a', 'b'], ['c']], left: -1,
+  };
+  await store.takeOffServing(shown, 0);
+  assert.deepEqual(attempts[0].expected, { quantity: 1, slots: [['a', 'b'], ['c']] });
+  assert.deepEqual(attempts[0].servings, [['c']]);
+  assert.equal(store.repairUndo, null);
+  assert.deepEqual(store.lines[0].slots, [[]]);
+  assert.match(store.error ?? '', /servings changed/);
 });

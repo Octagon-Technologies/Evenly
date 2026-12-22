@@ -1,7 +1,7 @@
 // The instant-tap overlay must produce the same rows the server's `set_web_item_servings` writes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withPendingServings } from '../src/lib/lines.ts';
+import { withPendingServings, buildLines, overMessage, takeOff, claimProgress, servingSlots } from '../src/lib/lines.ts';
 import type { BillResponse } from '../src/lib/api.ts';
 
 const bill = {
@@ -42,4 +42,22 @@ test('an emptied line has no rows, and a tap on a removed line is ignored', () =
   const out = withPendingServings(bill, { fries: [], gone: [['a']] });
   assert.equal(out.shares.length, 0);
   assert.deepEqual(out.claims.map((c) => c.id), ['c2']);
+});
+
+test('quantity drop keeps every serving and take-off removes the entire shared serving', () => {
+  const over = withPendingServings(bill, { fries: [['a', 'b'], ['c'], ['d']] });
+  const line = buildLines({ bill: over, myUserId: 'a', perItemByUser: {}, itemStatus: { fries: 'OVERCLAIMED' } })[0];
+  assert.deepEqual(line.slots, [['a', 'b'], ['c'], ['d']]);
+  assert.equal(line.left, -1);
+  assert.equal(overMessage(line), 'The bill only has 2 servings. Yet 3 servings have been assigned.');
+  const next = takeOff(line.slots, 0);
+  assert.deepEqual(next, [['c'], ['d']]);
+  const repaired = withPendingServings(over, { fries: next });
+  assert.deepEqual(repaired.shares.filter(s => s.item_id === 'fries').map(s => s.portion_id), ['fries__slot0', 'fries__slot1']);
+  assert.equal(claimProgress([line]).claimedSubunits, 0);
+});
+
+test('legacy solo quantities expand and unused new servings remain empty', () => {
+  assert.deepEqual(servingSlots(4, [{ user_id: 'a', quantity: 2 }], [], 2, 0), [['a'], ['a'], [], []]);
+  assert.deepEqual(servingSlots(4, [{ user_id: 'a', quantity: 2 }], [{ user_id: 'b', portion_id: null, quantity: 1 }], 2, 0), [['a'], ['a'], ['b'], ['b']]);
 });

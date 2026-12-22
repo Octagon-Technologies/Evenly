@@ -90,6 +90,9 @@ test('splitBill vectors', async (t) => {
 test('splitBill invariants hold for every vector', () => {
   for (const c of vectors.splitBill) {
     const r = splitBill(c);
+    for (const line of r.items.filter(i => i.status === 'OVERCLAIMED')) {
+      assert.equal(r.perItemByUser[line.itemId], undefined, `${c.name}: over-assigned line must be held`);
+    }
     for (const [userId, owed] of Object.entries(r.owedByUser)) {
       const b = r.breakdownByUser[userId];
       assert.ok(b, `${c.name}: ${userId} has a tab but no breakdown`);
@@ -215,4 +218,16 @@ test('toSplitInput maps the /web-claim/bill payload', () => {
   assert.deepStrictEqual(r.perItemByUser['i2'], { u4: 300 });
   assert.equal(r.items[0].status, 'UNCLAIMED');
   assert.equal(r.items[1].status, 'RESOLVED');
+});
+
+
+test('legacy leftover does not hide two solo units after a quantity drop to one', () => {
+  const r = splitBill({
+    items: [{ itemId: 'juice', lineTotalSubunits: 500, quantity: 1 }],
+    individualClaims: [{ itemId: 'juice', userId: 'a', units: 2 }],
+    sharedMembers: [{ itemId: 'juice', userId: 'b' }],
+    extras: {},
+  });
+  assert.equal(r.items[0].status, 'OVERCLAIMED');
+  assert.deepEqual(r.owedByUser, {});
 });

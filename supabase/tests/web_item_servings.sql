@@ -70,8 +70,8 @@ end $$;
 
 -- V5 · Neither anon nor authenticated may call it directly.
 do $$ begin
-  if has_function_privilege('authenticated', 'public.set_web_item_servings(text,text,jsonb,text,bigint)', 'execute')
-     or has_function_privilege('anon', 'public.set_web_item_servings(text,text,jsonb,text,bigint)', 'execute') then
+  if has_function_privilege('authenticated', 'public.set_web_item_servings(text,text,jsonb,text,bigint,jsonb,integer,boolean)', 'execute')
+     or has_function_privilege('anon', 'public.set_web_item_servings(text,text,jsonb,text,bigint,jsonb,integer,boolean)', 'execute') then
     insert into fails values ('V5: callable outside the service role');
   end if;
 end $$;

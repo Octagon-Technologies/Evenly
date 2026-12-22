@@ -976,38 +976,9 @@
         }
       ],
       "expect": {
-        "owedByUser": {
-          "a": 900,
-          "b": 900,
-          "c": 900
-        },
-        "breakdownByUser": {
-          "a": {
-            "itemsSubunits": 900,
-            "taxSubunits": 0,
-            "tipSubunits": 0,
-            "discountSubunits": 0
-          },
-          "b": {
-            "itemsSubunits": 900,
-            "taxSubunits": 0,
-            "tipSubunits": 0,
-            "discountSubunits": 0
-          },
-          "c": {
-            "itemsSubunits": 900,
-            "taxSubunits": 0,
-            "tipSubunits": 0,
-            "discountSubunits": 0
-          }
-        },
-        "perItemByUser": {
-          "beer": {
-            "a": 900,
-            "b": 900,
-            "c": 900
-          }
-        },
+        "owedByUser": {},
+        "breakdownByUser": {},
+        "perItemByUser": {},
         "items": [
           {
             "itemId": "beer",
@@ -1020,8 +991,8 @@
       }
     },
     {
-      "name": "overClaim_withSharedPortion_costsEveryUnit",
-      "source": "BillSplit.kt over-assignment branch — a portion pushes the line past its quantity",
+      "name": "overClaim_withSharedPortion_held",
+      "source": "Session 06: an over-assigned shared portion holds the entire line",
       "items": [
         {
           "itemId": "sides",
@@ -1048,38 +1019,9 @@
         }
       ],
       "expect": {
-        "owedByUser": {
-          "c": 500,
-          "a": 500,
-          "b": 500
-        },
-        "breakdownByUser": {
-          "c": {
-            "itemsSubunits": 500,
-            "taxSubunits": 0,
-            "tipSubunits": 0,
-            "discountSubunits": 0
-          },
-          "a": {
-            "itemsSubunits": 500,
-            "taxSubunits": 0,
-            "tipSubunits": 0,
-            "discountSubunits": 0
-          },
-          "b": {
-            "itemsSubunits": 500,
-            "taxSubunits": 0,
-            "tipSubunits": 0,
-            "discountSubunits": 0
-          }
-        },
-        "perItemByUser": {
-          "sides": {
-            "c": 500,
-            "a": 500,
-            "b": 500
-          }
-        },
+        "owedByUser": {},
+        "breakdownByUser": {},
+        "perItemByUser": {},
         "items": [
           {
             "itemId": "sides",
@@ -2808,6 +2750,114 @@
             "quantity": 3,
             "individualUnits": 0,
             "hasSharers": true,
+            "status": "RESOLVED"
+          }
+        ]
+      }
+    },
+    {
+      "name": "quantityDrop_holdsOnlyOverassignedLine",
+      "source": "Session 06 option C: quantity drops from 3 to 2; rest and extras remain payable",
+      "items": [
+        {
+          "itemId": "juice",
+          "lineTotalSubunits": 1200,
+          "quantity": 2
+        },
+        {
+          "itemId": "food",
+          "lineTotalSubunits": 1800,
+          "quantity": 2
+        }
+      ],
+      "sharedPortions": [
+        {
+          "itemId": "juice",
+          "portionId": "juice__slot0",
+          "quantity": 1,
+          "members": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "itemId": "juice",
+          "portionId": "juice__slot1",
+          "quantity": 1,
+          "members": [
+            "c"
+          ]
+        },
+        {
+          "itemId": "juice",
+          "portionId": "juice__slot2",
+          "quantity": 1,
+          "members": [
+            "d"
+          ]
+        }
+      ],
+      "individualClaims": [
+        {
+          "itemId": "food",
+          "userId": "a",
+          "units": 1
+        },
+        {
+          "itemId": "food",
+          "userId": "c",
+          "units": 1
+        }
+      ],
+      "participants": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "extras": {
+        "taxSubunits": 300,
+        "tipSubunits": 400,
+        "discountSubunits": 100
+      },
+      "expect": {
+        "owedByUser": {
+          "a": 1060,
+          "c": 1060
+        },
+        "breakdownByUser": {
+          "a": {
+            "itemsSubunits": 900,
+            "taxSubunits": 90,
+            "tipSubunits": 100,
+            "discountSubunits": 30
+          },
+          "c": {
+            "itemsSubunits": 900,
+            "taxSubunits": 90,
+            "tipSubunits": 100,
+            "discountSubunits": 30
+          }
+        },
+        "perItemByUser": {
+          "food": {
+            "a": 900,
+            "c": 900
+          }
+        },
+        "items": [
+          {
+            "itemId": "juice",
+            "quantity": 2,
+            "individualUnits": 0,
+            "hasSharers": true,
+            "status": "OVERCLAIMED"
+          },
+          {
+            "itemId": "food",
+            "quantity": 2,
+            "individualUnits": 2,
+            "hasSharers": false,
             "status": "RESOLVED"
           }
         ]

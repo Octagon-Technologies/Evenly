@@ -1,6 +1,7 @@
 package app.splitevenly.ui.screen.bill
 
 import app.splitevenly.domain.expense.ItemStatus
+import app.splitevenly.domain.expense.ServingSnapshot
 
 /** A person the bill is for. */
 data class ClaimParticipantUi(
@@ -33,7 +34,7 @@ data class ClaimItemUi(
     val number: Int = 0,
 ) {
     val assignedQty: Int get() = rows.sumOf { it.quantity }
-    val leftQty: Int get() = (quantity - assignedQty).coerceAtLeast(0)
+    val leftQty: Int get() = quantity - assignedQty
     val assignedMemberIds: Set<String> get() = rows.flatMapTo(HashSet()) { it.memberIds }
 
     /** Flattens [rows] into one member-set per physical unit ("serving"). Rows are ordered by the slot
@@ -44,7 +45,7 @@ data class ClaimItemUi(
      *  one-portion-per-serving shape, so real data converges on the slot-indexed form after one edit. */
     fun servingSlots(): List<Set<String>> {
         val ordered =
-            rows.sortedBy { row ->
+            rows.sortedWith(compareBy<AssignRowUi> { row ->
                 row.portionId?.let {
                     SlotSuffix
                         .matchEntire(it)
@@ -53,12 +54,17 @@ data class ClaimItemUi(
                         ?.toIntOrNull()
                 }
                     ?: Int.MAX_VALUE
-            }
-        val slots = ArrayList<Set<String>>(quantity)
-        for (row in ordered) repeat(row.quantity) { if (slots.size < quantity) slots.add(row.memberIds.toSet()) }
+            }.thenBy { it.portionId ?: "" }.thenBy { it.memberIds.firstOrNull() ?: "" })
+        val slots = ArrayList<Set<String>>(maxOf(quantity, assignedQty))
+        for (row in ordered) repeat(row.quantity.coerceAtLeast(0)) { slots.add(row.memberIds.toSet()) }
         while (slots.size < quantity) slots.add(emptySet())
         return slots
     }
+
+    fun servingSnapshot() = ServingSnapshot(id, quantity, servingSlots())
+
+    val overMessage: String
+        get() = "The bill only has $quantity ${if (quantity == 1) "serving" else "servings"}. Yet $assignedQty ${if (assignedQty == 1) "serving has" else "servings have"} been assigned."
 
     private companion object {
         val SlotSuffix = Regex(".*__slot(\\d+)$")

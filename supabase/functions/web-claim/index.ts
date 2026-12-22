@@ -726,13 +726,42 @@ async function actionShare(
   });
 }
 
+function isServingList(v: unknown): v is string[][] {
+  return Array.isArray(v) && v.every((s) => Array.isArray(s) && s.every((u) => typeof u === "string"));
+}
+
+/** `expected` is what a servings sheet showed: `{ quantity, slots }`. Absent from older pages. */
+type ExpectedServings = { quantity: number; slots: string[][] };
+
+function readExpected(v: unknown): ExpectedServings | null | Response {
+  if (v === undefined || v === null) return null;
+  const e = v as { quantity?: unknown; slots?: unknown };
+  if (!Number.isInteger(e.quantity) || !isServingList(e.slots)) {
+    return err("BAD_REQUEST", 400, "expected must be { quantity, slots }");
+  }
+  return { quantity: e.quantity as number, slots: e.slots };
+}
+
+/** The RPCs' STALE answer: nothing was written because the line moved since the sheet drew it. A 200 with
+ *  `ok: false`, like a lost payer race: a state to redraw, not a failure to retry. */
+function isStale(data: unknown): boolean {
+  return (data as { reason?: unknown } | null)?.reason === "STALE";
+}
+
 /** POST /web-claim/servings — set who had each serving of a line, the app's "Assign each serving" sheet
  *  (decided 2026-12-10). The guest may assign any serving to anyone on the bill, as the app's phone
  *  holder can. `servings[i]` is the member list of serving i; an empty list leaves it unassigned. The
- *  whole line is rebuilt in one transaction by `set_web_item_servings`, which also checks membership. */
+ *  whole line is rebuilt in one transaction by `set_web_item_servings`, which also checks membership.
+ *
+ *  Session 06 option C: `expected` is the `{ quantity, slots }` the sheet showed. If the line has moved
+ *  since, nothing is written and the answer is `{ ok: false, stale: true, reason: "STALE", bill }`.
+ *  While a line has more servings than its quantity, only a take-off is accepted, and a write without
+ *  `expected` (an older page, which draws only `quantity` servings) is answered STALE too. `undo: true`
+ *  puts one taken-off serving back, which may exceed the quantity. The new keys are forwarded only when
+ *  sent, so older pages call the RPC exactly as before. */
 async function actionServings(
   sb: SupabaseClient,
-  body: { token?: string; sessionToken?: string; itemId?: string; servings?: unknown },
+  body: { token?: string; sessionToken?: string; itemId?: string; servings?: unknown; expected?: unknown; undo?: unknown },
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
@@ -742,23 +771,39 @@ async function actionServings(
     if (session instanceof Response) return session;
     if (!body.itemId) return err("BAD_REQUEST", 400, "itemId required");
     const servings = body.servings;
-    if (!Array.isArray(servings) || !servings.every((s) => Array.isArray(s) && s.every((u) => typeof u === "string"))) {
+    if (!isServingList(servings)) {
       return err("BAD_REQUEST", 400, "servings must be a list of member lists");
     }
-    const { error } = await sb.rpc("set_web_item_servings", {
+    const expected = readExpected(body.expected);
+    if (expected instanceof Response) return expected;
+    if (body.undo !== undefined && typeof body.undo !== "boolean") return err("BAD_REQUEST", 400, "undo must be a boolean");
+    const args: Record<string, unknown> = {
       p_expense_id: ctx.link.expense_id,
       p_item_id: body.itemId,
       p_servings: servings,
       p_actor: session.user_id,
       p_now: Date.now(),
-    });
+    };
+    if (expected) {
+      args.p_expected_servings = expected.slots;
+      args.p_expected_quantity = expected.quantity;
+    }
+    if (body.undo === true) args.p_undo = true;
+    const { data, error } = await sb.rpc("set_web_item_servings", args);
     if (error) {
-      if (error.message?.includes("not a participant") || error.message?.includes("not on this bill") || error.message?.includes("more servings")) {
+      if (error.message?.includes("past the quantity") || error.message?.includes("only taking one off")) {
+        return err("OVER_QUANTITY", 409, error.message);
+      }
+      if (error.message?.includes("not a participant") || error.message?.includes("not on this bill") ||
+          error.message?.includes("more servings") || error.message?.includes("member lists") ||
+          error.message?.includes("undo needs")) {
         return err("BAD_REQUEST", 400, error.message);
       }
       return err("BACKEND", 500, error.message);
     }
     // The fresh bill rides back with the save, so the page never spends a second round trip re-reading it.
+    // A STALE answer carries it too: an older page reads `bill` and simply redraws.
+    if (isStale(data)) return json({ ok: false, stale: true, reason: "STALE", bill: await buildBill(sb, ctx) });
     return json({ ok: true, bill: await buildBill(sb, ctx) });
   });
 }
@@ -847,7 +892,7 @@ async function actionEdit(
   sb: SupabaseClient,
   body: {
     token?: string; sessionToken?: string; kind?: string; itemId?: string;
-    label?: string; quantity?: number; unitPriceSubunits?: number; requestId?: string;
+    label?: string; quantity?: number; unitPriceSubunits?: number; requestId?: string; expected?: unknown;
   },
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
@@ -874,7 +919,11 @@ async function actionEdit(
     // `previous_*` are captured inside the RPC, from the row as it stands at that instant, rather than
     // sent from here: they are what Undo restores, so a value that took a round trip through a browser
     // would let a stale client restore the wrong price.
-    const { data, error } = await sb.rpc("apply_web_bill_edit", {
+    // `expected` (the servings sheet's "Make it N servings again") routes through the checked twin, which
+    // writes nothing if the line moved since the sheet drew it. Older pages never send it.
+    const expected = readExpected(body.expected);
+    if (expected instanceof Response) return expected;
+    const args: Record<string, unknown> = {
       p_expense_id: ctx.link.expense_id,
       p_group_id: ctx.link.group_id,
       p_kind: kind,
@@ -884,11 +933,17 @@ async function actionEdit(
       p_unit_price_subunits: body.unitPriceSubunits ?? null,
       p_actor: session.user_id,
       p_now: Date.now(),
-    });
+    };
+    if (expected) {
+      args.p_expected_servings = expected.slots;
+      args.p_expected_quantity = expected.quantity;
+    }
+    const { data, error } = await sb.rpc(expected ? "apply_web_bill_edit_checked" : "apply_web_bill_edit", args);
     if (error) {
       if (error.message?.includes("item not on this bill")) return err("BAD_REQUEST", 400, error.message);
       return err("BACKEND", 500, error.message);
     }
+    if (isStale(data)) return json({ ok: false, stale: true, reason: "STALE" });
     return json({ ok: true, editId: data.edit_id, itemId: data.item_id });
   });
 }
@@ -904,7 +959,7 @@ async function actionEdit(
  *  of the URL. */
 async function actionUndoEdit(
   sb: SupabaseClient,
-  body: { token?: string; sessionToken?: string; editId?: string },
+  body: { token?: string; sessionToken?: string; editId?: string; expected?: unknown },
 ): Promise<Response> {
   const ctx = await resolveLink(sb, body.token);
   if (ctx instanceof Response) return ctx;
@@ -912,6 +967,8 @@ async function actionUndoEdit(
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
     if (!body.editId) return err("BAD_REQUEST", 400, "editId required");
+    const expected = readExpected(body.expected);
+    if (expected instanceof Response) return expected;
 
     // Scoped to THIS bill before the RPC sees it: a token authorises writes to one expense (spec §4.3),
     // and the RPC takes only an edit id, so nothing else stops a guest naming a change on another bill.
@@ -919,12 +976,23 @@ async function actionUndoEdit(
       .select("id").eq("id", body.editId).eq("expense_id", ctx.link.expense_id).maybeSingle();
     if (!edit) return err("BAD_REQUEST", 400, "change not on this bill");
 
-    const { data, error } = await sb.rpc("undo_web_bill_edit", {
-      p_edit_id: body.editId,
-      p_actor: session.user_id,
-      p_now: Date.now(),
-    });
+    // With `expected` (the Undo of "Make it N servings again"), the checked twin writes nothing if the
+    // line moved since the sheet drew it.
+    const { data, error } = expected
+      ? await sb.rpc("undo_web_bill_edit_checked", {
+        p_edit_id: body.editId,
+        p_actor: session.user_id,
+        p_now: Date.now(),
+        p_expected_servings: expected.slots,
+        p_expected_quantity: expected.quantity,
+      })
+      : await sb.rpc("undo_web_bill_edit", {
+        p_edit_id: body.editId,
+        p_actor: session.user_id,
+        p_now: Date.now(),
+      });
     if (error) return err("BACKEND", 500, error.message);
+    if (isStale(data)) return json({ ok: false, stale: true, reason: "STALE", changed: false });
     return json({ ok: true, changed: data.changed });
   });
 }

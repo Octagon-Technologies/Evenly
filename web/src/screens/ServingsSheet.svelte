@@ -11,7 +11,7 @@
   import ErrorBanner from '../components/ErrorBanner.svelte';
   import SaveStatus from '../components/SaveStatus.svelte';
   import { money } from '../lib/format.ts';
-  import type { LineView } from '../lib/lines.ts';
+  import { overMessage, servingSnapshot, type LineView } from '../lib/lines.ts';
   import type { ClaimStore } from '../lib/store.svelte.ts';
 
   interface Props {
@@ -36,15 +36,21 @@
     return people.find((p) => p.userId === userId)?.name ?? 'Someone';
   }
 
+  function rowNames(members: string[]) {
+    return [...members].sort((a, b) => Number(a === meId) - Number(b === meId))
+      .map(id => id === meId ? 'you' : nameOf(id)).join(' + ');
+  }
+
   function toggle(index: number, userId: string) {
-    if (!line) return;
+    if (!line || line.status === "OVERCLAIMED") return;
     const slots = line.slots.map((s) => [...s]);
     slots[index] = slots[index].includes(userId) ? slots[index].filter((u) => u !== userId) : [...slots[index], userId];
-    store.setServings(line.itemId, slots);
+    store.setServings(line.itemId, slots, servingSnapshot(line));
   }
 </script>
 
 {#if line}
+  {@const over = line.status === "OVERCLAIMED"}
   <Sheet title={line.label} {onclose}>
     <div class="stats">
       <div class="stat"><b>{line.quantity}</b><span>servings</span></div>
@@ -53,22 +59,36 @@
     </div>
 
     <div class="head">
-      <div class="h">Tap a name for each serving</div>
-      <div class="s" class:s--warn={assignedCount < line.quantity}>
+      {#if over}
+        <div class="warning"><span aria-hidden="true">⚠</span>{overMessage(line)}</div>
+      {/if}
+      <div class="h">{over ? 'Who had each serving?' : 'Tap a name for each serving'}{#if over}<SaveStatus saving={store.busy} />{/if}</div>
+      {#if !over}<div class="s" class:s--warn={assignedCount < line.quantity}>
         {assignedCount < line.quantity ? `${assignedCount} of ${line.quantity} assigned` : `All ${line.quantity} assigned`}<SaveStatus
           saving={store.saving}
         />
-      </div>
+      </div>{/if}
     </div>
 
     <div class="servings">
       {#each line.slots as members, i (i)}
         {@const open = expanded === i}
+        {#if over}
+          <div class="serving repair-row">
+            <span class="repair-label">Serving {i + 1}</span>
+            <span class="repair-people">{#each members as id (id)}<Avatar name={nameOf(id)} me={id === meId} />{/each}
+              <span>{rowNames(members)}</span>
+            </span>
+            <button type="button" class="off" aria-label="Take off {rowNames(members)}" aria-busy={store.busy} onclick={() => store.takeOffServing(line!, i)}>
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+            </button>
+          </div>
+        {:else}
         <div class="serving" class:serving--open={open}>
           <button type="button" class="shead" aria-expanded={open} onclick={() => (expanded = open ? null : i)}>
             <span class="sl">Serving {i + 1}</span>
             {#if members.length === 0}
-              <span class="sn sn--empty">Tap to assign</span>
+              <span class="new">New</span><span class="sn sn--empty">Choose</span>
             {:else}
               <span class="sn">{members.map(nameOf).join(', ')}</span>
             {/if}
@@ -90,18 +110,42 @@
             </div>
           {/if}
         </div>
+        {/if}
       {/each}
+      {#if over}
+        <span class="or">Or</span>
+        <button type="button" class="restore" aria-busy={store.busy} onclick={() => store.restoreServingQuantity(line!)}>
+          Make it {line.assigned} servings again
+          <small>{money(perUnit, store.currency)} each</small>
+        </button>
+      {/if}
     </div>
 
     {#if store.error}
       <ErrorBanner message={store.error} onretry={store.failedSave ? () => store.retrySave() : null} />
     {/if}
 
+    {#if store.repairUndo}
+      <div class="repair-toast" role="status">{store.repairUndo.message}<button onclick={() => store.undoRepair()}>Undo</button></div>
+    {/if}
     <button type="button" class="btn" onclick={onclose}>Done</button>
   </Sheet>
 {/if}
 
 <style>
+  .warning { display:flex; align-items:center; gap:8px; padding:8px; margin-bottom:12px; border-radius:9px; background:var(--amber-tint); color:var(--ink); font-size:14px; }
+  .warning span { color:var(--amber); }
+  .repair-row { display:flex; align-items:center; gap:6px; padding:6px 8px 6px 12px; }
+  .repair-label { font-size:14px; font-weight:600; white-space:nowrap; }
+  .repair-people { flex:1; min-width:0; display:flex; align-items:center; justify-content:flex-end; gap:3px; font-size:13px; font-weight:600; }
+  .off { flex:none; width:40px; height:40px; border:1px solid var(--border); border-radius:50%; display:grid; place-items:center; background:var(--page); color:var(--ink-2); cursor:pointer; }
+  .restore { text-align:left; border:1px solid var(--border); border-radius:12px; padding:12px; background:var(--page); color:var(--blue); font:inherit; font-weight:600; cursor:pointer; }
+  .restore small { display:block; color:var(--ink-3); font-weight:400; }
+  .or { color:var(--ink-2); font-size:13px; font-weight:600; }
+  .new { font-size:11px; color:var(--blue); background:var(--blue-tint-2); border-radius:6px; padding:2px 5px; }
+  .repair-toast { display:flex; align-items:center; justify-content:space-between; gap:8px; background:var(--ink); color:var(--page); padding:10px 14px; border-radius:12px; margin-bottom:10px; }
+  .repair-toast button { background:none; border:0; color:inherit; font:inherit; font-weight:700; cursor:pointer; padding:6px; }
+
   .stats {
     display: flex;
     gap: 8px;

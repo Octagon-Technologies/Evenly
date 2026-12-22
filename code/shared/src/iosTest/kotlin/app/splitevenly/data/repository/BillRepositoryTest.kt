@@ -13,6 +13,7 @@ import app.splitevenly.domain.expense.EditBillItem
 import app.splitevenly.domain.expense.NewBill
 import app.splitevenly.domain.expense.NewBillItem
 import app.splitevenly.domain.expense.TipSplitMode
+import app.splitevenly.domain.expense.servingSnapshot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
@@ -320,6 +321,47 @@ class BillRepositoryTest {
             bills.setServings(bill, pizza, listOf(listOf(me, bob), listOf(cara)), addedBy = me)
             assertEquals(mapOf("a" to 900L, "b" to 900L, "c" to 1800L), owed(bill), "reslice replaces cleanly")
         }
+
+    @Test
+    fun quantityDropHoldsOnlyThatLineAndRepairIsStaleSafe() = runTest {
+        val bill = newBill()
+        val pizza = itemId(bill, "Margherita pizza")
+        val salad = itemId(bill, "Caesar salad")
+        val edit = editWith(pizza, salad, listOf(me, bob, cara))
+        bills.editBill(bill, edit.copy(items = edit.items.map { if (it.id == pizza) it.copy(quantity = 3) else it }))
+        bills.setServings(bill, pizza, listOf(listOf(me), listOf(bob), listOf(cara)), me)
+        bills.setClaim(bill, salad, bob, 1)
+        suspend fun snapshot() = bills.observeBill(bill).first()!!.let { view ->
+            servingSnapshot(pizza, view.items.first { it.id == pizza }.quantity,
+                view.claims.filter { it.itemId == pizza }, view.shares.filter { it.itemId == pizza })
+        }
+        val beforeDrop = snapshot()
+        bills.editBill(bill, edit)
+        assertEquals(mapOf("b" to 1200L), owed(bill))
+        assertEquals(beforeDrop.slots, snapshot().slots)
+        assertIs<AppResult.Err>(bills.setServings(bill, pizza, listOf(listOf(me), listOf(bob)), me, beforeDrop))
+        val over = snapshot()
+        assertIs<AppResult.Ok<Unit>>(bills.setServings(bill, pizza, listOf(listOf(me), listOf(bob)), me, over))
+        assertEquals(mapOf("a" to 1800L, "b" to 3000L), owed(bill))
+        assertEquals(3, bills.observeBill(bill).first()!!.participants.size)
+        assertIs<AppResult.Err>(bills.setServings(bill, pizza, listOf(listOf(bob), listOf(cara)), me, over))
+        val repaired = snapshot()
+        assertIs<AppResult.Ok<Unit>>(bills.setServings(bill, pizza, over.slots.map { slot -> slot.map { UserId(it) } }, me, repaired))
+        assertEquals(over, snapshot())
+        assertEquals(mapOf("b" to 1200L), owed(bill))
+
+        val restore = edit.copy(
+            items = edit.items.map { if (it.id == pizza) it.copy(quantity = 3) else it },
+            expectedServings = over,
+        )
+        assertIs<AppResult.Err>(bills.editBill(bill, restore.copy(expectedServings = repaired)))
+        assertIs<AppResult.Ok<Unit>>(bills.editBill(bill, restore))
+        val restored = snapshot()
+        assertEquals(over.copy(quantity = 3), restored)
+        assertIs<AppResult.Ok<Unit>>(bills.editBill(bill, edit.copy(expectedServings = restored)))
+        assertEquals(over, snapshot())
+        assertEquals(mapOf("b" to 1200L), owed(bill))
+    }
 
     /**
      * Taking someone off the bill has to take their money with them. A bill's owed amounts derive from

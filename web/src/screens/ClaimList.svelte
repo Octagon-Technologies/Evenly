@@ -24,7 +24,7 @@
   import ServingsSheet from './ServingsSheet.svelte';
   import BillDetails from './BillDetails.svelte';
   import { amount, money } from '../lib/format.ts';
-  import type { LineView } from '../lib/lines.ts';
+  import { overMessage, servingSnapshot, type LineView } from '../lib/lines.ts';
   import type { ClaimStore } from '../lib/store.svelte.ts';
 
   const { store }: { store: ClaimStore } = $props();
@@ -63,7 +63,7 @@
   /** The card's second line, the app's `assigneeLine`. */
   function assigneeLine(line: LineView): string {
     const names = [...new Set(line.chips.map((c) => (c.isMe ? 'You' : c.name)))];
-    if (line.status === 'OVERCLAIMED') return 'Too many servings assigned';
+    if (line.status === 'OVERCLAIMED') return names.join(' + ');
     if (line.quantity > 1 && line.status !== 'RESOLVED') return `${line.assigned} of ${line.quantity} servings`;
     if (names.length === 0) return 'Needs someone';
     if (names.length <= 3) return names.join(' + ');
@@ -85,19 +85,19 @@
   }
 
   function servingsRow(line: LineView): string {
-    if (line.status === 'OVERCLAIMED') return 'Too many servings assigned. Tap to fix';
     if (line.left === 0) return `All ${line.quantity} servings assigned`;
     return `${line.assigned} of ${line.quantity} servings assigned`;
   }
 
   function toggle(line: LineView) {
+    if (line.status === "OVERCLAIMED") { servingsId = line.itemId; return; }
     openId = openId === line.itemId ? null : line.itemId;
     typingFor = null;
   }
 
   function setMembers(line: LineView, ids: string[]) {
     hint = null;
-    store.setServings(line.itemId, ids.length > 0 ? [ids] : []);
+    store.setServings(line.itemId, ids.length > 0 ? [ids] : [], servingSnapshot(line));
   }
 
   function toggleMember(line: LineView, userId: string) {
@@ -124,6 +124,21 @@
   }
 
   /** A sheet is a real modal: the page behind it must not be tabbable or readable underneath. */
+  function fitFix(node: HTMLElement) {
+    const update = () => {
+      const fix = node.querySelector<HTMLElement>('.fix');
+      if (!fix) return;
+      fix.hidden = false;
+      if (node.scrollHeight > node.clientHeight + 1) fix.hidden = true;
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    const mutations = new MutationObserver(update);
+    mutations.observe(node, { childList: true, characterData: true, subtree: true });
+    update();
+    return { destroy() { observer.disconnect(); mutations.disconnect(); } };
+  }
+
   const sheetOpen = $derived(servingsId !== null || adding || editingBill);
 
   /**
@@ -217,7 +232,7 @@
               {#if line.chips.length > 0 && line.status !== 'OVERCLAIMED' && (line.quantity === 1 || line.status === 'RESOLVED')}
                 <PeopleLine people={holders(line)} />
               {:else}
-                <span class="asub" class:asub--warn={line.status === 'OVERCLAIMED'} class:asub--need={line.assigned === 0}
+                <span class="asub" class:asub--over={line.status === 'OVERCLAIMED'} class:asub--need={line.assigned === 0}
                   >{assigneeLine(line)}</span
                 >
               {/if}
@@ -228,7 +243,12 @@
             >
           </button>
 
-          {#if open}
+          {#if line.status === 'OVERCLAIMED'}
+            <button type="button" class="over-warning" onclick={() => (servingsId = line.itemId)}>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3l9 16H3l9-16zM12 10v4M12 17h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
+              <span class="warning-copy" use:fitFix>{overMessage(line)} <span class="fix">Fix</span></span>
+            </button>
+          {:else if open}
             <div class="abody">
               {#if line.quantity > 1}
                 <div class="k">Assign each serving</div>
@@ -347,6 +367,9 @@
     <!-- In the dock, not at the top: the guest is wherever the tap was, usually scrolled down. -->
     {#if store.error && store.failedSave && !sheetOpen}
       <div class="dock-err"><ErrorBanner message={store.error} onretry={() => store.retrySave()} /></div>
+    {/if}
+    {#if store.repairUndo && !servingsId}
+      <div class="repair-toast" role="status">{store.repairUndo.message}<button onclick={() => store.undoRepair()}>Undo</button></div>
     {/if}
     <div class="dockrow">
       <span class="k">Your total so far<SaveStatus saving={store.saving} /></span>
@@ -483,9 +506,13 @@
     color: var(--amber);
     font-weight: 500;
   }
-  .asub--warn {
-    color: var(--amber);
-  }
+  .asub--over { white-space:normal; overflow:visible; display:block; }
+  .over-warning { display:flex; align-items:center; gap:8px; margin:0 12px 12px; width:calc(100% - 24px); padding:8px; border:0; border-radius:9px; background:var(--amber-tint); color:var(--ink); text-align:left; font:inherit; cursor:pointer; }
+  .over-warning svg { color:var(--amber); flex:none; }
+  .warning-copy { font-size:13px; line-height:18px; max-height:36px; overflow:hidden; flex:1; }
+  .fix { color:var(--blue); font-weight:600; white-space:nowrap; }
+  .repair-toast { display:flex; align-items:center; justify-content:space-between; gap:8px; background:var(--ink); color:var(--page); padding:10px 14px; border-radius:12px; }
+  .repair-toast button { background:none; border:0; color:inherit; font:inherit; font-weight:700; padding:6px; cursor:pointer; }
   .mark {
     flex: none;
     width: 30px;

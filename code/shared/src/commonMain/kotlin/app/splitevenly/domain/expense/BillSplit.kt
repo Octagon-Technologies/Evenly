@@ -172,7 +172,8 @@ fun splitBill(
         // exists the whole 1-unit line is shared and any individual claim on it is ignored (a $5 juice
         // split reads "$2.50 each", not "$0.00"). Explicit portions don't need this guard: the UI never
         // hands the same unit out twice, and over-assignment is surfaced as OVERCLAIMED below.
-        val fullyShared = explicitPortions.isEmpty() && quantity == 1 && legacyMembers.isNotEmpty()
+        val fullyShared = explicitPortions.isEmpty() && quantity == 1 && legacyMembers.isNotEmpty() &&
+            indivByItem[item.itemId].orEmpty().sumOf { it.units.coerceAtLeast(0) } <= 1
         val unitsByUser =
             if (fullyShared) {
                 emptyMap()
@@ -206,17 +207,8 @@ fun splitBill(
             itemAlloc[user] = (itemAlloc[user] ?: 0L) + amount
         }
 
-        if (totalAssigned > quantity) {
-            // Over-assignment: more units handed out than ordered. Cost every unit at the derived per-unit
-            // price so the tab exceeds the line total — surfaced as OVERCLAIMED, never silently capped.
-            val perUnit = perUnitSubunits(lineTotal, quantity)
-            for ((user, units) in unitsByUser) charge(user, units.toLong() * perUnit)
-            for (p in portions) {
-                if (p.members.isNotEmpty()) {
-                    for ((user, amt) in allocate(p.quantity.toLong() * perUnit, p.members.map { it to 1L })) charge(user, amt)
-                }
-            }
-        } else {
+        // An over-assigned line stays entirely in the unclaimed bucket until repaired.
+        if (totalAssigned <= quantity) {
             // Split the line total penny-exact across its units, then hand slices out in order: individual
             // whole units first, then each shared portion its quantity of slices (split evenly). Any slices
             // left over stay unbilled → the line reconciles as UNCLAIMED (its units still "need someone").
@@ -394,4 +386,40 @@ private fun splitEven(
     val base = total / parts
     val extra = (total - base * parts).toInt()
     return List(parts) { base + if (it < extra) 1L else 0L }
+}
+
+
+/** The quantity and complete ordered member sets shown by a servings sheet. */
+data class ServingSnapshot(val itemId: String, val quantity: Int, val slots: List<Set<String>>) {
+    fun takeOff(index: Int): List<Set<String>> = slots.filterIndexed { i, _ -> i != index }
+}
+
+/** Stable serving order shared by the sheet and the transactional stale check. */
+fun servingSnapshot(
+    itemId: String,
+    quantity: Int,
+    claims: List<BillClaimView>,
+    shares: List<BillShareView>,
+): ServingSnapshot {
+    val portions = shares.filter { it.portionId != null }.groupBy { it.portionId!! }
+    val legacy = shares.filter { it.portionId == null }.map { it.userId.value }.toSet()
+    val slots = mutableListOf<Set<String>>()
+    val suffix = Regex(".*__slot(\\d+)$")
+    portions.entries.sortedWith(compareBy({ suffix.matchEntire(it.key)?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE }, { it.key }))
+        .filter { suffix.matches(it.key) }.forEach { (_, rows) ->
+            repeat(rows.first().quantity.coerceAtLeast(0)) { slots.add(rows.map { it.userId.value }.toSet()) }
+        }
+    if (!(quantity == 1 && portions.isEmpty() && legacy.isNotEmpty() && claims.sumOf { it.quantity.coerceAtLeast(0) } <= 1)) {
+        claims.sortedBy { it.userId.value }.forEach { claim ->
+            repeat(claim.quantity.coerceAtLeast(0)) { slots.add(setOf(claim.userId.value)) }
+        }
+    }
+    portions.entries.filterNot { suffix.matches(it.key) }.sortedBy { it.key }.forEach { (_, rows) ->
+        repeat(rows.first().quantity.coerceAtLeast(0)) { slots.add(rows.map { it.userId.value }.toSet()) }
+    }
+    if (portions.isEmpty() && legacy.isNotEmpty()) {
+        repeat((quantity - slots.size).coerceAtLeast(0)) { slots.add(legacy) }
+    }
+    while (slots.size < quantity) slots.add(emptySet())
+    return ServingSnapshot(itemId, quantity, slots)
 }

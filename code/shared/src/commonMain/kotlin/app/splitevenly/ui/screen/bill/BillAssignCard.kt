@@ -38,7 +38,7 @@ import app.splitevenly.ui.theme.EvenlyTheme
 internal fun ClaimItemUi.assigneeLine(): String {
     val names = rows.flatMap { it.memberNames }.distinct()
     return when {
-        status == ItemStatus.OVERCLAIMED -> "Too many servings assigned"
+        status == ItemStatus.OVERCLAIMED -> names.joinToString(" + ")
         quantity > 1 && status != ItemStatus.RESOLVED -> "$assignedQty of $quantity servings"
         names.isEmpty() -> "Needs someone"
         names.size <= 3 -> names.joinToString(" + ")
@@ -93,14 +93,18 @@ internal fun AccordionCard(
                 val line = item.assigneeLine()
                 Text(
                     line,
-                    color = if (item.status == ItemStatus.OVERCLAIMED) c.warning else c.ink3,
+                    color = c.ink3,
                     fontSize = 12.sp,
-                    maxLines = 1,
+                    maxLines = if (item.status == ItemStatus.OVERCLAIMED) Int.MAX_VALUE else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Text(moneySubunits(item.lineTotalSubunits, currency), color = c.ink, fontSize = 14.sp, fontFamily = EvenlyTheme.monoFamily)
             EvIcon(if (open) EvIcons.ChevU else EvIcons.ChevD, size = 14.dp, tint = c.ink3)
+        }
+        if (item.status == ItemStatus.OVERCLAIMED) {
+            ServingWarning(item.overMessage, onOpenServings, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
+            return@Column
         }
         if (!open) return@Column
         Column(
@@ -121,7 +125,6 @@ internal fun AccordionCard(
                 ) {
                     Text(
                         when {
-                            item.status == ItemStatus.OVERCLAIMED -> "Too many servings assigned. Tap to fix"
                             item.leftQty == 0 -> "All ${item.quantity} servings assigned"
                             else -> "${item.assignedQty} of ${item.quantity} servings assigned"
                         },

@@ -18,6 +18,11 @@ import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.expense.AssignOrder
 import app.splitevenly.domain.expense.AssignSession
 import app.splitevenly.domain.expense.BillView
+import app.splitevenly.domain.expense.EditBill
+import app.splitevenly.domain.expense.EditBillItem
+import app.splitevenly.domain.expense.ServingSnapshot
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import app.splitevenly.domain.expense.ItemStatus
 import app.splitevenly.domain.expense.progress
 import app.splitevenly.domain.expense.receiptOrder
@@ -74,6 +79,13 @@ fun BillAssignRoute(
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var notice by remember { mutableStateOf<String?>(null) }
+    var undo by remember { mutableStateOf<Pair<String, suspend () -> Unit>?>(null) }
+    LaunchedEffect(undo) {
+        if (undo != null) {
+            delay(5000)
+            undo = null
+        }
+    }
     var changesSeenAt by remember(eid) { mutableStateOf(0L) }
     LaunchedEffect(eid, pendingEdits) {
         changesSeenAt = storage.getString(changesSeenKey(eid.value))?.toLongOrNull() ?: 0L
@@ -113,14 +125,16 @@ fun BillAssignRoute(
     val names = billNames(view, members.associate { it.userId.value to capitalizeName(it.displayName ?: "Someone") }, me)
     val order = view.receiptOrder()
     val layout = AssignOrder.layout(session, order)
+    val overIds = view.reconcile.filter { it.status == ItemStatus.OVERCLAIMED }.map { it.itemId }.toSet()
+    val completed = layout.completed.filterNot { it in overIds }
     val state =
         AssignScreenState(
             title = view.expense.title,
             currency = view.expense.currency,
             totalSubunits = view.expense.amountSubunits,
             items = view.toClaimItems(names::nameOf),
-            completedIds = layout.completed,
-            unfinishedIds = layout.unfinished,
+            completedIds = completed,
+            unfinishedIds = order.filterNot { it in completed },
             activeItemId = layout.activeItemId,
             participants = names.participants,
             resolvedCount = view.progress().resolvedCount,
@@ -131,6 +145,30 @@ fun BillAssignRoute(
         )
 
     fun qtyOf(itemId: String) = view.items.firstOrNull { it.id == itemId }?.quantity ?: 1
+    suspend fun saveServings(expected: ServingSnapshot, next: List<Set<String>>, who: UserId): Boolean {
+        notice = null
+        val result = bills.setServings(eid, expected.itemId, next.map { slot -> slot.map { UserId(it) } }, who, expected)
+        if (result is AppResult.Err) notice = "The servings couldn't be saved. Check the latest picks and try again."
+        return result is AppResult.Ok
+    }
+    suspend fun saveQuantity(expected: ServingSnapshot, quantity: Int, who: UserId): Boolean {
+        notice = null
+        val current = bills.observeBill(eid).first() ?: return false
+        val result = bills.editBill(eid, EditBill(
+            title = current.expense.title,
+            expenseDate = current.expense.expenseDate,
+            payerUserId = current.expense.payerUserId,
+            items = current.items.map {
+                EditBillItem(it.id, it.label, if (it.id == expected.itemId) quantity else it.quantity, it.lineTotalSubunits)
+            },
+            extras = current.extras,
+            editedBy = who,
+            opened = current,
+            expectedServings = expected,
+        ))
+        if (result is AppResult.Err) notice = "The quantity couldn't be saved. Check the latest picks and try again."
+        return result is AppResult.Ok
+    }
     BillAssignScreen(
         state = state,
         onBack = onBack,
@@ -154,13 +192,38 @@ fun BillAssignRoute(
             }
         },
         // One atomic teardown + rebuild of the line's servings (BillRepository.setServings, #15).
-        onSetServings = { itemId, servings ->
+        onSetServings = { item, servings ->
             val who = me ?: return@BillAssignScreen
+            scope.launch { saveServings(item.servingSnapshot(), servings.map { it.toSet() }, who) }
+        },
+        onTakeOff = { item, index ->
+            val who = me ?: return@BillAssignScreen
+            val before = item.servingSnapshot()
+            val next = before.takeOff(index)
             scope.launch {
-                if (bills.setServings(eid, itemId, servings.map { slot -> slot.map { UserId(it) } }, who) is AppResult.Err) {
-                    notice = "Couldn't save those servings. Check your connection and try again."
+                if (saveServings(before, next, who)) {
+                    undo = "Serving taken off" to {
+                        saveServings(before.copy(slots = next), before.slots, who)
+                    }
                 }
             }
+        },
+        onRestoreQuantity = { item ->
+            val who = me ?: return@BillAssignScreen
+            val before = item.servingSnapshot()
+            scope.launch {
+                if (saveQuantity(before, item.assignedQty, who)) {
+                    undo = "${item.label} is ${item.assignedQty} servings again." to {
+                        saveQuantity(before.copy(quantity = item.assignedQty), before.quantity, who)
+                    }
+                }
+            }
+        },
+        undoMessage = undo?.first,
+        onUndo = {
+            val action = undo?.second
+            undo = null
+            if (action != null) scope.launch { action() }
         },
         // The roster is the bill's participants, so a group member or a new placeholder only shows up
         // here once they join the bill. A bill with no participant rows falls back to the whole group, so
@@ -230,8 +293,12 @@ internal fun BillView.toClaimItems(nameOf: (String) -> String): List<ClaimItemUi
     return receiptOrder().mapIndexedNotNull { index, id ->
         val item = byId[id] ?: return@mapIndexedNotNull null
         val perUnit = if (item.quantity <= 0) item.lineTotalSubunits else (item.lineTotalSubunits + item.quantity / 2) / item.quantity
+        val legacy = shares.filter { it.itemId == item.id && it.portionId == null }
+        val hasExplicit = portions.keys.any { it.first == item.id }
+        val lineClaims = claimsByItem[item.id].orEmpty().filter { it.quantity > 0 }
+        val legacySingleUnit = item.quantity == 1 && !hasExplicit && legacy.isNotEmpty() && lineClaims.sumOf { it.quantity } <= 1
         val solo =
-            claimsByItem[item.id].orEmpty().map { claim ->
+            lineClaims.filterNot { legacySingleUnit }.map { claim ->
                 AssignRowUi(null, listOf(claim.userId.value), listOf(nameOf(claim.userId.value)), claim.quantity, perUnit * claim.quantity)
             }
         val shared =
@@ -249,7 +316,10 @@ internal fun BillView.toClaimItems(nameOf: (String) -> String): List<ClaimItemUi
             label = item.label,
             quantity = item.quantity,
             lineTotalSubunits = item.lineTotalSubunits,
-            rows = solo + shared,
+            rows = solo + shared + if (!hasExplicit && legacy.isNotEmpty() && item.quantity > solo.sumOf { it.quantity }) {
+                val remaining = item.quantity - solo.sumOf { it.quantity }
+                listOf(AssignRowUi("legacy", legacy.map { it.userId.value }, legacy.map { nameOf(it.userId.value) }, remaining, perUnit * remaining))
+            } else emptyList(),
             status = statusById[item.id] ?: ItemStatus.UNCLAIMED,
             number = index + 1,
         )

@@ -31,7 +31,7 @@ import {
 import { capitalizeName, money } from './format.ts';
 import { clearSessionToken, saveInviteSession, saveSessionToken, tokenForBill, tokenForGroup } from './session.ts';
 import { splitBill, toSplitInput, type BillResult, type ItemStatus } from './money/index.ts';
-import { buildChanges, buildLines, claimProgress, withPendingServings, type ChangeView, type LineView } from './lines.ts';
+import { buildChanges, buildLines, claimProgress, withPendingServings, servingSnapshot, takeOff, type ServingSnapshot, type ChangeView, type LineView } from './lines.ts';
 import { watchChanges } from './changePoll.ts';
 import { capture } from './analytics.ts';
 import { openInPlace } from './navigate.ts';
@@ -66,10 +66,11 @@ export class ClaimStore {
   saving = $derived(Object.keys(this.#pending).length > 0);
   /** Lines with a save in flight, and the promise of each, so "I'm done" can wait for them. */
   #inflight = new Map<string, Promise<void>>();
+  #expected = new Map<string, ServingSnapshot>();
   /** Moves on every save that lands, so a read that started before it cannot put older rows back. */
   #writeSeq = 0;
   // A separate retry per line. Done, a poll or a tap on a different line cannot dismiss it.
-  #failed = $state.raw<Record<string, { itemId: string; servings: string[][]; message: string }>>({});
+  #failed = $state.raw<Record<string, { itemId: string; servings: string[][]; message: string; expected?: ServingSnapshot }>>({});
   get failedSave() { return Object.values(this.#failed)[0] ?? null; }
 
   #error = $state<string | null>(null);
@@ -78,6 +79,84 @@ export class ClaimStore {
 
   /** Set while a write is in flight, so buttons can show they are working. */
   busy = $state(false);
+  repairUndo = $state.raw<{ message: string; run: () => Promise<void> } | null>(null);
+  #undoTimer: ReturnType<typeof setTimeout> | undefined;
+
+  #offerUndo(message: string, run: () => Promise<void>) {
+    clearTimeout(this.#undoTimer);
+    this.repairUndo = { message, run };
+    this.#undoTimer = setTimeout(() => { this.repairUndo = null; }, 5000);
+  }
+
+  async undoRepair() {
+    if (this.busy) return;
+    const action = this.repairUndo;
+    this.repairUndo = null;
+    if (action) await action.run();
+  }
+
+  async #saveRepair(itemId: string, expected: ServingSnapshot, next: string[][], undo = false): Promise<boolean> {
+    try {
+      const res = await api.servings(this.billToken, this.sessionToken!, itemId, next, expected, undo);
+      this.#writeSeq++;
+      if (res.bill) this.#applyBill(res.bill);
+      else await this.refresh();
+      if (!res.ok || res.stale) {
+        this.error = "The servings changed. Check the latest picks and try again.";
+        return false;
+      }
+      return true;
+    } catch (e) {
+      await this.refresh();
+      throw e;
+    }
+  }
+
+  async takeOffServing(line: LineView, index: number) {
+    if (this.busy || this.saving || line.status !== 'OVERCLAIMED') return;
+    const before = servingSnapshot(line);
+    const next = takeOff(before.slots, index);
+    await this.#write(async () => {
+      if (await this.#saveRepair(line.itemId, before, next)) {
+        this.#offerUndo('Serving taken off', async () => {
+          await this.#write(() => this.#saveRepair(line.itemId, { quantity: before.quantity, slots: next }, before.slots, true), false);
+        });
+      }
+    }, undefined);
+  }
+
+  async restoreServingQuantity(line: LineView) {
+    if (this.busy || this.saving || line.status !== 'OVERCLAIMED') return;
+    const before = servingSnapshot(line);
+    await this.#write(async () => {
+      try {
+        const res = await api.edit(this.billToken, this.sessionToken!, {
+          kind: 'REQUANTITY', itemId: line.itemId, quantity: line.assigned, expected: before,
+        });
+        await this.refresh();
+        if (!res.ok || res.stale) {
+          this.error = "The servings changed. Check the latest picks and try again.";
+          return;
+        }
+        this.#offerUndo(`${line.label} is ${line.assigned} servings again.`, async () => {
+          await this.#write(async () => {
+            try {
+              const undo = await api.undo(this.billToken, this.sessionToken!, res.editId, { quantity: line.assigned, slots: before.slots });
+              await this.refresh();
+              if (!undo.ok || undo.stale) this.error = "The servings changed. Check the latest picks and try again.";
+            } catch (e) {
+              await this.refresh();
+              throw e;
+            }
+          }, undefined);
+        });
+      } catch (e) {
+        await this.refresh();
+        throw e;
+      }
+    }, undefined);
+  }
+
   /** Set once "I'm done" has been sent, so the summary can offer to undo it. */
   doneAt = $state<number | null>(null);
 
@@ -528,9 +607,13 @@ export class ClaimStore {
    * Who had each serving of a line: the app's servings sheet and "Who shared this?" chips (2026-12-10).
    * Rebuilds the whole line at once, so a guest may put anyone on any serving, as the app's phone holder can.
    */
-  setServings(itemId: string, servings: string[][]): void {
+  setServings(itemId: string, servings: string[][], expected?: ServingSnapshot): void {
+    if (this.busy || this.lines.find(l => l.itemId === itemId)?.status === 'OVERCLAIMED') return;
     this.#failed = without(this.#failed, itemId);
     this.error = null;
+    const line = this.lines.find(l => l.itemId === itemId);
+    if (!line) return;
+    if (!this.#inflight.has(itemId)) this.#expected.set(itemId, expected ?? servingSnapshot(line));
     this.#pending = { ...this.#pending, [itemId]: servings };
     if (servings.some((s) => s.includes(this.identity?.userId ?? ''))) {
       capture('claim_item_selected', { expense_id: this.bill?.expense.id, item_id: itemId });
@@ -546,7 +629,17 @@ export class ClaimStore {
         if (!sent) return;
         let bill: BillResponse;
         try {
-          ({ bill } = await api.servings(this.billToken, this.sessionToken!, itemId, sent));
+          const res = await api.servings(this.billToken, this.sessionToken!, itemId, sent, this.#expected.get(itemId));
+          if (!res.ok || res.stale) {
+            this.#writeSeq++;
+            this.#pending = without(this.#pending, itemId);
+            if (res.bill) this.#applyBill(res.bill);
+            else await this.refresh();
+            this.error = "The servings changed. Check the latest picks and try again.";
+            return;
+          }
+          if (!res.bill) throw new ApiError("NETWORK", 0);
+          bill = res.bill;
         } catch (e) {
           // Put the line back as the server has it and say so; the guest can send it again.
           const latest = this.#pending[itemId] ?? sent;
@@ -557,7 +650,7 @@ export class ClaimStore {
           const message = e instanceof ApiError && e.code === 'NETWORK'
             ? `"${label}" didn't save, so it's back how it was. Check your connection and try again.`
             : `"${label}" didn't save, so it's back how it was. Try again.`;
-          this.#failed = { ...this.#failed, [itemId]: { itemId, servings: latest, message } };
+          this.#failed = { ...this.#failed, [itemId]: { itemId, servings: latest, message, expected: this.#expected.get(itemId) } };
           void this.refresh();
           return;
         }
@@ -565,15 +658,26 @@ export class ClaimStore {
         // Both in one step, so the line never flashes back between the two.
         if (this.#pending[itemId] === sent) this.#pending = without(this.#pending, itemId);
         this.#applyBill(bill);
+        const line = buildLines({ bill, myUserId: null, perItemByUser: {}, itemStatus: {} }).find(l => l.itemId === itemId);
+        if (line) this.#expected.set(itemId, servingSnapshot(line));
       }
     } finally {
       this.#inflight.delete(itemId);
+      this.#expected.delete(itemId);
     }
   }
 
   /** Sends the refused save again. */
   retrySave(): void {
-    if (this.failedSave) this.setServings(this.failedSave.itemId, this.failedSave.servings);
+    const failed = this.failedSave;
+    if (!failed) return;
+    const line = this.lines.find(l => l.itemId === failed.itemId);
+    if (!line || JSON.stringify(servingSnapshot(line)) !== JSON.stringify(failed.expected)) {
+      this.#failed = without(this.#failed, failed.itemId);
+      this.error = "The servings changed. Check the latest picks and try again.";
+      return;
+    }
+    this.setServings(failed.itemId, failed.servings, failed.expected);
   }
 
   /** Resolves once every tap so far has reached the server (or been refused). */

@@ -350,8 +350,8 @@ export const api = {
     }),
 
   /** Who had each serving of a line (the app's servings sheet). Rebuilds the whole line; anyone on the bill. */
-  servings: (token: string, sessionToken: string, itemId: string, servings: string[][]) =>
-    post<{ ok: true; bill: BillResponse }>('servings', { token, sessionToken, itemId, servings }),
+  servings: (token: string, sessionToken: string, itemId: string, servings: string[][], expected?: { quantity: number; slots: string[][] }, undo = false) =>
+    post<{ ok: boolean; bill?: BillResponse; stale?: boolean; reason?: string }>('servings', { token, sessionToken, itemId, servings, expected, undo }),
 
   /** Take myself off a line — the mirror of `join`, writing only my own rows (§2.7, E12). */
   leave: (token: string, sessionToken: string, itemId: string) =>
@@ -361,12 +361,12 @@ export const api = {
   edit: (
     token: string,
     sessionToken: string,
-    edit: { requestId?: string; kind: EditKind; itemId?: string; label?: string; quantity?: number; unitPriceSubunits?: number },
-  ) => post<{ ok: true; editId: string; itemId: string }>(edit.kind === 'ADD' ? 'add-once' : 'edit', { token, sessionToken, ...edit }),
+    edit: { requestId?: string; kind: EditKind; itemId?: string; label?: string; quantity?: number; unitPriceSubunits?: number; expected?: { quantity: number; slots: string[][] } },
+  ) => post<{ ok: boolean; editId: string; itemId: string; stale?: boolean }>(edit.kind === 'ADD' ? 'add-once' : 'edit', { token, sessionToken, ...edit }),
 
   /** Take a change back. Anyone on the bill may (§2.7); undoing twice is a no-op, not an error. */
-  undo: (token: string, sessionToken: string, editId: string) =>
-    post<{ ok: true; changed: boolean }>('undo', { token, sessionToken, editId }),
+  undo: (token: string, sessionToken: string, editId: string, expected?: { quantity: number; slots: string[][] }) =>
+    post<{ ok: boolean; changed: boolean; stale?: boolean }>('undo', { token, sessionToken, editId, expected }),
 
   /** "I paid for this" (§3.8, E24). `baseSplitVersion` is what this page last read; a stale base loses
    *  and comes back with `ok: false` naming whoever the payer now is (E25). Not an error. */
