@@ -156,7 +156,7 @@ class PeopleRepositoryImpl(
     override fun observeGroupLabels(me: UserId): Flow<Map<String, GroupLabel>> =
         peopleDao.observeRoster(me.value).map { roster ->
             roster.associate {
-                it.groupId to GroupLabel(it.groupId, it.groupName, it.groupEmoji, it.groupKind == GroupEntity.KIND_QUICK)
+                it.groupId to GroupLabel(it.groupId, it.groupName, it.groupEmoji, it.groupKind == GroupEntity.KIND_QUICK, it.groupCurrency)
             }
         }
 

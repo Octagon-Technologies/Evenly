@@ -20,6 +20,7 @@ import app.splitevenly.data.people.CombineCoordinator
 import app.splitevenly.data.people.CombineNotice
 import app.splitevenly.data.remote.supabase.HydrationTracker
 import app.splitevenly.data.remote.supabase.ListReadiness
+import app.splitevenly.data.fx.DisplayCurrencyStore
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.people.CombinePlan
 import app.splitevenly.domain.people.GroupLabel
@@ -45,6 +46,9 @@ import app.splitevenly.ui.components.EvUndoToast
 import app.splitevenly.ui.screen.people.CombineConfirmSheet
 import app.splitevenly.ui.screen.people.CombineConfirmUi
 import app.splitevenly.ui.screen.people.CombineScreen
+import app.splitevenly.ui.screen.people.DisplayCurrencySheet
+import app.splitevenly.ui.screen.people.RatesSheet
+import app.splitevenly.ui.screen.people.ShownBalanceUi
 import app.splitevenly.ui.screen.people.InGroupBalances
 import app.splitevenly.ui.screen.people.KnownPersonUi
 import app.splitevenly.ui.screen.people.PaymentsScreen
@@ -174,8 +178,10 @@ fun PeopleTabRoute(
     val cards = remember(summary, labels) { summary?.let { sameNameCards(it, labels) }.orEmpty() }
     // A second tap before the answered card leaves would settle the first one and take its Undo with it.
     var answering by remember(cards) { mutableStateOf<String?>(null) }
+    val shown = rememberShownBalances(summary?.let { it.owing + it.youOwe }.orEmpty(), peopleScope, labels)
     PeopleListScreen(
         summary = summary,
+        shown = shown,
         userName = profile?.displayName?.takeIf { it.isNotBlank() && it != "You" } ?: "there",
         onOpenPerson = { onOpenPerson(it, peopleScope.key()) },
         onOpenSettings = onOpenSettings,
@@ -243,13 +249,22 @@ fun PersonRoute(
             inScope = { inScope(peopleScope, it, labels) },
             withPeople = ids,
         )
+    val store = koinInject<DisplayCurrencyStore>()
+    val balance = person?.let { rememberShownBalances(listOf(it), peopleScope, labels)[it.key] }
+    var picking by remember { mutableStateOf(false) }
+    var showingRates by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         PersonScreen(
             person = person,
             onBack = onBack,
             onSettle = {
-                person?.let { p -> personNets(p).firstOrNull()?.let { onSettle(p.key, peopleScope.key(), it.currency) } }
+                person?.let { p ->
+                    // Settle in the currency the page shows; the Settle screen converts the rest at today's rate.
+                    val currency = balance?.target ?: personNets(p).firstOrNull()?.currency ?: return@let
+                    onSettle(p.key, peopleScope.key(), currency)
+                }
             },
+            shown = balance?.let { ShownBalanceUi(it, onPickCurrency = { picking = true }, onShowRates = { showingRates = true }) },
             scopeOptions = options,
             scope = peopleScope,
             onSelectScope = { scopeKey = it.key() },
@@ -279,6 +294,18 @@ fun PersonRoute(
             onAddProof = payments.addProof,
             onRemoveProof = payments.removeProof,
         )
+        if (picking && person != null && balance != null) {
+            DisplayCurrencySheet(
+                personName = capitalizeName(person.name),
+                current = balance.target,
+                used = currenciesOf(person, labels),
+                onPick = { code -> scope.launch { store.set(person.key, code) } },
+                onDismiss = { picking = false },
+            )
+        }
+        if (showingRates && person != null && balance != null) {
+            RatesSheet(capitalizeName(person.name), balance, onDismiss = { showingRates = false })
+        }
         payingAhead?.let { p ->
             val nothing = remember { NetPayment(emptyList()) }
             PersonPaymentSheet(
@@ -413,8 +440,11 @@ fun GroupPeopleRoute(
     val summary = rememberPeople(peopleScope)
     val names = remember(summary) { namesOf(summary) }
     val payments = rememberViewerPayments(listOf(groupId), nameOf = { names[it.value] ?: "Someone" })
+    val labels = rememberGroupLabels()
+    val shown = rememberShownBalances(summary?.let { it.owing + it.youOwe }.orEmpty(), peopleScope, labels)
     PeopleListScreen(
         summary = summary,
+        shown = shown,
         userName = "",
         onOpenPerson = { onOpenPerson(it, peopleScope.key()) },
         onOpenSettings = {},

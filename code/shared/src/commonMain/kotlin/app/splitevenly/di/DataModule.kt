@@ -6,7 +6,8 @@ import app.splitevenly.data.claim.PlaceholderClaimCoordinator
 import app.splitevenly.data.claim.SecureStoragePendingClaims
 import app.splitevenly.data.db.EvenlyDatabase
 import app.splitevenly.data.people.CombineCoordinator
-import app.splitevenly.data.remote.fx.FrankfurterFxFetcher
+import app.splitevenly.data.fx.DisplayCurrencyStore
+import app.splitevenly.data.remote.fx.OpenErApiFxFetcher
 import app.splitevenly.data.remote.fx.FxRateFetcher
 import app.splitevenly.data.remote.supabase.CombineGateway
 import app.splitevenly.data.remote.supabase.GroupExportHttp
@@ -85,7 +86,7 @@ val dataModule: Module =
         single { get<EvenlyDatabase>().placeholderClaimAnswerDao() }
 
         // Remote
-        single<FxRateFetcher> { FrankfurterFxFetcher(get()) }
+        single<FxRateFetcher> { OpenErApiFxFetcher(get()) }
         // Ktor-based Storage uploader with byte progress (the Android WorkManager path; iOS uses native sessions).
         single { ReceiptUploadHttp(get()) }
         // Receipt OCR for "Split the bill" — calls the extract-receipt edge function (Claude vision). The
@@ -182,6 +183,7 @@ val dataModule: Module =
             )
         }
         single<FxRepository> { FxRepositoryImpl(get(), get(), get()) }
+        single { DisplayCurrencyStore(get()) }
         // "Is this you?" claims: schedules the merge behind a 5-second undo window and runs the
         // first-claim-wins guard before writing anything. A single, because it has to outlive the screen
         // that started it (backgrounding flushes a pending claim).

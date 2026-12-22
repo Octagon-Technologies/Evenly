@@ -38,8 +38,11 @@ class FxRepositoryTest {
     @AfterTest
     fun tearDown() = db.close()
 
-    private fun repo(today: String, fetch: AppResult<FxSnapshot> = AppResult.Ok(FxSnapshot(today, emptyMap()))) =
-        FxRepositoryImpl(dao, currencyDao, FakeFxFetcher(fetch), clockAt(today))
+    private fun repo(
+        today: String,
+        fetch: AppResult<FxSnapshot> = AppResult.Ok(FxSnapshot(today, emptyMap())),
+        shipped: Map<String, Double> = emptyMap(),
+    ) = FxRepositoryImpl(dao, currencyDao, FakeFxFetcher(fetch), clockAt(today), shippedRates = shipped, shippedDate = "2026-06-01")
 
     private fun rate(date: String, ccy: String, perUsd: Double) =
         FxRateEntity(rateDate = date, quoteCurrency = ccy, ratePerUsd = perUsd, fetchedAt = 1L)
@@ -125,5 +128,27 @@ class FxRepositoryTest {
         assertTrue(repo.refreshIfStale() is AppResult.Ok) // failure not surfaced (03 §6.4)
         assertEquals(1, fetcher.calls)
         assertEquals(null, dao.maxRateDate()) // nothing written
+    }
+
+    @Test
+    fun shippedRates_coverACurrencyNothingFetched() = runTest {
+        val r = repo("2026-06-12", shipped = mapOf("KES" to 129.2)).rate("KES", "USD", "2026-06-12")
+        assertTrue(r is FxResult.Baked)
+        assertEquals(1 / 129.2, r.rate, 1e-12)
+    }
+
+    @Test
+    fun eachSideResolvesOnItsOwn_fetchedEurWithShippedKes() = runTest {
+        dao.upsertRates(listOf(rate("2026-06-12", "EUR", 0.90)))
+        val r = repo("2026-06-12", shipped = mapOf("KES" to 129.2, "EUR" to 0.5)).rate("EUR", "KES", "2026-06-12")
+        assertTrue(r is FxResult.Baked)
+        assertEquals(129.2 / 0.90, r.rate, 1e-9) // the fetched EUR rate wins over the shipped one
+    }
+
+    @Test
+    fun ratesTo_skipsCurrenciesWithNoRate() = runTest {
+        val rates = repo("2026-06-12", shipped = mapOf("KES" to 129.2)).ratesTo("USD", listOf("KES", "MGA", "USD"), "2026-06-12")
+        assertEquals(setOf("KES", "USD"), rates.keys)
+        assertEquals(1.0, rates["USD"])
     }
 }

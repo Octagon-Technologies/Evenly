@@ -72,6 +72,8 @@ internal fun PersonHero(
     /** Paying ahead with nothing owed. Null when there is no group to record it in. */
     onRecordPayment: (() -> Unit)?,
     onCombine: () -> Unit,
+    /** The balance in the currency picked for this person; null until rates are read. */
+    shown: ShownBalanceUi? = null,
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
@@ -108,6 +110,13 @@ internal fun PersonHero(
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // A total of exactly zero with currencies left over has no direction to label, so it keeps the per-currency card.
+        if (shown != null && shown.balance.totalSubunits != 0L) {
+            EvCard(Modifier.fillMaxWidth(), padded = true) { ShownTotal(person, name, inScope, shown) }
+            EvButton("Settle up", onSettle)
+            CombineButton(onCombine)
+            return@Column
+        }
         EvCard(Modifier.fillMaxWidth(), padded = true) {
             nets.forEachIndexed { i, net ->
                 if (i > 0) Spacer(Modifier.height(16.dp))
@@ -129,6 +138,44 @@ internal fun PersonHero(
         EvButton("Settle up", onSettle)
         CombineButton(onCombine)
     }
+}
+
+/** The card in one currency: the field that picks it, the total, its two sides, what didn't convert, and the rate. */
+@Composable
+private fun ShownTotal(
+    person: Person,
+    name: String,
+    inScope: String,
+    shown: ShownBalanceUi,
+) {
+    val c = EvenlyTheme.colors
+    val t = EvenlyTheme.text
+    val b = shown.balance
+    val youOwe = b.totalSubunits < 0
+    ShowInField(b.target, shown.onPickCurrency)
+    Spacer(Modifier.height(12.dp))
+    Text(owesLabel(name, youOwe) + inScope, style = t.caption.copy(color = c.ink3, fontWeight = FontWeight.SemiBold))
+    Text(
+        moneySubunits(kotlin.math.abs(b.totalSubunits), b.target),
+        style = t.pageTitle.copy(color = if (youOwe) c.owe else c.settled, fontWeight = FontWeight.ExtraBold),
+    )
+    UnconvertedLines(b, youOwe)
+    if (b.youOweSubunits > 0 && b.theyOweSubunits > 0) {
+        Spacer(Modifier.height(8.dp))
+        // The entered amount under a side, only when that side is exactly one foreign currency's converted net.
+        fun from(sideTotal: Long) =
+            b.foreign.singleOrNull { kotlin.math.abs(it.convertedSubunits ?: 0L) == sideTotal }?.let {
+                moneySubunits(kotlin.math.abs(it.netSubunits), it.currency)
+            }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val big = if (youOwe) b.youOweSubunits else b.theyOweSubunits
+            val small = if (youOwe) b.theyOweSubunits else b.youOweSubunits
+            StatementLine(owesLabel(name, youOwe), moneySubunits(big, b.target), if (youOwe) c.owe else c.settled, from(big))
+            StatementLine(owesLabel(name, !youOwe), "− " + moneySubunits(small, b.target), if (youOwe) c.settled else c.owe, from(small))
+        }
+    }
+    person.extras.forEach { ExtraStatement(name, it, onlyExtra(person, it)) }
+    RateLine(b, shown.onShowRates)
 }
 
 /** Sits with the total, not below the history: a split total is what makes someone look for it. */
@@ -195,12 +242,17 @@ private fun StatementLine(
     label: String,
     amount: String,
     tint: Color,
+    /** The same amount in the currency it was entered in, when it was converted. */
+    original: String? = null,
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = t.body.copy(color = c.ink2), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(8.dp))
-        Text(amount, style = t.rowValue.copy(color = tint, fontWeight = FontWeight.SemiBold))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(amount, style = t.rowValue.copy(color = tint, fontWeight = FontWeight.SemiBold))
+            original?.let { Text(it, style = t.caption.copy(color = c.ink3)) }
+        }
     }
 }

@@ -105,3 +105,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 }
+// Store builds ship today's FX rates (see :shared:refreshBakedFxSnapshot).
+tasks.matching { it.name == "bundleRelease" || it.name == "assembleRelease" }.configureEach {
+    dependsOn(":shared:refreshBakedFxSnapshot")
+}

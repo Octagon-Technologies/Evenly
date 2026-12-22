@@ -6,6 +6,8 @@ data class GroupLabel(
     val name: String,
     val emoji: String,
     val isQuick: Boolean,
+    /** The group's own currency, what its balances show in until someone picks another. */
+    val currency: String = "USD",
 )
 
 /** One person on a "Same person?" card, with every group they are in. */

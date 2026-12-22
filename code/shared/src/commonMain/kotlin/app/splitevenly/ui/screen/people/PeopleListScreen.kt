@@ -40,6 +40,7 @@ import app.splitevenly.data.remote.supabase.ListReadiness
 import app.splitevenly.domain.people.GroupNet
 import app.splitevenly.domain.people.PeopleScope
 import app.splitevenly.domain.people.PeopleSummary
+import app.splitevenly.domain.fx.CombinedBalance
 import app.splitevenly.domain.people.Person
 import app.splitevenly.domain.people.SameNameCard
 import app.splitevenly.domain.people.ScopeOption
@@ -83,6 +84,8 @@ fun PeopleListScreen(
     // "See all groups" instead of the filter. [topContent] carries the group's double-payment alerts.
     inGroup: InGroupBalances? = null,
     topContent: @Composable () -> Unit = {},
+    /** Each person's balance in the currency picked for them, by `Person.key`. Missing keys stay per currency. */
+    shown: Map<String, CombinedBalance> = emptyMap(),
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
@@ -177,17 +180,18 @@ fun PeopleListScreen(
                             modifier = Modifier.animateItem(),
                         )
                     }
-                    if (summary.owing.isNotEmpty()) {
+                    val (owing, youOwe) = owingSections(summary, shown)
+                    if (owing.isNotEmpty()) {
                         item(key = "owe-label") { SectionLabel("Owe you") }
                     }
-                    items(summary.owing, key = { "in-" + it.key }) { person ->
-                        PersonRow(person, youOwe = false, summary.scope) { onOpenPerson(person.key) }
+                    items(owing, key = { "in-" + it.key }) { person ->
+                        PersonRow(person, youOwe = false, summary.scope, shown[person.key]) { onOpenPerson(person.key) }
                     }
-                    if (summary.youOwe.isNotEmpty()) {
+                    if (youOwe.isNotEmpty()) {
                         item(key = "you-owe-label") { SectionLabel("You owe") }
                     }
-                    items(summary.youOwe, key = { "out-" + it.key }) { person ->
-                        PersonRow(person, youOwe = true, summary.scope) { onOpenPerson(person.key) }
+                    items(youOwe, key = { "out-" + it.key }) { person ->
+                        PersonRow(person, youOwe = true, summary.scope, shown[person.key]) { onOpenPerson(person.key) }
                     }
                     if (summary.settled.isNotEmpty()) {
                         item(key = "paid-label") { SectionLabel("Paid up") }
@@ -289,17 +293,41 @@ private fun PaymentsRow(
     }
 }
 
+/**
+ * Who goes under "Owe you" and who under "You owe". A person with a [shown] total sits once, by its sign; anyone
+ * else keeps the per-currency placement, which can put them in both when two currencies run opposite ways.
+ */
+private fun owingSections(
+    summary: PeopleSummary,
+    shown: Map<String, CombinedBalance>,
+): Pair<List<Person>, List<Person>> {
+    fun combined(p: Person) = shown[p.key]?.takeIf { it.totalSubunits != 0L }
+    val everyone = (summary.owing + summary.youOwe).distinctBy { it.key }
+    val owing = everyone.filter { p -> combined(p)?.let { it.totalSubunits > 0 } ?: (p in summary.owing) }
+    val youOwe = everyone.filter { p -> combined(p)?.let { it.totalSubunits < 0 } ?: (p in summary.youOwe) }
+    return owing to youOwe
+}
+
 /** The grey group line: up to two group names, then a blue "+N more" that opens every group in place. */
 @Composable
 private fun PersonRow(
     person: Person,
     youOwe: Boolean,
     scope: PeopleScope,
+    shownBalance: CombinedBalance?,
     onOpen: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
-    val totals = if (youOwe) person.netYouOweTotals else person.netTotals
+    val shown = shownBalance?.takeIf { it.totalSubunits != 0L }
+    val totals =
+        if (shown != null) {
+            person.netTotals + person.netYouOweTotals
+        } else if (youOwe) {
+            person.netYouOweTotals
+        } else {
+            person.netTotals
+        }
     // Only the groups behind this row: the same person can have a row per section in different currencies.
     val groups = person.netGroups.filter { it.group.currency in totals }
     val tint = if (youOwe) c.owe else c.settled
@@ -364,8 +392,21 @@ private fun PersonRow(
             Column(horizontalAlignment = Alignment.End) {
                 // The direction in words on every row: color alone can't carry it.
                 Text(if (youOwe) "you owe" else "owes you", style = t.caption.copy(color = tint))
-                totals.entries.sortedByDescending { it.value }.forEach { (cur, v) ->
-                    Text(moneySubunits(v, cur), style = t.rowValue.copy(color = tint, fontWeight = FontWeight.Bold))
+                if (shown != null) {
+                    Text(
+                        moneySubunits(kotlin.math.abs(shown.totalSubunits), shown.target),
+                        style = t.rowValue.copy(color = tint, fontWeight = FontWeight.Bold),
+                    )
+                    if (shown.unconverted.isNotEmpty()) {
+                        Text(
+                            "and " + shown.unconverted.joinToString(" · ") { moneySubunits(kotlin.math.abs(it.netSubunits), it.currency) },
+                            style = t.caption.copy(color = c.ink3),
+                        )
+                    }
+                } else {
+                    totals.entries.sortedByDescending { it.value }.forEach { (cur, v) ->
+                        Text(moneySubunits(v, cur), style = t.rowValue.copy(color = tint, fontWeight = FontWeight.Bold))
+                    }
                 }
             }
         }

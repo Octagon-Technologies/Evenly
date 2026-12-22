@@ -144,22 +144,11 @@ class ExpenseRepositoryImpl(
             val base = group?.baseCurrency ?: "USD"
             val today = clock.todayUtc()
             val perCurrency = netByPair(buildDirectedBalances(rows.balanceShares()))
-            // A direction whose rate is unavailable stays in its own currency (a separate balance row)
-            // rather than being dropped. Summing again afterwards folds two currencies that both converted
-            // to base into one row per direction. Opposite directions stay apart here: they came from two
-            // currencies, and currencies never net (D-02).
-            val inBase = perCurrency.map { debt -> convertDebt(debt, base, today, fx) }
-            buildDirectedBalances(
-                inBase.map { d ->
-                    BalanceShare(
-                        expenseId = "",
-                        currency = d.currency,
-                        payerUserId = d.creditorUserId,
-                        participantUserId = d.debtorUserId,
-                        remainingSubunits = d.amountSubunits,
-                    )
-                },
-            )
+            // A direction whose rate is unavailable stays in its own currency (a separate balance row) rather
+            // than being dropped. Everything that converted is in base now, so netting again folds a pair's
+            // two currencies into one figure: owed KES one way and USD the other reads as one amount at
+            // today's rate (owner call, 2026-12-22, replacing "currencies never net").
+            netByPair(perCurrency.map { debt -> convertDebt(debt, base, today, fx) })
         }
     }
 

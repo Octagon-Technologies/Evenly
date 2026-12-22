@@ -9,8 +9,10 @@ repositories already pass collaborators in (see the optional-ctor-dep pattern in
 
 ## Money is integer subunits, never floating point
 
-All amounts are `*_subunits` integers in the expense's own currency. There is no shared display currency and
-balances are **per-currency** — never sum across currencies to produce one number.
+All amounts are `*_subunits` integers in the expense's own currency, and **stored** balances stay per currency.
+A person sees one figure in a currency they pick (owner call, 2026-12-22): `fx/CombinedBalance.kt` nets each
+currency, converts each net once at today's rate, and sums; a currency with no rate stays out of the total and
+is shown beside it. Nothing converted is ever written back. Old rates are used without a warning.
 
 **Every split runs through the largest-remainder allocator (`allocate`).** It is penny-exact by construction:
 the remainders are handed out deterministically so the parts always sum back to the total. A $10 line over 3
@@ -111,7 +113,11 @@ thing, after Balances said $50 while Settle asked for $100. So never net on one 
   `forward - reverse` anywhere else.
 - **The scope of the input decides what nets.** People on All groups nets across groups; a group filter, the
   Balances tab and Home's group card net inside one group. Linked names net as one person.
-- Currencies never net against each other, and triangles are never simplified.
+- Converted to one currency, a pair's currencies net into one figure (`combineBalance`, and `observeBalances`
+  in the group's currency). Before conversion they never do, and triangles are never simplified.
+- **Settle up does not yet cross currencies.** It still asks per currency, so a person owed in two currencies
+  sees one converted total on their page and a per-currency amount on Settle. Paying the converted total with
+  the rate stamped on `settlement_allocations.fx_rate_used` is the open follow-up.
 - A pair that comes out even is *Paid up*, though its expenses can still be open on both sides.
 - **Writing a net payment is `settlement/NetPayment.kt`**, the write-side twin of `netByPair`: one settlement
   per group and direction, never one for the difference, because an allocation can only pay the debtor's own

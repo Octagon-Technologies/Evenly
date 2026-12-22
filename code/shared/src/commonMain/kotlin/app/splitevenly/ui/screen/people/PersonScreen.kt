@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.splitevenly.domain.people.LinkCandidate
 import app.splitevenly.domain.people.PeopleScope
+import app.splitevenly.domain.fx.convertSubunits
 import app.splitevenly.domain.people.Person
 import app.splitevenly.domain.people.PersonExpense
 import app.splitevenly.domain.people.ScopeOption
@@ -76,6 +77,8 @@ fun PersonScreen(
     scopeOptions: List<ScopeOption> = emptyList(),
     scope: PeopleScope = PeopleScope.All,
     onSelectScope: (PeopleScope) -> Unit = {},
+    /** The balance in the currency picked for this person; null keeps every amount in its own currency. */
+    shown: ShownBalanceUi? = null,
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
@@ -107,6 +110,33 @@ fun PersonScreen(
                 // Linked names are about the whole person, so a filtered page leaves them out.
                 if (scope != PeopleScope.All || (person.sameNameMatches.isEmpty() && person.otherNames.isEmpty())) return
                 item(key = "names") { NamesCard(person, onLinkMatch, onRuleOut, onUnlink) }
+            }
+
+            // An open expense in the shown currency, for the "≈" under a foreign row and a section's total.
+            fun shownAmount(e: PersonExpense): Long? {
+                val b = shown?.balance ?: return null
+                if (e.currency == b.target) return e.amountSubunits
+                val rate = b.converted.firstOrNull { it.currency == e.currency }?.rate ?: return null
+                return convertSubunits(e.amountSubunits, rate)
+            }
+
+            fun sectionTotal(list: List<PersonExpense>): PersonExpense? {
+                val own = stillOwedTotal(list)
+                val b = shown?.balance ?: return own
+                if (own != null && own.currency == b.target) return own
+                val first = list.firstOrNull() ?: return null
+                if (list.any { it.youOwe != first.youOwe }) return own
+                // Sum each currency, then convert once, so the header matches the card to the subunit.
+                val total =
+                    list.groupBy { it.currency }.entries.sumOf { (cur, rows) ->
+                        val sum = rows.sumOf { it.amountSubunits }
+                        if (cur == b.target) {
+                            sum
+                        } else {
+                            convertSubunits(sum, b.converted.firstOrNull { it.currency == cur }?.rate ?: return own)
+                        }
+                    }
+                return first.copy(amountSubunits = total, currency = b.target)
             }
 
             fun LazyListScope.heading(
@@ -145,7 +175,7 @@ fun PersonScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item(key = "hero") { PersonHero(person, inScope, onSettle, onRecordPayment, onCombine) }
+                item(key = "hero") { PersonHero(person, inScope, onSettle, onRecordPayment, onCombine, shown) }
                 if (namesFirst) names()
                 item(key = "tabs") {
                     EvSegmented(PersonTab.entries.map { it.label }, tab.label, { l -> tab = PersonTab.entries.first { it.label == l } })
@@ -162,9 +192,14 @@ fun PersonScreen(
                                 listOf("Still owed" to open)
                             }
                         sections.filter { it.second.isNotEmpty() }.forEachIndexed { i, (label, list) ->
-                            heading("owed-h$i", label, stillOwedTotal(list))
+                            heading("owed-h$i", label, sectionTotal(list))
                             item(key = "owed$i") {
-                                ExpenseListCard(list) { e -> OpenExpenseRow(e, showGroup) { onOpenExpense(e) } }
+                                ExpenseListCard(list) { e ->
+                                    val approx = shown?.balance?.target?.takeIf { it != e.currency }?.let { target ->
+                                        shownAmount(e)?.let { "≈ " + moneySubunits(it, target) }
+                                    }
+                                    OpenExpenseRow(e, showGroup, approx) { onOpenExpense(e) }
+                                }
                             }
                         }
                         if (paid.isNotEmpty()) {

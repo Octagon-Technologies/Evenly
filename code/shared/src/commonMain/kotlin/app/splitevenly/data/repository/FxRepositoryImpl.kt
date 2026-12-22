@@ -6,11 +6,11 @@ import app.splitevenly.core.time.nowEpochMillis
 import app.splitevenly.core.time.todayUtc
 import app.splitevenly.data.db.dao.FxCurrencyDao
 import app.splitevenly.data.db.dao.FxRateDao
-import app.splitevenly.data.db.entity.FxCurrencyEntity
+import app.splitevenly.data.fx.BakedFxSnapshot
 import app.splitevenly.data.db.entity.FxRateEntity
 import app.splitevenly.data.remote.fx.FxRateFetcher
 import app.splitevenly.domain.fx.CurrencyInfo
-import app.splitevenly.domain.fx.FxCurrencyDefaults
+import app.splitevenly.domain.fx.CurrencyNames
 import app.splitevenly.domain.fx.FxResult
 import app.splitevenly.domain.repository.FxRepository
 import kotlinx.datetime.LocalDate
@@ -19,9 +19,10 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 /**
- * [FxRepository] over Room (`fx_rates` / `fx_baked`) + a [FxRateFetcher]. Implements the lookup chain
- * and staleness rules verbatim from 03 §6.2/§6.3, and the once-per-day cold-start refresh from
- * 03 §6.1 / 04 §5.2. All rates are `USD → quote`; cross-pairs route via USD.
+ * [FxRepository] over Room (`fx_rates` / `fx_baked`), the rates shipped in the app ([BakedFxSnapshot]) and a
+ * [FxRateFetcher]. Each currency resolves to its newest fetched rate on or before the date asked, else the
+ * shipped one; the once-per-day cold-start refresh follows 03 §6.1 / 04 §5.2. All rates are `USD → quote`;
+ * cross-pairs route via USD. Old rates are used without warning (owner call, 2026-12-22).
  */
 @OptIn(ExperimentalTime::class)
 class FxRepositoryImpl(
@@ -29,36 +30,24 @@ class FxRepositoryImpl(
     private val fxCurrencyDao: FxCurrencyDao,
     private val fetcher: FxRateFetcher,
     private val clock: Clock = Clock.System,
+    private val shippedRates: Map<String, Double> = BakedFxSnapshot.ratesPerUsd,
+    private val shippedDate: String = BakedFxSnapshot.DATE,
 ) : FxRepository {
 
     override suspend fun rate(from: String, to: String, asOf: String): FxResult {
         if (from == to) return FxResult.Same
         val today = clock.todayUtc()
-
-        // Live legs (a USD leg is identity 1.0 and contributes no rate date).
-        val liveFrom = liveLeg(from, asOf)
-        val liveTo = liveLeg(to, asOf)
-        if (liveFrom != null && liveTo != null) {
-            val usedDate = newestDate(liveFrom.date, liveTo.date)
-            return FxResult.Live(
-                rate = liveTo.perUsd / liveFrom.perUsd,
-                asOfDate = usedDate ?: today,
-                stale = isStale(usedDate, today),
-            )
+        // Each side resolves on its own: today's fetched rate when there is one, else the shipped one.
+        val fromLeg = liveLeg(from, asOf) ?: bakedLeg(from) ?: return FxResult.Unavailable
+        val toLeg = liveLeg(to, asOf) ?: bakedLeg(to) ?: return FxResult.Unavailable
+        val rate = toLeg.perUsd / fromLeg.perUsd
+        val usedDate = newestDate(fromLeg.date, toLeg.date) ?: today
+        val stale = isStale(newestDate(fromLeg.date, toLeg.date), today)
+        return if (fromLeg.live && toLeg.live) {
+            FxResult.Live(rate = rate, asOfDate = usedDate, stale = stale)
+        } else {
+            FxResult.Baked(rate = rate, snapshotDate = usedDate, stale = stale)
         }
-
-        // Baked-snapshot fallback (03 §6.4).
-        val bakedFrom = bakedLeg(from)
-        val bakedTo = bakedLeg(to)
-        if (bakedFrom != null && bakedTo != null) {
-            val usedDate = newestDate(bakedFrom.date, bakedTo.date)
-            return FxResult.Baked(
-                rate = bakedTo.perUsd / bakedFrom.perUsd,
-                snapshotDate = usedDate ?: today,
-                stale = isStale(usedDate, today),
-            )
-        }
-        return FxResult.Unavailable
     }
 
     override suspend fun refreshIfStale(): AppResult<Unit> {
@@ -86,33 +75,21 @@ class FxRepositoryImpl(
         return AppResult.Ok(Unit)
     }
 
-    override suspend fun currencies(): List<CurrencyInfo> {
-        val cached = fxCurrencyDao.all()
-        if (cached.isNotEmpty()) return cached.map { CurrencyInfo(it.code, it.name) }
+    override suspend fun currencies(): List<CurrencyInfo> = CurrencyNames.all
 
-        return when (val result = fetcher.fetchCurrencies()) {
-            is AppResult.Ok -> {
-                val rows = result.value.map { (code, name) -> FxCurrencyEntity(code, name) }
-                if (rows.isEmpty()) return FxCurrencyDefaults.fallback
-                fxCurrencyDao.upsertAll(rows)
-                rows.map { CurrencyInfo(it.code, it.name) }.sortedBy { it.code }
-            }
-            is AppResult.Err -> {
-                Log.w("Currency list fetch failed; using the built-in fallback")
-                FxCurrencyDefaults.fallback
-            }
-        }
-    }
-
-    private class Leg(val perUsd: Double, val date: String?)
+    private class Leg(val perUsd: Double, val date: String?, val live: Boolean)
 
     private suspend fun liveLeg(ccy: String, asOf: String): Leg? =
-        if (ccy == USD) Leg(1.0, null)
-        else fxRateDao.latestRateRowOnOrBefore(ccy, asOf)?.let { Leg(it.ratePerUsd, it.rateDate) }
+        if (ccy == USD) {
+            Leg(1.0, null, live = true)
+        } else {
+            fxRateDao.latestRateRowOnOrBefore(ccy, asOf)?.let { Leg(it.ratePerUsd, it.rateDate, live = true) }
+        }
 
+    /** A `fx_baked` row (none ship today; kept so a seeded table still wins), else the rates built into the app. */
     private suspend fun bakedLeg(ccy: String): Leg? =
-        if (ccy == USD) Leg(1.0, null)
-        else fxRateDao.bakedRateRow(ccy)?.let { Leg(it.ratePerUsd, it.snapshotDate) }
+        fxRateDao.bakedRateRow(ccy)?.let { Leg(it.ratePerUsd, it.snapshotDate, live = false) }
+            ?: shippedRates[ccy]?.let { Leg(it, shippedDate, live = false) }
 
     /** Newest of two ISO dates (which sort lexicographically); null legs (USD) are ignored. */
     private fun newestDate(a: String?, b: String?): String? = when {

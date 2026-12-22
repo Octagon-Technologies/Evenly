@@ -137,6 +137,8 @@ internal fun ExpenseListCard(
 internal fun OpenExpenseRow(
     e: PersonExpense,
     showGroup: Boolean,
+    /** "≈ $1,500.26" when the page shows another currency. */
+    approx: String? = null,
     onClick: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
@@ -167,10 +169,13 @@ internal fun OpenExpenseRow(
             }
         }
         Spacer(Modifier.width(10.dp))
-        Text(
-            moneySubunits(e.amountSubunits, e.currency),
-            style = t.rowValue.copy(color = if (e.youOwe) c.owe else c.settled, fontWeight = FontWeight.Bold),
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                moneySubunits(e.amountSubunits, e.currency),
+                style = t.rowValue.copy(color = if (e.youOwe) c.owe else c.settled, fontWeight = FontWeight.Bold),
+            )
+            approx?.let { Text(it, style = t.caption.copy(color = c.ink3)) }
+        }
     }
 }
 

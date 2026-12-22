@@ -47,7 +47,7 @@ class GroupExportHttp(
             }
         } catch (e: CancellationException) {
             // Never swallow structured-concurrency cancellation (same rule as [ReceiptOcrHttp] and
-            // `FrankfurterFxFetcher`): leaving the export screen cancels this call, and reporting that
+            // `OpenErApiFxFetcher`): leaving the export screen cancels this call, and reporting that
             // as ExportOutcome.Failed writes an error onto a screen the user already walked away from.
             throw e
         } catch (t: Throwable) {

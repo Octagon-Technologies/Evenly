@@ -42,6 +42,21 @@ val generatePostHogConfig by tasks.registering {
     }
 }
 
+// Refreshes the FX rates that ship in the app (data/fx/BakedFxSnapshot.kt, checked in). Release builds run
+// it first; debug builds don't, so they stay offline and repeatable. The script keeps the old file and
+// exits 0 when it can't reach the provider.
+val refreshBakedFxSnapshot by tasks.registering(Exec::class) {
+    group = "evenly"
+    description = "Fetch today's FX rates into BakedFxSnapshot.kt (best effort)."
+    workingDir = rootProject.projectDir
+    commandLine("python3", "scripts/refresh-fx-snapshot.py")
+    isIgnoreExitValue = true
+}
+tasks.matching { it.name.startsWith("linkRelease") }.configureEach { dependsOn(refreshBakedFxSnapshot) }
+tasks.matching { it.name.startsWith("compileKotlin") || it.name.startsWith("compileAndroid") }.configureEach {
+    mustRunAfter(refreshBakedFxSnapshot)
+}
+
 // Room (KMP) — the compiler reads @Entity/@Dao in commonMain and generates one
 // implementation per target. schemaDirectory() makes Room export a JSON schema per
 // version so migrations can be diffed/tested in CI (Room fails the build without it).

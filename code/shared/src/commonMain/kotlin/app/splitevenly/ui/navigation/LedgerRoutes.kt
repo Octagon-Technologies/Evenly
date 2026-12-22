@@ -161,7 +161,9 @@ fun AddExpenseRoute(
         members
             .map { AddParticipantUi(it.userId.value, capitalizeName(it.displayName ?: "Someone"), it.userId == userId) }
             .ifEmpty { listOfNotNull(userId?.let { AddParticipantUi(it.value, "You", true) }) }
-    val currency = group?.baseCurrency ?: "USD"
+    // A new expense starts in the currency of the group's newest one, so a run of KES spending on a trip stays KES
+    // without re-picking it each time; a group with no expenses starts in its own currency.
+    val currency = recentExpenses?.maxByOrNull { it.expense.createdAt }?.expense?.currency ?: group?.baseCurrency ?: "USD"
     val duplicateCandidates = rememberDuplicateCandidates(gid, userId, expenses, groups)
     val lastExpenseParticipantIds: Set<String> = recentExpenses?.firstOrNull()?.shares?.mapTo(HashSet()) { it.userId.value } ?: emptySet()
 
