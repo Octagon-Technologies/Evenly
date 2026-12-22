@@ -2,6 +2,7 @@ package app.splitevenly.ui.screen.group
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -12,6 +13,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -151,6 +153,8 @@ fun GroupExpensesRoute(
     onSearch: () -> Unit,
     onClaimNames: () -> Unit = {},
     onEditExpense: (ExpenseItemUi) -> Unit = {},
+    joinedText: String? = null,
+    joiningIds: Set<String> = emptySet(),
 ) {
     val expenses = koinInject<ExpenseRepository>()
     val groups = koinInject<GroupRepository>()
@@ -160,20 +164,22 @@ fun GroupExpensesRoute(
     var showFilter by remember { mutableStateOf(false) }
     val gid = remember(groupId) { GroupId(groupId) }
     val group by remember(gid) { groups.observeGroup(gid) }.collectAsStateWithLifecycle(null)
-    val expenseList by remember(gid) { expenses.observeExpenses(gid) }.collectAsStateWithLifecycle(emptyList())
+    val expenseList by remember(gid) { expenses.observeExpenses(gid) }.collectAsStateWithLifecycle(null)
     val withShares by remember(gid) { expenses.observeExpensesWithShares(gid) }.collectAsStateWithLifecycle(emptyList())
     val members by remember(gid) { groups.observeMembers(gid) }.collectAsStateWithLifecycle(emptyList())
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
     val store = koinInject<GroupFilterStore>()
     val filter by remember(groupId) { store.filterFor(groupId) }.collectAsStateWithLifecycle()
     val today = remember { Clock.System.localToday() }
-    val filtered = applyFilter(expenseList, filter, today)
+    val filtered = applyFilter(expenseList.orEmpty(), filter, today)
     val sharesById = remember(withShares) { withShares.associate { it.expense.id.value to it.shares } }
     val hydration = koinInject<HydrationTracker>()
     val readiness by remember(userId, groupId) {
-        userId?.let { hydration.observeGroupReadiness(it.value, groupId) } ?: flowOf(ListReadiness.Ready)
+        userId?.let { hydration.observeGroupReadiness(it.value, groupId) } ?: flowOf(ListReadiness.Waiting)
     }.collectAsStateWithLifecycle(ListReadiness.Waiting)
-    val ui = buildGroupExpenses(group, filtered, members, userId, today, sharesById, readiness)
+    // Ready can beat the first Room emission after a join. An initial null is still loading.
+    val feedReadiness = if (expenseList == null) ListReadiness.Waiting else readiness
+    val ui = buildGroupExpenses(group, filtered, members, userId, today, sharesById, feedReadiness)
     // The same read the Balances tab is drawn from, so the two can't disagree about who is owed what.
     val balances = rememberPeople(remember(groupId) { PeopleScope.Group(groupId) })
     val overpaid = remember(balances) { buildOverpaid(balances?.everyone.orEmpty()) }
@@ -218,7 +224,8 @@ fun GroupExpensesRoute(
     var sharingInvite by remember { mutableStateOf(false) }
     // The invite card waits for the roster (it always holds me once loaded), so a group with friends in it
     // never flashes the card while members load.
-    val showInviteCard = userId != null && members.isNotEmpty() && !members.someoneElseJoined(userId)
+    val rosterKnown = readiness == ListReadiness.Ready || members.size > 1
+    val showInviteCard = rosterKnown && userId != null && members.isNotEmpty() && !members.someoneElseJoined(userId)
     val storage = koinInject<SecureStorage>()
     var showShareTip by remember(groupId) { mutableStateOf(false) }
     LaunchedEffect(groupId) { showShareTip = storage.takeShareTip(groupId) }
@@ -237,12 +244,8 @@ fun GroupExpensesRoute(
     }.collectAsStateWithLifecycle(emptyList())
     // A claim in flight is not a question any more: hide the names being claimed so the card can't
     // offer them again while their 5 seconds run down.
-    val pendingIds =
-        (claimStatus as? ClaimStatus.Undoable)
-            ?.targets
-            ?.map { it.placeholderUserId.value }
-            ?.toSet()
-            .orEmpty()
+    val undoable = (claimStatus as? ClaimStatus.Undoable)?.takeIf { it.groupId == gid }
+    val pendingIds = joiningIds + undoable?.targets.orEmpty().map { it.placeholderUserId.value }
     val myName = members.firstOrNull { it.userId == userId }?.displayName.orEmpty()
     val identityNames =
         remember(unclaimed, pendingIds, myName, group?.baseCurrency) {
@@ -256,8 +259,7 @@ fun GroupExpensesRoute(
         }
     var pendingAnswer by remember { mutableStateOf<IdentityAnswer?>(null) }
     val undoText =
-        (claimStatus as? ClaimStatus.Undoable)
-            ?.takeIf { it.groupId.value == groupId }
+        undoable?.takeIf { joinedText == null }
             ?.let { if (it.targets.size == 1) "${capitalizeName(it.name)} is now you" else "${capitalizeName(it.name)} are now you" }
     // Losing the race or failing to reach the guard both mean nothing was written, so both say so and
     // leave the card in place. Silence here would read as "it worked" and the money wouldn't have moved.
@@ -340,7 +342,7 @@ fun GroupExpensesRoute(
             }
         },
         sharingInvite = sharingInvite,
-        members = members.toMemberRows(userId),
+        members = if (rosterKnown) members.filterNot { it.userId.value in joiningIds }.toMemberRows(userId) else emptyList(),
         onAddMember = { name -> groups.addMemberByName(gid, name, userId) },
         knownPeople = rememberKnownPeople(gid.value),
         onAddKnown = { k -> groups.addKnownPerson(gid, k, userId, people) },
@@ -367,6 +369,12 @@ fun GroupExpensesRoute(
         showShareTip = showShareTip,
         onDismissShareTip = { showShareTip = false },
         topBanner = {
+            if (joinedText != null) {
+                JoinedNotice(
+                    joinedText, if (undoable != null) ({ scope.launch { claims.undo() } }) else null,
+                    Modifier.padding(horizontal = 16.dp),
+                )
+            }
             app.splitevenly.ui.navigation
                 .SplitBackBanner(groupId, onDone = onBack)
         },
@@ -391,8 +399,6 @@ fun GroupExpensesRoute(
     pendingAnswer?.let { answer ->
         IdentityClaimConfirmSheet(
             people = answer.claim,
-            othersCount = if (answer.claim.isEmpty()) 0 else answer.notMe.size,
-            noneConfirmLabel = "None of these are me",
             noneSub = "We won't ask about these names again. You can still claim one from group settings.",
             onConfirm = {
                 pendingAnswer = null

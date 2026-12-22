@@ -22,6 +22,10 @@ interface MemberDao {
         userId: String,
     ): MemberEntity?
 
+    /** A join from another device may already have established the canonical membership id. */
+    @Query("UPDATE members SET id = :id WHERE group_id = :groupId AND user_id = :userId AND id <> :id")
+    suspend fun adoptServerId(groupId: String, userId: String, id: String)
+
     /** Every local row — the push side of sync. */
     @Query("SELECT * FROM members")
     suspend fun allForSync(): List<MemberEntity>

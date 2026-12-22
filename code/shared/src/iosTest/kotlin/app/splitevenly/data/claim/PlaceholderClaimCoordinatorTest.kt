@@ -10,6 +10,7 @@ import app.splitevenly.data.db.entity.ShareEntity
 import app.splitevenly.data.db.entity.UserEntity
 import app.splitevenly.data.db.inMemoryTestDatabase
 import app.splitevenly.data.remote.supabase.ClaimOutcome
+import app.splitevenly.data.remote.supabase.HydrationTracker
 import app.splitevenly.data.remote.supabase.PlaceholderClaimGateway
 import app.splitevenly.data.repository.GroupRepositoryImpl
 import app.splitevenly.data.repository.clockAt
@@ -206,6 +207,7 @@ class PlaceholderClaimCoordinatorTest {
         windowMillis: Long,
         store: PendingClaimStore = FakeClaimStore(),
         repository: GroupRepository = groups,
+        hydration: HydrationTracker? = null,
     ): PlaceholderClaimCoordinator {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default).also { scopes += it }
         return PlaceholderClaimCoordinator(
@@ -216,6 +218,7 @@ class PlaceholderClaimCoordinatorTest {
             clock = clockAt("2026-08-01"),
             undoWindowMillis = windowMillis,
             scope = scope,
+            hydration = hydration,
         )
     }
 
@@ -240,6 +243,31 @@ class PlaceholderClaimCoordinatorTest {
 
         /** Short enough to elapse inside a test, long enough not to race the confirm that starts it. */
         const val SHORT_WINDOW = 60L
+    }
+
+    @Test
+    fun parkedClaimDoesNotRetireTheServerNameUntilTheJoinedLedgerLands() = runTest {
+        seed()
+        val hydration = HydrationTracker()
+        val store = FakeClaimStore()
+        val gateway = FakeGateway()
+        val c = coordinator(gateway, LONG_WINDOW, store, hydration = hydration)
+        store.park(ParkedClaim(group, ghost, me))
+        hydration.markGroupPending(group.value)
+        hydration.pullStarted(me.value)
+        hydration.pullFinished(me.value, AppResult.Ok(Unit), emptySet())
+
+        c.resumePending()
+        assertEquals(0, gateway.calls)
+        assertEquals(ghost.value, shareOwner())
+        assertEquals(1, store.parked().size)
+
+        hydration.pullStarted(me.value)
+        hydration.pullFinished(me.value, AppResult.Ok(Unit), setOf(group.value))
+        c.resumePending()
+        assertEquals(1, gateway.calls)
+        assertEquals(me.value, shareOwner())
+        assertTrue(store.parked().isEmpty())
     }
 
     @Test

@@ -5,6 +5,8 @@ import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.UserId
 import app.splitevenly.core.time.nowEpochMillis
 import app.splitevenly.data.remote.supabase.PlaceholderClaimGateway
+import app.splitevenly.data.remote.supabase.HydrationTracker
+import app.splitevenly.data.remote.supabase.ListReadiness
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.platform.AppForeground
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.cancellation.CancellationException
@@ -128,6 +131,7 @@ class PlaceholderClaimCoordinator(
     private val clock: Clock = Clock.System,
     private val undoWindowMillis: Long = UNDO_WINDOW_MILLIS,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val hydration: HydrationTracker? = null,
 ) {
     private data class Pending(
         val claim: ClaimStatus.Undoable,
@@ -322,6 +326,15 @@ class PlaceholderClaimCoordinator(
      */
     @Suppress("ReturnCount") // One return per outcome the guard can have; a single exit hides which is which.
     private suspend fun finish(claim: ParkedClaim, name: String?): ClaimStatus? {
+        // Claiming rewrites Room history. Never retire an invited name on the server before this
+        // device has received that group's authorized ledger. A failed load leaves the claim parked.
+        val joinedGroup = hydration?.observePendingGroup(claim.groupId.value)
+        if (joinedGroup != null && joinedGroup.first() != null) {
+            val loaded = withTimeoutOrNull(JOIN_HYDRATION_TIMEOUT_MS) {
+                joinedGroup.first { it != ListReadiness.Waiting } == null
+            }
+            if (loaded != true) return name?.let { ClaimStatus.Failed(claim.groupId, it) }
+        }
         val outcome =
             try {
                 gateway?.claim(
@@ -368,5 +381,6 @@ class PlaceholderClaimCoordinator(
          * disagree about how long Undo is offered.
          */
         const val UNDO_WINDOW_MILLIS: Long = 5_000L
+        private const val JOIN_HYDRATION_TIMEOUT_MS = 20_000L
     }
 }

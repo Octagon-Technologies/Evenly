@@ -110,7 +110,7 @@ val authModule =
                 )
             }
             // Server-side invite-token resolution for cross-device join (F7).
-            single<RemoteGroupGateway> { SupabaseRemoteGroupGateway(get<SupabaseClient>(), get<EvenlyDatabase>()) }
+            single<RemoteGroupGateway> { SupabaseRemoteGroupGateway(get<SupabaseClient>(), get<EvenlyDatabase>(), get<SyncEngine>()) }
             // First-claim-wins guard for "Is this you?". Unbound in the offline build, where there is no
             // server to contend with and a claim simply applies.
             single<PlaceholderClaimGateway> { SupabasePlaceholderClaimGateway(get<SupabaseClient>()) }
