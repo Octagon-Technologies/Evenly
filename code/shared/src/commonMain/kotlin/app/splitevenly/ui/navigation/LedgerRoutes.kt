@@ -689,6 +689,7 @@ fun ExpenseDetailRoute(
                         owedSubunits = unclaimedSubunits,
                         paidSubunits = 0L,
                         remainingSubunits = unclaimedSubunits,
+                        unclaimed = true,
                     ),
                 )
             } else {

@@ -96,6 +96,8 @@ data class DetailShareUi(
     val userId: String = "",
     /** The viewer can record or edit this person's payments: the bill's payer on every row, anyone on their own. */
     val canRecord: Boolean = false,
+    /** The part of an itemized bill nobody has claimed: shown as a row, but no one owes it yet. */
+    val unclaimed: Boolean = false,
 )
 
 /** A receipt thumbnail (F5). [url] null = still uploading / unavailable; [isPdf] renders a file tile. */
@@ -287,11 +289,8 @@ fun ExpenseDetailScreen(
                                     )
                                 }
                             }
-                            val debtors = split.filterNot { it.payer }
                             PersonalStatusBand(
-                                myRow = myRow,
-                                othersOwedSubunits = debtors.sumOf { it.owedSubunits },
-                                othersRemainingSubunits = debtors.sumOf { it.remainingSubunits },
+                                split = split,
                                 currencyCode = currencyCode,
                                 modifier = Modifier.padding(top = 14.dp),
                             )
@@ -744,41 +743,12 @@ if (cleared) c.settled else c.ink,
  */
 @Composable
 private fun PersonalStatusBand(
-    myRow: DetailShareUi?,
-    othersOwedSubunits: Long,
-    othersRemainingSubunits: Long,
+    split: List<DetailShareUi>,
     currencyCode: String,
     modifier: Modifier = Modifier,
 ) {
     val c = EvenlyTheme.colors
-    if (myRow == null) return
-    val state =
-        if (myRow.payer) {
-            if (othersOwedSubunits == 0L) return // solo expense — no one to collect from
-            val collected = othersOwedSubunits - othersRemainingSubunits
-            val done = othersRemainingSubunits == 0L
-            BandState(
-                label = if (done) "Everyone paid you back" else "You're owed back",
-                amount = if (done) null else moneySubunits(othersRemainingSubunits, currencyCode),
-                fraction = collected.toFloat() / othersOwedSubunits,
-                caption = "Collected ${moneySubunits(collected, currencyCode)} of ${moneySubunits(othersOwedSubunits, currencyCode)}",
-                done = done,
-                owedToYou = !done,
-            )
-        } else {
-            if (myRow.owedSubunits == 0L) return
-            val done = myRow.remainingSubunits == 0L
-            BandState(
-                label = if (done) "You're all settled up" else "You still owe",
-                amount = if (done) null else moneySubunits(myRow.remainingSubunits, currencyCode),
-                fraction = myRow.paidSubunits.toFloat() / myRow.owedSubunits,
-                caption = "Paid ${moneySubunits(
-                    myRow.paidSubunits,
-                    currencyCode,
-                )} of your ${moneySubunits(myRow.owedSubunits, currencyCode)} share",
-                done = done,
-            )
-        }
+    val state = personalBand(split, currencyCode) ?: return
     // Owing → calm blue (action); owed to you and fully settled → green.
     val accent =
         if (state.done || state.owedToYou) c.settled else c.blue
@@ -827,7 +797,7 @@ private fun PersonalStatusBand(
     }
 }
 
-private data class BandState(
+internal data class BandState(
     val label: String,
     val amount: String?,
     val fraction: Float,
@@ -835,6 +805,49 @@ private data class BandState(
     val done: Boolean,
     val owedToYou: Boolean = false,
 )
+
+/**
+ * What the viewer's band says, or null for no band. Unclaimed items are left out of what the payer is owed,
+ * matching Home, but they keep the bill from reading as fully paid back.
+ */
+internal fun personalBand(
+    split: List<DetailShareUi>,
+    currencyCode: String,
+): BandState? {
+    val myRow = split.firstOrNull { it.me } ?: return null
+    if (!myRow.payer) {
+        if (myRow.owedSubunits == 0L) return null
+        val done = myRow.remainingSubunits == 0L
+        val paid = moneySubunits(myRow.paidSubunits, currencyCode)
+        return BandState(
+            label = if (done) "You're all settled up" else "You still owe",
+            amount = if (done) null else moneySubunits(myRow.remainingSubunits, currencyCode),
+            fraction = myRow.paidSubunits.toFloat() / myRow.owedSubunits,
+            caption = "Paid $paid of your ${moneySubunits(myRow.owedSubunits, currencyCode)} share",
+            done = done,
+        )
+    }
+    val debtors = split.filterNot { it.payer || it.unclaimed }
+    val owed = debtors.sumOf { it.owedSubunits }
+    if (owed == 0L) return null // Solo, or nobody else has claimed anything yet.
+    val remaining = debtors.sumOf { it.remainingSubunits }
+    val collected = owed - remaining
+    val waiting = remaining == 0L && split.any { it.unclaimed }
+    val done = remaining == 0L && !waiting
+    return BandState(
+        label =
+            when {
+                waiting -> "Waiting for item picks"
+                done -> "Everyone paid you back"
+                else -> "You're owed back"
+            },
+        amount = if (remaining == 0L) null else moneySubunits(remaining, currencyCode),
+        fraction = collected.toFloat() / owed,
+        caption = "Collected ${moneySubunits(collected, currencyCode)} of ${moneySubunits(owed, currencyCode)}",
+        done = done,
+        owedToYou = remaining > 0L,
+    )
+}
 
 @Composable
 private fun EvTopBarDetail(
