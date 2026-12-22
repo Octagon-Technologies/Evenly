@@ -82,7 +82,9 @@ response member. Keep `tests/bill_conflicts.sql` and the mobile `SyncTransportTe
 ## Payments and group departure
 
 New mobile payments use `save_payment` for the header and all allocations. Keep the per-row guards for
-older clients. Check the ledger for incomplete headers before retrying a legacy payment. The
+older clients. An allocation may be in its share's currency rather than the payment's, with `fx_rate_used`
+set (`rollouts/20261222_converted_payments.sql`, `docs/features/display-currency.md`): both guards compare
+`private.payment_value` sums within `private.conversion_slack`, which mirror the Kotlin `ConvertedAllocation.kt`. Check the ledger for incomplete headers before retrying a legacy payment. The
 `leave_group` caller sends the pending handoff only after ledger sync. The five-argument function
 applies pending group and successor fields under caller RLS. The locked function checks the signed-in
 membership, its joining time and the server's current roster. Run `tests/leave_group.sql` for a stale

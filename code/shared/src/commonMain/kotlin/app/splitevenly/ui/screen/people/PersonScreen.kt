@@ -126,7 +126,13 @@ fun PersonScreen(
                 if (own != null && own.currency == b.target) return own
                 val first = list.firstOrNull() ?: return null
                 if (list.any { it.youOwe != first.youOwe }) return own
-                // Sum each currency, then convert once, so the header matches the card to the subunit.
+                // The whole side reads the card's own figure: converting it afresh can round a subunit away from it.
+                val side = if (first.youOwe) person.youOweExpenses else person.expenses
+                val convertible = list.all { it.currency == b.target || b.converted.any { p -> p.currency == it.currency } }
+                if (convertible && list.size == side.size && b.unconverted.isEmpty()) {
+                    return first.copy(amountSubunits = if (first.youOwe) b.youOweSubunits else b.theyOweSubunits, currency = b.target)
+                }
+                // Otherwise sum each currency, then convert once.
                 val total =
                     list.groupBy { it.currency }.entries.sumOf { (cur, rows) ->
                         val sum = rows.sumOf { it.amountSubunits }

@@ -7245,6 +7245,25 @@ create trigger guard_paid_split before update of payer_user_id,currency on publi
   for each row when (old.currency is distinct from new.currency or old.payer_user_id is distinct from new.payer_user_id)
   execute function private.guard_paid_split();
 
+-- A converted payment (docs/features/display-currency.md): an allocation in its share's currency paying a payment
+-- in another, at the rate stamped on it. What one allocation is worth in the payment's currency, rounded half up
+-- like Kotlin's roundToLong, and how far a payment's converted allocations may sum from it. Both mirror
+-- domain/settlement/ConvertedAllocation.kt and move with it.
+create or replace function private.payment_value(p_applied bigint, p_applied_currency text, p_payment_currency text,
+  p_rate double precision)
+returns bigint language sql immutable set search_path=pg_catalog as $$
+  select case when p_applied_currency = p_payment_currency then p_applied
+              else floor(p_applied * p_rate + 0.5)::bigint end
+$$;
+create or replace function private.conversion_slack(p_rate double precision)
+returns bigint language sql immutable set search_path=pg_catalog as $$
+  select case when p_rate is null then 0 else ceil(p_rate / 2)::bigint + 1 end
+$$;
+revoke all on function private.payment_value(bigint,text,text,double precision) from public, anon;
+revoke all on function private.conversion_slack(double precision) from public, anon;
+grant execute on function private.payment_value(bigint,text,text,double precision) to authenticated;
+grant execute on function private.conversion_slack(double precision) to authenticated;
+
 -- An AFTER trigger sees real inserts, not the insert half of an unchanged UPSERT.
 -- Invoker privileges keep the same RLS scope as mobile. The web procedures serialize
 -- their own allocations and regroup rewrites the ledger under a different role.
@@ -7265,13 +7284,18 @@ begin
   if not found or actor is null or actor not in (st.from_user_id,st.to_user_id) then
     raise exception 'Only the parties can allocate this payment' using errcode='42501';
   end if;
-  if tg_op='UPDATE' and (new.settlement_id,new.applied_currency,new.applied_amount_subunits)
-    is distinct from (old.settlement_id,old.applied_currency,old.applied_amount_subunits) then
+  if tg_op='UPDATE' and (new.settlement_id,new.applied_currency,new.applied_amount_subunits,new.fx_rate_used)
+    is distinct from (old.settlement_id,old.applied_currency,old.applied_amount_subunits,old.fx_rate_used) then
     raise exception 'Void and replace the payment to change amounts' using errcode='23514';
   end if;
-  if new.applied_amount_subunits<=0 or new.applied_currency<>st.payment_currency
-    or (select sum(applied_amount_subunits) from public.settlement_allocations where settlement_id=st.id)
-      > st.payment_amount_subunits-st.extra_subunits then
+  -- Another currency needs a rate, and never rides with extra money, which is owed back in one currency.
+  if new.applied_amount_subunits<=0
+    or (new.applied_currency<>st.payment_currency and (coalesce(new.fx_rate_used,0)<=0 or st.extra_subunits>0))
+    or (select sum(private.payment_value(a.applied_amount_subunits,a.applied_currency,st.payment_currency,a.fx_rate_used))
+          from public.settlement_allocations a where a.settlement_id=st.id)
+      > st.payment_amount_subunits-st.extra_subunits
+        + (select coalesce(sum(private.conversion_slack(a.fx_rate_used)),0) from public.settlement_allocations a
+            where a.settlement_id=st.id and a.applied_currency<>st.payment_currency) then
     raise exception 'Invalid payment allocation' using errcode='23514';
   end if;
   -- Preserve voided history, including a payment created and corrected offline.
@@ -7314,9 +7338,13 @@ begin
     select st.extra_subunits into h.extra_subunits from public.settlements st where st.id=h.id;
     h.extra_subunits := coalesce(h.extra_subunits,0);
   end if;
+  -- Same-currency allocations must add up exactly; each converted one may round by its rate's slack.
   if h.payment_amount_subunits<=0 or h.extra_subunits<0 or jsonb_typeof(p_allocations) is distinct from 'array'
-    or (select coalesce(sum((r->>'applied_amount_subunits')::bigint),0) from jsonb_array_elements(p_allocations) r)
-      is distinct from h.payment_amount_subunits-h.extra_subunits then
+    or abs((select coalesce(sum(private.payment_value((r->>'applied_amount_subunits')::bigint,r->>'applied_currency',
+              h.payment_currency,(r->>'fx_rate_used')::double precision)),0) from jsonb_array_elements(p_allocations) r)
+          - (h.payment_amount_subunits-h.extra_subunits))
+      > (select coalesce(sum(private.conversion_slack((r->>'fx_rate_used')::double precision)),0)
+           from jsonb_array_elements(p_allocations) r where r->>'applied_currency' is distinct from h.payment_currency) then
     raise exception 'Incomplete allocation set' using errcode='23514';
   end if;
   insert into public.settlements as st select h.*

@@ -1,5 +1,8 @@
 package app.splitevenly.domain.fx
 
+import app.splitevenly.allocate
+import app.splitevenly.core.id.UserId
+
 /**
  * One currency of a balance between the viewer and someone else. Signed amounts: positive means they owe the
  * viewer, negative means the viewer owes them. [rate] turns [currency] into the target currency; it is null
@@ -36,10 +39,10 @@ data class CombinedBalance(
  * Combines what someone owes the viewer ([theyOwe]) and what the viewer owes them ([youOwe]), each per currency
  * and before netting, into one figure in [target].
  *
- * **Net each currency first, convert once.** The total is `Σ convert(net per currency)`, the same rounding
- * `observeBalances` and the Settle sheet use, so Home, the People list and the person's page agree to the
- * subunit. The two sides are then built around it: the smaller side of each currency converts on its own and
- * the larger side is the net plus that, so the sides add back to the total instead of drifting by a rounding.
+ * **Each side of each currency converts once, and the total is their difference.** Settle up asks for exactly
+ * this figure: it splits each converted side across its lines with `allocate`, so the lines add up to the side
+ * and the payment to the total, to the subunit. Converting the net instead would read a subunit away from what
+ * Settle asks for whenever the two sides round in opposite directions.
  */
 fun combineBalance(
     theyOwe: Map<String, Long>,
@@ -60,16 +63,11 @@ fun combineBalance(
             if (net != 0L) unconverted += CurrencyPart(currency, net, null, null)
             continue
         }
-        val netConverted = convertSubunits(net, rate)
-        val smaller = convertSubunits(minOf(they, you), rate)
-        if (net >= 0) {
-            theySide += netConverted + smaller
-            youSide += smaller
-        } else {
-            youSide += -netConverted + smaller
-            theySide += smaller
-        }
-        if (they != 0L || you != 0L) converted += CurrencyPart(currency, net, rate, netConverted)
+        val theyConverted = convertSubunits(they, rate)
+        val youConverted = convertSubunits(you, rate)
+        theySide += theyConverted
+        youSide += youConverted
+        if (they != 0L || you != 0L) converted += CurrencyPart(currency, net, rate, theyConverted - youConverted)
     }
     return CombinedBalance(
         target = target,
@@ -79,6 +77,23 @@ fun combineBalance(
         converted = converted.sortedByDescending { kotlin.math.abs(it.convertedSubunits ?: 0L) },
         unconverted = unconverted.sortedByDescending { kotlin.math.abs(it.netSubunits) },
     )
+}
+
+/**
+ * [amounts] (one side of one currency) converted at [rate] so they add up to that side converted once, the figure
+ * [combineBalance] shows. Each line is the converted side split by the largest-remainder allocator, so no line
+ * drifts more than a subunit from converting it alone.
+ */
+fun convertSide(
+    amounts: List<Long>,
+    rate: Double,
+): List<Long> {
+    if (amounts.isEmpty()) return emptyList()
+    val total = convertSubunits(amounts.sum(), rate)
+    if (amounts.sum() <= 0L) return amounts.map { convertSubunits(it, rate) }
+    val keys = amounts.indices.map { UserId(it.toString().padStart(6, '0')) }
+    val split = allocate(total, keys.zip(amounts))
+    return keys.map { split.getValue(it) }
 }
 
 /**

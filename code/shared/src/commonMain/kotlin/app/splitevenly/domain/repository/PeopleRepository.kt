@@ -74,5 +74,8 @@ interface PeopleRepository {
         currency: String,
         legs: List<NetLeg>,
         paymentApp: String? = null,
+        /** Rates from the person's other currencies into [currency]: the legs then pay those shares too. */
+        ratesToPayment: Map<String, Double> = emptyMap(),
+        rateDate: String? = null,
     ): AppResult<List<SettlementRecord>>
 }

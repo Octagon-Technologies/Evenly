@@ -24,6 +24,9 @@ enum class PaymentEditRefusal {
 
     /** A single-bill edit of a netted payment: that row has no cash amount of its own to correct. */
     Linked,
+
+    /** Part of the payment was converted from another currency; changing its amount would move the rate too. */
+    Converted,
 }
 
 /** The outcome of [respreadPayment]: the new per-share split, or why it was refused. */

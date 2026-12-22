@@ -81,6 +81,14 @@ data class NewSettlement(
      * nobody was warned about. Always 0 with [expenseId]: one bill stops at what is left on it.
      */
     val extraSubunits: Long = 0,
+    /**
+     * Rates from other currencies into [paymentCurrency]. A payment with any pays the shares in those currencies
+     * too, converted at these rates, each rate stamped on its allocation. Never with [extraSubunits]: extra money
+     * is owed back in the payment's currency, and a converted payment has no single currency to owe it in.
+     */
+    val ratesToPayment: Map<String, Double> = emptyMap(),
+    /** The UTC day [ratesToPayment] are for. */
+    val rateDate: String? = null,
 )
 
 /**

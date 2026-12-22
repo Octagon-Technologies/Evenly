@@ -92,6 +92,7 @@ internal suspend fun paymentPreview(
             PaymentEditRefusal.AboveCeiling -> "It can't be more than ${moneySubunits(p.ceilingSubunits, currency)}, what's owed."
             PaymentEditRefusal.NotCovered -> "This payment isn't on this bill."
             PaymentEditRefusal.Linked -> "This payment settled several bills at once. Change it from People, under Payments."
+            PaymentEditRefusal.Converted -> "This payment was converted from another currency. Remove it and record it again to change the amount."
         }
     return PaymentPreviewUi(
         lines = p.lines.map { PaymentPreviewLineUi(it.title, shortIsoDate(it.expenseDate), it.beforeSubunits, it.afterSubunits) },

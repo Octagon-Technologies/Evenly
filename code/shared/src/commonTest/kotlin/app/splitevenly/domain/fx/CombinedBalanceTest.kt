@@ -26,10 +26,10 @@ class CombinedBalanceTest {
     }
 
     @Test
-    fun totalIsNetThenConvert_andSidesReconcile() {
-        // Both ways in EUR: the total converts the EUR net once.
+    fun eachSideConvertsOnce_andSidesReconcile() {
+        // Both ways in EUR: each side converts once, so the total is what Settle up asks for.
         val b = combineBalance(mapOf("EUR" to 1_001L), mapOf("EUR" to 334L), "USD", mapOf("EUR" to 1.0833))
-        assertEquals(convertSubunits(667L, 1.0833), b.totalSubunits)
+        assertEquals(convertSubunits(1_001L, 1.0833) - convertSubunits(334L, 1.0833), b.totalSubunits)
         assertEquals(b.totalSubunits, b.theyOweSubunits - b.youOweSubunits)
     }
 
@@ -51,5 +51,22 @@ class CombinedBalanceTest {
         assertEquals("KES", displayCurrencyFor("KES", listOf("USD"), "EUR"))
         assertEquals("USD", displayCurrencyFor(null, listOf("USD", "USD"), "EUR"))
         assertEquals("EUR", displayCurrencyFor(null, listOf("USD", "KES"), "EUR"))
+    }
+
+    @Test
+    fun convertSideAddsUpToTheSideConvertedOnce() {
+        val amounts = listOf(4_000L, 4_200L, 20_000L, 340_000L, 2_140L)
+        val rate = 130.38
+        val lines = convertSide(amounts, rate)
+        assertEquals(convertSubunits(amounts.sum(), rate), lines.sum())
+        amounts.zip(lines).forEach { (a, l) -> assertTrue(kotlin.math.abs(l - convertSubunits(a, rate)) <= 1) }
+    }
+
+    @Test
+    fun theTotalIsTheDifferenceOfTheConvertedSides() {
+        val b = combineBalance(mapOf("USD" to 370_340L), mapOf("USD" to 125_000L), "KES", mapOf("USD" to 130.38))
+        assertEquals(convertSubunits(370_340, 130.38), b.theyOweSubunits)
+        assertEquals(convertSubunits(125_000, 130.38), b.youOweSubunits)
+        assertEquals(b.theyOweSubunits - b.youOweSubunits, b.totalSubunits)
     }
 }

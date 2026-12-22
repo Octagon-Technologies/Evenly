@@ -17,6 +17,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.time.localToday
+import app.splitevenly.core.time.todayUtc
+import app.splitevenly.domain.fx.convertSide
+import app.splitevenly.domain.repository.FxRepository
+import app.splitevenly.ui.components.moneySubunits
+import androidx.compose.runtime.produceState
+import kotlin.time.ExperimentalTime
 import app.splitevenly.core.time.shortDate
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.people.PeopleScope
@@ -71,19 +77,35 @@ fun SettlePersonRoute(
         return
     }
     val name = capitalizeName(person.name)
-    val currencies = personNets(person).map { it.currency }
+    val own = personNets(person).map { it.currency }
+    // The person page's "Show in" currency comes in as [initialCurrency], so it is offered even when nothing
+    // is owed in it: everything else is converted into it at today's rate (owner call, 2026-12-22, option A).
+    val currencies = (own + listOfNotNull(initialCurrency)).distinct()
     var picked by rememberSaveable { mutableStateOf(initialCurrency) }
     val currency = picked?.takeIf { it in currencies } ?: currencies.firstOrNull() ?: "USD"
+    val conversion = rememberSettleRates(person, currency)
+    val rates = conversion.rates
     val lines =
-        remember(person, currency) {
-            (person.youOweExpenses + person.expenses).filter { it.currency == currency }.map { e ->
+        remember(person, currency, rates) {
+            val open = (person.youOweExpenses + person.expenses).filter { it.currency == currency || it.currency in rates }
+            // Each side of each currency converts as one figure, split across its lines, so the total is the
+            // one the person page shows.
+            val converted = HashMap<PersonExpense, Long>()
+            open.filter { it.currency != currency }.groupBy { it.youOwe to it.currency }.forEach { (key, side) ->
+                convertSide(side.map { it.amountSubunits }, rates.getValue(key.second)).forEachIndexed { i, v -> converted[side[i]] = v }
+            }
+            open.map { e ->
+                val line = e.toNetLine().let { l -> converted[e]?.let { l.copy(amountSubunits = it) } ?: l }
+                val meta = settleMeta(e, dayLabel(e.expenseDate, today), peopleScope)
                 SettleLineUi(
-                    e.toNetLine(),
+                    line,
                     if (e.isExtra) paidExtraLabel(name, fromViewer = !e.youOwe) else e.title,
-                    settleMeta(e, dayLabel(e.expenseDate, today), peopleScope),
+                    // The entered amount leads, so a narrow row cuts the group name rather than it.
+                    if (e in converted) "${moneySubunits(e.amountSubunits, e.currency)} · $meta" else meta,
                 )
             }
         }
+    val anyConverted = (person.youOweExpenses + person.expenses).any { it.currency != currency && it.currency in rates }
     // What was on screen when the sheet opened: a sync landing behind it must not change what is being paid.
     var paying by remember { mutableStateOf<NetPayment?>(null) }
 
@@ -106,6 +128,7 @@ fun SettlePersonRoute(
                 viewerPays = ticked.viewerPays,
                 onDismiss = { paying = null },
                 onSaved = { onSettled() },
+                conversion = conversion.takeIf { anyConverted },
             )
         }
     }
@@ -125,6 +148,8 @@ internal fun PersonPaymentSheet(
     onDismiss: () -> Unit,
     onSaved: (paidSubunits: Long) -> Unit,
     showsTicks: Boolean = true,
+    /** Rates for the lines converted into [currency]; null when every line is already in it. */
+    conversion: SettleRates? = null,
 ) {
     val people = koinInject<PeopleRepository>()
     val auth = koinInject<AuthSession>()
@@ -146,13 +171,17 @@ internal fun PersonPaymentSheet(
     ) {
         val viewer = me ?: return
         if (saving) return
+        if (conversion != null && plan.extraSubunits > 0L) {
+            problem = "Part of this was converted from another currency, so pay up to ${moneySubunits(all.netSubunits, currency)}."
+            return
+        }
         saving = true
         problem = null
         scope.launch {
             try {
                 val cash = oldestFirst(plan.paidSubunits, plan.net.targets)
                 val legs = plan.net.legs(cash, plan.extraSubunits, person.extraHome?.groupId, viewerPays)
-                when (val saved = people.recordPayment(viewer, person, currency, legs, app?.name)) {
+                when (val saved = people.recordPayment(viewer, person, currency, legs, app?.name, conversion?.rates.orEmpty(), conversion?.date)) {
                     is AppResult.Ok -> {
                         // The screenshot belongs to the cash, so it goes on the payment that carried the most.
                         val cashIn =
@@ -195,6 +224,27 @@ internal fun PersonPaymentSheet(
         onPickProof = { scope.launch { proofs.pick()?.let { stagedProof.replace(it, proofs) } } },
         onRemoveProof = { stagedProof.replace(null, proofs) },
     )
+}
+
+/** Today's rates from a person's other currencies into [currency], and the day they are for. */
+internal data class SettleRates(
+    val rates: Map<String, Double>,
+    val date: String,
+)
+
+@OptIn(ExperimentalTime::class)
+@Composable
+private fun rememberSettleRates(
+    person: Person,
+    currency: String,
+): SettleRates {
+    val fx = koinInject<FxRepository>()
+    val others = (person.youOweExpenses + person.expenses).map { it.currency }.filter { it != currency }.toSet()
+    val today = remember { Clock.System.todayUtc() }
+    val rates by produceState(emptyMap<String, Double>(), others, currency) {
+        value = if (others.isEmpty()) emptyMap() else fx.ratesTo(currency, others, today)
+    }
+    return SettleRates(rates, today)
 }
 
 internal fun PersonExpense.toNetLine() = NetLine(groupId, expenseId, expenseDate, youOwe, amountSubunits, isExtra)

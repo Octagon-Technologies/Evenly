@@ -220,6 +220,8 @@ class PeopleRepositoryImpl(
         currency: String,
         legs: List<NetLeg>,
         paymentApp: String?,
+        ratesToPayment: Map<String, Double>,
+        rateDate: String?,
     ): AppResult<List<SettlementRecord>> {
         // Only the side that moved cash went through the app; the other legs are the cancel-out.
         val linkId = if (legs.size > 1) newId() else null
@@ -230,7 +232,7 @@ class PeopleRepositoryImpl(
                     legs.map { leg ->
                         val memberId =
                             (person.groups + person.youOweGroups)
-                                .firstOrNull { it.groupId == leg.groupId && it.currency == currency }
+                                .firstOrNull { it.groupId == leg.groupId && (it.currency == currency || it.currency in ratesToPayment) }
                                 ?.memberUserId
                                 ?: person.extraHome?.takeIf { it.groupId == leg.groupId }?.memberUserId
                                 ?: rollback(AppResult.Err(AppError.Validation(mapOf("group" to AppError.Validation.Reason.OutOfRange))))
@@ -251,6 +253,8 @@ class PeopleRepositoryImpl(
                                     deepLinkSucceeded = if (app != null) true else null,
                                     linkId = linkId,
                                     extraSubunits = leg.extraSubunits,
+                                    ratesToPayment = ratesToPayment,
+                                    rateDate = rateDate,
                                 ),
                             )
                         when (result) {
