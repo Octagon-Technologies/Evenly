@@ -43,3 +43,4 @@ Precedence is unchanged: the nearest `AGENTS.md` > root `AGENTS.md` > `design/` 
 | Overpayments (extra money pays the next bill) | Built, server change not applied | [overpayments.md](overpayments.md) |
 | Netted balances (one amount per person, breakdown on their page) | Design locked, not started | [netted-balances.md](netted-balances.md) |
 | Edit expense from the web claim page | DB + web-claim live 2026-12-13; web not deployed | [web-claim-edit-expense.md](web-claim-edit-expense.md) |
+| Group emoji picker | In progress | [group-emoji-picker.md](group-emoji-picker.md) |

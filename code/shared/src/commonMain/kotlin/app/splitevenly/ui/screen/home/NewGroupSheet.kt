@@ -1,43 +1,35 @@
 package app.splitevenly.ui.screen.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.splitevenly.domain.fx.CurrencyInfo
 import app.splitevenly.domain.fx.FxCurrencyDefaults
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCurrencyPickerModal
 import app.splitevenly.ui.components.EmojiDeck
+import app.splitevenly.ui.components.EmojiDraft
 import app.splitevenly.ui.components.EvEmojiDefaultDeck
 import app.splitevenly.ui.components.EvEmojiPicker
 import app.splitevenly.ui.components.EvField
+import app.splitevenly.ui.components.EvGroupNameAndEmoji
 import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvSelectField
-import app.splitevenly.ui.components.EvTextField
 import app.splitevenly.ui.components.EvTopBar
-import app.splitevenly.ui.components.groupIconLabel
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.theme.EvenlyTheme
@@ -52,13 +44,14 @@ fun NewGroupSheet(
     onDismiss: () -> Unit = {},
     currencies: List<CurrencyInfo> = FxCurrencyDefaults.fallback,
     initialCurrency: String = "USD",
-    onCreate: (name: String, emoji: String, baseCurrency: String) -> Unit = { _, _, _ -> },
+    onCreate: (name: String, emoji: String, baseCurrency: String, emojiDraft: EmojiDraft) -> Unit = { _, _, _, _ -> },
     recentEmojis: EmojiDeck = EvEmojiDefaultDeck,
 ) {
     val c = EvenlyTheme.colors
     // The deck loads asynchronously, so an untouched choice follows its newest emoji and a picked one sticks.
-    var pickedEmoji by remember { mutableStateOf<String?>(null) }
-    val sel = pickedEmoji ?: recentEmojis.useOrder.lastOrNull().orEmpty()
+    var emojiDraft by remember { mutableStateOf(EmojiDraft()) }
+    val sel = emojiDraft.selection(recentEmojis.useOrder.lastOrNull().orEmpty())
+    var showEmojiPicker by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     // The profile's currency arrives asynchronously, so an untouched field follows it and a picked one sticks.
     var picked by remember { mutableStateOf<String?>(null) }
@@ -77,25 +70,13 @@ fun NewGroupSheet(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Column(
-                Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    Modifier
-                        .size(
-                            72.dp,
-                        ).clip(RoundedCornerShape(22.dp))
-                        .background(c.surface)
-                        .border(1.dp, c.border, RoundedCornerShape(22.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(groupIconLabel(sel, name), fontSize = 38.sp, color = c.ink)
-                }
-                EvEmojiPicker(selected = sel, onSelect = { pickedEmoji = it }, recents = recentEmojis)
-            }
-            EvField("Group name") { EvTextField(name, { name = it }, placeholder = "e.g. Trip to Puerto Rico") }
+            EvGroupNameAndEmoji(
+                name = name,
+                onNameChange = { name = it },
+                emoji = sel,
+                onEmojiClick = { showEmojiPicker = true },
+                placeholder = "e.g. Trip to Puerto Rico",
+            )
             EvField("Base currency") {
                 val currencyLabel = currencies.firstOrNull { it.code == currency }?.name
                 EvSelectField(
@@ -106,8 +87,18 @@ fun NewGroupSheet(
             }
         }
         Column(Modifier.fillMaxWidth().padding(20.dp)) {
-            EvButton("Create group", { onCreate(name, sel, currency) })
+            EvButton("Create group", { onCreate(name, sel, currency, emojiDraft) })
         }
+    }
+
+    if (showEmojiPicker) {
+        EvEmojiPicker(
+            name = name,
+            selected = sel,
+            recents = emojiDraft.deckFrom(recentEmojis),
+            onSelect = { emojiDraft = emojiDraft.select(it) },
+            onDismiss = { showEmojiPicker = false },
+        )
     }
 
     if (showCurrencyPicker) {
