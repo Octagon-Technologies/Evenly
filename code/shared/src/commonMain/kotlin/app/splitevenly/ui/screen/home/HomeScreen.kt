@@ -35,13 +35,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.platform.isIOS
+import app.splitevenly.platform.isReduceMotionEnabled
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.BannerVariant
 import app.splitevenly.ui.components.ButtonVariant
@@ -55,6 +59,7 @@ import app.splitevenly.ui.components.EvDivider
 import app.splitevenly.ui.components.EvEmptyState
 import app.splitevenly.ui.components.EvSegmented
 import app.splitevenly.ui.components.EvSheetScaffold
+import app.splitevenly.ui.components.EvSkeleton
 import app.splitevenly.ui.components.EvUndoToast
 import app.splitevenly.ui.components.groupIconLabel
 import app.splitevenly.ui.components.icon.EvIcon
@@ -93,7 +98,7 @@ data class HomeBalance(
 enum class GroupBalanceStatus { Owe, Owed, Settled, Empty }
 
 sealed interface HomeUiState {
-    /** First pull not landed yet: render a blank page, never "No groups". */
+    /** Waiting for the first pull with no cached groups. */
     data object Loading : HomeUiState
 
     /** Nothing local and the first pull failed; [offline] picks the copy. */
@@ -125,6 +130,41 @@ sealed interface HomeUiState {
                 HomeFilter.Groups -> deletedCount - deletedOneTimeCount
                 HomeFilter.OneTime -> deletedOneTimeCount
             }
+    }
+}
+
+@Composable
+private fun LoadingGroups() {
+    val c = EvenlyTheme.colors
+    val reduced = remember { isReduceMotionEnabled() }
+    @Composable
+    fun bar(width: Dp, height: Dp, radius: Dp = 7.dp) {
+        if (reduced) {
+            Box(Modifier.size(width, height).background(c.skeleton1, RoundedCornerShape(radius)))
+        } else {
+            EvSkeleton(width = width, height = height, radius = radius)
+        }
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { contentDescription = "Loading groups" },
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        repeat(3) {
+            EvCard(fill = true, bordered = true) {
+                Row(
+                    Modifier.fillMaxWidth().height(68.dp).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    bar(40.dp, 40.dp, 12.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        bar(120.dp, 15.dp)
+                        bar(70.dp, 12.dp)
+                    }
+                    bar(62.dp, 18.dp)
+                }
+            }
+        }
     }
 }
 
@@ -217,8 +257,7 @@ fun HomeScreen(
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when (state) {
-                // Deliberately blank: most accounts are empty, so a skeleton would flash and then vanish.
-                HomeUiState.Loading -> {}
+                HomeUiState.Loading -> LoadingGroups()
 
                 is HomeUiState.Failed -> {
                     EvEmptyState(
