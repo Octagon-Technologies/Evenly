@@ -393,13 +393,7 @@ fun BillEditRoute(
             (members.map {
                 ParticipantChipUi(
                     it.userId.value,
-                    if (it.userId ==
-                        userId
-                    ) {
-                        "You"
-                    } else {
-                        capitalizeName(it.displayName ?: "Someone")
-                    },
+                    capitalizeName(it.displayName ?: "Someone"),
                     it.userId == userId,
                 )
             } + originalPeople.mapIndexed { index, id ->
@@ -445,7 +439,7 @@ fun BillEditRoute(
         },
         onRetryScan = { scanSource?.let { runScan(scanFiles, it, restage = false) } },
         onDismissScan = { scanState = ScanUiState.Idle },
-        onAddPerson = { name -> scope.launch { groups.addPlaceholder(gid, name, createdBy = userId) } },
+        onAddPerson = { name -> (groups.addPlaceholder(gid, name, createdBy = userId) as? AppResult.Ok)?.value?.userId?.value },
         pendingPageIds = attachedReceipts.filter { it.id !in attachedIds }.mapTo(mutableSetOf()) { it.id },
         attachPages = {
             attachPendingPages(attachedReceipts.map { it.id }, attachedIds) { pageId ->

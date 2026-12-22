@@ -1,6 +1,15 @@
 package app.splitevenly.ui.screen.expense
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.unit.sp
+import app.splitevenly.ui.components.clickableClearingFocus
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,21 +37,30 @@ internal fun CategorySelectField(
 ) {
     val c = EvenlyTheme.colors
     EvField("Category", modifier = modifier) {
-        EvSelectField(
-            selected?.label ?: "Add category",
-            onClick,
-            valueColor = if (selected != null) c.ink else c.ink3,
-            leading = {
-                val tint = selected?.let { Color(it.colorHex) } ?: c.blueText
-                Box(
-                    Modifier.size(28.dp).clip(RoundedCornerShape(99.dp))
-                        .background(if (selected != null) tint.copy(alpha = 0.16f) else c.blueTint),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    EvIcon(selected?.let { CategoryCatalog.icon(it.iconToken) } ?: EvIcons.Tag, size = 15.dp, tint = tint)
-                }
-            },
-        )
+        val shape = RoundedCornerShape(12.dp)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(shape).border(1.dp, c.borderStrong, shape)
+                .clickableClearingFocus(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            CategoryIcon(selected, compact = true)
+            Text(selected?.label ?: "Add category", Modifier.weight(1f), color = if (selected != null) c.ink else c.ink2, fontSize = 15.sp)
+            EvIcon(EvIcons.ChevD, size = 16.dp, tint = c.ink3)
+        }
+    }
+}
+
+@Composable
+internal fun CategoryIcon(category: GroupCategory?, compact: Boolean = false) {
+    val c = EvenlyTheme.colors
+    val tint = category?.let { Color(it.colorHex) } ?: c.blueText
+    Box(
+        Modifier.size(if (compact) 28.dp else 36.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (category == null) c.blueTint else tint.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        EvIcon(category?.let { CategoryCatalog.icon(it.iconToken) } ?: EvIcons.Tag, size = if (compact) 15.dp else 20.dp, tint = tint)
     }
 }
 

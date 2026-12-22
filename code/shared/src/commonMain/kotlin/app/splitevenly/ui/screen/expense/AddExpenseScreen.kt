@@ -52,7 +52,7 @@ import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvKeyboardDoneBar
 import app.splitevenly.ui.components.EvTextField
 import app.splitevenly.ui.components.EvTopBar
-import app.splitevenly.ui.components.NameMatchUi
+import app.splitevenly.ui.screen.bill.PickerPersonUi
 import app.splitevenly.ui.components.currencySymbol
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.imeAndDoneBarPadding
@@ -127,7 +127,7 @@ fun AddExpenseScreen(
     onCancelScan: () -> Unit = {},
     onRetryScan: () -> Unit = {},
     onDismissScan: () -> Unit = {},
-    onAddPlaceholder: (String) -> Unit = {},
+    onAddPlaceholder: suspend (String) -> String? = { null },
     onPickReceipt: (PickSource) -> Unit = {},
     onRemoveReceipt: (Int) -> UndoRemoval = { {} },
     // Runs the full itemized scan on the receipt already attached here, once its quick read says restaurant.
@@ -152,8 +152,8 @@ fun AddExpenseScreen(
     val symbol = currencySymbol(currency)
     var showCurrencyDialog by remember { mutableStateOf(false) }
     var categoryId by remember { mutableStateOf(prefill?.categoryId) }
-    // Once someone picks a category (or an edit already has one), the guess never touches it again.
-    var categoryPicked by remember { mutableStateOf(prefill?.categoryId != null) }
+    // A saved expense also remembers an explicitly cleared category.
+    var categoryPicked by remember { mutableStateOf(editing || prefill?.categoryId != null) }
     var showCategoryDialog by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf(prefill?.title ?: "") }
     val today = remember { Clock.System.localToday() }
@@ -174,10 +174,6 @@ fun AddExpenseScreen(
     }
     var known by remember { mutableStateOf(participants.map { it.userId }.toSet()) }
     var showAddDialog by remember { mutableStateOf(false) }
-    // Set when "Add someone new" came from the payer picker: the person is created async, so the payer is
-    // claimed once their placeholder member shows up in [participants].
-    var pendingPayerName by remember { mutableStateOf<String?>(null) }
-    var addingPayer by remember { mutableStateOf(false) }
     var payerId by remember { mutableStateOf(prefill?.payerUserId ?: "") }
     var showPayerDialog by remember { mutableStateOf(false) }
     var showScanSource by remember { mutableStateOf(false) }
@@ -272,25 +268,19 @@ fun AddExpenseScreen(
             ?: participants.firstOrNull()?.userId
             ?: ""
     val payer = participants.firstOrNull { it.userId == effectivePayerId }
-    val payerDisplayName = payer?.name ?: "You"
+    val payerDisplayName = if (payer == null || payer.isMe) "You" else payer.name
     // Auto-select members that appear after a placeholder is added, without re-selecting ones the user deselected.
     LaunchedEffect(participants) {
         val fresh = participants.map { it.userId }.toSet() - known
         if (fresh.isNotEmpty()) {
             if (!editing) selected = selected + fresh
             known = known + fresh
-            pendingPayerName?.let { name ->
-                participants.firstOrNull { it.userId in fresh && it.name.equals(name, ignoreCase = true) }?.let {
-                    payerId = it.userId
-                    pendingPayerName = null
-                }
-            }
         }
     }
 
     val selectedList = participants.filter { it.userId in selected }
     val ids = selectedList.map { it.userId }
-    LaunchedEffect(divide.splitLabel, selected) { divide.seed(ids, selected) }
+    LaunchedEffect(divide.splitLabel, selected, ids) { divide.seed(ids, selected) }
 
     val isItemized = byItems
     val shownCurrency = currency
@@ -370,7 +360,7 @@ fun AddExpenseScreen(
             if (divide.amountSubunits > 0) divide.shares(ids) else null,
             receipts.filter { it.remoteUrl == null }.map { it.id },
             attachedReceipts.map { it.id },
-            itemized.items.map { it.label to it.totalText },
+            itemized.items.map { Triple(it.label, it.quantity, it.totalText) },
             listOf(itemized.taxText, itemized.gratuityText, itemized.otherChargesText, itemized.tipText, itemized.discountText),
         )
     val baseline = remember { entered }
@@ -528,7 +518,6 @@ fun AddExpenseScreen(
                     if (isItemized) {
                         ItemizedExpenseBody(
                             state = itemized,
-                            symbol = shownSymbol,
                             currencyCode = shownCurrency,
                             attachedReceipts = attachedReceipts,
                             onRemoveAttachedReceipt = onRemoveAttachedReceipt,
@@ -578,21 +567,14 @@ fun AddExpenseScreen(
 
     if (showAddDialog) {
         AddParticipantSheet(
-            title = if (addingPayer) "Who paid?" else "Add a participant",
-            existing = participants.map { NameMatchUi(it.userId, it.name) },
-            onPickExisting = { id ->
-                if (addingPayer) payerId = id
-                selected = selected + id
+            people = participants.map { PickerPersonUi(it.userId, it.name, it.isMe) },
+            selected = selected,
+            onPick = { id, include ->
+                selected = if (include) selected + id else selected - id
                 known = known + id
             },
-            onAdd = { name ->
-                if (addingPayer) pendingPayerName = name
-                onAddPlaceholder(name)
-            },
-            onDismiss = {
-                showAddDialog = false
-                addingPayer = false
-            },
+            onAdd = onAddPlaceholder,
+            onDismiss = { showAddDialog = false },
         )
     }
 
@@ -626,10 +608,7 @@ fun AddExpenseScreen(
                 selected = selected + id
                 known = known + id
             },
-            onAddSomeoneNew = {
-                addingPayer = true
-                showAddDialog = true
-            },
+            onAddSomeoneNew = onAddPlaceholder,
             onDismiss = { showPayerDialog = false },
         )
     }
