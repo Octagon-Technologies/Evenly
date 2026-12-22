@@ -34,6 +34,7 @@ STATE="$REPO/.claude/handoffs/$slug"
 WT="$REPO/.claude/worktrees/codex-$slug"
 BRANCH="codex/$slug"
 MODELS="$HOME/.codex/models_cache.json"
+DEFAULT_MODEL="gpt-6.2-sol"
 
 # Reads "key: value" from the brief's "## Codex run" section.
 run_field() {
@@ -51,6 +52,14 @@ validate_choice() {
   levels=$(jq -r --arg m "$model" '.models[] | select(.slug == $m) | (.supported_reasoning_levels // []) | map(.effort // .) | join(" ")' "$MODELS")
   [[ -n $levels ]] || { echo "model '$model' is not in $MODELS" >&2; exit 1; }
   [[ " $levels " == *" $effort "* ]] || { echo "model '$model' supports: $levels (not '$effort')" >&2; exit 1; }
+  # The owner's Codex usage is limited; anything but Sol needs their explicit yes for this run.
+  if [[ $model != "$DEFAULT_MODEL" && ${OWNER_APPROVED_MODEL:-} != "$model" ]]; then
+    echo "'$model' needs the owner's yes: ask in chat, then rerun with OWNER_APPROVED_MODEL=$model" >&2
+    exit 1
+  fi
+  case $effort in max|ultra|persistent)
+    [[ ${OWNER_APPROVED_MODEL:-} == "$model" ]] || { echo "effort '$effort' needs the owner's yes (OWNER_APPROVED_MODEL=$model)" >&2; exit 1; } ;;
+  esac
 }
 
 # Gradle and Kotlin/Native caches live outside the worktree; without them builds fail inside the sandbox.

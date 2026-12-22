@@ -59,19 +59,25 @@ State per task: `.claude/handoffs/<slug>/` (gitignored): brief, prompt, `events-
 
 ## Choosing the model
 
-Decide from the task, never from habit or the owner's Codex config. The script refuses a brief without a
-model, effort and reason, and checks both against `~/.codex/models_cache.json`.
+Decide the effort from the task, never from habit or the owner's Codex config. The script refuses a brief
+without a model, effort and reason, and checks both against `~/.codex/models_cache.json`.
+
+The model is always `gpt-6.2-sol`. The owner is on a ChatGPT plan with limited Codex usage and prefers Sol;
+Claude's review and the simulator check catch what a stronger model would. Risk changes only the effort:
 
 | Tier | Pick when the task... | model / effort |
 | --- | --- | --- |
 | Contained | stays in one layer and a few files with an obvious shape: copy or layout tweaks, a new composable that mirrors an existing one, tests for code that already exists | `gpt-6.2-sol` / `medium` |
 | Standard | is a normal feature across several files (screen + view model + repository call), new navigation, a new non-synced table read | `gpt-6.2-sol` / `high` |
-| High-stakes | touches money math, split, allocation or balances (`domain/`); sync, merge, outbox or Room migrations (`data/`); `expect`/`actual` or iOS interop; concurrency; or a refactor across layers | `gpt-6.3-astra` / `xhigh` |
+| High-stakes | touches money math, split, allocation or balances (`domain/`); sync, merge, outbox or Room migrations (`data/`); `expect`/`actual` or iOS interop; concurrency; or a refactor across layers | `gpt-6.2-sol` / `xhigh` |
 
 - When a task has parts in two tiers, take the higher one. Write the deciding property in `why:`.
-- Escalation on resume: Contained -> Standard -> High-stakes -> `gpt-6.3-astra` / `max`. Use `max` only
-  after a High-stakes run missed on reasoning, and say so in the reason.
-- Never `ultra` or `persistent`: they cost far more and are slow, and Claude does the final review anyway.
+- Escalation on resume: raise the effort one step (medium -> high -> xhigh). If a `gpt-6.2-sol` / `xhigh`
+  run still misses on reasoning, finish or fix it here rather than escalating.
+- `gpt-6.3-astra` (or any non-Sol model, or `max` and above) only with the owner's explicit yes for that
+  task, asked in chat with the reason. Never pick it on your own judgment of risk. After a yes, run with
+  `OWNER_APPROVED_MODEL=<model>` set; the script refuses non-Sol models and `max`+ efforts without it.
+- Never `ultra` or `persistent`.
 - Don't use the Luna or Terra models: they are for easy or visual tasks, and KMP work isn't easy enough.
 - If the cache lists newer models than this table, tell the owner and propose an update rather than
   silently switching.
