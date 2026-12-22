@@ -151,9 +151,8 @@ just unable to appreciate the reasoning? If the latter, cut it.
 **Never use em dashes (—) in user-facing strings.** Hard rule, no exceptions. Rewrite with a period, comma,
 or parentheses ("It uploads after you save." not "It uploads — after you save."). Scope is Compose
 `Text`/caption/subtitle strings actually rendered to users — **not** code comments, KDoc, or commit messages.
-This is enforced by the `em-dash-guard` hook, which only inspects Kotlin string literals. If a dash is
-genuinely required (a rendered document, a test fixture), add the marker `agents-allow-dash` in a comment on
-that line.
+No hook enforces this any more, so check your own string literals before finishing. If a dash is
+genuinely required (a rendered document, a test fixture), say why in a comment on that line.
 
 **A person's name is shown through `capitalizeName`** (`domain/people/People.kt`): "purity" renders
 "Purity", inner capitals ("McDonald") untouched (owner call 2026-12-01). Wrap it where a read-only name map

@@ -3649,7 +3649,7 @@ revoke all on public.admin_users from anon, authenticated;
 --
 -- v1 is WRITE-ONLY from the client: nothing reads a ticket back into the app. That is what keeps this
 -- table out of the sync engine entirely. If a "your past tickets" screen is ever built it becomes a
--- synced entity and lands under `data/AGENTS.md`'s rules and the schema-before-entity hook, which is
+-- synced entity and lands under `data/AGENTS.md`'s rules and AGENTS.md non-negotiable #4, which is
 -- a much bigger decision than it looks.
 create table if not exists public.feedback_tickets (
   id              uuid primary key default gen_random_uuid(),

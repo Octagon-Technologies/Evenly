@@ -11,18 +11,16 @@ others). These notes apply only to Claude Code.
   `AGENTS.md` rather than assuming it is still in context.
 - **`.claude/rules/kmp-source-sets.md`** covers the gap nesting cannot: it fires on `androidMain` and
   `iosMain` paths and points at the owning layer's briefing.
-- **Hooks in `.claude/settings.json`** are the enforcement layer, not prose: `em-dash-guard` (Kotlin string
-  literals) and `kmp-footgun-guard` (JVM-only APIs in commonMain) run on Write/Edit; `block-risky-git`
-  (`--no-verify`/`--no-gpg-sign`/force-push to main), `schema-before-entity` (Room `@Entity` staged without
-  `supabase/schema.sql`), `secret-scan`, `pre-commit-lint` (ktlint auto-fix + detekt check), and the
-  non-blocking AGENTS.md-sync nudge all run on `git` commands. See `AI_WORKFLOW_PLAYBOOK.md` §2 for the
-  rationale behind each. `pre-commit-lint` only reports detekt findings on lines the commit changes, and
-  *denies* the commit back to you, not to the owner: fix the findings (or `@Suppress` with a reason), re-stage,
-  and re-run the same commit. Rule overrides live in `.claude/config/detekt.yml`.
+- **Hooks in `.claude/settings.json`** are safety-only: `block-risky-git` (`--no-verify`/`--no-gpg-sign`/
+  force-push to main) and `secret-scan` run on `git` commands. The owner removed the code-quality hooks
+  (em-dash, KMP footgun, lint, schema-before-entity) on 2026-12-22, so those rules are now yours to check
+  by hand: no em dashes in Compose strings, no JVM-only APIs in commonMain, schema before entity.
 - **Skills:** run `ux-firsttimer` before finishing any UI change (build-time mode), not only when asked to
   audit. `kmp-parity-review` walks a commonMain diff for cross-target compile/behavior parity — run it
   alongside `ux-firsttimer` gating, or before committing any `expect`/`actual` change. `android-cli` handles
-  Android SDK and emulator chores.
+  Android SDK and emulator chores. `codex-handoff` sends an agreed, medium-sized feature to Codex in its own
+  worktree, with the Codex model and effort chosen from the task's risk; Claude still reviews, verifies on the
+  simulator and commits.
 - **Six review personas** in `.claude/agents/` (`spec-conformance`, `functional-correctness`,
   `idiom-standards`, `edge-cases`, `system-design`, `security-data-safety`) decompose "is this correct" per
   AI_WORKFLOW_PLAYBOOK.md §4 — opt-in via the `Agent` tool or a `Workflow`, not automatic on every diff.

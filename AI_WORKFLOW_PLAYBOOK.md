@@ -27,8 +27,8 @@ infallible.
 
 ## 2. Hooks — what should never require a human or an LLM to catch
 
-Already in this repo: `em-dash-guard.js` (blocks em dashes in Compose strings), a commit-time
-nudge to keep `AGENTS.md` in sync.
+Current state (2026-12-22): the owner removed the code-quality hooks (em-dash, KMP footgun, lint,
+schema-before-entity, AGENTS.md-sync nudge). Only the safety hooks `block-risky-git` and `secret-scan` remain.
 
 Worth adding, in priority order:
 

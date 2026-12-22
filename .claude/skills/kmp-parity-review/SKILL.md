@@ -17,9 +17,9 @@ description: >-
 AGENTS.md non-negotiable #1: **Android-green ≠ iOS-green.** Several APIs resolve on
 Android/JVM and fail (or silently no-op, or crash at runtime) on Kotlin/Native. A generic
 code reviewer without KMP experience has no reason to know this — it's exactly the kind of
-check a narrow, repeatable pass catches and a broad one misses. `kmp-footgun-guard.js`
-(`.claude/hooks/`) catches a fixed list of known JVM-only patterns *as they're typed*; this
-skill is the deeper, judgment pass over a whole diff that the hook can't do — it can't tell
+check a narrow, repeatable pass catches and a broad one misses. There is no hook for this
+any more (the owner removed the KMP footgun hook on 2026-12-22), so this skill is the only pass:
+it covers both the fixed JVM-only patterns and the judgment calls, such as
 whether an `expect`/`actual` pair stays behaviorally symmetric, or whether a "works on Native"
 API produces different results on each platform.
 
@@ -76,12 +76,10 @@ one that's silently absent in the other (e.g. an Android `actual` that clamps a 
 `actual` that doesn't). Read both implementations side by side; don't assume symmetry from the
 shared `expect` signature alone.
 
-### Q4 — Is anything in this diff a *new* JVM-only footgun the hook doesn't know about yet?
+### Q4 — Is anything in this diff a *new* JVM-only footgun?
 
-If you find a pattern here that isn't in the hook's list and it's a genuine "compiles on Android,
-breaks on Native" trap, add it to `FOOTGUNS` in `.claude/hooks/kmp-footgun-guard.js` in the same
-commit — a hook can't forget it once it's there, and the next diff won't need this manual check
-to catch it again.
+If you find a genuine "compiles on Android, breaks on Native" trap that isn't already listed in
+`platform/AGENTS.md`, add it there in the same commit so the next review knows to look for it.
 
 ## Reporting
 

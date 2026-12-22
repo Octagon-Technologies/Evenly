@@ -654,7 +654,7 @@ flow are strangers). A present-but-invalid token is a 401 and never a silent dow
 so an expired session cannot file someone's bug report under "some stranger". `feedback_tickets` is
 **write-only from the client** in v1 — nothing reads a ticket back — which is what keeps it out of the
 sync engine entirely. A "your past tickets" screen would make it a synced entity under `data/AGENTS.md`'s
-rules and the schema-before-entity hook.
+rules and root `AGENTS.md` non-negotiable #4 (server column first).
 
 Rate limiting for the public endpoints (`waitlist`, `feedback`) is `_shared/rateLimit.ts`: 30 per hour
 per principal, counted in `public_write_log`, mirroring `web_claim_write_log`. It stores

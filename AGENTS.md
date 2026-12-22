@@ -88,8 +88,8 @@ Violating any of these is a defect regardless of what the task asked for.
 6. **Never commit secrets.** `local.properties` is gitignored. `google-services.json` and the Supabase
    *anon* key are intentionally tracked (public, RLS-gated). Never commit service-account JSON, APNs
    `.p8`/`.p12`, or a private `GoogleService-Info.plist`. Check `git diff --cached --name-only` first.
-7. **No em dashes in user-facing strings.** Compose copy only, not comments or docs. Enforced by the
-   `em-dash-guard` hook; see `ui/AGENTS.md` for the copy rules and the escape hatch.
+7. **No em dashes in user-facing strings.** Compose copy only, not comments or docs. Check your own
+   string literals (no hook enforces it); see `ui/AGENTS.md` for the copy rules.
 8. **The app is *Evenly*; the identifiers are `app.splitevenly`.** Product name, bundle/applicationId,
    `splitevenly://` deep links, and `split-evenly.app` links all move together or not at all. Brand blue
    `#3762E3` is declared in **three** places that cannot read each other (`EvenlySplashBlue`,
