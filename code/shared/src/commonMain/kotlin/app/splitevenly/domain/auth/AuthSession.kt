@@ -23,8 +23,20 @@ const val PLAY_REVIEW_DEMO_EMAIL = "trial@split-evenly.app"
 /** Why a newly authenticated session could not take ownership of this installation. */
 enum class CacheIssue { PreviousAccount, UnattributedChanges, Unavailable }
 
+/** Account-specific setup and deletion decision, after cache admission has completed. */
+data class AccountStatus(
+    val needsOnboarding: Boolean,
+    val pendingDeletionAt: Long? = null,
+)
+
 interface AuthSession {
     val cacheIssue: kotlinx.coroutines.flow.Flow<CacheIssue?> get() = kotlinx.coroutines.flow.flowOf(null)
+
+    /** Provider-supplied name to prefill setup, without treating the profile as completed. */
+    val suggestedProfileName: StateFlow<String?>
+
+    /** A verified session is being admitted to the device before it can open account screens. */
+    val admittingAccount: kotlinx.coroutines.flow.Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(false)
 
     /** The current user's id, or null when signed out. Data screens observe this. */
     val currentUserId: StateFlow<UserId?>
@@ -79,14 +91,12 @@ interface AuthSession {
         password: String,
     ): AppResult<UserId>
 
-    /**
-     * True when the signed-in user **already has a finished profile on the server** — i.e. they've
-     * onboarded before. The email/OTP flow both *creates* and *signs in* (Supabase auto-creates the
-     * account on first OTP), so the UI uses this to send returning users straight to Home and reserve
-     * the onboarding screen for genuinely new accounts. Checks the server (not the local cache) so it's
-     * correct even on a fresh install where Room is empty. Best-effort: returns false on any error.
-     */
-    suspend fun hasOnboardedProfile(): Boolean
+    /** Legacy debug launch hint only. Navigation always waits for the full [accountStatus] result. */
+    suspend fun hasOnboardedProfile(): Boolean =
+        (accountStatus() as? AppResult.Ok)?.value?.needsOnboarding == false
+
+    /** Resolves account setup and pending deletion together. A failed lookup is retryable. */
+    suspend fun accountStatus(): AppResult<AccountStatus>
 
     /**
      * Sign out, and clear this device's cache of the account that just left.

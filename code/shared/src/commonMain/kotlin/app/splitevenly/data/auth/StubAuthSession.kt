@@ -5,6 +5,7 @@ import app.splitevenly.core.id.UserId
 import app.splitevenly.core.time.nowEpochMillis
 import app.splitevenly.data.db.dao.UserDao
 import app.splitevenly.data.db.entity.UserEntity
+import app.splitevenly.domain.auth.AccountStatus
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.auth.OAuthProvider
 import app.splitevenly.domain.auth.SignOutOutcome
@@ -27,6 +28,9 @@ class StubAuthSession(
 ) : AuthSession {
     private val _currentUserId = MutableStateFlow<UserId?>(null)
     override val currentUserId: StateFlow<UserId?> = _currentUserId.asStateFlow()
+
+    private val suggestion = MutableStateFlow<String?>(null)
+    override val suggestedProfileName = suggestion.asStateFlow()
 
     override suspend fun signIn(displayName: String): UserId {
         val existing = userDao.findByEmail(STUB_EMAIL)
@@ -51,20 +55,20 @@ class StubAuthSession(
     // No network in the stub: every provider / OTP path resolves to the same single local account,
     // so the offline-first build stays fully usable without Supabase configured.
     override suspend fun signInWithProvider(provider: OAuthProvider): AppResult<Unit> {
-        signIn(provider.name.lowercase().replaceFirstChar { it.uppercase() })
+        signIn("You")
         return AppResult.Ok(Unit)
     }
 
     // Mirrors signInWithProvider: no network in the stub, so the native ID token/nonce/authorization
-    // code are unused and the flow resolves to the same single local account, seeded from fullName when
-    // Apple supplied one.
+    // code are unused. Apple’s name is only a suggestion until the person saves their profile.
     override suspend fun signInWithAppleIdToken(
         idToken: String,
         rawNonce: String,
         fullName: String?,
         authorizationCode: String?,
     ): AppResult<Unit> {
-        signIn(fullName ?: "You")
+        suggestion.value = fullName
+        signIn("You")
         return AppResult.Ok(Unit)
     }
 
@@ -80,17 +84,16 @@ class StubAuthSession(
         password: String,
     ): AppResult<UserId> = AppResult.Ok(signIn(email.substringBefore('@').replaceFirstChar { it.uppercase() }))
 
-    override suspend fun hasOnboardedProfile(): Boolean {
-        // No server in the stub: the single local account counts as onboarded once it has a real name
-        // (anything other than the "You" placeholder a brand-new OTP sign-in seeds).
-        val name = userDao.findByEmail(STUB_EMAIL)?.displayName?.trim()
-        return !name.isNullOrBlank() && name != "You"
+    override suspend fun accountStatus(): AppResult<AccountStatus> {
+        val name = userDao.findByEmail(STUB_EMAIL)?.displayName
+        return AppResult.Ok(AccountStatus(needsOnboarding = !hasCompletedProfile(name)))
     }
 
     // No server and no second account: the stub's single local account IS the local data, so there is
     // nothing to push and nothing to leak into a next signed-in user. Wiping here would just destroy
     // the offline build's only copy of the user's expenses.
     override suspend fun signOut(discardUnsynced: Boolean): SignOutOutcome {
+        suggestion.value = null
         _currentUserId.value = null
         return SignOutOutcome.SignedOut
     }
@@ -100,6 +103,7 @@ class StubAuthSession(
         // sign out immediately, same as the old deleteAccount behavior. Real (Supabase-backed) accounts
         // go through the 30-day request/cancel flow instead — see SupabaseAuthSession.
         userDao.findByEmail(STUB_EMAIL)?.let { userDao.delete(it.id) }
+        suggestion.value = null
         _currentUserId.value = null
         return AppResult.Ok(clock.nowEpochMillis())
     }

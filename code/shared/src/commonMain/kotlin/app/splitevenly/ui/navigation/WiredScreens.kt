@@ -1,8 +1,5 @@
 package app.splitevenly.ui.navigation
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,14 +9,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.error.AppError
 import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.UserId
+import app.splitevenly.core.log.Log
 import app.splitevenly.core.time.nowEpochMillis
 import app.splitevenly.core.time.shortDate
+import app.splitevenly.domain.auth.AccountStatus
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.auth.CacheIssue
 import app.splitevenly.domain.auth.NotificationPrefs
@@ -51,8 +49,7 @@ import app.splitevenly.platform.UrlOpener
 import app.splitevenly.platform.deviceCurrencyCode
 import app.splitevenly.platform.isDebugBuild
 import app.splitevenly.platform.isIOS
-import app.splitevenly.ui.screen.auth.HomeGateState
-import app.splitevenly.ui.screen.auth.HomeGateViewModel
+import app.splitevenly.ui.screen.auth.AccountProgressScreen
 import app.splitevenly.ui.screen.auth.MagicLinkScreen
 import app.splitevenly.ui.screen.auth.MagicLinkState
 import app.splitevenly.ui.screen.auth.OnboardingScreen
@@ -71,7 +68,6 @@ import app.splitevenly.ui.screen.settings.GroupDeleteImpactUi
 import app.splitevenly.ui.screen.settings.PaymentHandlesScreen
 import app.splitevenly.ui.screen.settings.ProfileScreen
 import app.splitevenly.ui.screen.settle.appLabel
-import app.splitevenly.ui.theme.EvenlyTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.mapNotNull
@@ -80,6 +76,7 @@ import org.koin.compose.getKoin
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Clock
+import kotlin.time.TimeSource
 
 /**
  * Stateful wrappers that bind the (stateless, previewable) screens to ViewModels / the auth session.
@@ -94,157 +91,143 @@ private fun CacheIssue?.message(): String? = when (this) {
     null -> null
 }
 
-/**
- * Sign-in entry: launches browser OAuth for Google/Apple/Facebook (the session arrives async via the
- * `splitevenly://login-callback` redirect → [AuthSession.currentUserId]) and routes Email to the
- * magic-link/OTP screen. [onSignedIn] fires once a session exists — this also covers a restored
- * session on cold start (the user lands straight on Home).
- */
+/** The session observer in EvenlyNavHost owns navigation, including browser and email callbacks. */
 @Composable
-fun SignInRoute(
-    onEmail: () -> Unit,
-    onSignedIn: () -> Unit,
-) {
+fun SignInRoute(checkingAccount: Boolean, onEmail: () -> Unit) {
     val auth = koinInject<AuthSession>()
     val appleSignIn = koinInject<AppleSignIn>()
+    val opener = koinInject<UrlOpener>()
     val scope = rememberCoroutineScope()
-    val userId by auth.currentUserId.collectAsStateWithLifecycle()
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(userId) { if (userId != null) onSignedIn() }
+    var busy by remember { mutableStateOf(false) }
     val issue by auth.cacheIssue.collectAsStateWithLifecycle(initialValue = null)
-    SignInScreen(error = issue.message() ?: error, onProvider = { provider ->
-        error = null
-        when (provider) {
-            "mail" -> {
-                onEmail()
-            }
-
-            "google" -> {
-                scope.launch { auth.signInWithProvider(OAuthProvider.GOOGLE) }
-            }
-
-            // iOS: native ASAuthorizationController sheet, no browser redirect. Android has no native
-            // API, so it keeps the browser OAuth path (platform/AGENTS.md's expect/actual boundary).
-            "apple" -> {
-                if (isIOS()) {
-                    scope.launch {
-                        when (val native = appleSignIn.signIn()) {
-                            is AppResult.Ok -> {
-                                // The native sheet succeeding (Face ID passes) says nothing about whether
-                                // Supabase then accepts the resulting ID token — a server-side provider
-                                // misconfiguration (Apple not enabled for the id_token grant, or app.splitevenly
-                                // missing from Authorized Client IDs) fails here silently otherwise, leaving
-                                // the user staring at a sheet that just closed with no feedback.
-                                when (
-                                    val result =
-                                        auth.signInWithAppleIdToken(
-                                            idToken = native.value.identityToken,
-                                            rawNonce = native.value.rawNonce,
-                                            fullName = native.value.fullName,
-                                            authorizationCode = native.value.authorizationCode,
-                                        )
-                                ) {
-                                    is AppResult.Ok -> Unit
-                                    is AppResult.Err -> error = "Couldn't sign in with Apple. Try again in a moment."
-                                }
-                            }
-
-                            // The sheet itself failing is almost always the user cancelling (no Apple ID
-                            // signed in, tapped away) — not worth an error message.
-                            is AppResult.Err -> {
-                                Unit
-                            }
-                        }
+    if (checkingAccount || busy) {
+        AccountProgressScreen()
+        return
+    }
+    SignInScreen(
+        error = issue.message() ?: error,
+        onEmail = onEmail,
+        onLegal = { page ->
+            if (!opener.open("https://split-evenly.app/$page")) error = "Couldn't open the link. Try again."
+        },
+        onProvider = provider@{ provider ->
+            if (busy) return@provider
+            busy = true
+            error = null
+            scope.launch {
+                try {
+                    val result = if (provider == OAuthProvider.APPLE && isIOS()) {
+                        // Closing Apple's native sheet is a normal way to back out.
+                        val native = (appleSignIn.signIn() as? AppResult.Ok)?.value ?: return@launch
+                        auth.signInWithAppleIdToken(native.identityToken, native.rawNonce, native.fullName, native.authorizationCode)
+                    } else {
+                        auth.signInWithProvider(provider)
                     }
-                } else {
-                    scope.launch { auth.signInWithProvider(OAuthProvider.APPLE) }
+                    if (result is AppResult.Err) {
+                        val name = if (provider == OAuthProvider.APPLE) "Apple" else "Google"
+                        error = "Couldn't sign in with $name. Try again in a moment."
+                    }
+                } finally {
+                    busy = false
                 }
             }
-
-            "facebook" -> {
-                scope.launch { auth.signInWithProvider(OAuthProvider.FACEBOOK) }
-            }
-        }
-    })
+        },
+    )
 }
 
-/**
- * Email magic-link + OTP: send a code, then verify it in-app. [onVerified] fires with
- * `needsOnboarding = true` only for a brand-new account; a returning user (already has a server
- * profile) gets `false` so the NavHost can send them straight to Home and skip onboarding.
- */
 @Composable
-fun MagicLinkRoute(
+internal fun MagicLinkRoute(
+    checkingAccount: Boolean,
+    success: Boolean,
+    onSuccess: () -> Unit,
     onBack: () -> Unit,
-    onVerified: (needsOnboarding: Boolean) -> Unit,
 ) {
     val auth = koinInject<AuthSession>()
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf(MagicLinkState.Input) }
     var email by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    var verifying by remember { mutableStateOf(false) }
     val issue by auth.cacheIssue.collectAsStateWithLifecycle(initialValue = null)
+    fun send(address: String, resend: Boolean) {
+        if (checkingAccount) return
+        if (resend && !state.acceptsCode || !resend && state != MagicLinkState.Input) return
+        email = address
+        error = null
+        state = if (resend) MagicLinkState.Resending else MagicLinkState.Sending
+        scope.launch {
+            when (val result = auth.sendEmailOtp(address)) {
+                is AppResult.Ok -> state = if (resend) MagicLinkState.Resent else MagicLinkState.Sent
+                is AppResult.Err -> {
+                    error = sendErrorMessage(result.error)
+                    state = if (resend) MagicLinkState.Sent else MagicLinkState.Input
+                }
+            }
+        }
+    }
+    // A redirect can also arrive while the address form (or the test password path) is up.
+    if (checkingAccount && (state == MagicLinkState.Input || state == MagicLinkState.SigningIn || state == MagicLinkState.Sending)) {
+        AccountProgressScreen()
+        LaunchedEffect(success) { if (success) onSuccess() }
+        return
+    }
     MagicLinkScreen(
-        state = state,
+        state = when {
+            success -> MagicLinkState.Success
+            checkingAccount -> MagicLinkState.Verifying
+            else -> state
+        },
         error = issue.message() ?: error,
-        verifying = verifying,
         allowPassword = isDebugBuild(),
-        onBack = onBack,
-        onSend = { e ->
-            email = e
-            error = null
-            state = MagicLinkState.Loading
-            scope.launch {
-                when (val r = auth.sendEmailOtp(e)) {
-                    is AppResult.Ok -> {
-                        state = MagicLinkState.Sent
-                    }
-
-                    is AppResult.Err -> {
-                        state = MagicLinkState.Input
-                        error = sendErrorMessage(r.error)
-                    }
-                }
+        onBack = {
+            if (state == MagicLinkState.Input) onBack() else {
+                error = null
+                state = MagicLinkState.Input
             }
         },
-        onVerify = { code ->
-            // The field submits itself on the last digit, so a tap on the button can race it.
-            if (verifying) return@MagicLinkScreen
+        onSend = { send(it, resend = false) },
+        onVerify = verify@{ code ->
+            if (checkingAccount || !state.acceptsCode) return@verify
             error = null
-            verifying = true
+            state = MagicLinkState.Verifying
             scope.launch {
-                when (auth.verifyEmailOtp(email, code)) {
-                    is AppResult.Ok -> onVerified(!auth.hasOnboardedProfile())
-                    is AppResult.Err -> error = "That code didn't work. Check it or resend."
-                }
-                verifying = false
-            }
-        },
-        onResend = {
-            error = null
-            scope.launch {
-                val r = auth.sendEmailOtp(email)
-                if (r is AppResult.Err) error = sendErrorMessage(r.error)
-            }
-        },
-        onPasswordSignIn = { e, pw ->
-            email = e
-            error = null
-            state = MagicLinkState.Loading
-            scope.launch {
-                when (auth.signInWithPassword(e, pw)) {
-                    is AppResult.Ok -> {
-                        onVerified(!auth.hasOnboardedProfile())
-                    }
-
-                    is AppResult.Err -> {
-                        state = MagicLinkState.Input
-                        error = "Couldn't sign in. Check the email and password."
+                // An admitted session triggers the same observer as a magic-link tap. Stay busy
+                // until that observer resolves the account, even if the exchange returns first.
+                val result = auth.verifyEmailOtp(email, code)
+                if (result is AppResult.Err) {
+                    val failure = result.error
+                    state = if (failure is AppError.Backend && failure.status in listOf(400, 401, 403, 422)) {
+                        MagicLinkState.WrongCode
+                    } else {
+                        error = when {
+                            failure is AppError.Backend && failure.status == 429 -> "Too many attempts. Wait a minute, then try again."
+                            failure == AppError.SessionExpired -> "Couldn't sign in. Request another code."
+                            else -> "Couldn't check your code. Check your connection and try again."
+                        }
+                        MagicLinkState.Sent
                     }
                 }
             }
         },
+        onEditCode = {
+            if (state.acceptsCode) {
+                error = null
+                state = MagicLinkState.Sent
+            }
+        },
+        onResend = { send(email, resend = true) },
+        onPasswordSignIn = password@{ address, password ->
+            if (checkingAccount || state != MagicLinkState.Input) return@password
+            error = null
+            state = MagicLinkState.SigningIn
+            scope.launch {
+                if (auth.signInWithPassword(address, password) is AppResult.Err) {
+                    state = MagicLinkState.Input
+                    error = "Couldn't sign in. Check the email and password."
+                }
+            }
+        },
+        onSuccess = onSuccess,
     )
 }
 
@@ -292,6 +275,9 @@ const val ONBOARDING_COMPLETED_KEY = "onboarding_completed_seen"
 
 @Composable
 fun OnboardingRoute(onFinished: () -> Unit) {
+    // OnboardingScreen remembers its initial text. Read the already-published suggestion
+    // synchronously on the first composition so a later emission cannot overwrite typing.
+    val suggestion = koinInject<AuthSession>().suggestedProfileName.value
     val profiles = koinInject<ProfileRepository>()
     val notifications = koinInject<NotificationPermission>()
     val storage = koinInject<SecureStorage>()
@@ -300,6 +286,10 @@ fun OnboardingRoute(onFinished: () -> Unit) {
     val scope = rememberCoroutineScope()
     val profile by profiles.observeProfile().collectAsStateWithLifecycle(null)
     var savingProfile by remember { mutableStateOf(false) }
+    var nameRequired by remember { mutableStateOf(false) }
+    if (nameRequired) {
+        SaveIssue("Enter your name", "Go back to the name step and enter a name other than “You”.") { nameRequired = false }
+    }
     var profileFailed by remember { mutableStateOf(false) }
     if (profileFailed) {
         SaveIssue("Couldn't save your profile", "Your name and currency are still here. Check your connection and try again.") {
@@ -307,7 +297,7 @@ fun OnboardingRoute(onFinished: () -> Unit) {
         }
     }
     OnboardingScreen(
-        initialName = profile?.displayName?.takeIf { it.isNotBlank() && it != "You" } ?: "",
+        initialName = profile?.displayName?.takeIf { it.isNotBlank() && it != "You" } ?: suggestion.orEmpty(),
         initialCurrency = startingCurrency(profile?.baseCurrency, deviceCurrencyCode()),
         // An explicit opt-in tap is the only thing that reaches the OS prompt. A grant is what turns the
         // per-event prefs on (they start off); a refusal leaves them off so Settings never claims a
@@ -327,6 +317,10 @@ fun OnboardingRoute(onFinished: () -> Unit) {
         // (PaymentHandleAskRoutes.kt), where "friends can pay you" has a real amount behind it.
         onFinish = finish@{ name, currency ->
             if (savingProfile) return@finish
+            if (name.isBlank() || name.trim() == "You") {
+                nameRequired = true
+                return@finish
+            }
             savingProfile = true
             scope.launch {
                 val saved = try {
@@ -366,6 +360,7 @@ fun HomeRoute(
     onShareQuickSplit: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
     onMakeGroup: (anchorGroupId: String, preselect: String) -> Unit = { _, _ -> },
 ) {
+    val opened = remember { TimeSource.Monotonic.markNow() }
     val vm = koinViewModel<HomeViewModel>()
     val scope = rememberCoroutineScope()
     val fx = koinInject<FxRepository>()
@@ -387,6 +382,15 @@ fun HomeRoute(
     // Cold-start FX refresh (F2) — best-effort, so foreign-currency balances use today's rate.
     LaunchedEffect(Unit) { fx.refreshIfStale() }
     val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(vm) {
+        withFrameNanos { }
+        Log.d("Home visible: ${opened.elapsedNow().inWholeMilliseconds}ms")
+        val loaded = vm.state.first { it !is HomeUiState.Loading }
+        if (loaded is HomeUiState.Content) {
+            withFrameNanos { }
+            Log.d("Home groups visible: ${opened.elapsedNow().inWholeMilliseconds}ms")
+        }
+    }
     val profile by profiles.observeProfile().collectAsStateWithLifecycle(null)
     val name = profile?.displayName?.takeIf { it.isNotBlank() && it != "You" } ?: "there"
     val suggestion = rememberMakeGroupSuggestion(meId)
@@ -615,81 +619,71 @@ fun JoinByLinkRoute(
     JoinByLinkSheet(onDismiss = onDismiss, onSubmit = onResolved)
 }
 
-/**
- * Gates [MainShell] behind a pending-deletion check on every entry to Home (fresh sign-in, restored
- * session, or finishing onboarding) — the single choke point all three paths land on. A pending
- * deletion (from [AuthSession.pendingDeletionAt]) blocks the shell behind [PendingDeletionScreen]
- * instead: the account just asked to leave, so continuing to add expenses to groups it's about to
- * leave would be confusing. [HomeGateState.Checking] briefly holds a blank page rather than flashing
- * Home first.
- *
- * "Every entry to Home" means every entry to the *destination*, not every recomposition of it —
- * which is why the check lives in [HomeGateViewModel], scoped to the Home back-stack entry. Popping
- * a pushed screen (a group or Archived) re-composes this route, and a `remember` here would
- * restart the check, blanking the screen behind a network call on every Back.
- */
-@Composable
-fun HomeGateRoute(
-    onOpenGroup: (String) -> Unit,
-    onOpenQuickSplit: (groupId: String, expenseId: String?) -> Unit,
-    onNewGroup: () -> Unit,
-    onJoin: () -> Unit,
-    onSplitBill: () -> Unit,
-    onOpenPutAway: (filter: HomeFilter, showDeleted: Boolean) -> Unit,
-    onSignedOut: () -> Unit,
-    onSignIn: () -> Unit,
-    onEditPaymentApps: () -> Unit,
-    onSendFeedback: () -> Unit,
-    onEditExpense: (groupId: String, expenseId: String, itemized: Boolean) -> Unit = { _, _, _ -> },
-    onOpenPerson: (personKey: String, scope: String) -> Unit = { _, _ -> },
-    onOpenPayments: (scope: String) -> Unit = {},
-    onShareQuickSplit: (groupId: String, expenseId: String) -> Unit = { _, _ -> },
-    onMakeGroup: (anchorGroupId: String, preselect: String) -> Unit = { _, _ -> },
-) {
-    val auth = koinInject<AuthSession>()
-    val gate = koinViewModel<HomeGateViewModel>()
-    val gateState by gate.state.collectAsStateWithLifecycle()
-    val signOutFlow = rememberSignOutFlow(auth, onSignedOut)
-    when (val g = gateState) {
-        // Page-colored, not transparent: an empty Box here would show the window through as black.
-        HomeGateState.Checking -> {
-            Box(Modifier.fillMaxSize().background(EvenlyTheme.colors.page))
-        }
+/** Lives above the destinations so pushing a group and coming back never restarts the check. */
+internal class AccountEntry(val userId: UserId?) {
+    var result by mutableStateOf<AppResult<AccountStatus>?>(null)
+    var successShown by mutableStateOf(false)
+    val destination get() = result?.destination()
+}
 
-        is HomeGateState.Blocked -> {
-            PendingDeletionScreen(
-                purgeAtMillis = g.purgeAtMillis,
-                cancelling = g.cancelling,
-                error = g.error,
-                onCancelDeletion = gate::cancelDeletion,
-                onSignOut = signOutFlow::start,
-            )
-        }
+internal enum class AccountDestination { Retry, PendingDeletion, Setup, Home }
 
-        HomeGateState.Allowed -> {
-            MainShell(
-                onOpenGroup = onOpenGroup,
-                onOpenQuickSplit = onOpenQuickSplit,
-                onNewGroup = onNewGroup,
-                onJoin = onJoin,
-                onSplitBill = onSplitBill,
-                onOpenPutAway = onOpenPutAway,
-                onSignedOut = onSignedOut,
-                onSignIn = onSignIn,
-                onEditPaymentApps = onEditPaymentApps,
-                onSendFeedback = onSendFeedback,
-                onEditExpense = onEditExpense,
-                onOpenPerson = onOpenPerson,
-                onOpenPayments = onOpenPayments,
-                onShareQuickSplit = onShareQuickSplit,
-                onMakeGroup = onMakeGroup,
-            )
-            AnalyticsConsentPrompt()
-        }
+internal fun AppResult<AccountStatus>.destination(): AccountDestination = when (this) {
+    is AppResult.Err -> AccountDestination.Retry
+    is AppResult.Ok -> when {
+        value.pendingDeletionAt != null -> AccountDestination.PendingDeletion
+        value.needsOnboarding -> AccountDestination.Setup
+        else -> AccountDestination.Home
     }
-    // Only ever shown on the pending-deletion branch above (MainShell routes to ProfileRoute, which
-    // owns its own flow), but hung outside the `when` so it survives a branch flip mid-sign-out.
-    signOutFlow.Dialog()
+}
+
+@Composable
+internal fun rememberAccountEntry(auth: AuthSession): AccountEntry {
+    val userId by auth.currentUserId.collectAsStateWithLifecycle()
+    val account = remember(userId) { AccountEntry(userId) }
+    LaunchedEffect(account, account.result == null) {
+        if (userId != null && account.result == null) account.result = auth.accountStatus()
+    }
+    return account
+}
+
+@Composable
+internal fun AccountGateRoute(account: AccountEntry, onSignedOut: () -> Unit) {
+    val auth = koinInject<AuthSession>()
+    val signOut = rememberSignOutFlow(auth, onSignedOut)
+    val scope = rememberCoroutineScope()
+    var cancelling by remember(account) { mutableStateOf(false) }
+    var error by remember(account) { mutableStateOf<String?>(null) }
+    val status = (account.result as? AppResult.Ok)?.value
+    val purgeAt = status?.pendingDeletionAt
+    when {
+        signOut.inProgress -> AccountProgressScreen()
+        purgeAt != null -> PendingDeletionScreen(
+            purgeAtMillis = purgeAt,
+            cancelling = cancelling,
+            error = error,
+            onCancelDeletion = {
+                if (!cancelling) {
+                    cancelling = true
+                    error = null
+                    scope.launch {
+                        when (auth.cancelAccountDeletion()) {
+                            is AppResult.Ok -> account.result = AppResult.Ok(status.copy(pendingDeletionAt = null))
+                            is AppResult.Err -> error = "Couldn't cancel deletion. Check your connection and try again."
+                        }
+                        cancelling = false
+                    }
+                }
+            },
+            onSignOut = signOut::start,
+        )
+        account.destination == AccountDestination.Retry -> AccountProgressScreen(
+            onRetry = { account.result = null },
+            onSignOut = signOut::start,
+        )
+        else -> AccountProgressScreen()
+    }
+    signOut.Dialog()
 }
 
 @Composable
