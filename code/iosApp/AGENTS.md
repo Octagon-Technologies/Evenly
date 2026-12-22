@@ -16,10 +16,14 @@ simulator and an Android emulator at once burns CPU/RAM for nothing. Defaults to
 `CONFIG=Release ./run-ios-sim.sh` runs Release instead. Both point at the same cloud Supabase project —
 `SupabaseConfig.USE_LOCAL` is a manual flag for local destructive QA, not tied to Debug/Release.
 
-**Parallel sessions: one simulator per checkout, two builds at a time.** Each checkout (main tree or
-worktree) gets its own simulator named `Evenly-<folder>`. It is created on first run and reused after that.
-Never point a session at another checkout's simulator: two sessions on one simulator install over each other's
-app and fake `SurfaceMetalRedrawer` crashes. Machine-wide, at most `EVENLY_BUILD_SLOTS` (default 2)
+**Parallel sessions: a pool of simulators, two builds at a time.** Each checkout (main tree or worktree)
+leases one simulator from a pool named `Evenly-sim-1` … `Evenly-sim-6` (`EVENLY_SIM_POOL_MAX`). It keeps that
+one across runs. A slot passes to another checkout only once it is shut down or its checkout folder is gone. A
+booted simulator counts as in use, since sessions leave the app running for the owner. The pool exists because the
+Claude app asks for access per simulator: once you choose Always allow on each pool simulator, it stops asking.
+Leases are in `~/Library/Caches/app.splitevenly/sim-pool/`. Old `Evenly-<folder>` simulators are deleted
+once shut down. Never point a session at another checkout's simulator: two sessions on one simulator install
+over each other's app and fake `SurfaceMetalRedrawer` crashes. Machine-wide, at most `EVENLY_BUILD_SLOTS` (default 2)
 runs of this script build at once; the rest print who holds the slots and wait. More than two Kotlin/Native
 builds on this 16 GB Mac swap and are slower overall. Debug builds run Gradle with a 3g heap
 (`EVENLY_DEBUG_GRADLE_HEAP`, set in the Xcode "Compile Kotlin Framework" phase). Release keeps
