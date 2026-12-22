@@ -1,6 +1,6 @@
 # Display currency and converted payments
 
-**Status:** Built on `feat/fx-display-currency`. Server change written and tested locally, **not applied**.
+**Status:** Built on `feat/fx-display-currency`, not released. Server change live on the hosted project since 2026-12-22.
 
 ## What it must do
 
@@ -49,8 +49,8 @@ Must not:
 `supabase/rollouts/20261222_converted_payments.sql` (rollback alongside). `save_payment` and
 `check_mobile_allocation` accept an allocation in another currency only with a positive rate, compare the
 converted sum within the slack, and keep exact sums for same-currency payments, so older builds are unaffected.
-**Apply it before any build that records a converted payment.** Until then such a payment stays unsent on the
-device.
+Applied to the hosted project 2026-12-22, after checking the hosted bodies matched `main`; it must stay ahead of
+any build that records a converted payment.
 
 ## Proof
 
@@ -58,5 +58,4 @@ device.
   `ConvertedPaymentRepositoryTest` (USD pays USD + KES, oldest first across currencies, refusals).
 - Server: 9 cases on a scratch Postgres 16 (exact same-currency, converted inside and past the slack, no rate,
   extra money, overpaying a share); the rollback restores the old refusal.
-- Simulator: Bob in KES, page and Settle agree at KES 319,870.32. No converted payment was recorded, because the
-  hosted server does not have the change yet.
+- Simulator: Bob in KES, page and Settle agree at KES 319,870.32. No converted payment has been recorded yet.
