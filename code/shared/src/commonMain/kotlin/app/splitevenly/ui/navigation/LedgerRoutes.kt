@@ -313,7 +313,7 @@ fun AddExpenseRoute(
                 mapOf("approach" to if (approach == SplitApproach.ByItem) "by_item" else "divide"),
             )
         },
-        onAddPlaceholder = { name -> scope.launch { groups.addPlaceholder(gid, name, createdBy = userId) } },
+        onAddPlaceholder = { name -> (groups.addPlaceholder(gid, name, createdBy = userId) as? AppResult.Ok)?.value?.userId?.value },
         duplicateCandidates = duplicateCandidates,
         onOpenExpense = onOpenExpense,
         onPickReceipt =
@@ -533,7 +533,7 @@ fun EditExpenseRoute(
         loadPdfPageCount = receipts.loadPdfPageCount,
         renderPdfPage = receipts.renderPdfPage,
         onBack = onBack,
-        onAddPlaceholder = { name -> scope.launch { groups.addPlaceholder(gid, name, createdBy = userId) } },
+        onAddPlaceholder = { name -> (groups.addPlaceholder(gid, name, createdBy = userId) as? AppResult.Ok)?.value?.userId?.value },
         onSave = { submit ->
             if (submit.shares.isNotEmpty()) {
                 saving = true

@@ -1,6 +1,8 @@
 package app.splitevenly.ui.screen.expense
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -50,31 +52,24 @@ import app.splitevenly.ui.theme.EvenlyTheme
 /** Small groups render inline; past this count the list collapses into an expandable row (below). */
 private const val PARTICIPANTS_INLINE_THRESHOLD = 6
 
-/**
- * "Participants" — inline toggle chips for a small group (unchanged; it already reads well at that size).
- * Past [PARTICIPANTS_INLINE_THRESHOLD] members that same chip grid gets long, so it collapses to a single
- * summary row ("5 of 15 selected" — a count, not names, to stay compact) that expands in place into a
- * checkbox list, mirroring the collapsed-row language already used for Category/Paid by above.
- */
+/** Small rosters stay directly tappable. Larger rosters open the same searchable sheet as Add. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ParticipantsField(
     participants: List<AddParticipantUi>,
     selected: Set<String>,
     onToggle: (String) -> Unit,
-    onSelectAll: () -> Unit,
-    onDeselectAll: () -> Unit,
     onAddClick: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
     if (participants.size <= PARTICIPANTS_INLINE_THRESHOLD) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Who's splitting this?", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("Who's splitting?", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 participants.forEach { p ->
                     val on = p.userId in selected
                     EvParticipantChip(
-                        capitalizeName(p.name),
+                        if (p.isMe) "You" else capitalizeName(p.name),
                         selected = on,
                         leading = { EvAvatar(p.name, me = p.isMe, size = AvatarSize.Xs) },
                         trailing = if (on) ({ EvIcon(EvIcons.Check, size = 14.dp) }) else null,
@@ -92,83 +87,11 @@ internal fun ParticipantsField(
         return
     }
 
-    var expanded by remember { mutableStateOf(false) }
-    val count = selected.size
-    val allOn = count >= participants.size
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Who's splitting this?", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        val rowShape = RoundedCornerShape(12.dp)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .clip(rowShape)
-                .background(c.page)
-                .border(1.dp, c.borderStrong, rowShape)
-                .clickableClearingFocus { expanded = !expanded }
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(Modifier.size(28.dp).clip(RoundedCornerShape(99.dp)).background(c.blueTint), contentAlignment = Alignment.Center) {
-                EvIcon(EvIcons.Users, size = 15.dp, tint = c.blueText)
-            }
-            Text("$count of ${participants.size} selected", color = c.ink, fontSize = 16.sp, modifier = Modifier.weight(1f))
-            EvIcon(if (expanded) EvIcons.ChevU else EvIcons.ChevD, size = 16.dp, tint = c.ink3)
-        }
-        if (expanded) {
-            EvCard {
-                Column {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            if (allOn) "Deselect all" else "Select all",
-                            color = c.blueText,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier =
-                                Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickableClearingFocus { if (allOn) onDeselectAll() else onSelectAll() }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                        )
-                        Box(Modifier.weight(1f))
-                        Text(
-                            "Add",
-                            color = c.blueText,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier =
-                                Modifier
-                                    .clip(
-                                        RoundedCornerShape(8.dp),
-                                    ).clickableClearingFocus(onClick = onAddClick)
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                        )
-                    }
-                    Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                        participants.forEachIndexed { i, p ->
-                            val on = p.userId in selected
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .then(if (i > 0) Modifier.topHairline(c.border) else Modifier)
-                                    .clickableClearingFocus { onToggle(p.userId) }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                EvAvatar(p.name, me = p.isMe, size = AvatarSize.Xs)
-                                Text(capitalizeName(p.name), color = c.ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                                EvCheck(checked = on, onCheckedChange = { onToggle(p.userId) })
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    EvField("Who's splitting?") {
+        EvSelectField(
+            "${selected.size} of ${participants.size} selected", onAddClick,
+            leading = { EvIcon(EvIcons.Users, size = 18.dp, tint = c.blueText) },
+        )
     }
 }
 
@@ -244,15 +167,24 @@ internal fun PeopleAndPayerRows(
         participants = participants,
         selected = selected,
         onToggle = { id -> onSelected(if (id in selected) selected - id else selected + id) },
-        onSelectAll = { onSelected(participants.map { it.userId }.toSet()) },
-        onDeselectAll = { onSelected(emptySet()) },
         onAddClick = onAddClick,
     )
     if (showErrors && selected.isEmpty()) {
         Text("Pick who is splitting this", color = EvenlyTheme.colors.danger, fontSize = 12.sp)
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (showCategory) CategorySelectField(category, onCategoryClick, Modifier.weight(1f))
-        PaidByField(payerName, isMe = payerIsMe, onClick = onPayerClick, modifier = Modifier.weight(1f))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stack = showCategory && (maxWidth < 315.dp * LocalDensity.current.fontScale ||
+            (category?.label?.length ?: 0) > 14 || payerName.length > 10)
+        if (stack) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                CategorySelectField(category, onCategoryClick)
+                PaidByField(payerName, isMe = payerIsMe, onClick = onPayerClick)
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (showCategory) CategorySelectField(category, onCategoryClick, Modifier.weight(1f))
+                PaidByField(payerName, isMe = payerIsMe, onClick = onPayerClick, modifier = Modifier.weight(1f))
+            }
+        }
     }
 }
