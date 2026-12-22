@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -54,15 +55,20 @@ class HydrationTracker(
     private val refreshScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     private val phases = MutableStateFlow<Map<String, HydrationState>>(emptyMap())
-    private val pendingGroups = MutableStateFlow<Set<String>>(emptySet())
+    private val pendingGroups = MutableStateFlow<Map<String, ListReadiness>>(emptyMap())
 
     // Groups pending when each user's in-flight pull began. Only those are cleared when it lands: a pull
     // that started before a join cannot carry the joined group's rows.
     private val pendingAtPullStart = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+    private var puller: (suspend (String) -> AppResult<Unit>)? = null
     private var syncer: (suspend (String) -> AppResult<Unit>)? = null
 
     fun attachSyncer(syncNow: suspend (String) -> AppResult<Unit>) {
         syncer = syncNow
+    }
+
+    fun attachPuller(pull: suspend (String) -> AppResult<Unit>) {
+        puller = pull
     }
 
     /** Re-run a full sync for [userId], e.g. from a "Try again" button. No-op without a sync engine. */
@@ -78,6 +84,11 @@ class HydrationTracker(
      */
     suspend fun refresh(userId: String): AppResult<Unit> = refreshScope.async { syncer?.invoke(userId) ?: AppResult.Ok(Unit) }.await()
 
+    /** Start hydration independently of the invite screen that just confirmed membership. */
+    fun refreshDetached(userId: String) {
+        refreshScope.launch { (puller ?: syncer)?.invoke(userId) }
+    }
+
     fun observe(userId: String): Flow<HydrationState> =
         if (assumeHydrated) {
             flowOf(HydrationState.Done)
@@ -87,18 +98,23 @@ class HydrationTracker(
 
     fun observeUserReadiness(userId: String): Flow<ListReadiness> = observe(userId).map { readiness(it, groupPending = false) }
 
+    /** The explicit join gate. Existing cached groups can keep their offline UI. */
+    fun observePendingGroup(groupId: String): Flow<ListReadiness?> =
+        pendingGroups.map { it[groupId] }.distinctUntilChanged()
+
     fun observeGroupReadiness(
         userId: String,
         groupId: String,
     ): Flow<ListReadiness> =
-        combine(observe(userId), pendingGroups.map { groupId in it }.distinctUntilChanged()) { state, pending ->
-            readiness(state, pending)
+        combine(observe(userId), observePendingGroup(groupId)) { state, pending ->
+            pending ?: readiness(state, groupPending = false)
         }
 
-    fun markGroupPending(groupId: String) = pendingGroups.update { it + groupId }
+    fun markGroupPending(groupId: String) = pendingGroups.update { it + (groupId to ListReadiness.Waiting) }
 
     fun pullStarted(userId: String) {
-        pendingAtPullStart.update { it + (userId to pendingGroups.value) }
+        pendingAtPullStart.update { it + (userId to pendingGroups.value.keys) }
+        pendingGroups.update { pending -> pending.mapValues { ListReadiness.Waiting } }
         setPhase(userId) { if (it == HydrationState.Done) it else HydrationState.Pulling }
     }
 
@@ -110,26 +126,38 @@ class HydrationTracker(
     fun forget(userId: String) {
         phases.update { it - userId }
         pendingAtPullStart.update { it - userId }
-        pendingGroups.value = emptySet()
+        pendingGroups.value = emptyMap()
     }
 
     fun pullFinished(
         userId: String,
         result: AppResult<Unit>,
+        hydratedGroupIds: Set<String> = emptySet(),
     ) {
+        val covered = pendingAtPullStart.value[userId].orEmpty()
+        pendingAtPullStart.update { it - userId }
         when (result) {
             is AppResult.Ok -> {
                 setPhase(userId) { HydrationState.Done }
-                val covered = pendingAtPullStart.value[userId].orEmpty()
-                pendingAtPullStart.update { it - userId }
-                pendingGroups.update { it - covered }
+                // A successful query can include no rows for a group (e.g. a declined membership).
+                // Only groups actually fetched with an ACTIVE server membership are complete.
+                pendingGroups.update { pending ->
+                    (pending - (covered intersect hydratedGroupIds)).mapValues { (id, state) ->
+                        if (id in covered) ListReadiness.Failed(offline = false) else state
+                    }
+                }
             }
 
             is AppResult.Err -> {
                 val offline = result.error is AppError.Network
                 // A hydrated session with nothing pending keeps its Done: a later blip must not blank a
                 // list that was already known to be accurate.
-                setPhase(userId) { if (it == HydrationState.Done && pendingGroups.value.isEmpty()) it else HydrationState.Failed(offline) }
+                setPhase(userId) { if (it == HydrationState.Done) it else HydrationState.Failed(offline) }
+                pendingGroups.update { pending ->
+                    pending.mapValues { (id, state) ->
+                        if (id in covered) ListReadiness.Failed(offline) else state
+                    }
+                }
             }
         }
     }

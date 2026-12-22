@@ -1,8 +1,12 @@
 package app.splitevenly.ui.screen.reconcile
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
-import app.splitevenly.ui.components.icon.EvIcons
+import app.splitevenly.ui.screen.group.IdentityChecklistButton
 import app.splitevenly.ui.screen.group.IdentityChecklistPage
 import app.splitevenly.ui.screen.group.UnclaimedNameUi
 import app.splitevenly.ui.theme.EvenlyTheme
@@ -22,17 +26,20 @@ fun ReconcileScreen(
     onBack: () -> Unit = {},
     onConfirm: (List<UnclaimedNameUi>) -> Unit = {},
     onNoneOfThese: () -> Unit = {},
+    loading: Boolean = false,
 ) {
+    var picked by remember(names.map { it.id }) { mutableStateOf(emptySet<String>()) }
+    val selected = names.filter { it.id in picked }
     IdentityChecklistPage(
-        topTitle = "Claim a name",
-        topSubtitle = groupName,
-        caption = null,
+        groupSubtitle = groupName,
         names = names,
+        loading = loading,
+        selectedIds = picked,
+        onToggle = { id -> picked = if (id in picked) picked - id else picked + id },
         onBack = onBack,
-        onConfirm = onConfirm,
-        onNoneOfThese = onNoneOfThese,
-        backIcon = EvIcons.Close,
-    )
+    ) {
+        IdentityChecklistButton(selected, onConfirm = { onConfirm(selected) }, onNoneOfThese = onNoneOfThese)
+    }
 }
 
 @Preview

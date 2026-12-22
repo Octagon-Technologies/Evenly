@@ -56,14 +56,15 @@ fun ReconcileRoute(
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
     val unclaimed by remember(gid, userId) {
         userId?.let { groups.observeUnclaimedNames(gid, it) } ?: flowOf(emptyList())
-    }.collectAsStateWithLifecycle(emptyList())
-    val names = remember(unclaimed) { unclaimed.map { it.toUi() } }
+    }.collectAsStateWithLifecycle(null)
+    val names = remember(unclaimed) { unclaimed.orEmpty().map { it.toUi() } }
     val scope = rememberCoroutineScope()
     var pendingAnswer by remember { mutableStateOf<IdentityAnswer?>(null) }
 
     ReconcileScreen(
         groupName = group?.name ?: "",
         names = names,
+        loading = unclaimed == null,
         onBack = onBack,
         onConfirm = { selected -> scope.launch { pendingAnswer = groups.identityAnswer(gid, selected, names) } },
         onNoneOfThese = { pendingAnswer = IdentityAnswer(emptyList(), names.map { it.id }) },
@@ -72,8 +73,6 @@ fun ReconcileRoute(
     pendingAnswer?.let { answer ->
         IdentityClaimConfirmSheet(
             people = answer.claim,
-            othersCount = if (answer.claim.isEmpty()) 0 else answer.notMe.size,
-            noneConfirmLabel = "None of these are me",
             noneSub = "We won't ask about these names again.",
             onConfirm = {
                 pendingAnswer = null

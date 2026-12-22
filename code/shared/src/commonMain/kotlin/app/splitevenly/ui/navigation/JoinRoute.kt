@@ -3,171 +3,274 @@ package app.splitevenly.ui.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.backhandler.BackHandler
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavBackStackEntry
 import app.splitevenly.core.error.AppError
 import app.splitevenly.core.error.AppResult
+import app.splitevenly.core.id.GroupId
 import app.splitevenly.data.claim.PlaceholderClaimCoordinator
+import app.splitevenly.data.claim.joinNames
+import app.splitevenly.data.remote.supabase.HydrationTracker
 import app.splitevenly.domain.auth.AuthSession
+import app.splitevenly.domain.group.ClaimPreview
 import app.splitevenly.domain.group.Group
+import app.splitevenly.domain.group.InvitePreview
+import app.splitevenly.domain.group.UnclaimedName
 import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.platform.AnalyticsEvents
 import app.splitevenly.platform.EvAnalytics
 import app.splitevenly.platform.PlaceholderClaimSources
+import app.splitevenly.ui.screen.group.ClaimConfirmPersonUi
 import app.splitevenly.ui.screen.group.IdentityAnswer
-import app.splitevenly.ui.screen.group.IdentityChecklistPage
 import app.splitevenly.ui.screen.group.IdentityClaimConfirmSheet
-import app.splitevenly.ui.screen.group.identityAnswer
 import app.splitevenly.ui.screen.group.submit
-import app.splitevenly.ui.screen.group.toUi
 import app.splitevenly.ui.screen.home.JoinGroupSheet
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import org.koin.compose.getKoin
 import org.koin.compose.koinInject
 
-/**
- * Join-by-invite, wired: opens the group straight away when you are already a member, otherwise resolves
- * the token to a group preview, asks "Are any of these you?" when the
- * group has names with no account, then joins via [GroupRepository.joinByToken].
- *
- * **The names step is required, not skippable** (owner call, 2026-10-03). Testers given a "Later" read
- * it as "I don't have to do this", so joining a group with unclaimed names means answering for every
- * one of them: either "none of these are me" or the ticked names are you and the rest are not.
- *
- * Nothing is written until the confirm sheet's button: Back from the step returns to the preview, and
- * leaving writes no membership and no answers. On confirm the join lands first, then the answer goes to
- * [PlaceholderClaimCoordinator], so a claim made while joining gets the same server first-claim-wins
- * guard and 5-second Undo (shown on the group screen this opens) as one made from the card.
- */
-@Composable
-fun JoinRoute(
-    token: String,
-    onDismiss: () -> Unit,
-    onOpenGroup: (String) -> Unit,
+/** Display only, scoped to the destination that received the join. No token or money goes into navigation. */
+internal data class JoinReceipt(
+    val groupId: GroupId,
+    val groupName: String,
+    val emoji: String,
+    val roster: List<String>,
+    val claimed: Map<String, String>,
+    val alreadyMember: Boolean,
 ) {
-    val groups = koinInject<GroupRepository>()
-    val claims = koinInject<PlaceholderClaimCoordinator>()
-    val auth = koinInject<AuthSession>()
-    val koin = getKoin()
-    val analytics = remember { koin.getOrNull<EvAnalytics>() }
-    val scope = rememberCoroutineScope()
-    val userId by auth.currentUserId.collectAsStateWithLifecycle()
-    var group by remember(token) { mutableStateOf<Group?>(null) }
-    var resolved by remember(token) { mutableStateOf(false) }
-    // Already in the group (the usual case for a link that bounced through the website back into the
-    // app): skip the preview and the names step and open it. Checked before `resolved` flips, so the
-    // Join button never flashes for someone who has nothing to join.
-    LaunchedEffect(token, userId) {
-        val me = userId ?: return@LaunchedEffect
-        val found = groups.findGroupByToken(token)
-        if (found != null && groups.observeMembers(found.id).first().any { it.userId == me }) {
-            onOpenGroup(found.id.value)
-            return@LaunchedEffect
+    val message: String?
+        get() = when {
+            alreadyMember -> null
+            claimed.isEmpty() -> "You joined $groupName"
+            else -> "You joined as ${joinNames(claimed.values.toList())}"
         }
-        group = found
-        resolved = true
+
+    // The preview only supplies display names. Remove one occurrence per pick for display, never for a write.
+    fun memberNames(includeClaims: Boolean): List<String> {
+        if (alreadyMember) return roster
+        val others = roster.toMutableList()
+        if (includeClaims) claimed.values.forEach { others.remove(it) }
+        return listOf("You") + others
     }
-    val g = group
-    // Existing roster (placeholders + everyone who's joined via the link) so the sheet can show the
-    // member count for "is this actually my group?" confirmation. Empty until the token resolves.
-    val membersFlow = remember(g?.id) { g?.id?.let { groups.observeMembers(it) } ?: flowOf(emptyList()) }
-    val members by membersFlow.collectAsStateWithLifecycle(emptyList())
-    // The same source as the in-group card, so a name answered here never comes back there. It works
-    // before joining: it filters on the group's placeholders and this person's own answers, not on
-    // membership. Empty for a group this device has never synced, which the card then catches.
-    val unclaimed by remember(g?.id, userId) {
-        val gid = g?.id
-        val me = userId
-        if (gid != null && me != null) groups.observeUnclaimedNames(gid, me) else flowOf(emptyList())
-    }.collectAsStateWithLifecycle(emptyList())
-    val names = remember(unclaimed) { unclaimed.map { it.toUi() } }
+}
 
-    var askingNames by remember(token) { mutableStateOf(false) }
-    // Why the last Join tap did not go through; shown under the subtitle while Join stays tappable.
-    var joinError by remember(token) { mutableStateOf<String?>(null) }
-    // Join waits on the server now; a second tap while it runs would write a second membership row.
-    var joining by remember(token) { mutableStateOf(false) }
-    var pendingAnswer by remember { mutableStateOf<IdentityAnswer?>(null) }
+internal class GroupArrival : ViewModel() {
+    var receipt by mutableStateOf<JoinReceipt?>(null)
+}
 
-    fun join(answer: IdentityAnswer?) {
-        val me = userId ?: return
-        if (joining) return
-        joinError = null
-        joining = true
-        scope.launch {
-            val r = groups.joinByToken(token, me)
-            joining = false
-            when (r) {
-                is AppResult.Ok -> {
-                    if (answer != null) {
-                        claims.submit(r.value.id, answer, me)
-                        answer.claim.forEach { _ ->
-                            analytics?.capture(
-                                AnalyticsEvents.PLACEHOLDER_CLAIMED,
-                                mapOf("group_id" to r.value.id.value, "claim_source" to PlaceholderClaimSources.GROUP_JOIN),
-                            )
-                        }
-                    }
-                    onOpenGroup(r.value.id.value)
-                }
+internal fun NavBackStackEntry.groupArrival(): GroupArrival =
+    ViewModelProvider.create(this, viewModelFactory { initializer { GroupArrival() } })[GroupArrival::class]
 
-                is AppResult.Err -> {
-                    joinError = joinErrorText(r.error)
+internal enum class JoinRequest { Preview, History, Confirm }
+
+internal data class JoinState(
+    val preview: InvitePreview? = null,
+    val picked: Set<String> = emptySet(),
+    val newMember: Boolean = false,
+    val confirmation: IdentityAnswer? = null,
+    val request: JoinRequest? = null,
+    val error: String? = null,
+    val expired: Boolean = false,
+    val shake: Int = 0,
+) {
+    val busy get() = request != null
+    val selected get() = picked.mapNotNull { id -> preview?.candidates?.find { it.userId.value == id } }
+    val label: String
+        get() = when {
+            busy -> "Joining…"
+            newMember -> "Join as a new member"
+            picked.isNotEmpty() -> "Join as ${joinNames(selected.map { capitalizeName(it.displayName) })}"
+            preview != null -> "Join ${preview.name}"
+            else -> "Join"
+        }
+}
+
+/** The only write transitions are Join as a new member and the money sheet's explicit Yes. */
+internal class InviteJoin(
+    private val previewInvite: suspend () -> AppResult<InvitePreview?>,
+    private val inviteClaimPreview: suspend (GroupId, UnclaimedName) -> AppResult<ClaimPreview?>,
+    private val confirmInvite: suspend () -> AppResult<Group>,
+    private val open: suspend (JoinReceipt, IdentityAnswer?) -> Unit,
+) {
+    var state by mutableStateOf(JoinState())
+        private set
+
+    suspend fun load(changed: Boolean = false) {
+        state = JoinState(request = JoinRequest.Preview)
+        when (val result = previewInvite()) {
+            is AppResult.Err -> fail(result.error)
+            is AppResult.Ok -> {
+                val invite = result.value
+                when {
+                    invite == null -> state = JoinState(expired = true)
+                    invite.alreadyMember -> open(invite.receipt(emptyList()), null)
+                    else -> state = JoinState(
+                        preview = invite,
+                        error = if (changed) "The names have changed. Pick again." else null,
+                    )
                 }
             }
         }
     }
 
-    if (askingNames && g != null) {
-        IdentityChecklistPage(
-            topTitle = "",
-            topSubtitle = null,
-            caption = "Joining ${g.name}",
-            names = names,
-            onBack = { askingNames = false },
-            onConfirm = { selected -> scope.launch { pendingAnswer = groups.identityAnswer(g.id, selected, names) } },
-            onNoneOfThese = { pendingAnswer = IdentityAnswer(emptyList(), names.map { it.id }) },
-        )
-    } else {
-        JoinGroupSheet(
-            groupName = g?.name ?: if (resolved) "" else "Checking invite…",
-            emoji = g?.emoji ?: "🔗",
-            memberNames = members.map { capitalizeName(it.displayName?.takeIf { n -> n.isNotBlank() } ?: "Member") },
-            found = g != null || !resolved,
-            errorText = joinError,
-            joining = joining,
-            onDismiss = onDismiss,
-            onJoin = { if (names.isNotEmpty()) askingNames = true else join(null) },
-            onOpen = { g?.let { onOpenGroup(it.id.value) } },
-        )
+    /** Null is the explicit new-member row. Empty selection remains a distinct, unanswered state. */
+    fun toggle(id: String?) {
+        val s = state
+        if (s.busy || s.confirmation != null || s.preview == null) return
+        state = when {
+            id == null -> s.copy(picked = emptySet(), newMember = !s.newMember, error = null)
+            s.preview.candidates.none { it.userId.value == id } -> return
+            else -> s.copy(picked = if (id in s.picked) s.picked - id else s.picked + id, newMember = false, error = null)
+        }
     }
 
-    pendingAnswer?.let { answer ->
-        IdentityClaimConfirmSheet(
-            people = answer.claim,
-            othersCount = if (answer.claim.isEmpty()) 0 else answer.notMe.size,
-            noneConfirmLabel = "Join as a new member",
-            noneSub = "You'll join as a new member. If you change your mind, you can claim a name from group settings.",
-            onConfirm = {
-                pendingAnswer = null
-                join(answer)
-            },
-            onCancel = { pendingAnswer = null },
-        )
+    fun dismissSheet() {
+        state = state.copy(confirmation = null)
+    }
+
+    suspend fun join() {
+        val s = state
+        if (s.busy || s.expired || s.confirmation != null) return
+        val invite = s.preview ?: return load()
+        if (!s.newMember && s.picked.isEmpty()) {
+            state = s.copy(error = "Pick your name, or choose \"No, I'm new here\".", shake = s.shake + 1)
+            return
+        }
+        val others = invite.candidates.map { it.userId.value }.filterNot { it in s.picked }
+        if (s.newMember) return accept(invite, IdentityAnswer(emptyList(), others))
+
+        state = s.copy(request = JoinRequest.History, error = null)
+        val people = mutableListOf<ClaimConfirmPersonUi>()
+        for (person in s.selected) {
+            when (val result = inviteClaimPreview(invite.groupId, person)) {
+                is AppResult.Err -> return fail(result.error)
+                is AppResult.Ok -> {
+                    // The name may have been claimed or the link rotated between the two reads.
+                    val history = result.value ?: return load(changed = true)
+                    people += ClaimConfirmPersonUi(person.userId.value, history)
+                }
+            }
+        }
+        state = state.copy(request = null, confirmation = IdentityAnswer(people, others))
+    }
+
+    suspend fun confirm() {
+        if (state.busy) return
+        val invite = state.preview ?: return
+        val answer = state.confirmation ?: return
+        accept(invite, answer)
+    }
+
+    private suspend fun accept(invite: InvitePreview, answer: IdentityAnswer) {
+        state = state.copy(request = JoinRequest.Confirm, error = null)
+        when (val result = confirmInvite()) {
+            is AppResult.Err -> fail(result.error)
+            is AppResult.Ok -> {
+                val group = result.value
+                if (group.id != invite.groupId) {
+                    state = JoinState(expired = true)
+                    return
+                }
+                open(invite.receipt(answer.claim).copy(groupName = group.name, emoji = group.emoji), answer)
+            }
+        }
+    }
+
+    private fun InvitePreview.receipt(claim: List<ClaimConfirmPersonUi>) = JoinReceipt(
+        groupId, name, emoji, memberNames.map { capitalizeName(it.ifBlank { "Member" }) },
+        claim.associate { it.id to it.name }, alreadyMember,
+    )
+
+    private fun fail(error: AppError) {
+        if (error is AppError.Backend && error.code == "GROUP_NOT_FOUND") {
+            state = JoinState(expired = true)
+            return
+        }
+        val message = when (error) {
+            is AppError.Network -> "You're offline. Connect, then tap Join again."
+            else -> "Couldn't join right now. Try again in a moment."
+        }
+        state = state.copy(request = null, confirmation = null, error = message)
     }
 }
 
-/** The join screen's line for a join the server did not accept; nothing was written in any of these cases. */
-private fun joinErrorText(error: AppError): String =
-    when {
-        error is AppError.Network -> "You're offline. Connect to the internet, then tap Join again."
-        error is AppError.Backend && error.code == "GROUP_NOT_FOUND" ->
-            "This invite link no longer works. Ask someone in the group for the current link."
-        else -> "Couldn't join right now. Try again in a moment."
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun JoinRoute(
+    token: String,
+    onDismiss: () -> Unit,
+    onMyGroups: () -> Unit,
+    onOpenGroup: (JoinReceipt) -> Unit,
+) {
+    val groups = koinInject<GroupRepository>()
+    val claims = koinInject<PlaceholderClaimCoordinator>()
+    val hydration = koinInject<HydrationTracker>()
+    val auth = koinInject<AuthSession>()
+    val koin = getKoin()
+    val analytics = remember { koin.getOrNull<EvAnalytics>() }
+    val userId by auth.currentUserId.collectAsStateWithLifecycle()
+    key(token, userId) {
+        val me = userId
+        val scope = rememberCoroutineScope()
+        val join = remember {
+            me?.let {
+                InviteJoin(
+                    previewInvite = { groups.previewInvite(token, me) },
+                    inviteClaimPreview = { gid, person ->
+                        groups.inviteClaimPreview(token, gid, person.userId, person.displayName)
+                    },
+                    confirmInvite = { groups.confirmInvite(token, me) },
+                    open = { receipt, answer ->
+                        val gid = receipt.groupId
+                        if (answer != null) {
+                            claims.submit(gid, answer, me)
+                            answer.claim.forEach { _ ->
+                                analytics?.capture(
+                                    AnalyticsEvents.PLACEHOLDER_CLAIMED,
+                                    mapOf("group_id" to gid.value, "claim_source" to PlaceholderClaimSources.GROUP_JOIN),
+                                )
+                            }
+                        } else if (groups.observeMembers(gid).first().none { it.userId == me }) {
+                            // Member on another phone, cache still cold. Opening doesn't need a membership write.
+                            hydration.markGroupPending(gid.value)
+                            hydration.refreshDetached(me.value)
+                        }
+                        onOpenGroup(receipt)
+                    },
+                )
+            }
+        }
+        LaunchedEffect(join) { join?.load() }
+        val state = join?.state ?: JoinState()
+        val committing = state.request == JoinRequest.Confirm
+        BackHandler(enabled = committing) { }
+        JoinGroupSheet(
+            state = state,
+            onDismiss = { if (!committing) onDismiss() },
+            onMyGroups = onMyGroups,
+            onToggle = { join?.toggle(it) },
+            onJoin = { scope.launch { join?.join() } },
+        )
+        state.confirmation?.let { answer ->
+            IdentityClaimConfirmSheet(
+                people = answer.claim,
+                joining = state.busy,
+                onConfirm = { scope.launch { join?.confirm() } },
+                onCancel = { join?.dismissSheet() },
+            )
+        }
     }
+}

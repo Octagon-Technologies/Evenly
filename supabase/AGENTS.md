@@ -28,7 +28,7 @@ the web too, by up to 30s.
 
 **NEVER re-add app tables to the `supabase_realtime` publication.** Publishing all tables fanned out one
 message *per row per connected client* and burned **13.9M messages against a 5M quota**. Triggers skip
-`shares` (no `group_id`; covered by the same-transaction `expenses` bump) and `users` (no group scope).
+`shares` (no `group_id`; covered by the same-transaction `expenses` bump) and real-account `users` (no single group scope). Placeholder-user writes ring the same doorbell for their group.
 
 ## `merge_expense` — the zone-aware merge RPC
 
@@ -558,6 +558,20 @@ group. `resolve_group_by_invite_token` (definer) is the only path, and
 `SupabaseRemoteGroupGateway.resolveByToken` / `resolveForJoin` are its only callers. It is VOLATILE because it
 also records the caller's join grant (above). A plain select on `groups` there returns zero
 rows and breaks cross-device join silently.
+
+**Mobile invite previews and confirmations.** `preview_mobile_group_invite` is read-only and token-scoped:
+group name/emoji, active display names, and claimable-name summaries. `preview_mobile_invite_claim` gives
+selected-name evidence only after verifying the same token and eligibility. The existing public name-only
+landing RPC stays narrow. `confirm_mobile_group_invite` atomically checks the live token and returns the
+caller's canonical active membership, preserving its id on retry/rejoin. The old grant-based path remains
+callable for installed clients.
+
+**Name creation crosses the same lock.** `add_mobile_group_name` delegates to `add_web_group_name` under its
+group/normalized-name advisory lock. A conflict returns the existing authorized user/member pair. Older
+and offline clients may have already assigned money to a provisional identity when their members-first
+push reaches a duplicate. `private.distinguish_queued_group_name` keeps the ID and its ledger references
+and gives the incoming placeholder a visibly distinct review name. Never silently combine identities.
+Placeholder user arrivals bump the existing group doorbell (statement-level); no user table publication.
 
 **The `private` schema holds guards and helpers the REST API must never reach.** Only `public` and
 `graphql_public` are exposed (calling a `private` function over REST returns `PGRST202`); `authenticated`

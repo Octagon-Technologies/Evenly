@@ -173,7 +173,11 @@ fun EvenlyNavHost(
             JoinRoute(
                 token = r.token,
                 onDismiss = { navController.popBackStack() },
-                onOpenGroup = { navController.navigate(Route.GroupHome(it)) { popUpTo(Route.Home) } },
+                onMyGroups = { navController.navigate(Route.Home) { popUpTo(Route.Home) { inclusive = true } } },
+                onOpenGroup = { receipt ->
+                    navController.navigate(Route.GroupHome(receipt.groupId.value)) { popUpTo(Route.Home) }
+                    navController.currentBackStackEntry?.groupArrival()?.receipt = receipt
+                },
             )
         }
 

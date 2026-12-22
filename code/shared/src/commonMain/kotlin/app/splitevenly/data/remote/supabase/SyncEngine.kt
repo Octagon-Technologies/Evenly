@@ -176,6 +176,7 @@ class SyncEngine(
 ) {
     init {
         hydration.attachSyncer { syncNow(it) }
+        hydration.attachPuller { pull(it) }
     }
 
     // An itemized bill's shares are a LOCAL derived materialization of its synced items/claims, never
@@ -200,6 +201,16 @@ class SyncEngine(
     private val gate = SyncGate()
 
     internal fun bindSession(matches: (String) -> Boolean) = gate.bindSession(matches)
+
+    /** Authoritative member operations share the account fence and the sync lock with pull/push. */
+    internal suspend fun <T> withAccountSync(userId: String, block: suspend () -> T): T? =
+        gate.withSync(userId, block)
+
+    internal suspend fun pushOwnProfileLocked(userId: String) {
+        val states = db.rowSyncStateDao()
+        val users = table<UserEntity>("users")
+        users.send(states, users.dirty(states).filter { it.id == userId })
+    }
 
     /**
      * The owner marker lives only in Room, beside the fingerprints it protects. A normal
@@ -405,6 +416,7 @@ class SyncEngine(
     suspend fun pull(userId: String): AppResult<Unit> =
         gate.withSync(userId) {
             hydration.pullStarted(userId)
+            var hydratedGroupIds = emptySet<String>()
             recordHealth(
                 SyncChannel.Pull,
                 runCatchingSync {
@@ -621,8 +633,14 @@ class SyncEngine(
                     if (billSourcesChanged || shares.any { it.expenseId in itemizedExpenseIds } || allocations.isNotEmpty()) {
                         billMaterializer.rematerializeGroups(groupIds, Clock.System.nowEpochMillis(), shares)
                     }
+                    val knownUsers = users.mapTo(HashSet()) { it.id }
+                    val completeRosters = members.filter { it.status == MemberEntity.STATUS_ACTIVE }.groupBy { it.groupId }
+                    hydratedGroupIds = groups.filter { group ->
+                        val roster = completeRosters[group.id].orEmpty()
+                        roster.any { it.userId == userId } && roster.all { it.userId in knownUsers }
+                    }.mapTo(HashSet()) { it.id }
                 },
-            ).also { hydration.pullFinished(userId, it) }
+            ).also { hydration.pullFinished(userId, it, hydratedGroupIds) }
         } ?: AppResult.Ok(Unit)
 
     /** A void wins in either direction, even when an older device has the later clock. */
