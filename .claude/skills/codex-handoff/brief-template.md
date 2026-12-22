@@ -2,7 +2,7 @@
 
 ## Codex run
 model: gpt-6.2-sol  (anything else only with the owner's explicit yes; see "Choosing the model" in SKILL.md)
-effort: <medium | high | xhigh>
+effort: <medium (easier) | high (hard: money, sync, auth, expect/actual, concurrency)>
 why: <one line naming the task property that set the tier, e.g. "touches split math in domain/">
 
 ## Goal

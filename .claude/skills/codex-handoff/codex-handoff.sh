@@ -57,8 +57,9 @@ validate_choice() {
     echo "'$model' needs the owner's yes: ask in chat, then rerun with OWNER_APPROVED_MODEL=$model" >&2
     exit 1
   fi
-  case $effort in max|ultra|persistent)
-    [[ ${OWNER_APPROVED_MODEL:-} == "$model" ]] || { echo "effort '$effort' needs the owner's yes (OWNER_APPROVED_MODEL=$model)" >&2; exit 1; } ;;
+  # Cap is high: medium for easier tasks, high for hard ones.
+  case $effort in low|medium|high) ;;
+    *) [[ ${OWNER_APPROVED_MODEL:-} == "$model" ]] || { echo "effort '$effort' is over the high cap; needs the owner's yes (OWNER_APPROVED_MODEL=$model)" >&2; exit 1; } ;;
   esac
 }
 
