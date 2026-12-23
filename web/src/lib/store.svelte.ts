@@ -20,6 +20,7 @@ import { billIntent } from './billIntent.ts';
 import {
   api,
   inviteApi,
+  groupApi,
   ApiError,
   type BillEditRequest,
   type BillEditResult,
@@ -32,7 +33,7 @@ import {
   type PaymentWriteResult,
 } from './api.ts';
 import { capitalizeName, money } from './format.ts';
-import { clearSessionToken, saveInviteSession, saveSessionToken, tokenForBill, tokenForGroup } from './session.ts';
+import { clearSessionToken, replaceSessionAliases, saveInviteSession, saveSessionToken, tokenForBill, tokenForGroup } from './session.ts';
 import { splitBill, toSplitInput, type BillResult, type ItemStatus } from './money/index.ts';
 import { buildChanges, buildLines, claimProgress, withPendingServings, servingSnapshot, takeOff, type ServingSnapshot, type ChangeView, type LineView } from './lines.ts';
 import { watchChanges } from './changePoll.ts';
@@ -189,7 +190,7 @@ export class ClaimStore {
   /** A read already on its way when the page opened; the first refresh uses it instead of asking again. */
   #early: Promise<BillResponse> | null = null;
   /** This one bill as the group page has it, so "Edit" opens drawn. */
-  details: GroupView | null = null;
+  details = $state.raw<GroupView | null>(null);
 
   #stopWatching: (() => void) | null = null;
   #onLeave = (e: BeforeUnloadEvent) => {
@@ -441,6 +442,7 @@ export class ClaimStore {
     // Read the bill before switching screens: switching first rendered the claim list for a frame on a
     // shares-only bill (no bill yet, so not known to be shares-only) before the right page replaced it.
     // A group bill's link opens the group once the guest has a name; only a quick split's stays on the bill.
+    if (this.#onRelease && this.phase === 'loading') return;
     if (!from && this.#toGroupPage()) return;
     const entry = from ?? (this.phase === 'welcome_back' ? 'welcome_back' : 'who');
     this.busy = true;
@@ -493,6 +495,7 @@ export class ClaimStore {
     // Payments live behind their own call, so a poll that only re-reads the bill leaves "what you
     // owe" frozen after the payer records a payment or edits the bill in the app. Once the pay row
     // has loaded them, every poll re-reads them alongside the bill.
+    if (this.phase === 'summary' && this.iAmPayer) void this.loadPayerDetails();
     if (this.myPayments || (this.phase === 'summary' && !this.iAmPayer)) void this.loadPayments();
     try {
       // A save that lands while this read is out carries newer rows than it; read again rather than
@@ -541,6 +544,68 @@ export class ClaimStore {
     window.removeEventListener('beforeunload', this.#onLeave);
   }
 
+  switchingFrom = $state<Phase | null>(null);
+
+  async changeName(): Promise<void> {
+    if (!this.identity || this.busy || this.switchingFrom) return;
+    const phase = this.phase;
+    this.busy = true;
+    try {
+      await this.whenSaved();
+      if (this.failedSave) return;
+      const result = await api.resolve(this.billToken, null);
+      if (this.phase !== phase) return;
+      if (result.state !== 'pick_name' && result.state !== 'name_entry') return;
+      this.switchingFrom = phase;
+      this.candidates = result.state === 'pick_name' ? result.candidates.filter(c => c.userId !== this.identity?.userId) : [];
+      this.error = null;
+      this.stopPolling();
+      this.phase = 'pick_name';
+    } catch (e) {
+      this.#handle(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  keepName(): void {
+    if (!this.switchingFrom || this.busy) return;
+    this.phase = this.switchingFrom;
+    this.switchingFrom = null;
+    this.error = null;
+    if (!this.sharesOnly && (this.phase === 'claiming' || this.phase === 'summary')) this.startPolling();
+  }
+
+  // Only a successful new binding releases the old session. A blocked name or lost race keeps it.
+  async #replaceIdentity(sessionToken: string, userId: string, name: string, header: BillHeader): Promise<void> {
+    const previous = this.switchingFrom ? this.sessionToken : null;
+    if (previous && previous !== sessionToken) {
+      try { await api.release(this.billToken, previous); } catch { /* Old token is no longer used by this browser. */ }
+      ++this.#paymentsSeq;
+      this.myPayments = null;
+      this.checkingPayments = false;
+      this.details = null;
+      this.doneAt = null;
+      this.changesOpen = false;
+      this.editNotice = null;
+      this.#changedUndo = [];
+      this.#addedUnassigned.clear();
+      this.#pending = {};
+      this.#failed = {};
+      ++this.#writeSeq;
+    }
+    if (previous) replaceSessionAliases(previous, sessionToken);
+    this.#adopt(sessionToken, userId, name, header);
+    if (previous) {
+      this.phase = 'claiming';
+      this.switchingFrom = null;
+      if (this.#onRelease) {
+        this.phase = 'loading';
+        this.#onRelease();
+      }
+    }
+  }
+
   // ── identity ─────────────────────────────────────────────────────────────────────────────
 
   /**
@@ -551,15 +616,20 @@ export class ClaimStore {
    * being measured.
    */
   async claimPlaceholder(placeholderUserId: string, source: 'pick_name_list' | 'name_entry_suggestion'): Promise<{ won: boolean }> {
+    if (this.switchingFrom && this.busy) return { won: false };
+    if (this.switchingFrom && placeholderUserId === this.identity?.userId) {
+      this.keepName();
+      return { won: false };
+    }
     return this.#write(async () => {
       const res = await api.claimPlaceholder(this.billToken, placeholderUserId);
       if (!res.won) {
         this.error = 'Someone already claimed that name. Pick another, or add a new one.';
         capture('web_claim_race_lost');
-        await this.resolve();
+        if (!this.switchingFrom) await this.resolve();
         return { won: false };
       }
-      this.#adopt(res.sessionToken, res.userId, res.name, res.header);
+      await this.#replaceIdentity(res.sessionToken, res.userId, res.name, res.header);
       capture('web_identity_resolved', { outcome: 'claimed_placeholder', source });
       return { won: true };
     }, { won: false });
@@ -572,11 +642,12 @@ export class ClaimStore {
   async submitName(name: string, force = false): Promise<
     { kind: 'blocked'; suggestions: string[] } | { kind: 'suggestion'; candidate: Candidate } | { kind: 'created' }
   > {
+    if (this.switchingFrom && this.busy) return { kind: 'blocked', suggestions: [] };
     return this.#write(async () => {
       const res = await api.name(this.billToken, name, force);
       if ('blocked' in res) return { kind: 'blocked' as const, suggestions: res.suggestions };
       if ('suggestion' in res) return { kind: 'suggestion' as const, candidate: res.suggestion };
-      this.#adopt(res.sessionToken, res.userId, capitalizeName(name.trim()), res.header);
+      await this.#replaceIdentity(res.sessionToken, res.userId, capitalizeName(name.trim()), res.header);
       // candidates.length > 0 means she was shown the evidence list and typed a new name anyway
       // ("I'm none of these"); zero means there was never a placeholder to offer her.
       capture('web_identity_resolved', {
@@ -900,6 +971,17 @@ export class ClaimStore {
     const covered = view.coveredSubunits ?? 0;
     return Number.isSafeInteger(paid) && paid >= 0 && Math.max(view.owedSubunits - paid - covered, 0) === view.remainingSubunits
       ? view.remainingSubunits : null;
+  }
+
+  async loadPayerDetails(): Promise<void> {
+    const session = this.sessionToken;
+    if (!session) return;
+    try {
+      const details = await groupApi.view(this.billToken, session);
+      if (this.sessionToken === session) this.details = details;
+    } catch {
+      if (this.sessionToken === session) this.details = null;
+    }
   }
 
   async loadPayments(): Promise<void> {

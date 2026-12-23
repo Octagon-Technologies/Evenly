@@ -850,7 +850,8 @@ export function installMockTransport(): void {
       }
 
       case 'resolve': {
-        if (state.me) {
+        // Like the server: no session token means "who are you?", even if this browser has a name.
+        if (state.me && body.sessionToken) {
           return { state: 'welcome_back', header: header(), identity: { userId: state.me, name: NAMES[state.me] } };
         }
         if (as === 'new') return { state: 'name_entry', header: header() };

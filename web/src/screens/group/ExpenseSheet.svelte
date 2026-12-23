@@ -9,6 +9,7 @@
    * (web/AGENTS.md): there is no approval queue to wait on.
    */
   import { untrack, type Snippet } from 'svelte';
+  import IdentityBar from '../../components/IdentityBar.svelte';
   import Screen from '../../components/Screen.svelte';
   import Avatar from '../../components/Avatar.svelte';
   import Icon from '../../components/Icon.svelte';
@@ -41,13 +42,14 @@
     afterHero?: Snippet;
     /** The top bar's trailing slot: a one-time bill's "Viewing as" pill. */
     topAction?: Snippet;
+    onchange?: () => void;
     /** Opened from this bill's own claim page: "Change your items" goes back there instead of linking. */
     onitems?: () => void;
     /** Opens this bill's claim page over the group page. The link stays a real one for a new tab. */
     onpick?: (event: MouseEvent, billToken: string) => void;
   }
 
-  const { store, expense, onclose, onsaved, standalone = false, footer, afterHero, topAction, onitems, onpick }: Props = $props();
+  const { store, expense, onclose, onsaved, standalone = false, footer, afterHero, topAction, onchange, onitems, onpick }: Props = $props();
 
   let editing = $state(false);
   let paying = $state(false);
@@ -242,6 +244,9 @@
   {@const payerName = iPaid ? (store.view?.me.name ?? 'You') : store.name(expense.payerUserId)}
   {@const cat = category(expense.categoryId)}
   <Screen title={expense.title} onback={onclose} nav={standalone ? 'none' : 'back'} action={topAction}>
+    {#snippet header()}
+      {#if onchange}<IdentityBar name={store.view?.me.name} {onchange} />{/if}
+    {/snippet}
     <div class="evcard evcard--pad">
       <div class="hero-top">
         <div>

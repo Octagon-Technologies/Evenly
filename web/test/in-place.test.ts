@@ -31,7 +31,7 @@ async function fixture(t: TestContext) {
     return store;
   };
   const settle = () => new Promise((r) => setTimeout(r, 5));
-  return { prefetch, calls, open, settle };
+  return { vite, prefetch, calls, open, settle };
 }
 
 test('a prefetched bill is on screen before the server answers anything', async (t) => {
@@ -73,4 +73,97 @@ test('leaving with a refused pick says which one', async (t) => {
   calls.find((c) => c.action === 'servings')!.fail();
   await settle();
   assert.match((await left) ?? '', /"Soup" didn't save/);
+});
+
+test('Change and Keep preserve the session; a successful new pick releases and rebinds', async (t) => {
+  const { calls, open, settle } = await fixture(t);
+  const store = open(1);
+  calls.find(c => c.action === 'bill')!.answer(bill(1));
+  calls.find(c => c.action === 'resolve')!.answer({state: 'welcome_back', header, identity: {userId: 'diego', name: 'Diego'}});
+  await settle();
+  const change = store.changeName();
+  await settle();
+  calls.filter(c => c.action === 'resolve').at(-1)!.answer({state: 'pick_name', header, candidates: [{userId: 'abel', name: 'Abel', evidence: []}]});
+  await change;
+  assert.equal(store.sessionToken, 's');
+  store.keepName();
+  assert.equal(store.phase, 'claiming');
+  assert.equal(store.sessionToken, 's');
+  assert.equal(calls.filter(c => c.action === 'release').length, 0);
+  const again = store.changeName();
+  await settle();
+  calls.filter(c => c.action === 'resolve').at(-1)!.answer({state: 'pick_name', header, candidates: [{userId: 'abel', name: 'Abel', evidence: []}]});
+  await again;
+  const pick = store.claimPlaceholder('abel', 'pick_name_list');
+  await settle();
+  calls.find(c => c.action === 'claim-placeholder')!.answer({won: true, sessionToken: 'next', userId: 'abel', name: 'Abel', header});
+  await settle();
+  calls.find(c => c.action === 'release')!.answer({ok: true, released: true});
+  await pick;
+  assert.equal(store.sessionToken, 'next');
+  assert.equal(store.identity?.name, 'Abel');
+});
+
+test('results labels and amounts follow payer, owes, partial and paid states', async () => {
+  const { resultHero } = await import('../src/lib/results.ts');
+  assert.deepEqual(resultHero(true, 'Bob', 305080, null), {label: 'Your share', amount: 305080, paid: false});
+  assert.deepEqual(resultHero(false, 'Bob', 359600, 359600), {label: 'You owe Bob', amount: 359600, paid: false});
+  assert.deepEqual(resultHero(false, 'Bob', 359600, 100000), {label: 'You still owe Bob', amount: 100000, paid: false});
+  assert.deepEqual(resultHero(false, 'Bob', 359600, 0), {label: 'You paid Bob', amount: 359600, paid: true});
+});
+
+
+test('group Change and Keep retain the binding; picking another member rebinds the group aliases', async (t) => {
+  const { vite, calls, settle } = await fixture(t);
+  const { JoinStore } = await vite.ssrLoadModule('/src/lib/join.svelte.ts') as typeof import('../src/lib/join.svelte.ts');
+  const sessions = await vite.ssrLoadModule('/src/lib/session.ts') as typeof import('../src/lib/session.ts');
+  const storage = new Map<string, string>();
+  Object.assign(window, { localStorage: {
+    get length() { return storage.size; },
+    key: (i: number) => [...storage.keys()][i] ?? null,
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+    removeItem: (key: string) => storage.delete(key),
+  } });
+  const inviteHeader = { groupName: 'Trip', emoji: '🍜', memberCount: 2, memberNames: ['Joy', 'Abel'] };
+  const join = new JoinStore('invite');
+  join.header = inviteHeader;
+  join.phase = 'pick_name';
+  const initial = join.claim('joy');
+  await settle();
+  calls.find(c => c.action === 'invite-claim')!.answer({won: true, sessionToken: 'joy-session', userId: 'joy', name: 'Joy'});
+  await initial;
+  sessions.saveSessionToken('bill', 'Trip', 'joy-session');
+  const view: import('../src/lib/api.ts').GroupView = {
+    header: { groupName: 'Trip', emoji: '🍜', baseCurrency: 'KES' },
+    me: { userId: 'joy', name: 'Joy' },
+    readOnly: false,
+    billTokens: { expense: 'bill' },
+    members: [], expenses: [], payments: [], edits: [],
+  };
+  const candidates = [{userId: 'abel', name: 'Abel', evidence: []}];
+  const change = async () => {
+    const pending = join.changeName('joy-session', view);
+    await settle();
+    calls.filter(c => c.action === 'invite-resolve').at(-1)!.answer({state: 'pick_name', header: inviteHeader, candidates});
+    await pending;
+  };
+  await change();
+  join.keepName();
+  assert.equal(join.phase, 'joined');
+  assert.equal(join.sessionToken, 'joy-session');
+  assert.equal(sessions.tokenForInvite('invite'), 'joy-session');
+  assert.equal(calls.filter(c => c.action === 'release').length, 0);
+  await change();
+  const picked = join.claim('abel');
+  await settle();
+  calls.filter(c => c.action === 'invite-claim').at(-1)!.answer({won: true, sessionToken: 'abel-session', userId: 'abel', name: 'Abel'});
+  await settle();
+  calls.find(c => c.action === 'release')!.answer({ok: true, released: true});
+  await picked;
+  assert.equal(join.sessionToken, 'abel-session');
+  assert.equal(join.me, 'Abel');
+  assert.equal(sessions.tokenForBill('bill'), 'abel-session');
+  assert.equal(sessions.tokenForInvite('invite'), 'abel-session');
+  assert.equal(sessions.tokenForGroup('Trip'), 'abel-session');
 });

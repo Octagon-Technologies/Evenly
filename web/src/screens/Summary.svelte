@@ -10,6 +10,9 @@
    * `I'm done` is a nudge-silencer, not a lock (§3.3, E31), so the back arrow and "Edit claims" both go back
    * to the list. They go through history, so the phone's Back, the arrow and the button are one entry.
    */
+  import { onMount } from 'svelte';
+  import IdentityBar from '../components/IdentityBar.svelte';
+  import { resultHero } from '../lib/results.ts';
   import ErrorBanner from '../components/ErrorBanner.svelte';
   import Avatar from '../components/Avatar.svelte';
   import Icon from '../components/Icon.svelte';
@@ -26,6 +29,16 @@
   const payerName = $derived(store.bill?.payer.name ?? 'the payer');
   const payerFirst = $derived(payerName.split(' ')[0]);
   const remaining = $derived(store.verifiedRemaining);
+  const hero = $derived(resultHero(store.iAmPayer, payerFirst, store.myTotalSubunits, remaining));
+  const payerExpense = $derived(store.details?.expenses.find(e => e.id === store.bill?.expense.id));
+  const otherShares = $derived(payerExpense?.shares.filter(s => s.userId !== store.identity?.userId && s.owedSubunits > 0) ?? []);
+  const stillOwed = $derived(otherShares.reduce((sum, s) => sum + Math.max(0, s.remainingSubunits), 0));
+  function names(ids: string[]) {
+    return ids.map(id => store.peopleOnBill.find(p => p.userId === id)?.name ?? 'Someone').join(' and ');
+  }
+  const paidBack = $derived(otherShares.filter(s => s.remainingSubunits <= 0));
+  const owing = $derived(otherShares.filter(s => s.remainingSubunits > 0));
+  onMount(() => { if (store.iAmPayer) void store.loadPayerDetails(); });
   const subtitle = $derived(store.isQuickSplit ? null : (store.header?.groupName ?? null));
 
   /** At most two people named, then "+N", so a shared plate stays one line however big the table. */
@@ -37,6 +50,7 @@
 </script>
 
 <div class="page sm">
+  <IdentityBar name={store.identity?.name} onchange={() => store.changeName()} />
   <div class="sm-top">
     <div class="sm-bar">
       <button type="button" class="sm-ib" aria-label="Back to your items" onclick={() => history.back()}>
@@ -46,27 +60,23 @@
         <b>{store.header?.title}</b>
         {#if subtitle}<span>{subtitle}</span>{/if}
       </div>
-      {#if !store.sharesOnly}
-        <button type="button" class="sm-edit" onclick={() => history.back()}>Edit claims</button>
-      {:else}
-        <span class="sm-ib" aria-hidden="true"></span>
-      {/if}
+      <span class="sm-ib" aria-hidden="true"></span>
     </div>
     <div class="sm-owe">
-      <!-- Naming yourself the payer flips what this number means, so it has to flip too (spec §3.8). -->
-      <div class="sm-k">{store.iAmPayer ? 'Your share of what you paid' : remaining === null ? 'Your share' : remaining === 0 ? 'You paid' : 'You owe'}</div>
-      <div class="sm-v mono">{money(store.myTotalSubunits, store.currency)}</div>
-      {#if !store.iAmPayer}
-        <div class="sm-who"><Avatar name={payerName} />{payerName}</div>
-        {#if remaining !== null && remaining < store.myTotalSubunits}
-          <div class="sm-paid">
-            {#if remaining > 0}
-              <b class="mono">{money(remaining, store.currency)}</b> left after what you paid
-            {:else}
-              <Icon name="check" size={16} />All paid
-            {/if}
-          </div>
+      <div class="sm-k">{hero.label}</div>
+      <div class="sm-v mono">{money(hero.amount, store.currency)}</div>
+      {#if !store.sharesOnly}
+        <button type="button" class="sm-edit" onclick={() => history.back()}><Icon name="edit" size={16} />Edit claims</button>
+      {/if}
+      {#if store.iAmPayer}
+        <div class="sm-paid">You paid <b>{money(store.header?.totalSubunits ?? 0, store.currency)}</b></div>
+        {#if payerExpense && payerExpense.shares.length > 0}
+          <div class="sm-paid">Still owed <b>{money(stillOwed, store.currency)}</b></div>
         {/if}
+      {:else if hero.paid}
+        <div class="sm-paid"><Icon name="check" size={16} />All paid</div>
+      {:else if remaining !== null && remaining < store.myTotalSubunits}
+        <div class="sm-paid">Of your original share of <b>{money(store.myTotalSubunits, store.currency)}</b></div>
       {/if}
     </div>
   </div>
@@ -114,7 +124,10 @@
 
     {#if store.iAmPayer}
       <div class="note note--green">
-        You paid for this one. The other {Math.max(store.peopleOnBill.length - 1, 0)} owe you their share.
+        You paid for this one.
+        {#if paidBack.length} {names(paidBack.map(s => s.userId))} paid you back.{/if}
+        {#if owing.length} {names(owing.map(s => s.userId))} still {owing.length === 1 ? 'owes' : 'owe'} you.{/if}
+        {#if !payerExpense || !payerExpense.shares.length} Payment details will appear once the shares are available.{/if}
       </div>
     {:else}
       <MyPayment {store} />
@@ -148,8 +161,9 @@
     flex-shrink: 0;
     background: var(--blue);
     color: #fff;
-    border-radius: 0 0 28px 28px;
-    padding: 4px 8px 22px;
+    border-radius: 24px;
+    margin: 12px 12px 0;
+    padding: 4px 8px 24px;
   }
   .sm-bar {
     display: flex;
@@ -193,11 +207,15 @@
   /* Owner, 2026-12-13: a white rounded button with blue text, not a bare label. */
   .sm-edit {
     flex-shrink: 0;
-    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 12px;
+    min-height: 44px;
     padding: 0 14px;
-    margin-right: 4px;
+
     border: none;
-    border-radius: 18px;
+    border-radius: 22px;
     background: #fff;
     color: var(--blue);
     font: inherit;
@@ -210,33 +228,24 @@
   }
   .sm-owe {
     text-align: center;
-    margin-top: 8px;
+    margin-top: 24px;
   }
   .sm-k {
     font-size: 16px;
     color: rgba(255, 255, 255, 0.88);
   }
   .sm-v {
-    font-size: 50px;
+    font-size: clamp(26px, calc(14.3vw - 19px), 36px);
+    overflow-wrap: anywhere;
     font-weight: 600;
     letter-spacing: -1px;
     line-height: 1.15;
-  }
-  .sm-who {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 6px;
-    padding: 5px 14px 5px 5px;
-    border-radius: 99px;
-    background: rgba(255, 255, 255, 0.16);
-    font-size: 15px;
-    font-weight: 500;
   }
   .sm-paid {
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-wrap: wrap;
     gap: 6px;
     margin-top: 10px;
     font-size: 15px;

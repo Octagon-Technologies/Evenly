@@ -14,7 +14,7 @@
    * anyone on any serving, as the app's phone holder can (decided 2026-12-10).
    */
   import BillCard from '../components/BillCard.svelte';
-  import ViewAs from '../components/ViewAs.svelte';
+  import IdentityBar from '../components/IdentityBar.svelte';
   import ErrorBanner from '../components/ErrorBanner.svelte';
   import SaveStatus from '../components/SaveStatus.svelte';
   import Avatar from '../components/Avatar.svelte';
@@ -176,12 +176,9 @@
 </script>
 
 <div class="page" inert={sheetOpen}>
+  <IdentityBar name={store.identity?.name} onchange={() => store.changeName()} />
   <div class="scroll">
     {#if store.header}
-      <!-- The way out of a wrong name is the group page's "Viewing as" pill, at the top where it is seen. -->
-      <div class="ctop">
-        <ViewAs name={store.identity?.name ?? 'you'} onclick={() => store.release()} />
-      </div>
       <h1 class="ctitle">What did you have, {store.identity?.name ?? 'you'}?</h1>
       <BillCard
         header={store.header}
@@ -367,10 +364,7 @@
 {/if}
 
 <style>
-  .ctop {
-    display: flex;
-    justify-content: flex-end;
-  }
+
   .ctitle {
     margin-top: 10px;
     font-size: 27px;
@@ -447,7 +441,7 @@
     gap: 12px;
     width: 100%;
     min-height: 56px;
-    padding: 14px 12px;
+    padding: 12px 10px;
     background: none;
     border: none;
     font: inherit;
@@ -594,6 +588,11 @@
     border-radius: 26px;
   }
 
+  .dock { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .dockrow { flex-wrap: wrap; gap: 4px 12px; }
+  .dockrow .k { font-size: 1rem; }
+  .dockrow .v { font-size: 1.375rem; white-space: nowrap; }
+  @media (max-width: 359px) { .dockrow .k { flex-basis: 100%; } }
   .dock-err {
     margin-bottom: 11px;
   }

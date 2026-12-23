@@ -11,8 +11,8 @@
  * land, never a "you're in" that is not true.
  */
 
-import { ApiError, inviteApi, type Candidate, type GroupView, type InviteHeader } from './api.ts';
-import { clearInviteSession, saveInviteSession, seenLink, tokenForGroup, tokenForInvite } from './session.ts';
+import { ApiError, api, inviteApi, type Candidate, type GroupView, type InviteHeader } from './api.ts';
+import { clearInviteSession, joinedLinks, replaceSessionAliases, saveInviteSession, seenLink, tokenForGroup, tokenForInvite } from './session.ts';
 import { capture } from './analytics.ts';
 import { takeView } from './prefetch.ts';
 
@@ -39,6 +39,7 @@ export class JoinStore {
   me = $state<string | null>(null);
   /** True when this visit recognised an earlier join rather than making a new one. */
   returning = $state(false);
+  switching = $state(false);
   busy = $state(false);
   error = $state<string | null>(null);
 
@@ -75,8 +76,8 @@ export class JoinStore {
   async refreshCandidates(): Promise<void> {
     if (this.busy || this.phase !== 'pick_name') return;
     try {
-      const res = await inviteApi.resolve(this.token, this.#sessionToken);
-      if (res.state === 'pick_name' && this.phase === 'pick_name') this.candidates = res.candidates;
+      const res = await inviteApi.resolve(this.token, this.switching ? null : this.#sessionToken);
+      if (res.state === 'pick_name' && this.phase === 'pick_name') this.candidates = res.candidates.filter(c => !this.switching || c.userId !== this.initialView?.me.userId);
     } catch {
       // A background read; the list already on screen still works.
     }
@@ -190,23 +191,29 @@ export class JoinStore {
   }
 
   async claim(placeholderUserId: string): Promise<boolean> {
+    if (this.switching && this.busy) return false;
+    if (this.switching && placeholderUserId === this.initialView?.me.userId) {
+      this.keepName();
+      return false;
+    }
     return this.#write(async () => {
       const res = await inviteApi.claim(this.token, placeholderUserId);
       if (!res.won) {
         this.error = 'Someone just picked that name on another phone. If it really is you, try again in a moment.';
         return false;
       }
-      this.#joined(res.sessionToken, res.name, 'claimed_existing');
+      await this.#joined(res.sessionToken, res.name, 'claimed_existing');
       return true;
     }, false);
   }
 
   async submitName(name: string, force = false): Promise<JoinNameResult> {
+    if (this.switching && this.busy) return { kind: 'error' };
     return this.#write<JoinNameResult>(async () => {
       const res = await inviteApi.name(this.token, name, force);
       if ('blocked' in res) return { kind: 'blocked', suggestions: res.suggestions };
       if ('suggestion' in res) return { kind: 'suggestion', candidate: res.suggestion };
-      this.#joined(res.sessionToken, res.name, 'new_name');
+      await this.#joined(res.sessionToken, res.name, 'new_name');
       return { kind: 'joined' };
     }, { kind: 'error' });
   }
@@ -220,7 +227,37 @@ export class JoinStore {
     await this.load();
   }
 
-  #joined(sessionToken: string, name: string, how: string): void {
+  async changeName(sessionToken: string, view: GroupView | null): Promise<void> {
+    if (this.busy || this.switching || !this.me) return;
+    this.#sessionToken = sessionToken;
+    this.initialView = view;
+    await this.#write(async () => {
+      const res = await inviteApi.resolve(this.token, null);
+      if (res.state !== 'pick_name' && res.state !== 'name_entry') return;
+      this.header = res.header;
+      this.candidates = res.state === 'pick_name' ? res.candidates.filter(c => c.userId !== view?.me.userId) : [];
+      this.switching = true;
+      this.phase = 'pick_name';
+    }, undefined);
+  }
+
+  keepName(): void {
+    if (!this.switching || this.busy) return;
+    this.switching = false;
+    this.phase = 'joined';
+    this.error = null;
+  }
+
+  async #joined(sessionToken: string, name: string, how: string): Promise<void> {
+    if (this.switching && this.#sessionToken) {
+      const billToken = Object.values(this.initialView?.billTokens ?? {})[0]
+        ?? joinedLinks().find(link => link.kind === 'bill' && link.sessionToken === this.#sessionToken)?.token;
+      if (billToken) {
+        try { await api.release(billToken, this.#sessionToken); } catch { /* Replace the browser binding anyway. */ }
+      }
+    }
+    if (this.switching && this.#sessionToken) replaceSessionAliases(this.#sessionToken, sessionToken);
+    this.switching = false;
     this.#sessionToken = sessionToken;
     this.initialView = null;
     this.me = name;
