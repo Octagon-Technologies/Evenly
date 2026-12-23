@@ -8,18 +8,24 @@
    * Edits apply at once and anyone in the group may undo them, the same rule as a bill line
    * (web/AGENTS.md): there is no approval queue to wait on.
    */
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import Screen from '../../components/Screen.svelte';
   import Avatar from '../../components/Avatar.svelte';
   import Icon from '../../components/Icon.svelte';
   import { money, shortDate } from '../../lib/format.ts';
-  import { category, CATEGORY_LIST } from '../../lib/category.ts';
+  import { category } from '../../lib/category.ts';
   import type { GroupStore } from '../../lib/group.svelte.ts';
-  import type { ExpenseState, GroupExpense, GroupPayment } from '../../lib/api.ts';
+  import type { GroupExpense, GroupPayment } from '../../lib/api.ts';
   import type { Debt } from '../../lib/money/balances.ts';
   import ExpenseForm from './ExpenseForm.svelte';
+  import EditBill from '../EditBill.svelte';
+  import ServingsSheet from '../ServingsSheet.svelte';
+  import BillChanges from '../../components/BillChanges.svelte';
+  import { mergeBillChanges } from '../../lib/billChanges.ts';
+  import { ClaimStore } from '../../lib/store.svelte.ts';
   import SettleSheet from './SettleSheet.svelte';
   import ImageViewer from '../../components/ImageViewer.svelte';
+  import { saveInviteSession } from '../../lib/session.ts';
   import { chooseProof } from '../../lib/proofAudience.ts';
   import { toProofFile, ProofImageError } from '../../lib/proofImage.ts';
 
@@ -127,40 +133,73 @@
   const edits = $derived(store.editsFor(expense.id));
   const token = $derived(store.billToken(expense));
 
-  function time(ms: number): string {
-    return new Date(ms).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  const claim = new ClaimStore();
+  let loadingBill = $state(false);
+  let repairId = $state<string | null>(null);
+  let historyOpen = $state(false);
+  let refused = $state<string[]>([]);
+  const itemized = $derived(expense.splitMode === 'ITEMIZED');
+  const history = $derived(mergeBillChanges(claim.bill, edits, Object.fromEntries((store.view?.members ?? []).map(m => [m.userId, m.name])), expense.currency, itemized));
+
+  let readPending: Promise<void> | null = null;
+  async function readItemized() {
+    if (readPending) return readPending;
+    if (!store.view) return;
+    loadingBill = true;
+    // Existing bill links use the ordinary bill scope. Other group members use group-session + expenseId.
+    const billToken = token ?? (standalone || onitems ? store.token : null);
+    claim.header = {
+      groupName: store.view.header.groupName, title: expense.title, currency: expense.currency,
+      totalSubunits: expense.amountSubunits, itemCount: expense.lineCount, claimedCount: 0,
+      participantCount: expense.participantIds.length,
+    };
+    claim.details = store.view;
+    readPending = claim.openEditorBill(billToken ?? store.token, store.sessionToken, store.view.me, billToken ? undefined : expense.id);
+    try { await readPending; }
+    finally { readPending = null; loadingBill = false; }
   }
 
-  /** "changed the total from $40.00 to $48.00 and took Bob off". Plain words, not field names. */
-  function describe(before: ExpenseState, after: ExpenseState): string {
-    const parts: string[] = [];
-    if (before.title !== after.title) parts.push(`renamed it "${after.title}"`);
-    if (before.amount !== after.amount) {
-      parts.push(`changed the total from ${money(before.amount, expense.currency)} to ${money(after.amount, expense.currency)}`);
+  $effect(() => {
+    if (itemized && store.view) {
+      const version = store.view.version;
+      untrack(() => {
+        if (!claim.bill) void readItemized();
+        else if (version !== claim.bill.version && !editing) void claim.refresh();
+      });
     }
-    if (before.payer !== after.payer) parts.push(`set ${store.name(after.payer)} as the payer`);
-    if (after.date !== undefined && before.date !== after.date) parts.push(`moved it to ${shortDate(after.date)}`);
-    if (after.category !== undefined && before.category !== after.category) {
-      parts.push(`filed it under ${CATEGORY_LIST.find((c) => c.id === after.category)?.label ?? 'another category'}`);
-    }
-    if (after.tax !== undefined && before.tax !== after.tax) {
-      parts.push(`changed the tax to ${money(after.tax, expense.currency)}`);
-    }
-    if (after.tip !== undefined && before.tip !== after.tip) {
-      parts.push(`changed the tip to ${money(after.tip, expense.currency)}`);
-    }
-    const was = new Set(before.shares.map((s) => s.user_id));
-    const now = new Set(after.shares.map((s) => s.user_id));
-    const added = [...now].filter((u) => !was.has(u)).map((u) => store.name(u));
-    const removed = [...was].filter((u) => !now.has(u)).map((u) => store.name(u));
-    if (added.length) parts.push(`added ${added.join(', ')}`);
-    if (removed.length) parts.push(`took ${removed.join(', ')} off`);
-    if (parts.length === 0) parts.push('changed the split');
-    return parts.join(' and ');
+  });
+
+  async function openEdit() {
+    if (!itemized) { editing = true; return; }
+    if (!claim.bill) await readItemized();
+    if (!claim.bill) { problem = "Couldn't open the bill. Try again."; return; }
+    editing = true;
+  }
+
+  function adoptEditorSession() {
+    if (!claim.sessionToken || claim.sessionToken === store.sessionToken || claim.identity?.userId !== store.me) return;
+    store.sessionToken = claim.sessionToken;
+    if (!standalone && !onitems && store.view) saveInviteSession(store.token, store.view.header.groupName, claim.sessionToken);
+  }
+
+  async function savedItemized() {
+    adoptEditorSession();
+    editing = false;
+    historyOpen = true;
+    repairId = claim.lines.find(l => l.status === 'OVERCLAIMED')?.itemId ?? null;
+    onsaved('Changes saved');
+    await store.load();
   }
 
   async function undo(editId: string) {
-    problem = await store.undo(editId);
+    if (itemized) {
+      await claim.undoChange(editId);
+      problem = claim.error;
+      await store.load();
+    } else {
+      problem = await store.undo(editId);
+      if (problem?.includes('changed')) refused = [...refused, editId];
+    }
     if (!problem) onsaved('Change undone');
   }
 </script>
@@ -185,6 +224,8 @@
       onsaved(m);
     }}
   />
+{:else if editing && itemized && claim.bill}
+  <EditBill store={claim} onclose={() => { adoptEditorSession(); editing = false; }} onsaved={savedItemized} />
 {:else if editing}
   <ExpenseForm
     {store}
@@ -228,7 +269,7 @@
         <span class="payer-d">{shortDate(expense.date)}</span>
       </div>
       {#if editable}
-        <button type="button" class="btn btn--ghost" style="margin-top:14px" onclick={() => (editing = true)}>
+        <button type="button" class="btn" style="margin-top:14px" aria-busy={loadingBill} onclick={openEdit}>
           <Icon name="edit" size={18} />Edit expense
         </button>
       {/if}
@@ -366,22 +407,8 @@
       </div>
     {/if}
 
-    {#if edits.length > 0}
-      <div class="sec" style="margin-top:20px">Activity</div>
-      <div class="evcard">
-        {#each edits as x (x.id)}
-          <div class="sx hair" class:sx--undone={x.undone}>
-            <div class="grow">
-              <div><b>{store.name(x.actorUserId)}</b> {describe(x.before, x.after)}</div>
-              <div class="sk">{time(x.createdAt)}{x.undone ? ' · undone' : ''}</div>
-            </div>
-            {#if !x.undone && !store.view?.readOnly}
-              <button type="button" class="link" disabled={store.busy} onclick={() => undo(x.id)}>Undo</button>
-            {/if}
-          </div>
-        {/each}
-      </div>
-    {/if}
+    <BillChanges rows={history} open={historyOpen} ontoggle={() => historyOpen = !historyOpen}
+      onundo={undo} writable={!store.view?.readOnly} refused={[...refused, ...claim.refusedUndoIds]} />
 
     {#if problem}<div class="note note--amber" role="alert" style="margin-top:12px">{problem}</div>{/if}
     <input
@@ -396,6 +423,9 @@
     />
     {#if footer}{@render footer()}{/if}
   </Screen>
+  {#if repairId}
+    <ServingsSheet store={claim} itemId={repairId} onclose={() => { repairId = null; void store.load(); }} />
+  {/if}
   {#if viewing}
     {@const v = viewing}
     <ImageViewer
@@ -629,18 +659,5 @@
     align-items: flex-end;
     font-size: 17px;
     font-weight: 600;
-  }
-  .sx {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    font-size: 16px;
-    padding: 12px 16px;
-  }
-  .sx b {
-    font-weight: 600;
-  }
-  .sx--undone {
-    color: var(--ink-2);
   }
 </style>

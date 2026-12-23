@@ -19,7 +19,10 @@
 import { billIntent } from './billIntent.ts';
 import {
   api,
+  inviteApi,
   ApiError,
+  type BillEditRequest,
+  type BillEditResult,
   type BillHeader,
   type BillResponse,
   type Candidate,
@@ -51,6 +54,16 @@ export type Phase =
 
 export class ClaimStore {
   billToken = $state('');
+  /** Set only when a group guest reads/edits an expense through their invite scope. */
+  expenseScope = $state<string | undefined>(undefined);
+  editNotice = $state<string | null>(null);
+  changesOpen = $state(false);
+  editingMoney = $state(false);
+  #changedUndo = $state<string[]>([]);
+  #addedUnassigned = new Set<string>();
+  get refusedUndoIds() { return this.#changedUndo; }
+  get writable() { return !!this.identity && !!this.sessionToken && !this.editNotice && !['gone', 'expired', 'claimed_elsewhere'].includes(this.phase); }
+
   phase = $state<Phase>('loading');
   header = $state<BillHeader | null>(null);
   candidates = $state<Candidate[]>([]);
@@ -97,7 +110,7 @@ export class ClaimStore {
 
   async #saveRepair(itemId: string, expected: ServingSnapshot, next: string[][], undo = false): Promise<boolean> {
     try {
-      const res = await api.servings(this.billToken, this.sessionToken!, itemId, next, expected, undo);
+      const res = await api.servings(this.billToken, this.sessionToken!, itemId, next, expected, undo, this.expenseScope);
       this.#writeSeq++;
       if (res.bill) this.#applyBill(res.bill);
       else await this.refresh();
@@ -132,7 +145,7 @@ export class ClaimStore {
       try {
         const res = await api.edit(this.billToken, this.sessionToken!, {
           kind: 'REQUANTITY', itemId: line.itemId, quantity: line.assigned, expected: before,
-        });
+        }, this.expenseScope);
         await this.refresh();
         if (!res.ok || res.stale) {
           this.error = "The servings changed. Check the latest picks and try again.";
@@ -141,7 +154,7 @@ export class ClaimStore {
         this.#offerUndo(`${line.label} is ${line.assigned} servings again.`, async () => {
           await this.#write(async () => {
             try {
-              const undo = await api.undo(this.billToken, this.sessionToken!, res.editId, { quantity: line.assigned, slots: before.slots });
+              const undo = await api.undo(this.billToken, this.sessionToken!, res.editId, { quantity: line.assigned, slots: before.slots }, this.expenseScope);
               await this.refresh();
               if (!undo.ok || undo.stale) this.error = "The servings changed. Check the latest picks and try again.";
             } catch (e) {
@@ -488,7 +501,7 @@ export class ClaimStore {
         const seq = this.#writeSeq;
         const early = this.#early;
         this.#early = null;
-        const bill = await (early?.catch(() => api.bill(this.billToken)) ?? api.bill(this.billToken));
+        const bill = await (early?.catch(() => this.readBill()) ?? this.readBill());
         if (seq !== this.#writeSeq) continue;
         this.#applyBill(bill);
         // A refused save's message stays until the guest acts on it; this read is what put the line back.
@@ -501,8 +514,13 @@ export class ClaimStore {
   }
 
   #applyBill(bill: BillResponse): void {
+    if (this.#serverBill?.version !== undefined && bill.version !== undefined && bill.version < this.#serverBill.version) return;
     this.#serverBill = bill;
-    putBill(this.billToken, bill);
+    if (!this.expenseScope) putBill(this.billToken, bill);
+    if (this.header) this.header = {
+      ...this.header, title: bill.expense.title, payerName: bill.payer.name,
+      itemCount: bill.items.length, totalSubunits: bill.expense.amountSubunits ?? this.header.totalSubunits,
+    };
     const me = this.identity?.userId;
     this.doneAt = me ? (bill.participants.find((p) => p.userId === me)?.doneAt ?? null) : null;
   }
@@ -586,6 +604,10 @@ export class ClaimStore {
     this.sessionToken = null;
     this.identity = null;
     this.#serverBill = null;
+    this.changesOpen = false;
+    this.editNotice = null;
+    this.#changedUndo = [];
+    this.#addedUnassigned.clear();
     this.#pending = {};
     this.#failed = {};
     // Someone else may pick a name next; never show them the last person's payments.
@@ -629,7 +651,7 @@ export class ClaimStore {
         if (!sent) return;
         let bill: BillResponse;
         try {
-          const res = await api.servings(this.billToken, this.sessionToken!, itemId, sent, this.#expected.get(itemId));
+          const res = await api.servings(this.billToken, this.sessionToken!, itemId, sent, this.#expected.get(itemId), false, this.expenseScope);
           if (!res.ok || res.stale) {
             this.#writeSeq++;
             this.#pending = without(this.#pending, itemId);
@@ -647,10 +669,12 @@ export class ClaimStore {
           this.#pending = without(this.#pending, itemId);
           if (e instanceof ApiError && e.isTerminal) return this.#handle(e);
           const label = this.#serverBill?.items.find((i) => i.id === itemId)?.label ?? 'that line';
-          const message = e instanceof ApiError && e.code === 'NETWORK'
-            ? `"${label}" didn't save, so it's back how it was. Check your connection and try again.`
+          const expected = this.#expected.get(itemId);
+          const changed = latest.map((members, index) => JSON.stringify(members) !== JSON.stringify(expected?.slots[index] ?? []) ? index : -1).filter(index => index >= 0);
+          const message = this.#addedUnassigned.has(itemId) && changed.length === 1
+            ? `Serving ${changed[0] + 1} didn't save`
             : `"${label}" didn't save, so it's back how it was. Try again.`;
-          this.#failed = { ...this.#failed, [itemId]: { itemId, servings: latest, message, expected: this.#expected.get(itemId) } };
+          this.#failed = { ...this.#failed, [itemId]: { itemId, servings: latest, message, expected } };
           void this.refresh();
           return;
         }
@@ -703,10 +727,7 @@ export class ClaimStore {
   /**
    * Change a line. It applies, is attributed, and the payer is told; anyone can undo it (§2.7).
    *
-   * An `ADD` also **claims** the new line for the person who added it, in the same call. "The scan
-   * missed it? Add it and claim it" is what the sheet promises, and someone typing in the dessert they
-   * ate has already told us they ate it — leaving the line unclaimed would make them say it twice. It
-   * is a normal claim afterwards, so they can drop it or share it like any other.
+   * The legacy ADD path retains its claimed-dish semantics for older callers. New UI uses addMissingLine.
    */
   async editLine(edit: {
     kind: EditKind;
@@ -732,12 +753,121 @@ export class ClaimStore {
     }, false);
   }
 
+  private readBill() {
+    return api.bill(this.billToken, this.expenseScope && this.sessionToken ? { expenseId: this.expenseScope, sessionToken: this.sessionToken } : undefined);
+  }
+
+  async openEditorBill(token: string, sessionToken: string, identity: { userId: string; name: string }, expenseId?: string) {
+    this.billToken = token;
+    this.sessionToken = sessionToken;
+    this.identity = identity;
+    this.expenseScope = expenseId;
+    this.phase = 'claiming';
+    await this.refresh();
+  }
+
+  private moneyError(error: unknown) {
+    if (error instanceof ApiError) {
+      if (error.code === 'SESSION_REQUIRED') return 'SESSION_REQUIRED';
+      if (error.code === 'CLAIMED_ELSEWHERE') return 'CLAIMED_ELSEWHERE';
+      if (error.code === 'EXPIRED') return 'EXPIRED';
+      if (error.code === 'GONE') return 'GONE';
+      if (error.status >= 400 && error.status < 500) return 'REFUSED';
+    }
+    return 'NETWORK';
+  }
+
+  async saveBillEdit(edit: BillEditRequest): Promise<BillEditResult | { ok: false; reason: string }> {
+    if (this.busy) return { ok: false, reason: 'BUSY' };
+    if (!this.bill || !this.identity || !this.sessionToken) return { ok: false, reason: 'SESSION_REQUIRED' };
+    this.busy = true;
+    try {
+      await this.whenSaved();
+      if (this.failedSave) return { ok: false, reason: 'SERVINGS' };
+      const intent = billIntent('bill-edit', [this.bill.expense.id, this.identity.userId, edit]);
+      const answer = await api.editBillOnce(this.billToken, this.sessionToken, intent.id, edit, this.expenseScope);
+      if (answer.ok && !answer.bill) throw new ApiError('NETWORK', 0);
+      intent.complete();
+      if (answer.bill) {
+        this.#writeSeq++;
+        this.#applyBill(answer.bill);
+      }
+      if (answer.ok) this.changesOpen = true;
+      return answer;
+    } catch (e) {
+      return { ok: false, reason: this.moneyError(e) };
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async addMissingLine(line: { label: string; quantity: number; unitSubunits: number }): Promise<{ ok: true; itemId: string } | { ok: false; reason: string }> {
+    if (this.busy) return { ok: false, reason: 'BUSY' };
+    if (!this.bill || !this.identity || !this.sessionToken) return { ok: false, reason: 'SESSION_REQUIRED' };
+    this.busy = true;
+    try {
+      await this.whenSaved();
+      if (this.failedSave) return { ok: false, reason: 'SERVINGS' };
+      const intent = billIntent('add-line', [this.bill.expense.id, this.identity.userId, line]);
+      const answer = await api.addLineOnce(this.billToken, this.sessionToken, intent.id, line, this.expenseScope);
+      if (!answer.ok) {
+        intent.complete();
+        return { ok: false, reason: answer.reason ?? 'BACKEND' };
+      }
+      if (!answer.bill || !answer.itemId) throw new ApiError('NETWORK', 0);
+      intent.complete();
+      this.#writeSeq++;
+      this.#applyBill(answer.bill);
+      this.changesOpen = true;
+      this.#addedUnassigned.add(answer.itemId);
+      return { ok: true, itemId: answer.itemId };
+    } catch (e) {
+      return { ok: false, reason: this.moneyError(e) };
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** Re-identify the same guest without navigating away from their unsaved draft. */
+  async pickEditNameAgain(): Promise<boolean> {
+    if (!this.identity) return false;
+    const userId = this.identity.userId;
+    try {
+      const result = this.expenseScope
+        ? await inviteApi.claim(this.billToken, userId)
+        : await api.claimPlaceholder(this.billToken, userId);
+      if (!result.won || result.userId !== userId) return false;
+      this.sessionToken = result.sessionToken;
+      if (this.expenseScope) {
+        if (this.header) saveInviteSession(this.billToken, this.header.groupName, result.sessionToken);
+      } else if (this.header) saveSessionToken(this.billToken, this.header.groupName, result.sessionToken);
+      this.editNotice = null;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** Take a change back. Anyone on the bill may, and a second undo of the same change does nothing. */
   async undoChange(editId: string): Promise<void> {
+    if (this.busy || !this.writable || this.#changedUndo.includes(editId)) return;
     await this.#write(async () => {
-      await api.undo(this.billToken, this.sessionToken!, editId);
+      try {
+        const result = await api.undo(this.billToken, this.sessionToken!, editId, undefined, this.expenseScope);
+        if (!result.ok) {
+          if (result.reason === 'CHANGED_SINCE') this.#changedUndo = [...this.#changedUndo, editId];
+          else throw new ApiError('BACKEND', 400);
+        }
+        if (result.bill) {
+          this.#writeSeq++;
+          this.#applyBill(result.bill);
+        } else await this.refresh();
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.code !== 'CHANGED_SINCE') throw e;
+        this.#changedUndo = [...this.#changedUndo, editId];
+        await this.refresh();
+      }
       capture('claim_undone', { expense_id: this.bill?.expense.id });
-      await this.refresh();
     }, undefined);
   }
 
@@ -869,6 +999,11 @@ export class ClaimStore {
   }
 
   #handle(e: unknown): void {
+    if (e instanceof ApiError && e.isTerminal && this.editingMoney) {
+      this.editNotice = e.code === 'EXPIRED' ? 'This bill link has expired.' : 'This bill link no longer works.';
+      this.stopPolling();
+      return;
+    }
     if (e instanceof ApiError && e.isTerminal) {
       // A terminal or temporary link refusal stops writes; keep the amount and payment option visible.
       this.stopPolling();

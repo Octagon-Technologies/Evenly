@@ -38,7 +38,8 @@ export type ApiErrorCode =
   | 'METHOD_NOT_ALLOWED'
   | 'SESSION_REQUIRED'
   | 'CLAIMED_ELSEWHERE'
-  | 'NETWORK';
+  | 'NETWORK'
+  | 'CHANGED_SINCE';
 
 export class ApiError extends Error {
   code: ApiErrorCode;
@@ -137,7 +138,7 @@ export interface BillResponse extends BillPayload {
   /** Each person's decided share on an even or by-amount bill; empty on an itemized one. */
   fixedShares?: Array<{ userId: string; owedSubunits: number }>;
   /** `splitVersion` is the causal base a payer write is decided against (spec §5.5, E25). */
-  expense: BillPayload['expense'] & { title: string; currency: string; splitVersion: number };
+  expense: BillPayload['expense'] & { title: string; currency: string; splitVersion: number; date?: string | null; categoryId?: string | null; amountSubunits?: number };
   items: Array<{
     id: string;
     label: string;
@@ -157,6 +158,8 @@ export interface BillResponse extends BillPayload {
   /** Named `pendingEdits` on the wire because the table is still `pending_item_edits`; nothing about it
    *  is pending. Renaming a synced column costs more than the confusion it removes. */
   pendingEdits: BillChange[];
+  webExpenseEdits?: GroupEdit[];
+  expenseHistory?: AppBillEdit[];
   participants: Array<{ userId: string; name: string; doneAt: number | null }>;
   namesByUser: Record<string, string>;
   payer: { userId: string | null; name: string | null; app: string | null; handle: string | null };
@@ -189,7 +192,72 @@ export interface BillChange {
   decided_at: number | null;
   decided_by: string | null;
   decision: 'APPLIED' | 'UNDONE' | null;
+  changedSince?: boolean;
+  canUndo?: boolean;
+  previous_line_total_subunits?: number | null;
+  proposed_line_total_subunits?: number | null;
+  request_id?: string | null;
 }
+
+export interface BillDetailsFields {
+  title: string;
+  date: string;
+  categoryId: string | null;
+  payerId: string | null;
+}
+export interface BillChargeFields {
+  tax: number;
+  gratuity: number;
+  other: number;
+  tip: number;
+  discount: number;
+}
+export interface BillLineFields {
+  label: string;
+  quantity: number;
+  lineTotalSubunits: number;
+}
+export type FieldEdits<T> = { [K in keyof T]?: { base: T[K]; value: T[K] } };
+export interface BillLineEdit {
+  op: 'add' | 'edit' | 'remove';
+  itemId?: string;
+  label?: string;
+  quantity?: number;
+  unitSubunits?: number;
+  lineTotalSubunits?: number;
+  base?: Partial<BillLineFields>;
+}
+export interface BillEditRequest {
+  baseSplitVersion: number;
+  details?: FieldEdits<BillDetailsFields>;
+  charges?: FieldEdits<BillChargeFields>;
+  lines: BillLineEdit[];
+}
+export interface BillEditCurrent {
+  details: BillDetailsFields;
+  charges: BillChargeFields;
+  lines: Array<BillLineFields & { itemId: string }>;
+  splitVersion: number;
+  actorName?: string | null;
+}
+export type BillEditRefusal = 'INVALID' | 'NOT_A_MEMBER' | 'UNSUPPORTED' | 'REQUEST_REUSED';
+export type BillEditResult =
+  | { ok: true; changed: boolean; splitVersion: number; editIds: string[]; expenseEditIds: string[]; addedItemIds: string[]; bill: BillResponse }
+  | { ok: false; reason: 'STALE'; conflicts: string[]; current: BillEditCurrent; detail?: string | null; bill: BillResponse }
+  | { ok: false; reason: BillEditRefusal; detail: string | null; conflicts?: string[]; current?: null; bill: BillResponse };
+export type AddLineResult =
+  | { ok: true; itemId: string; editId: string; bill: BillResponse }
+  | { ok: false; reason: BillEditRefusal; detail: string | null; bill: BillResponse };
+export interface AppBillEdit {
+  id: string;
+  actorUserId: string;
+  createdAt: number;
+  kind: string;
+  /** Explicitly identified app-only events; web audit mirrors are omitted by the server. */
+  fields?: string[];
+  itemIds?: string[];
+}
+export interface BillScope { expenseId: string; sessionToken: string }
 
 /** Swapped for the dev fixture by `main.ts` when the page is opened with `?mock`. */
 export type Transport = (action: string, body: Record<string, unknown>) => Promise<unknown>;
@@ -209,9 +277,9 @@ let transport: Transport = async (action, body) => {
     // A write that never landed is reported, never treated as saved.
     throw new ApiError('NETWORK', 0, 'no connection');
   }
-  const payload = (await res.json().catch(() => ({}))) as { error?: string; detail?: string };
+  const payload = (await res.json().catch(() => ({}))) as { error?: string; reason?: string; detail?: string };
   if (!res.ok) {
-    throw new ApiError((payload.error as ApiErrorCode) ?? 'BACKEND', res.status, payload.detail);
+    throw new ApiError(((payload.error ?? payload.reason) as ApiErrorCode) ?? 'BACKEND', res.status, payload.detail);
   }
   return payload;
 };
@@ -320,7 +388,7 @@ export const api = {
     post<ClaimPlaceholderResponse>('claim-placeholder', { token, placeholderUserId }),
 
   /** The claim list's raw rows. Money is computed here in the browser, never returned by the server. */
-  bill: (token: string) => post<BillResponse>('bill', { token }),
+  bill: (token: string, scope?: BillScope) => post<BillResponse>('bill', { token, ...scope }),
 
   /** When the bill's group last changed (epoch ms). Takes a bill or invite token. */
   version: (token: string) => post<{ version: number }>('version', { token }),
@@ -350,8 +418,8 @@ export const api = {
     }),
 
   /** Who had each serving of a line (the app's servings sheet). Rebuilds the whole line; anyone on the bill. */
-  servings: (token: string, sessionToken: string, itemId: string, servings: string[][], expected?: { quantity: number; slots: string[][] }, undo = false) =>
-    post<{ ok: boolean; bill?: BillResponse; stale?: boolean; reason?: string }>('servings', { token, sessionToken, itemId, servings, expected, undo }),
+  servings: (token: string, sessionToken: string, itemId: string, servings: string[][], expected?: { quantity: number; slots: string[][] }, undo = false, expenseId?: string) =>
+    post<{ ok: boolean; bill?: BillResponse; stale?: boolean; reason?: string }>('servings', { token, sessionToken, itemId, servings, expected, undo, expenseId }),
 
   /** Take myself off a line — the mirror of `join`, writing only my own rows (§2.7, E12). */
   leave: (token: string, sessionToken: string, itemId: string) =>
@@ -362,11 +430,18 @@ export const api = {
     token: string,
     sessionToken: string,
     edit: { requestId?: string; kind: EditKind; itemId?: string; label?: string; quantity?: number; unitPriceSubunits?: number; expected?: { quantity: number; slots: string[][] } },
-  ) => post<{ ok: boolean; editId: string; itemId: string; stale?: boolean }>(edit.kind === 'ADD' ? 'add-once' : 'edit', { token, sessionToken, ...edit }),
+    expenseId?: string,
+  ) => post<{ ok: boolean; editId: string; itemId: string; stale?: boolean }>(edit.kind === 'ADD' ? 'add-once' : 'edit', { token, sessionToken, ...edit, expenseId }),
 
   /** Take a change back. Anyone on the bill may (§2.7); undoing twice is a no-op, not an error. */
-  undo: (token: string, sessionToken: string, editId: string, expected?: { quantity: number; slots: string[][] }) =>
-    post<{ ok: boolean; changed: boolean; stale?: boolean }>('undo', { token, sessionToken, editId, expected }),
+  undo: (token: string, sessionToken: string, editId: string, expected?: { quantity: number; slots: string[][] }, expenseId?: string) =>
+    post<{ ok: boolean; changed: boolean; stale?: boolean; reason?: string; bill?: BillResponse }>('undo', { token, sessionToken, editId, expected, expenseId }),
+
+  editBillOnce: (token: string, sessionToken: string, requestId: string, edit: Omit<BillEditRequest, 'lines'> & { lines?: BillLineEdit[] }, expenseId?: string) =>
+    post<BillEditResult>('bill-edit-once', { token, sessionToken, requestId, expenseId, ...edit }),
+
+  addLineOnce: (token: string, sessionToken: string, requestId: string, line: { label: string; quantity: number; unitSubunits?: number; lineTotalSubunits?: number }, expenseId?: string) =>
+    post<AddLineResult>('add-line-once', { token, sessionToken, requestId, expenseId, ...line }),
 
   /** "I paid for this" (§3.8, E24). `baseSplitVersion` is what this page last read; a stale base loses
    *  and comes back with `ok: false` naming whoever the payer now is (E25). Not an error. */
@@ -495,7 +570,10 @@ export interface ExpenseState {
   date?: string;
   category?: string | null;
   tax?: number;
+  gratuity?: number;
+  other?: number;
   tip?: number;
+  discount?: number;
   shares: Array<{ id: string; user_id: string; owed: number; exact: number | null; percent?: number | null }>;
 }
 
@@ -507,6 +585,11 @@ export interface GroupEdit {
   after: ExpenseState;
   createdAt: number;
   undone: boolean;
+  undoneByUserId?: string | null;
+  undoneAt?: number | null;
+  requestId?: string | null;
+  changedSince?: boolean;
+  canUndo?: boolean;
 }
 
 export interface GroupView {

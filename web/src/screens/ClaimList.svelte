@@ -22,8 +22,10 @@
   import Icon from '../components/Icon.svelte';
   import AddItemSheet from './AddItemSheet.svelte';
   import ServingsSheet from './ServingsSheet.svelte';
-  import BillDetails from './BillDetails.svelte';
-  import { amount, money } from '../lib/format.ts';
+  import EditBill from './EditBill.svelte';
+  import BillChanges from '../components/BillChanges.svelte';
+  import { mergeBillChanges } from '../lib/billChanges.ts';
+  import { money } from '../lib/format.ts';
   import { overMessage, servingSnapshot, type LineView } from '../lib/lines.ts';
   import type { ClaimStore } from '../lib/store.svelte.ts';
 
@@ -49,6 +51,16 @@
 
   const meId = $derived(store.identity?.userId ?? '');
   const people = $derived(store.peopleOnBill);
+  const changes = $derived(mergeBillChanges(store.bill, [], {}, store.currency));
+  let saveNotice = $state('');
+  function savedBill() {
+    editingBill = false;
+    saveNotice = 'Changes saved';
+    store.changesOpen = true;
+    const over = store.lines.find(l => l.status === 'OVERCLAIMED');
+    if (over) servingsId = over.itemId;
+    else requestAnimationFrame(() => document.querySelector('.changes-anchor')?.scrollIntoView({ block: 'nearest' }));
+  }
 
   function nameOf(userId: string): string {
     if (userId === meId) return 'You';
@@ -153,14 +165,6 @@
     ]).size,
   );
 
-  /** "Purity added Mango sticky rice". Past tense, because it already happened. */
-  function verb(kind: string): string {
-    if (kind === 'ADD') return 'added';
-    if (kind === 'REMOVE') return 'removed';
-    if (kind === 'RELABEL') return 'renamed';
-    return 'changed';
-  }
-
   function finish() {
     if (store.myTotalSubunits === 0) {
       // Never a silent dead end (root AGENTS.md §7): the button stays live and says what's missing.
@@ -181,7 +185,7 @@
       <h1 class="ctitle">What did you have, {store.identity?.name ?? 'you'}?</h1>
       <BillCard
         header={store.header}
-        onedit={store.identity ? () => (editingBill = true) : undefined}
+        onedit={store.writable && store.bill ? () => (editingBill = true) : undefined}
         progress={!store.bill ? undefined : {
           claimedSubunits: store.progress.claimedSubunits,
           totalSubunits: store.progress.totalSubunits,
@@ -312,50 +316,17 @@
       {/each}
     </div>
 
-    {#if store.bill}
+    {#if store.bill && store.writable}
       <button type="button" class="btn btn--ghost addmiss" onclick={() => (adding = true)}>
         <Icon name="plus" size={18} />Add something that's missing
       </button>
     {/if}
 
-    <!--
-      What changed, and the way to take it back (§2.7). This is NOT prose in the claim list: the rule
-      there is chips only, and this is a separate section below the lines that renders on the minority
-      of bills where anyone edited anything.
-
-      **Anyone on the bill may undo**, not just the person who did it and not just the payer. An undo is
-      itself an attributed entry here, and undoing something already undone does nothing, so the log is
-      the tiebreak. A rights hierarchy would re-import the adjudication the approval gate used to be.
-    -->
-    {#if store.changes.length > 0}
-      <div class="changes">
-        <div class="k">Changes to this bill</div>
-        {#each store.changes as change (change.id)}
-          <div class="chg" class:chg--done={!change.live}>
-            <div class="grow">
-              <span class="lbl">{change.mine ? 'You' : change.byName} {verb(change.kind)} {change.label}</span
-              >
-              <div class="meta">
-                {#if change.live}
-                  {#if change.deltaSubunits !== 0}
-                    {change.deltaSubunits > 0 ? '+' : '−'}<span class="mono"
-                      >{amount(Math.abs(change.deltaSubunits), store.currency)}</span
-                    > on the bill
-                  {:else}
-                    No change to the total
-                  {/if}
-                {:else}
-                  Undone by {change.undoneByName}
-                {/if}
-              </div>
-            </div>
-            {#if change.live}
-              <button type="button" class="link" onclick={() => store.undoChange(change.id)}>Undo</button>
-            {/if}
-          </div>
-        {/each}
-      </div>
-    {/if}
+    <div class="changes-anchor">
+      {#if saveNotice}<div class="note note--blue" role="status">{saveNotice}</div>{/if}
+      <BillChanges rows={changes} open={store.changesOpen} ontoggle={() => store.changesOpen = !store.changesOpen}
+        onundo={id => store.undoChange(id)} writable={store.writable} refused={store.refusedUndoIds} />
+    </div>
 
     {#if hint}
       <div class="note note--amber" role="alert" style="margin-top:14px">{hint}</div>
@@ -384,11 +355,15 @@
   <ServingsSheet {store} itemId={servingsId} onclose={() => (servingsId = null)} />
 {/if}
 {#if adding}
-  <AddItemSheet {store} onclose={() => (adding = false)} />
+  <AddItemSheet {store} onclose={() => {
+    adding = false;
+    if (store.editNotice) void store.refresh();
+    if (store.changesOpen) requestAnimationFrame(() => document.querySelector('.changes-anchor')?.scrollIntoView({ block: 'nearest' }));
+  }} />
 {/if}
 
 {#if editingBill}
-  <BillDetails claim={store} onclose={() => (editingBill = false)} />
+  <EditBill {store} onclose={() => { editingBill = false; if (store.editNotice) void store.refresh(); }} onsaved={savedBill} />
 {/if}
 
 <style>
@@ -619,34 +594,6 @@
     border-radius: 26px;
   }
 
-  .changes {
-    margin-top: 18px;
-  }
-  .changes > .k {
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--ink-3);
-    margin-bottom: 6px;
-  }
-  .chg {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 9px 0;
-    border-top: 1px solid var(--border);
-  }
-  /* An undone change stays on screen: a mis-tap that vanished would be worse than one that is legible. */
-  .chg--done .lbl {
-    text-decoration: line-through;
-    color: var(--ink-3);
-  }
-  .chg .lbl {
-    font-size: 15px;
-  }
-  .chg .meta {
-    font-size: 14px;
-    color: var(--ink-2);
-  }
   .dock-err {
     margin-bottom: 11px;
   }
