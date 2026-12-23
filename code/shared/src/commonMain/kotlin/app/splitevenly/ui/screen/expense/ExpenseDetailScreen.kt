@@ -178,6 +178,7 @@ fun ExpenseDetailScreen(
     billPick: BillPickUi? = null, // item progress for the "Who ordered what" card beside onClaimItems
     // Opens the bill's QR / share-link sheet from the "Who ordered what" card.
     onShareItems: () -> Unit = {},
+    onFocusItem: (String) -> Unit = {},
     onShareSplit: (() -> Unit)? = null, // a quick split's even bill: the link is how friends see their share
     // Track F one-sided nudge: this device's split edit was superseded by a newer one while it was behind.
     // Shows a dismissible banner inviting the author to review the current split (never a two-sided card).
@@ -287,12 +288,19 @@ fun ExpenseDetailScreen(
                                     )
                                 }
                             }
+                            if (billPick?.needsAttention == true && onClaimItems != null) {
+                                BillPickCard(billPick, onClaimItems, onFocusItem, onEditBill ?: onEdit, Modifier.padding(top = 12.dp))
+                            }
+                            billPick?.repairs?.takeIf { it.isNotEmpty() }?.let { repairs ->
+                                Text(repairs.joinToString(", ") { it.label } + " not counted yet", color = c.danger, fontSize = 13.sp)
+                            }
                             val debtors = split.filterNot { it.payer }
                             PersonalStatusBand(
                                 myRow = myRow,
                                 othersOwedSubunits = debtors.sumOf { it.owedSubunits },
                                 othersRemainingSubunits = debtors.sumOf { it.remainingSubunits },
                                 currencyCode = currencyCode,
+                                partialBill = billPick?.needsAttention == true,
                                 modifier = Modifier.padding(top = 14.dp),
                             )
                             EvDivider(Modifier.padding(vertical = 14.dp))
@@ -328,7 +336,7 @@ fun ExpenseDetailScreen(
                         // Itemized bill: picking is the frequent action here, so it sits right under the money.
                         onClaimItems?.let { open ->
                             if (billPick != null) {
-                                BillPickCard(billPick, onPick = open, onShare = onShareItems)
+                                if (!billPick.needsAttention) BillPickCard(billPick, open, onFocusItem, onEditBill ?: onEdit)
                             } else {
                                 EvButton("Pick your items", open, variant = ButtonVariant.Tonal, leadingIcon = EvIcons.Receipt)
                             }
@@ -392,6 +400,9 @@ fun ExpenseDetailScreen(
                         // split breakdown
                         Column {
                             EvSectionLabel(splitLabel)
+                            billPick?.repairs?.takeIf { it.isNotEmpty() }?.let { repairs ->
+                                Text(repairs.joinToString(", ") { it.label } + " not counted yet", color = c.danger, fontSize = 13.sp)
+                            }
                             EvCard {
                                 split.forEachIndexed { i, s ->
                                     val divider = if (i > 0) Modifier.topHairline(c.border) else Modifier
@@ -749,6 +760,7 @@ private fun PersonalStatusBand(
     othersRemainingSubunits: Long,
     currencyCode: String,
     modifier: Modifier = Modifier,
+    partialBill: Boolean = false,
 ) {
     val c = EvenlyTheme.colors
     if (myRow == null) return
@@ -756,9 +768,9 @@ private fun PersonalStatusBand(
         if (myRow.payer) {
             if (othersOwedSubunits == 0L) return // solo expense — no one to collect from
             val collected = othersOwedSubunits - othersRemainingSubunits
-            val done = othersRemainingSubunits == 0L
+            val done = othersRemainingSubunits == 0L && !partialBill
             BandState(
-                label = if (done) "Everyone paid you back" else "You're owed back",
+                label = if (done) "Everyone paid you back" else if (partialBill) "You're owed back so far" else "You're owed back",
                 amount = if (done) null else moneySubunits(othersRemainingSubunits, currencyCode),
                 fraction = collected.toFloat() / othersOwedSubunits,
                 caption = "Collected ${moneySubunits(collected, currencyCode)} of ${moneySubunits(othersOwedSubunits, currencyCode)}",
@@ -767,9 +779,9 @@ private fun PersonalStatusBand(
             )
         } else {
             if (myRow.owedSubunits == 0L) return
-            val done = myRow.remainingSubunits == 0L
+            val done = myRow.remainingSubunits == 0L && !partialBill
             BandState(
-                label = if (done) "You're all settled up" else "You still owe",
+                label = if (done) "You're all settled up" else if (partialBill) "You owe so far" else "You still owe",
                 amount = if (done) null else moneySubunits(myRow.remainingSubunits, currencyCode),
                 fraction = myRow.paidSubunits.toFloat() / myRow.owedSubunits,
                 caption = "Paid ${moneySubunits(

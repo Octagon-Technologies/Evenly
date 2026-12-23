@@ -30,6 +30,7 @@ data class UnresolvedBillUi(
     val subtitle: String,
     /** "3 of 5 items picked": item progress, kept apart from the viewer's own state. */
     val progressLabel: String? = null,
+    val needsFix: Boolean = false,
 )
 
 /**
@@ -66,7 +67,7 @@ fun UnresolvedBillsSection(
             ) {
                 EvIcon(EvIcons.CheckCircle, size = 18.dp, tint = c.blueText)
                 Text(
-                    "Needs your pick",
+                    if (bills.any { it.needsFix }) "Unfinished bills" else "Needs your pick",
                     color = c.blueText,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -101,7 +102,7 @@ fun UnresolvedBillsSection(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            Text("Pick your items", color = c.onAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(if (b.needsFix) "Fix it" else "Pick your items", color = c.onAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             EvIcon(EvIcons.ChevR, size = 13.dp, tint = c.onAccent)
                         }
                     }
