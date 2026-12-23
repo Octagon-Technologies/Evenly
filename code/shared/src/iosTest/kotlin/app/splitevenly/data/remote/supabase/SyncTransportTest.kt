@@ -23,6 +23,8 @@ import app.splitevenly.data.db.entity.ExpenseItemEntity
 import app.splitevenly.data.db.entity.ExpenseSyncStateEntity
 import app.splitevenly.data.db.entity.GroupEntity
 import app.splitevenly.data.db.entity.MemberEntity
+import app.splitevenly.data.db.entity.UserEntity
+import app.splitevenly.data.db.entity.rowFingerprint
 import app.splitevenly.data.db.entity.SettlementAllocationEntity
 import app.splitevenly.data.db.entity.SettlementEntity
 import app.splitevenly.data.db.inMemoryTestDatabase
@@ -42,6 +44,8 @@ import io.ktor.http.headersOf
 import io.ktor.util.date.GMTDate
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNamingStrategy
@@ -65,14 +69,32 @@ class SyncTransportTest {
         val writes = mutableListOf<Pair<String, String>>()
         var respond: (String, String, Int) -> String = { _, _, _ -> "[]" }
 
+        /** The exact total a table reports in Content-Range, or null to report none (the old fixture). */
+        var totals: (String) -> Int? = { null }
+
+        /** Every GET, by table. Pull reads now run in parallel, so the list is guarded. */
+        val reads = mutableListOf<String>()
+        private val readsLock = Mutex()
+
         override suspend fun execute(data: HttpRequestData): HttpResponseData {
             val table = data.url.encodedPath.substringAfterLast('/')
             val body = (data.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
             if (data.method.value == "POST") writes += table to body
+            if (data.method.value == "GET") readsLock.withLock { reads += table }
             val result = respond(table, body, data.url.parameters["offset"]?.toInt() ?: 0)
+            val total = totals(table)
+            val headers =
+                if (total == null) {
+                    headersOf(HttpHeaders.ContentType, "application/json")
+                } else {
+                    headersOf(
+                        HttpHeaders.ContentType to listOf("application/json"),
+                        HttpHeaders.ContentRange to listOf("*/$total"),
+                    )
+                }
             return HttpResponseData(
                 if (result == "deny") HttpStatusCode.Forbidden else HttpStatusCode.OK,
-                GMTDate(), headersOf(HttpHeaders.ContentType, "application/json"), HttpProtocolVersion.HTTP_1_1,
+                GMTDate(), headers, HttpProtocolVersion.HTTP_1_1,
                 ByteReadChannel(if (result == "deny") """{"code":"42501","message":"denied"}""" else result), callContext(),
             )
         }
@@ -88,8 +110,9 @@ class SyncTransportTest {
         }
         try {
             fixture.client = client
-            fixture.gateway = SupabaseRemoteGroupGateway(client, db)
-            block(db, SyncEngine(client, db), fixture)
+            val engine = SyncEngine(client, db)
+            fixture.gateway = SupabaseRemoteGroupGateway(client, db, engine)
+            block(db, engine, fixture)
         } finally {
             client.close()
             db.close()
@@ -105,6 +128,61 @@ class SyncTransportTest {
     private fun member(id: String) = MemberEntity(id = id, groupId = id, userId = "a", joinedAt = 1, createdAt = 1, updatedAt = 1)
 
     @Test
+    fun invitePreviewReturnsServerNamesAndHistoryWithoutSeedingRoom() = withDb { db, _, fake ->
+        fake.respond = { table, _, _ ->
+            when (table) {
+                "preview_mobile_group_invite" ->
+                    """{"group_id":"g","name":"Fall Break","emoji":"✈️","already_member":false,"member_names":["Bob","Steve","Alex"],"candidates":[{"user_id":"steve","display_name":"Steve","expense_count":1,"owed_subunits":800,"currency":"KES","currency_count":1}]}"""
+                "preview_mobile_invite_claim" ->
+                    """{"display_name":"Steve","owed":[{"title":"Dinner","amount_subunits":800,"currency":"KES"}],"paid":[]}"""
+                else -> error("Unexpected invite action $table")
+            }
+        }
+        val result = fake.gateway.previewInvite("token") as AppResult.Ok
+        val preview = requireNotNull(result.value)
+        assertEquals(listOf("Bob", "Steve", "Alex"), preview.memberNames)
+        assertEquals(800L, preview.candidates.single().owedSubunits)
+        val history = requireNotNull((fake.gateway.inviteClaimPreview("token", "steve") as AppResult.Ok).value)
+        assertEquals("Dinner", history.owed.single().title)
+        assertEquals(800L, history.owedTotalSubunits)
+        assertTrue(db.memberDao().allForSync().isEmpty())
+        assertTrue(db.groupDao().allForSync().isEmpty())
+        assertTrue(db.userDao().allForSync().isEmpty())
+    }
+
+    @Test
+    fun acknowledgedJoinAdoptsCanonicalMembershipIdAndFingerprintsIt() = withDb { db, _, fake ->
+        val g = group("g")
+        val provisional = member("g").copy(id = "local", status = MemberEntity.STATUS_LEFT)
+        val canonical = provisional.copy(id = "server", status = MemberEntity.STATUS_ACTIVE)
+        db.groupDao().upsert(g)
+        db.memberDao().upsert(provisional)
+        fake.respond = { table, _, _ ->
+            assertEquals("confirm_mobile_group_invite", table)
+            json.encodeToString(ConfirmedInvite(g, canonical))
+        }
+        assertTrue(fake.gateway.confirmInvite("token", "a", "local") is AppResult.Ok)
+        assertEquals(listOf(canonical), db.memberDao().allForSync())
+        assertEquals(rowFingerprint(canonical), db.rowSyncStateDao().forTable("members").single().syncedHash)
+    }
+
+    @Test
+    fun serverDuplicateLandsTheExistingMemberInTheLocalRoster() = withDb { db, _, fake ->
+        val g = group("g")
+        db.cachePreview(g)
+        val existingUser = UserEntity("steve", isPlaceholder = true, displayName = "Steve", placeholderGroupId = "g", createdAt = 1, updatedAt = 8)
+        val existing = member("g").copy(id = "steve-member", userId = "steve", updatedAt = 8)
+        fake.respond = { table, _, _ ->
+            assertEquals("add_mobile_group_name", table)
+            json.encodeToString(MobileNameWrite(false, existingUser, existing))
+        }
+        val result = fake.gateway.addName("g", "Steve", "proposed", "proposed-member", "a", 9)
+        assertTrue(result is AppResult.Ok && !result.value.created)
+        assertEquals(listOf("Steve"), db.memberDao().observeActiveMembersWithUser("g").first().map { it.displayName })
+        assertEquals(listOf(existingUser), db.userDao().allForSync())
+    }
+
+    @Test
     fun paginatesMembershipAndNestedRowsPastAnUnknownRestCap() = withDb { db, engine, fake ->
         fake.respond = { table, _, offset ->
             when (table) {
@@ -116,6 +194,46 @@ class SyncTransportTest {
         assertTrue(engine.pull("a") is AppResult.Ok)
         assertEquals(setOf("g", "second"), db.memberDao().allForSync().map { it.id }.toSet())
         assertEquals(setOf("first", "last"), db.expenseDao().allForSync().map { it.id }.toSet())
+    }
+
+    @Test
+    fun aReportedTotalEndsEachQueryWithoutATrailingEmptyRequest() = withDb { db, engine, fake ->
+        fake.respond = { table, _, offset ->
+            when (table) {
+                "members" -> json.encodeToString(listOf(member("g"), member("second")).drop(offset))
+                "expenses" -> json.encodeToString(listOf(expense("first"), expense("last")).drop(offset))
+                else -> "[]"
+            }
+        }
+        fake.totals = { table -> if (table == "members" || table == "expenses") 2 else 0 }
+        assertTrue(engine.pull("a") is AppResult.Ok)
+        assertEquals(
+            setOf("first", "last"),
+            db
+                .expenseDao()
+                .allForSync()
+                .map { it.id }
+                .toSet(),
+        )
+        // One request per query: the membership lookup and the roster both read `members` once.
+        assertEquals(2, fake.reads.count { it == "members" })
+        assertEquals(1, fake.reads.count { it == "expenses" })
+    }
+
+    @Test
+    fun aQueryFailingMidPullLandsNothing() = withDb { db, engine, fake ->
+        fake.respond = { table, _, offset ->
+            when (table) {
+                "members" -> json.encodeToString(listOf(member("g")).drop(offset))
+                "expenses" -> json.encodeToString(listOf(expense("first")).drop(offset))
+                // Expense-keyed, so it runs after the group-level queries have already answered.
+                "receipts" -> "deny"
+                else -> "[]"
+            }
+        }
+        assertTrue(engine.pull("a") is AppResult.Err)
+        assertTrue(db.memberDao().allForSync().isEmpty())
+        assertTrue(db.expenseDao().allForSync().isEmpty())
     }
 
     @Test

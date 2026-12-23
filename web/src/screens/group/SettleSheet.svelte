@@ -6,8 +6,12 @@
    *
    * Opened with a debt owed TO the guest, it records the other direction: "Bob paid me $20" against one
    * bill the guest paid for. Any amount up to what is left is fine, so a partial payment is just a number.
+   *
+   * "All of it" / "Part of it" under the amount, as `PaySheet` and the app's `EvPayAmountPicker` (owner,
+   * 2026-12-18): a pre-filled field alone didn't read as editable. "Part of it" focuses the field with the
+   * amount selected; typing anything but the full amount flips to it.
    */
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import Sheet from '../../components/Sheet.svelte';
   import Avatar from '../../components/Avatar.svelte';
   import { amount, money, parseAmount, symbol } from '../../lib/format.ts';
@@ -44,6 +48,9 @@
   let problem = $state<string | null>(null);
   let saving = $state(false);
   let proof = $state<ProofFile | null>(null);
+  let part = $state(false);
+  let input = $state<HTMLInputElement | null>(null);
+  const typed = $derived(picked ? parseAmount(text, picked.currency) : null);
   // "They paid me": the guest is the one owed, so the other person is the debtor.
   const received = $derived(!!picked && picked.creditorUserId === store.me);
   const cancelled = $derived(picked && 'cancelledSubunits' in picked ? picked.cancelledSubunits : 0);
@@ -52,7 +59,28 @@
   function pick(d: Debt | NetDebt) {
     picked = d;
     text = amount(d.amountSubunits, d.currency);
+    part = false;
     problem = null;
+  }
+
+  function onInput() {
+    part = !!picked && typed !== picked.amountSubunits;
+    problem = null;
+  }
+
+  function all() {
+    if (!picked) return;
+    part = false;
+    text = amount(picked.amountSubunits, picked.currency);
+    problem = null;
+  }
+
+  async function partOf() {
+    part = true;
+    problem = null;
+    await tick();
+    input?.focus();
+    input?.select();
   }
 
   async function save() {
@@ -136,12 +164,24 @@
         placeholder="0.00"
         aria-label={received ? `What ${other} paid you` : 'What you paid'}
         disabled={saving}
+        bind:this={input}
         bind:value={text}
+        oninput={onInput}
       />
     </div>
-    <p class="helper">
-      {received ? `Up to the ${money(picked.amountSubunits, picked.currency)} left.` : `Enter just that, up to ${money(picked.amountSubunits, picked.currency)}.`}
-    </p>
+    <div class="seg settle-seg" role="tablist">
+      <button type="button" role="tab" aria-selected={!part} disabled={saving} onclick={all}>All of it</button>
+      <button type="button" role="tab" aria-selected={part} disabled={saving} onclick={partOf}>Part of it</button>
+    </div>
+    {#if part}
+      <p class="helper">
+        {#if typed !== null && typed > 0 && typed < picked.amountSubunits}
+          {money(picked.amountSubunits - typed, picked.currency)} left after this.
+        {:else}
+          {received ? `Up to the ${money(picked.amountSubunits, picked.currency)} left.` : `Enter what you paid, up to ${money(picked.amountSubunits, picked.currency)}.`}
+        {/if}
+      </p>
+    {/if}
   {/if}
   {#if picked}
     <ProofPicker otherName={other} value={proof} onchange={(f) => (proof = f)} />
@@ -203,10 +243,13 @@
     color: var(--ink);
     background: none;
   }
+  .settle-seg {
+    margin: 12px 0 16px;
+  }
   .helper {
     font-size: 15px;
     color: var(--ink-2);
-    margin: 6px 0 16px;
+    margin: -6px 0 16px;
     line-height: 1.45;
   }
 </style>

@@ -167,11 +167,11 @@
       <BillCard
         header={store.header}
         onedit={store.identity ? () => (editingBill = true) : undefined}
-        progress={{
+        progress={!store.bill ? undefined : {
           claimedSubunits: store.progress.claimedSubunits,
           totalSubunits: store.progress.totalSubunits,
           peopleClaimed,
-          peopleTotal: store.header.participantCount,
+          peopleTotal: store.peopleOnBill.length,
         }}
       />
     {/if}
@@ -182,9 +182,16 @@
 
     <div class="k-sec">
       <span>Items</span>
-      <span class="mono">{store.lines.length}</span>
+      <span class="mono">{store.bill ? store.lines.length : (store.header?.itemCount || '')}</span>
     </div>
     <div class="cards">
+      {#if !store.bill && !store.error}
+        <!-- Opened from the group page before its items arrived: hold their place, never a full-page loader. -->
+        {#each { length: Math.min(store.header?.itemCount || 3, 8) } as _, i (i)}
+          <div class="acard acard--wait" aria-hidden="true"><span></span><span></span></div>
+        {/each}
+        <p class="sr" role="status">Loading the items</p>
+      {/if}
       {#each store.lines as line, i (line.itemId)}
         {@const open = openId === line.itemId}
         {@const complete = line.status === 'RESOLVED'}
@@ -285,9 +292,11 @@
       {/each}
     </div>
 
-    <button type="button" class="btn btn--ghost addmiss" onclick={() => (adding = true)}>
-      <Icon name="plus" size={18} />Add something that's missing
-    </button>
+    {#if store.bill}
+      <button type="button" class="btn btn--ghost addmiss" onclick={() => (adding = true)}>
+        <Icon name="plus" size={18} />Add something that's missing
+      </button>
+    {/if}
 
     <!--
       What changed, and the way to take it back (§2.7). This is NOT prose in the claim list: the rule
@@ -333,6 +342,7 @@
     {/if}
   </div>
 
+  {#if store.bill}
   <div class="dock">
     <!-- In the dock, not at the top: the guest is wherever the tap was, usually scrolled down. -->
     {#if store.error && store.failedSave && !sheetOpen}
@@ -344,6 +354,7 @@
     </div>
     <button type="button" class="btn" aria-busy={store.busy} onclick={finish}>I'm done</button>
   </div>
+  {/if}
 </div>
 
 {#if servingsId}
@@ -377,7 +388,7 @@
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--ink-2);
+    color: var(--ink);
   }
   .cards {
     display: flex;
@@ -390,6 +401,40 @@
     border: 1px solid var(--border);
     border-radius: 14px;
     background: var(--page);
+  }
+  .acard--wait {
+    min-height: 56px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    animation: wait 1.2s ease-in-out infinite alternate;
+  }
+  .acard--wait span {
+    width: 45%;
+    height: 14px;
+    border-radius: 7px;
+    background: var(--border);
+  }
+  .acard--wait span + span {
+    width: 56px;
+  }
+  @keyframes wait {
+    to {
+      opacity: 0.55;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .acard--wait {
+      animation: none;
+    }
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .acard--open {
     border: 1.5px solid var(--blue);

@@ -325,20 +325,9 @@ fun GroupExpensesTab(
                     }
 
                     when {
-                        // Blank on purpose: an empty group is the common case, so a skeleton would just flash.
-                        state == ExpensesState.Loading -> {
-                            item(key = "loading") { Spacer(Modifier.height(1.dp)) }
-                        }
-
-                        state == ExpensesState.Failed -> {
-                            item(key = "failed") {
-                                EvEmptyState(
-                                    icon = EvIcons.Receipt,
-                                    title = "Couldn't load expenses",
-                                    text = "Check your connection and try again. Nothing was lost.",
-                                    ctaText = "Try again",
-                                    onCta = onRetry,
-                                )
+                        state == ExpensesState.Loading || state == ExpensesState.Failed -> {
+                            item(key = "loading") {
+                                ExpensePlaceholders(state == ExpensesState.Failed, onRetry, Modifier.padding(16.dp))
                             }
                         }
 

@@ -5,9 +5,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.first
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.splitevenly.core.error.AppResult
@@ -42,6 +45,8 @@ import org.koin.compose.koinInject
  */
 class AssignSessionHolder : ViewModel() {
     var session by mutableStateOf<AssignSession?>(null)
+    val writeLock = Mutex()
+    var notice by mutableStateOf<String?>(null)
 }
 
 /**
@@ -72,8 +77,7 @@ fun BillAssignRoute(
     val members by remember(gid) { groups.observeMembers(gid) }.collectAsStateWithLifecycle(emptyList())
     val pendingEdits by remember(eid) { bills.observePendingEdits(eid) }.collectAsStateWithLifecycle(emptyList())
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    var notice by remember { mutableStateOf<String?>(null) }
+    val scope = holder.viewModelScope
     var changesSeenAt by remember(eid) { mutableStateOf(0L) }
     LaunchedEffect(eid, pendingEdits) {
         changesSeenAt = storage.getString(changesSeenKey(eid.value))?.toLongOrNull() ?: 0L
@@ -85,12 +89,13 @@ fun BillAssignRoute(
         val resolved = view.resolvedItemIds()
         val current = holder.session
         if (current == null) {
-            holder.session = AssignOrder.start(order, resolved, focusItemId)
+            // A normal visit starts collapsed. Only a link directly to an item should open it.
+            holder.session = AssignOrder.start(order, resolved, focusItemId).copy(activeItemId = focusItemId?.takeIf { it in order })
             return@LaunchedEffect
         }
         val next = AssignOrder.reconcile(current, order, resolved)
         if (current.activeItemId != null && next.activeItemId == null) {
-            notice = "That item was removed from the bill, so it is no longer open."
+            holder.notice = "That item was removed from the bill, so it is no longer open."
         }
         holder.session = next
     }
@@ -130,35 +135,48 @@ fun BillAssignRoute(
                 },
         )
 
-    fun qtyOf(itemId: String) = view.items.firstOrNull { it.id == itemId }?.quantity ?: 1
+    // Wait for queued assignments before leaving or opening their review.
+    fun afterWrites(action: () -> Unit) {
+        scope.launch { holder.writeLock.withLock { action() } }
+    }
     BillAssignScreen(
         state = state,
-        onBack = onBack,
+        onBack = { afterWrites(onBack) },
         onOpenItem = { id -> holder.session = AssignOrder.open(session, id, order, view.resolvedItemIds()) },
-        onSetMembers = { itemId, memberIds ->
+        onToggleMember = { itemId, uid ->
             val who = me ?: return@BillAssignScreen
             scope.launch {
-                // Adding someone to a line another person already claimed needs the server (it converts
-                // their solo claim into a shared portion). If that can't be made, the chip must not look
-                // selected, so the failure is said rather than swallowed.
-                val result =
-                    bills.setPortion(
-                        eid,
-                        itemId,
-                        "${itemId}__all",
-                        memberIds.map { UserId(it) },
-                        if (memberIds.isEmpty()) 0 else qtyOf(itemId),
-                        who,
-                    )
-                if (result is AppResult.Err) notice = "Couldn't save that. Check your connection and tap again."
+                // Two quick taps can precede Room's first emission. Read under the same lock as the write
+                // so the second change includes the first, even when it is a tap on the very same chip.
+                holder.writeLock.withLock {
+                    val latest = bills.observeBill(eid).first() ?: return@withLock
+                    val line = latest.toClaimItems(names::nameOf).firstOrNull { it.id == itemId && it.quantity == 1 }
+                        ?: return@withLock
+                    val ids = line.toggledMembers(uid).map { UserId(it) }
+                    // Removing the last solo assignment also has to clear its claim. Joining an existing
+                    // solo goes through setPortion, which owns the conversion to a shared serving.
+                    val result = if (ids.isEmpty()) {
+                        bills.setServings(eid, itemId, listOf(emptyList()), who)
+                    } else {
+                        bills.setPortion(eid, itemId, "${itemId}__all", ids, 1, who)
+                    }
+                    if (result is AppResult.Err) holder.notice = "Couldn't save that. Check your connection and tap again."
+                }
             }
         },
         // One atomic teardown + rebuild of the line's servings (BillRepository.setServings, #15).
         onSetServings = { itemId, servings ->
             val who = me ?: return@BillAssignScreen
             scope.launch {
-                if (bills.setServings(eid, itemId, servings.map { slot -> slot.map { UserId(it) } }, who) is AppResult.Err) {
-                    notice = "Couldn't save those servings. Check your connection and try again."
+                holder.writeLock.withLock {
+                    val latest = bills.observeBill(eid).first()?.items?.firstOrNull { it.id == itemId }
+                    if (latest == null || latest.quantity != servings.size) {
+                        holder.notice = "This item changed. Open it again to assign the servings."
+                        return@withLock
+                    }
+                    if (bills.setServings(eid, itemId, servings.map { slot -> slot.map { UserId(it) } }, who) is AppResult.Err) {
+                        holder.notice = "Couldn't save those servings. Check your connection and try again."
+                    }
                 }
             }
         },
@@ -168,34 +186,45 @@ fun BillAssignRoute(
         onPickPeople = { itemId, pick ->
             val who = me ?: return@BillAssignScreen
             scope.launch {
-                val created = mutableListOf<UserId>()
-                for (name in pick.newNames) {
-                    val added = groups.addPlaceholder(gid, name, createdBy = userId)
-                    if (added !is AppResult.Ok) {
-                        notice = "Couldn't add $name. Check your connection and try again."
-                        return@launch
+                holder.writeLock.withLock {
+                    val latest = bills.observeBill(eid).first() ?: return@withLock
+                    if (latest.items.none { it.id == itemId && it.quantity == 1 }) {
+                        holder.notice = "This item changed. Open it again to pick people."
+                        return@withLock
                     }
-                    created += added.value.userId
-                }
-                val ids = pick.userIds.map { UserId(it) } + created
-                val onBill = names.participants.map { it.userId }.toSet()
-                val joining = ids.filter { it.value !in onBill }
-                if (joining.isNotEmpty() && view.participants.isEmpty()) {
-                    names.participants.forEach { bills.setParticipant(eid, UserId(it.userId), included = true) }
-                }
-                joining.forEach { bills.setParticipant(eid, it, included = true) }
-                if (qtyOf(itemId) > 1) return@launch
-                if (bills.setPortion(eid, itemId, "${itemId}__all", ids, if (ids.isEmpty()) 0 else qtyOf(itemId), who) is AppResult.Err) {
-                    notice = "Couldn't save that. Check your connection and tap again."
+                    val created = mutableListOf<UserId>()
+                    for (name in pick.newNames) {
+                        val added = groups.addPlaceholder(gid, name, createdBy = who)
+                        if (added !is AppResult.Ok) {
+                            holder.notice = "Couldn't add $name. Check your connection and try again."
+                            return@withLock
+                        }
+                        created += added.value.userId
+                    }
+                    val ids = pick.userIds.map { UserId(it) } + created
+                    val onBill = latest.participants.map { it.userId }.toSet()
+                    val joining = ids.filter { it !in onBill }
+                    if (joining.isNotEmpty() && latest.participants.isEmpty()) {
+                        names.participants.forEach { bills.setParticipant(eid, UserId(it.userId), included = true) }
+                    }
+                    joining.forEach { bills.setParticipant(eid, it, included = true) }
+                    if (bills.setPortion(eid, itemId, "${itemId}__all", ids, 1, who) is AppResult.Err) {
+                        holder.notice = "Couldn't save that. Check your connection and tap again."
+                    }
                 }
             }
         },
-        onReviewEdits = onReviewEdits,
-        onReview = onReview,
+        onReviewEdits = { afterWrites(onReviewEdits) },
+        onReview = { afterWrites(onReview) },
         unseenChangeCount = pendingEdits.count { it.proposedAt > changesSeenAt },
-        notice = notice,
-        onDismissNotice = { notice = null },
+        notice = holder.notice,
+        onDismissNotice = { holder.notice = null },
     )
+}
+
+internal fun ClaimItemUi.toggledMembers(uid: String): Set<String> {
+    val current = assignedMemberIds
+    return if (uid in current) current - uid else current + uid
 }
 
 /** Display names for one bill: the viewer is "You", and the roster falls back to the group. */

@@ -27,18 +27,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.domain.expense.ExpenseCategory
 import app.splitevenly.ui.components.ChipVariant
-import app.splitevenly.ui.components.DonutSlice
 import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.EvChip
 import app.splitevenly.ui.components.EvDebtRow
-import app.splitevenly.ui.components.EvDonut
 import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvSectionLabel
 import app.splitevenly.ui.components.EvSegmented
@@ -156,51 +156,49 @@ fun GroupOverviewTab(
                             fontSize = 13.sp,
                         )
                     } else {
+                        // Option B of design/brainstorm/overview-spend-chart.html (owner, 2026-12-18): the total
+                        // was drawn inside a ring too small for it, so it ran into the ring. The total is now a
+                        // headline, one stacked bar shows the split, and each category gets a full-width row.
                         val totalAmt = spend.sumOf { it.amount }
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            EvDonut(
-                                slices = spend.map { DonutSlice(it.color, it.fraction) },
-                                center = {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(if (personal) "You" else "Total", color = c.ink2, fontSize = 11.sp)
-                                        Text(
-                                            money(totalAmt, currencySymbol(currencyCode)),
-                                            color = c.ink,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = EvenlyTheme.monoFamily,
-                                        )
-                                    }
-                                },
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(if (personal) "You spent" else "Group spent", color = c.ink2, fontSize = 14.sp)
+                            Text(
+                                money(totalAmt, currencySymbol(currencyCode)),
+                                color = c.ink,
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = EvenlyTheme.monoFamily,
                             )
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                spend.forEach { s ->
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Box(Modifier.size(10.dp).clip(CircleShape).background(s.color))
-                                        Text(
-                                            s.label,
-                                            color = c.ink,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Text("${(s.fraction * 100).roundToInt()}%", color = c.ink2, fontSize = 12.sp)
-                                        Text(
-                                            money(s.amount, currencySymbol(currencyCode)),
-                                            color = c.ink,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontFamily = EvenlyTheme.monoFamily,
-                                        )
-                                    }
+                        }
+                        SpendBar(spend.map { it.color to it.fraction })
+                        Column {
+                            spend.forEachIndexed { i, s ->
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .then(if (i > 0) Modifier.topHairline(c.border) else Modifier)
+                                        .padding(vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Box(Modifier.size(12.dp).clip(CircleShape).background(s.color))
+                                    Text(
+                                        s.label,
+                                        color = c.ink,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text("${(s.fraction * 100).roundToInt()}%", color = c.ink2, fontSize = 15.sp)
+                                    Text(
+                                        money(s.amount, currencySymbol(currencyCode)),
+                                        color = c.ink,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = EvenlyTheme.monoFamily,
+                                    )
                                 }
                             }
                         }
@@ -411,4 +409,24 @@ internal object GroupOverviewSamples {
 @Composable
 private fun GroupOverviewPreview() {
     EvenlyTheme { GroupOverviewTab() }
+}
+
+/** One rounded bar split by category, a 3dp gap between parts; a part too thin to see still gets a sliver. */
+@Composable
+private fun SpendBar(parts: List<Pair<Color, Float>>) {
+    val total = parts.sumOf { it.second.toDouble() }.toFloat()
+    if (total <= 0f) return
+    Row(Modifier.fillMaxWidth().height(14.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        parts.forEach { (color, fraction) ->
+            if (fraction > 0f) {
+                Box(
+                    Modifier
+                        .weight((fraction / total).coerceAtLeast(0.02f))
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(color),
+                )
+            }
+        }
+    }
 }

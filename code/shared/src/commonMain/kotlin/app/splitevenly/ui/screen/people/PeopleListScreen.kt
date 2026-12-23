@@ -1,7 +1,7 @@
 package app.splitevenly.ui.screen.people
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,7 +39,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.splitevenly.core.time.shortDate
 import app.splitevenly.data.remote.supabase.ListReadiness
-import app.splitevenly.domain.people.GroupNet
 import app.splitevenly.domain.people.PeopleScope
 import app.splitevenly.domain.people.PeopleSummary
 import app.splitevenly.domain.fx.CombinedBalance
@@ -150,17 +151,20 @@ fun PeopleListScreen(
                     )
                 }
                 if (empty) {
-                    Box(Modifier.padding(horizontal = 16.dp)) { topContent() }
-                    EvEmptyState(
-                        title = if (summary.scope == PeopleScope.All) "Nobody owes anyone" else "All settled here",
-                        text =
-                            if (summary.scope == PeopleScope.All) {
-                                "When someone owes you or you owe them in any group, they show up here."
-                            } else {
-                                "No one owes anyone$inScope right now."
-                            },
-                        icon = EvIcons.Users,
-                    )
+                    // Scrolls although it fits, so a group's Balances tab can still be pulled to refresh.
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        Box(Modifier.padding(horizontal = 16.dp)) { topContent() }
+                        EvEmptyState(
+                            title = if (summary.scope == PeopleScope.All) "Nobody owes anyone" else "All settled here",
+                            text =
+                                if (summary.scope == PeopleScope.All) {
+                                    "When someone owes you or you owe them in any group, they show up here."
+                                } else {
+                                    "No one owes anyone$inScope right now."
+                                },
+                            icon = EvIcons.Users,
+                        )
+                    }
                     return@Column
                 }
                 LazyColumn(
@@ -169,7 +173,13 @@ fun PeopleListScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     item(key = "top") { topContent() }
-                    item(key = "totals") { TotalCards(summary, inScope) }
+                    val scopeChip =
+                        when {
+                            summary.scope == PeopleScope.All -> ""
+                            inGroup != null -> "${inGroup.groupEmoji}  ${inGroup.groupName}"
+                            else -> scopeName.orEmpty()
+                        }
+                    item(key = "totals") { TotalCards(summary, scopeChip) }
                     // Linking names is about the whole person, so its prompts only show on All groups.
                     val cards = if (summary.scope == PeopleScope.All) sameNameCards else emptyList()
                     items(cards, key = { "same-" + it.key }) { card ->
@@ -225,23 +235,27 @@ data class InGroupBalances(
     val onSeeAllGroups: () -> Unit,
 )
 
-/** "Owed to you" and "You owe" side by side, each per currency, each naming the scope when filtered (D5). */
+/**
+ * "Owed to you" and "You owe" side by side, each per currency, each naming the scope in a chip when filtered (D5).
+ * Labels are ink, not grey, and the scope is a chip rather than a grey "in Dummy" line (owner, 2026-12-18,
+ * `design/brainstorm/balances-labels-ink.html` option A).
+ */
 @Composable
 private fun TotalCards(
     summary: PeopleSummary,
-    inScope: String,
+    scopeChip: String,
 ) {
     val c = EvenlyTheme.colors
     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        TotalCard("Owed to you", inScope, summary.totals, c.settled, Modifier.weight(1f))
-        TotalCard("You owe", inScope, summary.youOweTotals, c.owe, Modifier.weight(1f))
+        TotalCard("Owed to you", scopeChip, summary.totals, c.settled, Modifier.weight(1f))
+        TotalCard("You owe", scopeChip, summary.youOweTotals, c.owe, Modifier.weight(1f))
     }
 }
 
 @Composable
 private fun TotalCard(
     label: String,
-    inScope: String,
+    scopeChip: String,
     totals: Map<String, Long>,
     tint: Color,
     modifier: Modifier,
@@ -249,10 +263,21 @@ private fun TotalCard(
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
     EvCard(modifier.fillMaxHeight(), padded = true) {
-        Text(label, style = t.caption.copy(color = c.ink3, fontWeight = FontWeight.SemiBold), maxLines = 1)
-        // The scope gets its own line so a long group name shortens instead of cutting the label in half.
-        if (inScope.isNotEmpty()) {
-            Text(inScope.trim(), style = t.caption.copy(color = c.ink3), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = t.caption.copy(color = c.ink, fontWeight = FontWeight.SemiBold), maxLines = 1)
+        // A neutral chip, so it doesn't compete with the blue group chip above; a long name shortens inside it.
+        if (scopeChip.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                scopeChip,
+                style = t.chip.copy(color = c.ink),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier =
+                    Modifier
+                        .background(c.surface, RoundedCornerShape(99.dp))
+                        .border(1.dp, c.border, RoundedCornerShape(99.dp))
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
+            )
         }
         Spacer(Modifier.height(4.dp))
         if (totals.isEmpty()) {
@@ -270,9 +295,8 @@ private fun TotalCard(
 
 @Composable
 private fun SectionLabel(text: String) {
-    val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
-    Text(text.uppercase(), style = t.sectionLabel.copy(color = c.ink3), modifier = Modifier.padding(top = 6.dp, start = 4.dp))
+    Text(text.uppercase(), style = t.sectionLabel, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
 }
 
 /** The way into every payment you made or received in this scope. */
@@ -308,7 +332,7 @@ private fun owingSections(
     return owing to youOwe
 }
 
-/** The grey group line: up to two group names, then a blue "+N more" that opens every group in place. */
+/** A person's row: name, their groups as pills (see [GroupPillRow]), and the amount. */
 @Composable
 private fun PersonRow(
     person: Person,
@@ -331,12 +355,11 @@ private fun PersonRow(
     // Only the groups behind this row: the same person can have a row per section in different currencies.
     val groups = person.netGroups.filter { it.group.currency in totals }
     val tint = if (youOwe) c.owe else c.settled
-    var expanded by rememberSaveable(person.key, youOwe) { mutableStateOf(false) }
     // Filtered to one group, the group is already on screen: say how many expenses instead.
     val open = (person.expenses + person.youOweExpenses).filter { it.currency in totals }
-    val names =
+    val pills =
         if (open.isNotEmpty() && open.all { it.isExtra }) {
-            listOf(paidExtraLabel(capitalizeName(person.name), fromViewer = !youOwe))
+            listOf(GroupPill(null, paidExtraLabel(capitalizeName(person.name), fromViewer = !youOwe)))
         } else if (scope is PeopleScope.Group) {
             val n = open.filterNot { it.isExtra }.distinctBy { it.expenseId }.size
             val paidExtra =
@@ -347,12 +370,13 @@ private fun PersonRow(
                     ) { it.leftSubunits }
                     .mapValues { it.value.sum() }
             val count = if (n == 1) "1 expense" else "$n expenses"
-            listOf(if (paidExtra.isEmpty()) count else "$count + ${totalsText(paidExtra)} paid extra")
+            listOf(GroupPill(null, if (paidExtra.isEmpty()) count else "$count + ${totalsText(paidExtra)} paid extra"))
         } else {
-            groups.map { if (it.group.isQuick) "One-time" else it.group.groupName }.distinct()
+            groups
+                .map { if (it.group.isQuick) GroupPill(QUICK_EMOJI, "One-time") else GroupPill(it.group.groupEmoji, it.group.groupName) }
+                .distinctBy { it.text }
         }
-    val extra = names.size - 2
-    EvCard(padded = true, onClick = onOpen, modifier = Modifier.animateContentSize()) {
+    EvCard(padded = true, onClick = onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             EvAvatar(person.name, size = AvatarSize.Md)
             Spacer(Modifier.width(12.dp))
@@ -370,23 +394,8 @@ private fun PersonRow(
                         Box(Modifier.size(7.dp).background(c.blueText, CircleShape))
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        names.take(2).joinToString(", "),
-                        style = t.caption.copy(color = c.ink3),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (extra > 0) {
-                        Text(
-                            if (expanded) "  Show less" else "  +$extra more",
-                            style = t.caption.copy(color = c.blueText, fontWeight = FontWeight.SemiBold),
-                            maxLines = 1,
-                            modifier = Modifier.clickable { expanded = !expanded },
-                        )
-                    }
-                }
+                Spacer(Modifier.height(5.dp))
+                GroupPillRow(pills)
             }
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {
@@ -410,42 +419,11 @@ private fun PersonRow(
                 }
             }
         }
-        if (expanded && extra > 0) {
-            Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
-            Spacer(Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                groups.forEach { GroupLine(it, offsets = it.owesYou == youOwe) }
-            }
-        }
     }
 }
 
-/** One group's part of the row's amount. [offsets] marks a group that runs the other way and comes off it. */
-@Composable
-private fun GroupLine(
-    net: GroupNet,
-    offsets: Boolean,
-) {
-    val g = net.group
-    val c = EvenlyTheme.colors
-    val t = EvenlyTheme.text
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            "${g.groupEmoji}  ${g.groupName}",
-            style = t.body,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        g.alias?.let { Text("  as $it", style = t.caption.copy(color = c.ink3), maxLines = 1) }
-        Spacer(Modifier.weight(1f))
-        Text(
-            (if (offsets) "− " else "") + moneySubunits(net.amountSubunits, g.currency),
-            style = t.rowValue.copy(fontWeight = FontWeight.SemiBold),
-        )
-    }
-}
+/** A one-time split's pill: the same receipt the Home card draws for it. */
+private const val QUICK_EMOJI = "🧾"
 
 /** Someone with nothing owed either way: what they last paid or were paid, greyed so it never reads as a balance. */
 @Composable
@@ -499,6 +477,6 @@ internal fun SectionToggle(
     ) {
         EvIcon(EvIcons.ChevR, size = 16.dp, tint = c.ink3, modifier = Modifier.rotate(if (open) 90f else 0f))
         Spacer(Modifier.width(6.dp))
-        Text(label.uppercase(), style = t.sectionLabel.copy(color = c.ink3))
+        Text(label.uppercase(), style = t.sectionLabel)
     }
 }

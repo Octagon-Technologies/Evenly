@@ -183,6 +183,73 @@ class SyncEngineTest {
             assertEquals(0, calls)
         }
 
+    // --- pagedSelect: the end of a query is the server's exact total, not a short or empty page ---
+
+    /** A fake table of [rows] behind a server whose `max_rows` caps every page at [cap]. */
+    private fun server(
+        rows: List<Int>,
+        cap: Int,
+        reportTotal: Boolean = true,
+        offsets: MutableList<Long>,
+    ): suspend (Long) -> SyncEngine.Companion.Page<Int> =
+        { offset ->
+            offsets += offset
+            val page = rows.drop(offset.toInt()).take(minOf(cap.toLong(), SyncEngine.PAGE_SIZE).toInt())
+            SyncEngine.Companion.Page(page, if (reportTotal) rows.size.toLong() else null)
+        }
+
+    @Test
+    fun pagedSelect_withATotal_stopsWithoutTheTrailingEmptyRequest() =
+        runTest {
+            val offsets = mutableListOf<Long>()
+            val out = SyncEngine.pagedSelect(server((1..7).toList(), cap = 1000, offsets = offsets))
+            assertEquals((1..7).toList(), out)
+            assertEquals(listOf(0L), offsets)
+        }
+
+    @Test
+    fun pagedSelect_aServerCapBelowThePageSize_keepsPagingToTheTotal() =
+        runTest {
+            // A short page is NOT the end: a server capping at 100 returns 100 of the 500 asked for.
+            val offsets = mutableListOf<Long>()
+            val out = SyncEngine.pagedSelect(server((1..250).toList(), cap = 100, offsets = offsets))
+            assertEquals((1..250).toList(), out)
+            assertEquals(listOf(0L, 100L, 200L), offsets)
+        }
+
+    @Test
+    fun pagedSelect_withoutATotal_fallsBackToStoppingOnAnEmptyPage() =
+        runTest {
+            val offsets = mutableListOf<Long>()
+            val out = SyncEngine.pagedSelect(server((1..250).toList(), cap = 100, reportTotal = false, offsets = offsets))
+            assertEquals((1..250).toList(), out)
+            assertEquals(listOf(0L, 100L, 200L, 250L), offsets)
+        }
+
+    @Test
+    fun pagedSelect_emptyResult_costsOneRequest() =
+        runTest {
+            val offsets = mutableListOf<Long>()
+            assertTrue(SyncEngine.pagedSelect(server(emptyList(), cap = 1000, offsets = offsets)).isEmpty())
+            assertEquals(listOf(0L), offsets)
+        }
+
+    @Test
+    fun pagedSelect_aTotalThatGrowsBetweenPages_isFollowed() =
+        runTest {
+            // A row inserted between pages raises the total: the loop reads the latest one, not the first.
+            val offsets = mutableListOf<Long>()
+            var total = 600L
+            val out =
+                SyncEngine.pagedSelect { offset ->
+                    offsets += offset
+                    val page = (offset until minOf(offset + SyncEngine.PAGE_SIZE, total)).map { it.toInt() }
+                    SyncEngine.Companion.Page(page, total).also { total = 700L }
+                }
+            assertEquals((0 until 700).toList(), out)
+            assertEquals(listOf(0L, 500L), offsets)
+        }
+
     // --- error classification (#25) --------------------------------------------------------------
     // Every sync failure used to map to Network.Unreachable, so an RLS denial, a decode drift and a
     // dead radio were indistinguishable — which made every other sync defect invisible in production.

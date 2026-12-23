@@ -7,7 +7,10 @@ Governs `data/**` in `commonMain`, plus the `actual`s in `androidMain`/`iosMain`
 ## Local-first, always
 
 Reads stream from Room. Writes land in Room **first**; `SyncEngine`/`SyncManager` carry them to Supabase.
-Never write to Supabase directly from a repository call path and hope Room catches up.
+Never write to Supabase directly from a repository call path and hope Room catches up. An online invite
+confirmation and a typed-name addition to an existing server group go through the authoritative membership
+RPCs under the sync account fence, immediately caching and fingerprinting the returned rows. Offline name
+additions keep their local IDs and normal push order.
 
 **Data-safety logic lives here, not in the UI.** `deleted_at`/`deleted_by` stamping, audit writes, version
 and conflict resolution, and tombstone sync belong in `data/repository/*` and the DAO layer. If you find
@@ -29,7 +32,7 @@ the pull signal.
 **NEVER re-add app tables to the `supabase_realtime` publication.** Publishing all tables fanned out one
 message *per row per connected client* which — combined with the old blind full-table re-push, since fixed by
 `pushDirty` hash-gating — burned 13.9M messages against a 5M quota. Triggers skip `shares` (no `group_id`;
-covered by the same-transaction `expenses` bump) and `users` (no group scope).
+covered by the same-transaction `expenses` bump) and real-account `users` (no single group scope). Placeholder-user writes ring the same doorbell for their group.
 
 **The sync driver is lifecycle-gated.** The whole `SyncManager` driver — realtime socket, push-on-write, the
 60s `syncNow` tick — is gated by `gatedUser(currentUserId, foreground)` on **signed-in ∧ app-visible**.
@@ -59,7 +62,9 @@ still valid. The mutex alone did not prevent it, it *scheduled* it. `SyncGateTes
 Room answers instantly with an empty list before the first pull, so "empty" must never be derived from Room
 alone. `HydrationTracker` (owned by `SyncEngine`, per user, in-memory) says whether a pull has landed; list
 screens show a blank page until then, and a retry state if it failed. A group joined by link is marked
-pending until a pull that *started after* the join lands. Do not persist a "hydrated" flag: it would outlive a
+pending until a pull that *started after* the join lands its active, authorized roster and ledger. A pull
+that omitted the group reports group readiness failure without invalidating an already hydrated Home.
+Do not persist a "hydrated" flag: it would outlive a
 cache wipe, and for the same reason sign-out's wipe calls `hydration.forget(userId)` so the same account signing
 back in waits for a fresh pull.
 
@@ -70,7 +75,10 @@ edits is safe: `keepNewer` keeps the newer local copy. Sign-out reports *why* a 
 (`SaveBlocker`) so the dialog never offers "Try again" for a refusal that retrying cannot change.
 
 **Transport boundaries.** Page every pull in stable ID order, including the first membership query.
-The URL chunk size cannot tell you how many rows matched. Send a dirty bill through `save_bill` with
+The URL chunk size cannot tell you how many rows matched. A query ends at the exact total PostgREST
+reports (`count=exact`, `SyncEngine.pagedSelect`), never at a short page: `max_rows` can cap a page below
+what was asked. `pull` downloads everything through `fetchLedger` in parallel (`PULL_PARALLELISM`) and
+only then writes Room, so a failed query lands nothing. Keep every Room write after the download. Send a dirty bill through `save_bill` with
 its children, including in the normal background push. On supersession restore the server menu and
 the local notice in one Room transaction. Send a new payment with all its allocations via `save_payment`.
 A rejected write stays dirty. Bootstrap the caller's ACTIVE membership separately, then send peers.

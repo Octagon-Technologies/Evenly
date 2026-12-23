@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -16,20 +17,17 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import app.splitevenly.core.error.AppResult
+import app.splitevenly.domain.auth.AccountStatus
+import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.platform.PlaceholderClaimSources
-import app.splitevenly.ui.screen.auth.MagicLinkScreen
-import app.splitevenly.ui.screen.auth.OnboardingScreen
+import app.splitevenly.ui.screen.auth.AccountProgressScreen
 import app.splitevenly.ui.screen.bill.BillNext
-import app.splitevenly.ui.screen.expense.AddExpenseScreen
-import app.splitevenly.ui.screen.expense.ExpenseDetailScreen
 import app.splitevenly.ui.screen.group.FilterRoute
 import app.splitevenly.ui.screen.group.GroupHomeScreen
 import app.splitevenly.ui.screen.group.SearchRoute
 import app.splitevenly.ui.screen.home.HomeFilter
-import app.splitevenly.ui.screen.home.HomeScreen
-import app.splitevenly.ui.screen.home.NewGroupSheet
-import app.splitevenly.ui.screen.settings.GroupSettingsScreen
-import app.splitevenly.ui.screen.settings.ProfileScreen
+import org.koin.compose.koinInject
 
 /**
  * Root NavHost (06 §4.5). Screens are decoupled from navigation — each takes plain callbacks, wired
@@ -42,47 +40,79 @@ fun EvenlyNavHost(
     startDestination: Route = Route.SignIn,
     modifier: Modifier = Modifier,
 ) {
-    OpenPendingInvite(navController)
-    val uriHandler = LocalUriHandler.current
-    // The root path with `?b=` is not an app-link path, so the browser keeps it instead of bouncing back here.
-    OpenPendingQuickSplit(navController, onFallbackToWeb = { uriHandler.openUri("https://split-evenly.app/?b=$it") })
+    val auth = koinInject<AuthSession>()
+    // NavHost remembers its graph. Its destination lambdas must see the current account after
+    // sign-out and the next sign-in, never the one captured when the graph was built.
+    val account by rememberUpdatedState(rememberAccountEntry(auth))
+    val admitting by auth.admittingAccount.collectAsStateWithLifecycle(initialValue = false)
+    val entry by navController.currentBackStackEntryAsState()
+    val destination = account.destination
+    LaunchedEffect(entry, account, destination, account.successShown) {
+        val current = entry?.destination ?: return@LaunchedEffect
+        val atEmail = current.hasRoute<Route.MagicLink>()
+        val signingIn = current.hasRoute<Route.SignIn>() || current.hasRoute<Route.Welcome>() || atEmail
+        val target = when {
+            account.userId == null -> if (signingIn) return@LaunchedEffect else Route.SignIn
+            destination == null -> return@LaunchedEffect
+            destination == AccountDestination.Retry || destination == AccountDestination.PendingDeletion -> Route.Home
+            atEmail && !account.successShown -> return@LaunchedEffect
+            destination == AccountDestination.Setup -> Route.Onboarding
+            signingIn || current.hasRoute<Route.Onboarding>() -> Route.Home
+            else -> return@LaunchedEffect
+        }
+        if (target == Route.Home && current.hasRoute<Route.Home>()) return@LaunchedEffect
+        if (target == Route.Onboarding && current.hasRoute<Route.Onboarding>()) return@LaunchedEffect
+        navController.navigate(target) { popUpTo(navController.graph.id) }
+    }
+    if (destination == AccountDestination.Home) {
+        OpenPendingInvite(navController)
+        val uriHandler = LocalUriHandler.current
+        // The root path with `?b=` is not an app-link path, so the browser keeps it.
+        OpenPendingQuickSplit(navController, onFallbackToWeb = { uriHandler.openUri("https://split-evenly.app/?b=$it") })
+    }
     NavHost(navController = navController, startDestination = startDestination, modifier = modifier) {
-        // ── Auth ────────────────────────────────────────────────────────
         composable<Route.Welcome> {
-            WelcomeRoute(onFinished = {
+            if (admitting || account.userId != null) AccountProgressScreen() else WelcomeRoute(onFinished = {
                 navController.navigate(Route.SignIn) { popUpTo(Route.Welcome) { inclusive = true } }
             })
         }
         composable<Route.SignIn> {
             SignInRoute(
-                onEmail = { navController.navigate(Route.MagicLink) },
-                onSignedIn = { navController.navigate(Route.Home) { popUpTo(Route.SignIn) { inclusive = true } } },
+                checkingAccount = admitting || account.userId != null,
+                onEmail = { navController.navigate(Route.MagicLink) { launchSingleTop = true } },
             )
         }
         composable<Route.MagicLink> {
             MagicLinkRoute(
+                checkingAccount = admitting || account.userId != null,
+                success = account.destination == AccountDestination.Home || account.destination == AccountDestination.Setup,
+                onSuccess = { account.successShown = true },
                 onBack = { navController.popBackStack() },
-                // New accounts onboard; returning users (existing server profile) jump straight to Home.
-                onVerified = { needsOnboarding ->
-                    val dest = if (needsOnboarding) Route.Onboarding else Route.Home
-                    navController.navigate(dest) { popUpTo(Route.SignIn) { inclusive = true } }
-                },
             )
         }
         composable<Route.Onboarding> {
-            OnboardingRoute(onFinished = { navController.navigate(Route.Home) { popUpTo(Route.Onboarding) { inclusive = true } } })
+            if (account.destination == AccountDestination.Setup) {
+                OnboardingRoute(onFinished = { account.result = AppResult.Ok(AccountStatus(needsOnboarding = false)) })
+            } else {
+                AccountProgressScreen()
+            }
         }
 
-        // ── Home / root shell (Groups + Settings tabs) ──────────────────
+        // Home is also the cold-start destination. Never compose the shell behind an unresolved
+        // account, even if a restored session or debug login picked Home before the graph existed.
         composable<Route.Home> {
-            HomeGateRoute(
+            if (account.destination != AccountDestination.Home) {
+                AccountGateRoute(account, onSignedOut = { navController.returnToSignIn() })
+                return@composable
+            }
+            MainShell(
                 onOpenGroup = { navController.navigate(Route.GroupHome(it)) },
                 onOpenQuickSplit = { groupId, expenseId -> navController.openQuickSplit(groupId, expenseId) },
                 onNewGroup = { navController.navigate(Route.NewGroup) },
                 onJoin = { navController.navigate(Route.JoinByLink) },
                 onSplitBill = { navController.navigate(Route.QuickSplitNew) },
                 onOpenPutAway = { filter, showDeleted -> navController.navigate(Route.PutAway(filter.key, showDeleted)) },
-                onSignedOut = { navController.navigate(Route.SignIn) { popUpTo(Route.Home) { inclusive = true } } },
+                onSignedOut = { navController.returnToSignIn() },
                 onSignIn = { navController.navigate(Route.SignIn) },
                 onEditPaymentApps = { navController.navigate(Route.PaymentHandles) },
                 onSendFeedback = { navController.navigate(Route.Feedback) },
@@ -94,6 +124,7 @@ fun EvenlyNavHost(
                 onShareQuickSplit = { gid, eid -> navController.navigate(Route.ShareBillLink(gid, eid)) },
                 onMakeGroup = { anchor, preselect -> navController.navigate(Route.MakeGroup(anchor, preselect)) },
             )
+            AnalyticsConsentPrompt()
         }
         composable<Route.Person> { entry ->
             val r = entry.toRoute<Route.Person>()
@@ -173,7 +204,11 @@ fun EvenlyNavHost(
             JoinRoute(
                 token = r.token,
                 onDismiss = { navController.popBackStack() },
-                onOpenGroup = { navController.navigate(Route.GroupHome(it)) { popUpTo(Route.Home) } },
+                onMyGroups = { navController.navigate(Route.Home) { popUpTo(Route.Home) { inclusive = true } } },
+                onOpenGroup = { receipt ->
+                    navController.navigate(Route.GroupHome(receipt.groupId.value)) { popUpTo(Route.Home) }
+                    navController.currentBackStackEntry?.groupArrival()?.receipt = receipt
+                },
             )
         }
 
@@ -226,17 +261,20 @@ fun EvenlyNavHost(
         // ── Expense ─────────────────────────────────────────────────────
         composable<Route.ExpenseDetail> { entry ->
             val r = entry.toRoute<Route.ExpenseDetail>()
-            ExpenseDetailRoute(
-                groupId = r.groupId,
-                expenseId = r.expenseId,
-                onBack = { navController.popBackStack() },
-                onEdit = { navController.navigate(Route.EditExpense(r.groupId, r.expenseId)) },
-                // The card's own Share button covers the QR path, so picking skips the chooser.
-                onOpenClaim = { navController.navigate(Route.ClaimBill(r.groupId, r.expenseId)) },
-                onShareItems = { navController.navigate(Route.ShareBillLink(r.groupId, r.expenseId)) },
-                onEditBill = { navController.navigate(Route.SplitBill(r.groupId, r.expenseId)) },
-                onDeleted = { navController.popBackStack() },
-            )
+            // Pull down to fetch the latest. The detail screen draws under the status bar.
+            SyncRefresh(underStatusBar = true) {
+                ExpenseDetailRoute(
+                    groupId = r.groupId,
+                    expenseId = r.expenseId,
+                    onBack = { navController.popBackStack() },
+                    onEdit = { navController.navigate(Route.EditExpense(r.groupId, r.expenseId)) },
+                    // The card's own Share button covers the QR path, so picking skips the chooser.
+                    onOpenClaim = { navController.navigate(Route.ClaimBill(r.groupId, r.expenseId)) },
+                    onShareItems = { navController.navigate(Route.ShareBillLink(r.groupId, r.expenseId)) },
+                    onEditBill = { navController.navigate(Route.SplitBill(r.groupId, r.expenseId)) },
+                    onDeleted = { navController.popBackStack() },
+                )
+            }
         }
         composable<Route.AddExpense> { entry ->
             val r = entry.toRoute<Route.AddExpense>()
@@ -320,16 +358,19 @@ fun EvenlyNavHost(
         composable<Route.ClaimBill> { entry ->
             val r = entry.toRoute<Route.ClaimBill>()
             val focusRequest by entry.savedStateHandle.getStateFlow<String?>(FOCUS_ITEM_KEY, null).collectAsStateWithLifecycle()
-            BillAssignRoute(
-                groupId = r.groupId,
-                expenseId = r.expenseId,
-                focusItemId = r.focusItemId,
-                focusRequest = focusRequest,
-                onFocusConsumed = { entry.savedStateHandle[FOCUS_ITEM_KEY] = null },
-                onBack = { navController.popBackStack() },
-                onReviewEdits = { navController.navigate(Route.ReviewBillEdits(r.groupId, r.expenseId)) },
-                onReview = { navController.navigate(Route.BillReview(r.groupId, r.expenseId)) },
-            )
+            // Pull down to see what others claimed meanwhile. The assign screen draws under the status bar.
+            SyncRefresh(underStatusBar = true) {
+                BillAssignRoute(
+                    groupId = r.groupId,
+                    expenseId = r.expenseId,
+                    focusItemId = r.focusItemId,
+                    focusRequest = focusRequest,
+                    onFocusConsumed = { entry.savedStateHandle[FOCUS_ITEM_KEY] = null },
+                    onBack = { navController.popBackStack() },
+                    onReviewEdits = { navController.navigate(Route.ReviewBillEdits(r.groupId, r.expenseId)) },
+                    onReview = { navController.navigate(Route.BillReview(r.groupId, r.expenseId)) },
+                )
+            }
         }
         composable<Route.BillReview> { entry ->
             val r = entry.toRoute<Route.BillReview>()
@@ -417,6 +458,10 @@ fun EvenlyNavHost(
             )
         }
     }
+}
+
+private fun NavHostController.returnToSignIn() {
+    if (currentDestination?.hasRoute<Route.Home>() == true) navigate(Route.SignIn) { popUpTo(graph.id) }
 }
 
 /** SavedStateHandle key carrying an "Assign it" request back to an assign visit already on the stack. */

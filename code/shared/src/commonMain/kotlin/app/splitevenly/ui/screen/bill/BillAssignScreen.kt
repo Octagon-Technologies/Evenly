@@ -73,8 +73,7 @@ fun BillAssignScreen(
     state: AssignScreenState,
     onBack: () -> Unit = {},
     onOpenItem: (itemId: String?) -> Unit = {},
-    // Replaces a single-serving line's assignees: they share the whole line.
-    onSetMembers: (itemId: String, memberIds: List<String>) -> Unit = { _, _ -> },
+    onToggleMember: (itemId: String, userId: String) -> Unit = { _, _ -> },
     onSetServings: (itemId: String, servings: List<List<String>>) -> Unit = { _, _ -> },
     // The "Add person" sheet's answer for one line: who shares it, including people new to the bill.
     onPickPeople: (itemId: String, pick: PeoplePick) -> Unit = { _, _ -> },
@@ -85,7 +84,6 @@ fun BillAssignScreen(
     onDismissNotice: () -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
-    var servingsItemId by remember { mutableStateOf<String?>(null) }
     var pickerItemId by remember { mutableStateOf<String?>(null) }
     val byId = state.items.associateBy { it.id }
 
@@ -94,9 +92,8 @@ fun BillAssignScreen(
             StatusBarScrim()
             EvTopBar(
                 title = "Assign the items",
-                subtitle = "${state.title} · ${moneySubunits(state.totalSubunits, state.currency)}",
+                subtitle = "${state.title} · ${state.currency}\u00a0${receiptPrice(state.totalSubunits, state.currency)}",
                 navIcon = { EvIconButton(EvIcons.Back, onBack) },
-                showDivider = false,
             )
             notice?.let {
                 Row(Modifier.fillMaxWidth().clickable { onDismissNotice() }) {
@@ -109,19 +106,15 @@ fun BillAssignScreen(
             }
 
             val listState = rememberLazyListState()
-            // A card opened from elsewhere ("Assign" on review or progress) may be off screen: bring it
-            // in. One opened by tapping is already visible, so this leaves the list where it is.
+            val ordered = state.completedIds + state.unfinishedIds
             LaunchedEffect(state.activeItemId) {
                 val id = state.activeItemId ?: return@LaunchedEffect
-                val keys =
-                    buildList {
-                        if (state.completedIds.isNotEmpty()) add("h-done")
-                        addAll(state.completedIds)
-                        if (state.unfinishedIds.isNotEmpty()) add("h-todo")
-                        addAll(state.unfinishedIds)
-                    }
-                val index = keys.indexOf(id)
-                if (index >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.key == id }) listState.animateScrollToItem(index)
+                val index = ordered.indexOf(id)
+                val info = listState.layoutInfo
+                val row = info.visibleItemsInfo.firstOrNull { it.key == id }
+                if (index >= 0 && (row == null || row.offset < 0 || row.offset + row.size > info.viewportEndOffset)) {
+                    listState.animateScrollToItem(index)
+                }
             }
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
@@ -129,34 +122,19 @@ fun BillAssignScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                fun section(
-                    key: String,
-                    label: String,
-                    ids: List<String>,
-                ) {
-                    if (ids.isEmpty()) return
-                    item(key = key) { SectionHeader(label, ids.size) }
-                    items(ids, key = { it }) { id ->
-                        val item = byId[id] ?: return@items
-                        AccordionCard(
-                            item = item,
-                            open = id == state.activeItemId,
-                            participants = state.participants,
-                            currency = state.currency,
-                            onHeaderClick = { onOpenItem(if (id == state.activeItemId) null else id) },
-                            onToggle = { uid ->
-                                val now = item.assignedMemberIds
-                                onSetMembers(id, (if (uid in now) now - uid else now + uid).toList())
-                            },
-                            onEveryone = { onSetMembers(id, state.participants.map { it.userId }) },
-                            onOpenServings = { servingsItemId = id },
-                            onAddPerson = { pickerItemId = id },
-                            modifier = Modifier.animateItem(),
-                        )
-                    }
+                items(ordered, key = { it }) { id ->
+                    val item = byId[id] ?: return@items
+                    AccordionCard(
+                        item = item,
+                        open = item.quantity == 1 && id == state.activeItemId,
+                        participants = state.participants,
+                        currency = state.currency,
+                        onHeaderClick = { onOpenItem(if (id == state.activeItemId) null else id) },
+                        onToggle = { uid -> onToggleMember(id, uid) },
+                        onAddPerson = { pickerItemId = id },
+                        modifier = Modifier.animateItem(),
+                    )
                 }
-                section("h-done", "Assigned", state.completedIds)
-                section("h-todo", "Still to assign", state.unfinishedIds)
             }
 
             Box(Modifier.fillMaxWidth().topHairline(c.border).padding(16.dp)) {
@@ -164,13 +142,13 @@ fun BillAssignScreen(
             }
         }
 
-        servingsItemId?.let { id -> byId[id] }?.let { item ->
+        byId[state.activeItemId]?.takeIf { it.quantity > 1 }?.let { item ->
             ServingsSheet(
                 item = item,
                 participants = state.participants,
                 currency = state.currency,
                 onSetServings = { servings -> onSetServings(item.id, servings) },
-                onDismiss = { servingsItemId = null },
+                onDismiss = { onOpenItem(null) },
             )
         }
 
@@ -185,23 +163,10 @@ fun BillAssignScreen(
                 currency = state.currency,
                 people = people,
                 initiallySelected = item.assignedMemberIds,
-                sectionLabel = "People",
                 onDone = { pick -> onPickPeople(item.id, pick) },
                 onDismiss = { pickerItemId = null },
             )
         }
-    }
-}
-
-@Composable
-private fun SectionHeader(
-    label: String,
-    count: Int,
-) {
-    val c = EvenlyTheme.colors
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 2.dp)) {
-        Text(label.uppercase(), style = EvenlyTheme.text.sectionLabel, modifier = Modifier.weight(1f))
-        Text("$count", color = c.ink3, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

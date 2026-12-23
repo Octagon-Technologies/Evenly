@@ -8,6 +8,7 @@ import app.splitevenly.domain.group.DeletedGroup
 import app.splitevenly.domain.group.Group
 import app.splitevenly.domain.group.GroupDeleteImpact
 import app.splitevenly.domain.group.Member
+import app.splitevenly.domain.group.InvitePreview
 import app.splitevenly.domain.group.NewGroup
 import app.splitevenly.domain.group.UnclaimedName
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +28,15 @@ interface GroupRepository {
 
     /** Resolve an invite token to its group for a join preview (local cache; null if not synced). */
     suspend fun findGroupByToken(token: String): Group?
+
+    /** Invite-scoped current roster, without creating membership or caching other people's profiles. */
+    suspend fun previewInvite(token: String, userId: UserId): AppResult<InvitePreview?>
+
+    /** Confirm current server membership, then start group hydration independently of the invite UI. */
+    suspend fun confirmInvite(token: String, userId: UserId): AppResult<Group>
+
+    /** Fetch the selected invite identity's current money confirmation. Null means it is no longer claimable. */
+    suspend fun inviteClaimPreview(token: String, groupId: GroupId, placeholderId: UserId, name: String): AppResult<ClaimPreview?>
 
     /** The quick split a `split-evenly.app/s/<token>` link opens; null when the link is dead or not a quick split. */
     suspend fun findQuickSplitByBillToken(token: String): Group?

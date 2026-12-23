@@ -197,6 +197,7 @@ val dataModule: Module =
                 store = SecureStoragePendingClaims(get()),
                 gateway = getOrNull<PlaceholderClaimGateway>(),
                 appForeground = get<AppForeground>(),
+                hydration = getOrNull<HydrationTracker>(),
             )
         }
         single<ProfileRepository> { ProfileRepositoryImpl(get(), get()) }

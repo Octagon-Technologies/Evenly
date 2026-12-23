@@ -3,6 +3,13 @@ package app.splitevenly.data.remote.supabase
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
 import app.splitevenly.core.error.AppResult
+import app.splitevenly.core.error.AppError
+import app.splitevenly.core.id.GroupId
+import app.splitevenly.core.id.UserId
+import app.splitevenly.domain.group.ClaimLine
+import app.splitevenly.domain.group.ClaimPreview
+import app.splitevenly.domain.group.InvitePreview
+import app.splitevenly.domain.group.UnclaimedName
 import app.splitevenly.data.db.entity.RowSyncStateEntity
 import app.splitevenly.data.db.entity.rowFingerprint
 import io.github.jan.supabase.postgrest.from
@@ -31,6 +38,21 @@ private data class ResolveByTokenParams(
  * falls back to the local-only behaviour when it's null.
  */
 interface RemoteGroupGateway {
+    val authoritativeInvites: Boolean get() = false
+    /** Null when this is a local-only group. A network failure can queue the candidate locally. */
+    suspend fun addName(groupId: String, name: String, userId: String, memberId: String, actorId: String, now: Long): AppResult<MobileNameWrite>? = null
+
+    suspend fun previewInvite(token: String): AppResult<InvitePreview?>? = null
+
+    suspend fun inviteClaimPreview(token: String, placeholderId: String): AppResult<ClaimPreview?>? = null
+
+    /** Server-acknowledged join. Null member is the offline/fake gateway's legacy contract. */
+    suspend fun confirmInvite(token: String, userId: String, memberId: String): AppResult<ConfirmedInvite?> =
+        when (val result = resolveForJoin(token)) {
+            is AppResult.Err -> result
+            is AppResult.Ok -> AppResult.Ok(result.value?.let { ConfirmedInvite(it, null) })
+        }
+
     /** Read the current server token through membership RLS. A local UUID alone is not a link. */
     suspend fun currentInvite(groupId: String): String? = null
 
@@ -53,7 +75,81 @@ interface RemoteGroupGateway {
 class SupabaseRemoteGroupGateway(
     private val client: SupabaseClient,
     private val db: EvenlyDatabase,
+    private val sync: SyncEngine,
 ) : RemoteGroupGateway {
+    override val authoritativeInvites = true
+
+    override suspend fun addName(
+        groupId: String,
+        name: String,
+        userId: String,
+        memberId: String,
+        actorId: String,
+        now: Long,
+    ): AppResult<MobileNameWrite>? {
+        val outcome = sync.withAccountSync<AppResult<MobileNameWrite?>>(actorId) {
+            val knownGroup = db.rowSyncStateDao().forTable("groups").any { it.rowId == groupId }
+            if (!knownGroup) return@withAccountSync AppResult.Ok(null)
+            try {
+                val result = client.postgrest.rpc("add_mobile_group_name", MobileNameParams(groupId, name, userId, memberId, now))
+                    .decodeAs<MobileNameWrite>()
+                db.cachePreview(null, listOf(result.user), listOf(result.member), refreshExisting = true)
+                AppResult.Ok(result)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppResult.Err(SyncEngine.classifySyncError(e))
+            }
+        } ?: return AppResult.Err(AppError.SessionExpired)
+        return when (outcome) {
+            is AppResult.Err -> outcome
+            is AppResult.Ok -> outcome.value?.let { AppResult.Ok(it) }
+        }
+    }
+
+    override suspend fun previewInvite(token: String): AppResult<InvitePreview?> =
+        try {
+            val preview = client.postgrest.rpc("preview_mobile_group_invite", ResolveByTokenParams(token.trim()))
+                .decodeAs<MobileInvitePreview?>()
+            AppResult.Ok(preview?.toDomain())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppResult.Err(SyncEngine.classifySyncError(e))
+        }
+
+    override suspend fun inviteClaimPreview(token: String, placeholderId: String): AppResult<ClaimPreview?> =
+        try {
+            val history = client.postgrest.rpc("preview_mobile_invite_claim", InviteClaimParams(token.trim(), placeholderId))
+                .decodeAs<MobileInviteClaim?>()
+            AppResult.Ok(history?.toDomain())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppResult.Err(SyncEngine.classifySyncError(e))
+        }
+
+    override suspend fun confirmInvite(token: String, userId: String, memberId: String): AppResult<ConfirmedInvite?> =
+        sync.withAccountSync(userId) {
+            try {
+                // Make the real account's name visible before a membership doorbell can fire.
+                sync.pushOwnProfileLocked(userId)
+                val confirmed = client.postgrest
+                    .rpc("confirm_mobile_group_invite", ConfirmInviteParams(token.trim(), memberId))
+                    .decodeAs<ConfirmedInvite?>()
+                if (confirmed != null) {
+                    val member = requireNotNull(confirmed.member)
+                    check(member.userId == userId && member.status == MemberEntity.STATUS_ACTIVE)
+                    db.cacheConfirmedInvite(confirmed.group, member)
+                }
+                AppResult.Ok(confirmed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppResult.Err(SyncEngine.classifySyncError(e))
+            }
+        } ?: AppResult.Err(AppError.SessionExpired)
+
     /**
      * Goes through the `resolve_group_by_invite_token` RPC rather than selecting `groups` directly.
      *
@@ -151,6 +247,7 @@ internal suspend fun EvenlyDatabase.cachePreview(
     users: List<UserEntity> = emptyList(),
     members: List<MemberEntity> = emptyList(),
     insertGroup: Boolean = true,
+    refreshExisting: Boolean = false,
 ) {
     useWriterConnection { writer ->
         writer.immediateTransaction {
@@ -164,15 +261,113 @@ internal suspend fun EvenlyDatabase.cachePreview(
             }
             for (user in users) {
                 val local = userDao().getById(user.id)
-                if (local == null) userDao().upsert(user)
-                if (local == null || local == user) seen += RowSyncStateEntity("users", user.id, rowFingerprint(user))
+                val land = local == null || (refreshExisting && local.updatedAt <= user.updatedAt)
+                if (land) userDao().upsert(user)
+                if (land || local == user) seen += RowSyncStateEntity("users", user.id, rowFingerprint(user))
             }
             for (row in members) {
                 val local = memberDao().getMember(row.groupId, row.userId)
-                if (local == null) memberDao().upsert(row)
-                if (local == null || local == row) seen += RowSyncStateEntity("members", row.id, rowFingerprint(row))
+                val land = local == null || (refreshExisting && local.updatedAt <= row.updatedAt)
+                if (land) {
+                    if (refreshExisting) memberDao().adoptServerId(row.groupId, row.userId, row.id)
+                    memberDao().upsert(row)
+                }
+                if (land || local == row) seen += RowSyncStateEntity("members", row.id, rowFingerprint(row))
             }
             if (seen.isNotEmpty()) rowSyncStateDao().upsertAll(seen)
         }
     }
 }
+
+@Serializable
+data class ConfirmedInvite(val group: GroupEntity, val member: MemberEntity?)
+
+@Serializable
+private data class ConfirmInviteParams(
+    @SerialName("p_token") val token: String,
+    @SerialName("p_member_id") val memberId: String,
+)
+
+@Serializable
+private data class MobileInvitePreview(
+    @SerialName("group_id") val groupId: String,
+    val name: String,
+    val emoji: String,
+    @SerialName("member_names") val memberNames: List<String>,
+    val candidates: List<MobileInviteCandidate>,
+    @SerialName("already_member") val alreadyMember: Boolean,
+) {
+    fun toDomain() = InvitePreview(GroupId(groupId), name, emoji, memberNames, candidates.map { it.toDomain() }, alreadyMember)
+}
+
+@Serializable
+private data class MobileInviteCandidate(
+    @SerialName("user_id") val userId: String,
+    @SerialName("display_name") val name: String,
+    @SerialName("expense_count") val expenseCount: Int,
+    @SerialName("owed_subunits") val owedSubunits: Long,
+    val currency: String?,
+    @SerialName("currency_count") val currencyCount: Int,
+) {
+    fun toDomain() = UnclaimedName(UserId(userId), name, expenseCount, owedSubunits,
+        currency.takeIf { currencyCount == 1 }, currencyCount > 1)
+}
+
+@Serializable
+private data class InviteClaimParams(
+    @SerialName("p_token") val token: String,
+    @SerialName("p_user_id") val placeholderId: String,
+)
+
+@Serializable
+private data class MobileInviteClaim(
+    @SerialName("display_name") val name: String,
+    val owed: List<MobileClaimLine>,
+    val paid: List<MobileClaimLine>,
+) {
+    fun toDomain(): ClaimPreview {
+        val currencies = (owed + paid).map { it.currency }.distinct()
+        return ClaimPreview(name, owed.map { it.toDomain() }, paid.map { it.toDomain() },
+            owed.sumOf { it.amountSubunits }, currencies.singleOrNull())
+    }
+}
+
+@Serializable
+private data class MobileClaimLine(
+    val title: String,
+    @SerialName("amount_subunits") val amountSubunits: Long,
+    val currency: String,
+) {
+    fun toDomain() = ClaimLine(title, amountSubunits, currency)
+}
+
+private suspend fun EvenlyDatabase.cacheConfirmedInvite(group: GroupEntity, member: MemberEntity) {
+    useWriterConnection { writer ->
+        writer.immediateTransaction {
+            val seen = mutableListOf<RowSyncStateEntity>()
+            val cached = groupDao().getById(group.id)
+            if (cached == null) groupDao().upsert(group)
+            if (cached == null || cached == group) {
+                seen += RowSyncStateEntity("groups", group.id, rowFingerprint(group))
+            }
+            // A parallel join from another device may have established a different membership row id.
+            // Replace the cache's provisional key; ledger references are to user ids, not membership ids.
+            memberDao().adoptServerId(member.groupId, member.userId, member.id)
+            memberDao().upsert(member)
+            seen += RowSyncStateEntity("members", member.id, rowFingerprint(member))
+            rowSyncStateDao().upsertAll(seen)
+        }
+    }
+}
+
+@Serializable
+data class MobileNameWrite(val created: Boolean, val user: UserEntity, val member: MemberEntity)
+
+@Serializable
+private data class MobileNameParams(
+    @SerialName("p_group_id") val groupId: String,
+    @SerialName("p_name") val name: String,
+    @SerialName("p_user_id") val userId: String,
+    @SerialName("p_member_id") val memberId: String,
+    @SerialName("p_now") val now: Long,
+)

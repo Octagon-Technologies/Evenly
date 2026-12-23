@@ -25,18 +25,17 @@ import app.splitevenly.domain.settlement.PaymentApp
 import app.splitevenly.ui.components.EvAmountInput
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvParticipantChip
+import app.splitevenly.ui.components.EvPayAmountPicker
 import app.splitevenly.ui.components.EvSheetScaffold
 import app.splitevenly.ui.components.LocalSheetDockedAboveNav
 import app.splitevenly.ui.components.amountTextToSubunits
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.moneySubunits
+import app.splitevenly.ui.components.plainAmount
 import app.splitevenly.ui.screen.settle.PaymentProofTile
 import app.splitevenly.ui.screen.settle.PeerPaymentHandle
 import app.splitevenly.ui.theme.EvenlyTheme
-
-/** "40.00" for an editable field; no symbol, no thousands separator. */
-private fun plain(subunits: Long): String = "${subunits / 100}.${(subunits % 100).toString().padStart(2, '0')}"
 
 /** The newest payment the same way round, which is what a second entry of it would repeat. */
 data class LastPaymentUi(
@@ -81,7 +80,7 @@ fun RecordPaymentSheet(
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
-    var amountText by remember { mutableStateOf(if (ticked.netSubunits > 0) plain(ticked.netSubunits) else "") }
+    var amountText by remember { mutableStateOf(if (ticked.netSubunits > 0) plainAmount(ticked.netSubunits) else "") }
     val plan = CashPlan(ticked, all, viewerPays, amountTextToSubunits(amountText))
     val note = cashNote(plan, ticked, all, viewerPays, personName, currency, lastPayment, showsTicks)
     var askedForAmount by remember { mutableStateOf(false) }
@@ -102,13 +101,26 @@ fun RecordPaymentSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val warn = note.title != null
-            EvAmountInput(
-                text = amountText,
-                onTextChange = { amountText = it },
-                currency = currency,
-                helper = if (warn) null else note.body,
-                helperColor = if (askedForAmount && plan.paidSubunits <= 0) c.danger else c.ink3,
-            )
+            val helper = if (warn) null else note.body
+            val helperColor = if (askedForAmount && plan.paidSubunits <= 0) c.danger else c.ink3
+            if (ticked.netSubunits > 0) {
+                EvPayAmountPicker(
+                    text = amountText,
+                    onTextChange = { amountText = it },
+                    fullSubunits = ticked.netSubunits,
+                    currency = currency,
+                    helper = helper,
+                    helperColor = helperColor,
+                )
+            } else {
+                EvAmountInput(
+                    text = amountText,
+                    onTextChange = { amountText = it },
+                    currency = currency,
+                    helper = helper,
+                    helperColor = helperColor,
+                )
+            }
             note.title?.let { title ->
                 Column(
                     Modifier

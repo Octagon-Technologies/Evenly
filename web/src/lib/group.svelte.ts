@@ -40,9 +40,17 @@ export class GroupStore {
   readonly token: string;
   readonly sessionToken: string;
 
-  constructor(token: string, sessionToken: string) {
+  /**
+   * [initial] is a `group-view` the caller already read with this same session (the `/j/` page's one call
+   * for a returning guest), so the page draws at once instead of asking for the same thing again.
+   */
+  constructor(token: string, sessionToken: string, initial: GroupView | null = null) {
     this.token = token;
     this.sessionToken = sessionToken;
+    if (initial) {
+      this.view = initial;
+      this.phase = 'ready';
+    }
   }
 
   me = $derived(this.view?.me.userId ?? '');

@@ -57,7 +57,7 @@
   const groupStore = $derived.by(() => {
     if (store.phase !== 'joined' || !store.me) return null;
     const session = store.sessionToken;
-    return session ? new GroupStore(token, session) : null;
+    return session ? new GroupStore(token, session, store.initialView) : null;
   });
 
   // What this browser last saw of the group, for "Your groups": the unread dot, and the name if it is deleted.

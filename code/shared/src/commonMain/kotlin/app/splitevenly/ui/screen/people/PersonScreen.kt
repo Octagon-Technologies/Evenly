@@ -23,7 +23,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -149,19 +148,16 @@ fun PersonScreen(
                 key: String,
                 label: String,
                 total: PersonExpense? = null,
+                first: Boolean = false,
             ) {
                 item(key = key) {
+                    // A later section gets more room above it, so its heading doesn't read as the card above's footer.
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp, end = 4.dp),
+                        Modifier.fillMaxWidth().padding(top = if (first) 10.dp else 24.dp, start = 4.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(label, style = t.rowTitle, modifier = Modifier.weight(1f))
-                        total?.let {
-                            Text(
-                                moneySubunits(it.amountSubunits, it.currency),
-                                style = t.rowValue.copy(color = if (it.youOwe) c.owe else c.settled, fontWeight = FontWeight.Bold),
-                            )
-                        }
+                        total?.let { TotalChip(it) }
                     }
                 }
             }
@@ -198,7 +194,7 @@ fun PersonScreen(
                                 listOf("Still owed" to open)
                             }
                         sections.filter { it.second.isNotEmpty() }.forEachIndexed { i, (label, list) ->
-                            heading("owed-h$i", label, sectionTotal(list))
+                            heading("owed-h$i", label, sectionTotal(list), first = i == 0)
                             item(key = "owed$i") {
                                 ExpenseListCard(list) { e ->
                                     val approx = shown?.balance?.target?.takeIf { it != e.currency }?.let { target ->
@@ -209,7 +205,7 @@ fun PersonScreen(
                             }
                         }
                         if (paid.isNotEmpty()) {
-                            heading("paid-h", "Paid back")
+                            heading("paid-h", "Paid back", first = open.isEmpty())
                             item(key = "paid") {
                                 ExpenseListCard(paid) { e -> PaidExpenseRow(e, showGroup) { onOpenExpense(e) } }
                             }
@@ -223,7 +219,7 @@ fun PersonScreen(
                             item(key = "m-$month") {
                                 Text(
                                     month.uppercase(),
-                                    style = t.sectionLabel.copy(color = c.ink3),
+                                    style = t.sectionLabel,
                                     modifier = Modifier.padding(top = 10.dp, start = 4.dp),
                                 )
                             }

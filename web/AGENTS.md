@@ -21,12 +21,12 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
   `#2563EB` like the app's `EvBlue`. `#3762E3` is the launch/logo blue only, not a UI token.
 - **The whole web app's type is deliberately larger than the app's** (owner, 2026-12-12, after testing showed
   12-14px grey text unreadable at the table). Anything a guest reads to decide is at least 15px and `--ink`
-  or `--ink-2`, never `--ink-3`; item names and prices 17px, the bill card's claimed amount 22px. The claim
+  or `--ink-2`, never `--ink-3`; item names and prices 17px. The bill card's "Claimed" and "Items total" are one size (19px), each under its own label, never a big claimed beside a small "of total" (owner, 2026-12-18). The claim
   list, welcome back and "Who are you?" headers use `components/BillCard.svelte` and the "Viewing as" pill
   (mockups `design/web-claim-readability-mockup.html`, `design/web-claim-header-c-variants.html` C3). Do not
   shrink these back toward `Type.kt` for parity. **The group page follows the same floor since 2026-12-16**
   (owner: "I really have to struggle to read"): expense titles 18px, amounts 19px semibold in `--ink`, nothing
-  a guest reads under 15px or in `--ink-3`. Initials, the nav labels and "Viewing as" are the only smaller text.
+  a guest reads under 15px or in `--ink-3`. Initials and "Viewing as" are the only smaller text; the bottom nav is 15px, ink when off and blue when on (owner, 2026-12-18).
 - **A group-page expense row never shows the bill total twice.** It sits on the right, or beside "X paid" when
   the right side shows what you owe or "Settled". The row has no payer badge: it repeated the name and cut it off.
 - **Balances never says "All settled" over a bill it could not count.** An itemized bill with no shares (nobody
@@ -48,8 +48,7 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
   Flow steps are layers too (2026-12-13): on `/b/` "Who are you?" is the root, and summary → claim list →
   welcome back (if that led in) → "Who are you?" (`release()`) each step back one (`App.svelte`,
   `store.claimEntry`); on `/j/` a group joined this visit returns to "Who are you?" via `forget()` (`Join.svelte`).
-  A group page's links into a bill carry `?from=group`: a known guest lands on the claim list with no layer, so
-  Back returns to the group with the name kept (a `release()` there would sign the group page out too, one
+  The group page opens a bill as a layer over itself (`ClaimLayer`), so Back returns to the group with the name kept (a `release()` there would sign the group page out too, one
   session). On both pages the group-name filing wins over the link's own, as the name picked last (2026-12-18).
   A new step needs the same, and its effect is declared after the step it replaces so the entry is reused.
   Entries carry the page load that made them; after a reload Back steps past the old load's entries rather
@@ -58,9 +57,23 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
   leaves. It lists every link `session.ts` `joinedLinks()` holds a session on, read live in one `web-claim`
   `home` call (deploy the function with the bundle), and carries the one other `AppBlock`.
 
+- **Moving around inside the site never reloads it, and the feather loader is for the first open only** (owner,
+  2026-12-18). A reload plus `resolve`, `resolve`, `bill` one after another made "Pick items" take seconds.
+  A bill opens over the page it was tapped on: `store.openFromGroup` draws it from the group page's own data and
+  the rows `lib/prefetch.ts` read ahead, and settles `resolve` behind it. Another group, or a bill link's group,
+  goes through `openInPlace` (`lib/navigate.ts`). Never use `location.href` or `location.replace` between our own
+  pages. Links keep a real `href` (`/b/<token>?from=group`) for a new tab. `FeatherLoader` turns into a small
+  delayed spinner after its first showing, so any later wait can use it as is. Prefetched rows older than the
+  group's version are never shown: one tap rewrites a whole line, so stale rows could undo someone's pick.
+
 **The bill page (`/b/`) is still one bill, one job.** Spec §9 holds for the claim screens: one bill's
 lines, its claims and its payments, until the link is revoked or the bill is deleted. If you are adding a
 second *claim* screen that is not in `design/web-claim-mockup.html`, stop and re-read it.
+**A group bill's `/b/` link opens its group** (owner, 2026-12-18: every link into a group lands on the group,
+every quick-split link on the bill): after "Who are you?", or straight away for a known guest, `store`'s
+`#toGroupPage` does `openInPlace('/j/<header.groupToken>')`, and the group page recognises them by the
+group-name filing. Only `?from=group` (the group page's own "Pick items") and quick splits stay on the claim
+list. `groupToken` comes from `web-claim`'s header; an older function omits it and the page stays on the bill.
 
 **The group page (`/j/` after "who are you?") is the deliberate exception**, decided 2026-11-23
 (`docs/features/web-group-page.md`, mockup `design/web-group-page-mockup.html`): one person has the app,
@@ -182,7 +195,10 @@ who is in it; the "no account needed" line was dropped 2026-12-13); the separate
 as a second screen asking the same thing. It is the bill flow's identity half and nothing more: "Are any of these you?" or a typed name makes the same placeholder member + group-scoped
 session as a bill does (`web-claim` actions `invite-resolve` / `invite-name` / `invite-claim`), filed under
 the group's name so a later bill link in that group recognises them. Once joined, the same page renders the
-group (`screens/group/`, state in `lib/group.svelte.ts`, `web-claim` actions `group-*`). Anyone with the app installed never reaches this page:
+group (`screens/group/`, state in `lib/group.svelte.ts`, `web-claim` actions `group-*`). **A returning guest
+opens in one call** (`JoinStore.#openKnownGuest`, 2026-12-18): `group-view` with the held session proves
+everything `invite-resolve` would, and its view is handed to the group page. `invite-resolve` runs only for a
+new guest or a session the server refused. A bill's redirect files its session under the invite link for this. Anyone with the app installed never reaches this page:
 the link is an iOS universal link / Android App Link (`public/.well-known/`), so the page is built for the
 friend without the app.
 
@@ -254,6 +270,10 @@ section exists to prevent.
 - **Requests go as `text/plain`** (`api.ts` transport), which makes them CORS "simple requests" with no
   OPTIONS preflight: that preflight was a whole extra round trip on most calls. Never add a custom header or
   switch back to `application/json`, or the preflight comes back.
+- **Every request pins `web-claim` to the database's region** (`?forceFunctionRegion=us-east-1`, `api.ts`
+  `FUNCTION_REGION`, 2026-12-18). Unpinned, Supabase runs it nearest the guest, and each of an action's ~10
+  serial queries then crosses an ocean: from ap-south-1, `group-view` was 2.7s p50 and opening a group link
+  about 6s. Never drop the parameter or swap it for the `x-region` header (a preflight). Move it with the DB.
 - **The app prompt is a block on "Who are you?" only** (decided 2026-12-10, superseding §2.8's
   one-line footnote): `components/AppBlock.svelte`, an app icon, a line, and one button. It opens
   the app where a deep link exists (`splitevenly://j/<token>` on the invite page, `splitevenly://s/<token>`
@@ -267,7 +287,7 @@ section exists to prevent.
 **The claim summary is direction B of `design/web-claim-summary-directions.html`** (owner, 2026-12-13): a
 blue header with the expense title, the group, what you owe and to whom, then "What you had" with name chips
 (two, then "+N"). "Pay {payer}" opens `PaySheet`: amount (typing anything but the full amount flips to "Part
-of it"), then the payer's app pre-filled via `lib/payLink.ts` (a port of `DeepLinkBuilder.kt`, USD only; keep
+of it"; the group page's `SettleSheet` has the same All of it / Part of it toggle, owner 2026-12-18), then the payer's app pre-filled via `lib/payLink.ts` (a port of `DeepLinkBuilder.kt`, USD only; keep
 the two in step) and "Did it go through?", or copy-and-confirm for Zelle, or just "I paid" with no app. The claim list's bill card has an "Edit" pill that
 opens `screens/BillDetails.svelte`: the group page's `ExpenseSheet` on this one bill (the bill token works for
 the `group-*` actions), so editing and its change log are the same screen everywhere.

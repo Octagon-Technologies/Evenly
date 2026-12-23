@@ -11,9 +11,10 @@
  * land, never a "you're in" that is not true.
  */
 
-import { ApiError, inviteApi, type Candidate, type InviteHeader } from './api.ts';
-import { clearInviteSession, saveInviteSession, tokenForGroup, tokenForInvite } from './session.ts';
+import { ApiError, inviteApi, type Candidate, type GroupView, type InviteHeader } from './api.ts';
+import { clearInviteSession, saveInviteSession, seenLink, tokenForGroup, tokenForInvite } from './session.ts';
 import { capture } from './analytics.ts';
+import { takeView } from './prefetch.ts';
 
 export type JoinPhase =
   | 'loading'
@@ -43,6 +44,9 @@ export class JoinStore {
 
   readonly token: string;
   #sessionToken: string | null = null;
+  /** The group as the one-call open read it, handed to the group page so it draws without asking again.
+   *  Plain, not `$state`: it is read once, when the group page's store is made. */
+  initialView: GroupView | null = null;
 
   constructor(token: string) {
     this.token = token;
@@ -81,6 +85,8 @@ export class JoinStore {
   async load(): Promise<void> {
     this.phase = 'loading';
     this.error = null;
+    this.initialView = null;
+    if (await this.#openKnownGuest()) return;
     try {
       const stored = tokenForInvite(this.token);
       let res = await inviteApi.resolve(this.token, stored);
@@ -119,6 +125,58 @@ export class JoinStore {
     } catch (e) {
       this.phase = e instanceof ApiError && e.isTerminal ? 'gone' : 'failed';
     }
+  }
+
+  /**
+   * A returning guest in one call: `group-view` with the session this browser already holds. That call proves
+   * everything `invite-resolve` would (the link is live, the session is, and whether the name now belongs to
+   * an account), so asking `invite-resolve` first only made the guest wait twice. Links are not rotated or
+   * revoked (owner, 2026-12-18), so a held session is almost always still good.
+   *
+   * The group-name filing is tried first, as the full path below lets it win: it is the name picked last on
+   * any of this group's pages. The group's name comes from what this browser last saw of the link
+   * (`seenLink`), since nothing has been asked yet. A session the server no longer accepts falls through to
+   * the next one and then to the full path, which asks "Who are you?" exactly as before. Network and server
+   * errors also fall through, so the full path reports them as it always has.
+   *
+   * True when it settled the page.
+   */
+  async #openKnownGuest(): Promise<boolean> {
+    const name = seenLink(this.token)?.name;
+    const tries = [name ? tokenForGroup(name) : null, tokenForInvite(this.token)];
+    for (const session of [...new Set(tries)]) {
+      if (!session) continue;
+      let view: GroupView;
+      try {
+        view = await takeView(this.token, session);
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'SESSION_REQUIRED') continue;
+        if (e instanceof ApiError && e.isTerminal) {
+          this.phase = 'gone';
+          return true;
+        }
+        return false;
+      }
+      this.#sessionToken = session;
+      this.header = {
+        groupName: view.header.groupName,
+        emoji: view.header.emoji,
+        memberCount: view.members.length,
+        memberNames: [],
+      };
+      capture('invite_page_viewed', { state: view.readOnly ? 'claimed_elsewhere' : 'welcome_back' });
+      if (view.readOnly) {
+        this.phase = 'claimed_elsewhere';
+        return true;
+      }
+      saveInviteSession(this.token, view.header.groupName, session);
+      this.me = view.me.name;
+      this.returning = true;
+      this.initialView = view;
+      this.phase = 'joined';
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -164,6 +222,7 @@ export class JoinStore {
 
   #joined(sessionToken: string, name: string, how: string): void {
     this.#sessionToken = sessionToken;
+    this.initialView = null;
     this.me = name;
     this.returning = false;
     if (this.header) saveInviteSession(this.token, this.header.groupName, sessionToken);

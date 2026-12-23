@@ -45,12 +45,18 @@ import io.github.jan.supabase.exceptions.SupabaseEncodingException
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.query.Count
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.rpc
 import io.ktor.client.plugins.HttpRequestTimeoutException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.io.IOException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -170,6 +176,7 @@ class SyncEngine(
 ) {
     init {
         hydration.attachSyncer { syncNow(it) }
+        hydration.attachPuller { pull(it) }
     }
 
     // An itemized bill's shares are a LOCAL derived materialization of its synced items/claims, never
@@ -194,6 +201,16 @@ class SyncEngine(
     private val gate = SyncGate()
 
     internal fun bindSession(matches: (String) -> Boolean) = gate.bindSession(matches)
+
+    /** Authoritative member operations share the account fence and the sync lock with pull/push. */
+    internal suspend fun <T> withAccountSync(userId: String, block: suspend () -> T): T? =
+        gate.withSync(userId, block)
+
+    internal suspend fun pushOwnProfileLocked(userId: String) {
+        val states = db.rowSyncStateDao()
+        val users = table<UserEntity>("users")
+        users.send(states, users.dirty(states).filter { it.id == userId })
+    }
 
     /**
      * The owner marker lives only in Room, beside the fingerprints it protects. A normal
@@ -399,6 +416,7 @@ class SyncEngine(
     suspend fun pull(userId: String): AppResult<Unit> =
         gate.withSync(userId) {
             hydration.pullStarted(userId)
+            var hydratedGroupIds = emptySet<String>()
             recordHealth(
                 SyncChannel.Pull,
                 runCatchingSync {
@@ -426,105 +444,31 @@ class SyncEngine(
                         return@runCatchingSync
                     }
 
-                    // 2. Everything under those groups.
-                    val groups = selectIn<GroupEntity>("groups", "id", groupIds)
-                    val members = selectIn<MemberEntity>("members", "group_id", groupIds)
-                    val expenses = selectIn<ExpenseEntity>("expenses", "group_id", groupIds)
-                    val expenseIds = expenses.map { it.id }
-                    val shares = if (expenseIds.isEmpty()) emptyList() else selectIn<ShareEntity>("shares", "expense_id", expenseIds)
-                    val settlements = selectIn<SettlementEntity>("settlements", "group_id", groupIds)
-                    // Allocations are synced ground truth — the client derives each share's remaining from them.
-                    val allocations = selectIn<SettlementAllocationEntity>("settlement_allocations", "group_id", groupIds)
-                    val categories = selectIn<CategoryEntity>("categories", "group_id", groupIds)
-                    val conflicts = selectIn<ConflictEntity>("conflicts", "group_id", groupIds)
-                    // "That name is not me" answers. Group-scoped rather than user-scoped on purpose: knowing that
-                    // EVERY member ruled a name out is what makes it confirmed account-less.
-                    val claimAnswers = selectIn<PlaceholderClaimAnswerEntity>("placeholder_claim_answers", "group_id", groupIds)
-                    // People tab links are the owner's own, never group-scoped.
-                    val personLinks = selectIn<PersonLinkEntity>("person_links", "owner_user_id", listOf(userId))
-                    val dismissals =
-                        selectIn<GroupSuggestionDismissalEntity>("group_suggestion_dismissals", "owner_user_id", listOf(userId))
-                    val editConflicts = selectIn<ExpenseEditConflictEntity>("expense_edit_conflicts", "group_id", groupIds)
-                    // Expense activity (F5) hangs off the expenses, keyed by expense_id like shares.
-                    val comments = if (expenseIds.isEmpty()) emptyList() else selectIn<CommentEntity>("comments", "expense_id", expenseIds)
-                    // Per-expense chat blocks (CHAT_MODERATION_SPEC.md) hang off the expense, same as comments.
-                    val blockedUsers =
-                        if (expenseIds.isEmpty()) {
-                            emptyList()
-                        } else {
-                            selectIn<ExpenseBlockedUserEntity>(
-                                "expense_blocked_users",
-                                "expense_id",
-                                expenseIds,
-                            )
-                        }
-                    val receipts = if (expenseIds.isEmpty()) emptyList() else selectIn<ReceiptEntity>("receipts", "expense_id", expenseIds)
-                    val paymentProofs = selectIn<PaymentProofEntity>("payment_proofs", "group_id", groupIds)
-                    val history =
-                        if (expenseIds.isEmpty()) {
-                            emptyList()
-                        } else {
-                            selectIn<HistoryEventEntity>(
-                                "expense_history",
-                                "expense_id",
-                                expenseIds,
-                            )
-                        }
-                    // "Split the bill" items + claims hang off the expense, keyed by expense_id like shares.
-                    val expenseItems =
-                        if (expenseIds.isEmpty()) {
-                            emptyList()
-                        } else {
-                            selectIn<ExpenseItemEntity>(
-                                "expense_items",
-                                "expense_id",
-                                expenseIds,
-                            )
-                        }
-                    val itemClaims =
-                        if (expenseIds.isEmpty()) {
-                            emptyList()
-                        } else {
-                            selectIn<ItemClaimEntity>(
-                                "item_claims",
-                                "expense_id",
-                                expenseIds,
-                            )
-                        }
-                    val itemShares =
-                        if (expenseIds.isEmpty()) {
-                            emptyList()
-                        } else {
-                            selectIn<ItemShareEntity>(
-                                "item_shares",
-                                "expense_id",
-                                expenseIds,
-                            )
-                        }
-                    val billParticipants =
-                        if (expenseIds.isEmpty()) {
-                            emptyList()
-                        } else {
-                            selectIn<BillParticipantEntity>(
-                                "bill_participants",
-                                "expense_id",
-                                expenseIds,
-                            )
-                        }
-                    // Web guests' proposed menu edits, awaiting the payer's individual approval (WEB_CLAIM_SPEC.md
-                    // §2.7). Pull-heavy by nature: the guests write them from the browser, the app only decides.
-                    val pendingItemEdits =
-                        if (expenseIds.isEmpty()) {
-                            emptyList()
-                        } else {
-                            selectIn<PendingItemEditEntity>(
-                                "pending_item_edits",
-                                "expense_id",
-                                expenseIds,
-                            )
-                        }
-                    val userIds = (members.map { it.userId } + expenses.mapNotNull { it.payerUserId } + shares.map { it.userId }).distinct()
-                    val users = if (userIds.isEmpty()) emptyList() else selectIn<UserEntity>("users", "id", userIds)
+                    // 2. Everything under those groups, fetched in parallel before anything touches Room.
+                    val ledger = fetchLedger(userId, groupIds)
+                    val groups = ledger.groups
+                    val members = ledger.members
+                    val expenses = ledger.expenses
+                    val shares = ledger.shares
+                    val settlements = ledger.settlements
+                    val allocations = ledger.allocations
+                    val categories = ledger.categories
+                    val conflicts = ledger.conflicts
+                    val claimAnswers = ledger.claimAnswers
+                    val personLinks = ledger.personLinks
+                    val dismissals = ledger.dismissals
+                    val editConflicts = ledger.editConflicts
+                    val comments = ledger.comments
+                    val blockedUsers = ledger.blockedUsers
+                    val receipts = ledger.receipts
+                    val paymentProofs = ledger.paymentProofs
+                    val history = ledger.history
+                    val expenseItems = ledger.expenseItems
+                    val itemClaims = ledger.itemClaims
+                    val itemShares = ledger.itemShares
+                    val billParticipants = ledger.billParticipants
+                    val pendingItemEdits = ledger.pendingItemEdits
+                    val users = ledger.users
 
                     // 3. Land them in Room (parents before children isn't required — there are no FK constraints).
                     //    Every synced table that carries updated_at gets a last-write-wins guard (Rule 5): never let an
@@ -689,8 +633,14 @@ class SyncEngine(
                     if (billSourcesChanged || shares.any { it.expenseId in itemizedExpenseIds } || allocations.isNotEmpty()) {
                         billMaterializer.rematerializeGroups(groupIds, Clock.System.nowEpochMillis(), shares)
                     }
+                    val knownUsers = users.mapTo(HashSet()) { it.id }
+                    val completeRosters = members.filter { it.status == MemberEntity.STATUS_ACTIVE }.groupBy { it.groupId }
+                    hydratedGroupIds = groups.filter { group ->
+                        val roster = completeRosters[group.id].orEmpty()
+                        roster.any { it.userId == userId } && roster.all { it.userId in knownUsers }
+                    }.mapTo(HashSet()) { it.id }
                 },
-            ).also { hydration.pullFinished(userId, it) }
+            ).also { hydration.pullFinished(userId, it, hydratedGroupIds) }
         } ?: AppResult.Ok(Unit)
 
     /** A void wins in either direction, even when an older device has the later clock. */
@@ -1188,6 +1138,137 @@ class SyncEngine(
         return if (pulled is AppResult.Err) pulled else pushed
     }
 
+    /** Every server row one [pull] lands, downloaded before anything touches Room. */
+    @Suppress("LongParameterList") // One field per pulled table: a plain carrier, not an API.
+    private class LedgerSnapshot(
+        val groups: List<GroupEntity>,
+        val members: List<MemberEntity>,
+        val expenses: List<ExpenseEntity>,
+        val shares: List<ShareEntity>,
+        val settlements: List<SettlementEntity>,
+        val allocations: List<SettlementAllocationEntity>,
+        val categories: List<CategoryEntity>,
+        val conflicts: List<ConflictEntity>,
+        val claimAnswers: List<PlaceholderClaimAnswerEntity>,
+        val personLinks: List<PersonLinkEntity>,
+        val dismissals: List<GroupSuggestionDismissalEntity>,
+        val editConflicts: List<ExpenseEditConflictEntity>,
+        val comments: List<CommentEntity>,
+        val blockedUsers: List<ExpenseBlockedUserEntity>,
+        val receipts: List<ReceiptEntity>,
+        val paymentProofs: List<PaymentProofEntity>,
+        val history: List<HistoryEventEntity>,
+        val expenseItems: List<ExpenseItemEntity>,
+        val itemClaims: List<ItemClaimEntity>,
+        val itemShares: List<ItemShareEntity>,
+        val billParticipants: List<BillParticipantEntity>,
+        val pendingItemEdits: List<PendingItemEditEntity>,
+        val users: List<UserEntity>,
+    )
+
+    /**
+     * Download [pull]'s rows for [groupIds] in parallel, following the only real dependencies: the
+     * expense-keyed tables need the expense ids, and `users` needs the ids named by members, payers and
+     * shares. Everything else starts at once, at most [PULL_PARALLELISM] requests in flight. One query
+     * after another made a pull cost ~40 sequential round trips (2.3s from a datacenter, far more on a
+     * phone); this overlaps them.
+     *
+     * All-or-nothing, like the sequential version: the first failure cancels the rest and is rethrown
+     * to [pull]'s `runCatchingSync`, and nothing has been written to Room yet. A job waits on another
+     * job's result only OUTSIDE its permit, so a dependency can never deadlock behind the cap.
+     */
+    @Suppress("LongMethod") // One line per pulled table; splitting it would scatter the dependency graph.
+    private suspend fun fetchLedger(
+        userId: String,
+        groupIds: List<String>,
+    ): LedgerSnapshot =
+        coroutineScope {
+            val permits = Semaphore(PULL_PARALLELISM)
+
+            // Expenses first: the ten expense-keyed queries are waiting on its ids.
+            val expenses = async { permits.withPermit { selectIn<ExpenseEntity>("expenses", "group_id", groupIds) } }
+            val expenseIds = async { expenses.await().map { it.id } }
+
+            fun <T> byExpense(fetch: suspend (List<String>) -> List<T>): Deferred<List<T>> =
+                async {
+                    val ids = expenseIds.await()
+                    if (ids.isEmpty()) emptyList() else permits.withPermit { fetch(ids) }
+                }
+
+            val groups = async { permits.withPermit { selectIn<GroupEntity>("groups", "id", groupIds) } }
+            val members = async { permits.withPermit { selectIn<MemberEntity>("members", "group_id", groupIds) } }
+            val shares = byExpense { selectIn<ShareEntity>("shares", "expense_id", it) }
+            // Allocations are synced ground truth — the client derives each share's remaining from them.
+            val settlements = async { permits.withPermit { selectIn<SettlementEntity>("settlements", "group_id", groupIds) } }
+            val allocations =
+                async { permits.withPermit { selectIn<SettlementAllocationEntity>("settlement_allocations", "group_id", groupIds) } }
+            val categories = async { permits.withPermit { selectIn<CategoryEntity>("categories", "group_id", groupIds) } }
+            val conflicts = async { permits.withPermit { selectIn<ConflictEntity>("conflicts", "group_id", groupIds) } }
+            // "That name is not me" answers. Group-scoped rather than user-scoped on purpose: knowing that
+            // EVERY member ruled a name out is what makes it confirmed account-less.
+            val claimAnswers =
+                async { permits.withPermit { selectIn<PlaceholderClaimAnswerEntity>("placeholder_claim_answers", "group_id", groupIds) } }
+            // People tab links and the make-a-group card's dismissals are the owner's own, never group-scoped.
+            val personLinks = async { permits.withPermit { selectIn<PersonLinkEntity>("person_links", "owner_user_id", listOf(userId)) } }
+            val dismissals =
+                async {
+                    permits.withPermit {
+                        selectIn<GroupSuggestionDismissalEntity>("group_suggestion_dismissals", "owner_user_id", listOf(userId))
+                    }
+                }
+            val editConflicts =
+                async { permits.withPermit { selectIn<ExpenseEditConflictEntity>("expense_edit_conflicts", "group_id", groupIds) } }
+            val paymentProofs = async { permits.withPermit { selectIn<PaymentProofEntity>("payment_proofs", "group_id", groupIds) } }
+            // Expense activity (F5), chat blocks (CHAT_MODERATION_SPEC.md), receipts and history hang off the expense.
+            val comments = byExpense { selectIn<CommentEntity>("comments", "expense_id", it) }
+            val blockedUsers = byExpense { selectIn<ExpenseBlockedUserEntity>("expense_blocked_users", "expense_id", it) }
+            val receipts = byExpense { selectIn<ReceiptEntity>("receipts", "expense_id", it) }
+            val history = byExpense { selectIn<HistoryEventEntity>("expense_history", "expense_id", it) }
+            // "Split the bill" items, claims, portions and roster hang off the expense, keyed by expense_id like shares.
+            val expenseItems = byExpense { selectIn<ExpenseItemEntity>("expense_items", "expense_id", it) }
+            val itemClaims = byExpense { selectIn<ItemClaimEntity>("item_claims", "expense_id", it) }
+            val itemShares = byExpense { selectIn<ItemShareEntity>("item_shares", "expense_id", it) }
+            val billParticipants = byExpense { selectIn<BillParticipantEntity>("bill_participants", "expense_id", it) }
+            // Web guests' menu edits (WEB_CLAIM_SPEC.md §2.7). Pull-heavy: guests write them from the browser.
+            val pendingItemEdits = byExpense { selectIn<PendingItemEditEntity>("pending_item_edits", "expense_id", it) }
+            val users =
+                async {
+                    val ids =
+                        (
+                            members.await().map { it.userId } +
+                                expenses.await().mapNotNull { it.payerUserId } +
+                                shares.await().map { it.userId }
+                        ).distinct()
+                    if (ids.isEmpty()) emptyList() else permits.withPermit { selectIn<UserEntity>("users", "id", ids) }
+                }
+
+            LedgerSnapshot(
+                groups = groups.await(),
+                members = members.await(),
+                expenses = expenses.await(),
+                shares = shares.await(),
+                settlements = settlements.await(),
+                allocations = allocations.await(),
+                categories = categories.await(),
+                conflicts = conflicts.await(),
+                claimAnswers = claimAnswers.await(),
+                personLinks = personLinks.await(),
+                dismissals = dismissals.await(),
+                editConflicts = editConflicts.await(),
+                comments = comments.await(),
+                blockedUsers = blockedUsers.await(),
+                receipts = receipts.await(),
+                paymentProofs = paymentProofs.await(),
+                history = history.await(),
+                expenseItems = expenseItems.await(),
+                itemClaims = itemClaims.await(),
+                itemShares = itemShares.await(),
+                billParticipants = billParticipants.await(),
+                pendingItemEdits = pendingItemEdits.await(),
+                users = users.await(),
+            )
+        }
+
     /**
      * `column in (values)`, chunked. One unchunked `id=in.(…)` carries every id in the URL, so past the
      * gateway's URL limit EVERY pull fails permanently — and it lands first on the most engaged group.
@@ -1200,19 +1281,18 @@ class SyncEngine(
         values: List<String>,
     ): List<T> =
         chunkedSelect(values) { chunk ->
-            // Request size and response cap are independent. A short page may be a server cap.
-            val out = mutableListOf<T>()
-            do {
+            // Request size and response cap are independent: a short page may be a server cap, so the
+            // end is decided by the exact total PostgREST reports in Content-Range, not by page size.
+            pagedSelect { offset ->
                 val response = client.from(table).select(Columns.ALL) {
                     filter { isIn(column, chunk) }
                     order("id", Order.ASCENDING)
-                    range(out.size.toLong(), out.size + 499L)
+                    range(offset, offset + PAGE_SIZE - 1)
+                    count(Count.EXACT)
                 }
-                if (table == "members" && column == "user_id" && out.isEmpty()) observeServerClock(response.headers)
-                val page = response.decodeList<T>()
-                out.addAll(page)
-            } while (page.isNotEmpty())
-            out
+                if (table == "members" && column == "user_id" && offset == 0L) observeServerClock(response.headers)
+                Page(response.decodeList<T>(), response.countOrNull())
+            }
         }
 
     private suspend inline fun <reified T : Any> upsertAll(
@@ -1235,6 +1315,40 @@ class SyncEngine(
     companion object {
         /** Max ids per `in.(…)` filter — see [selectIn]. */
         const val SELECT_IN_CHUNK: Int = 100
+
+        /** Rows asked for per request — see [pagedSelect]. */
+        const val PAGE_SIZE: Long = 500
+
+        /**
+         * Most pull requests in flight at once — see [fetchLedger]. Matches OkHttp's default per-host
+         * limit (5), so Android and iOS (Darwin) pull with the same parallelism.
+         */
+        const val PULL_PARALLELISM: Int = 5
+
+        /** One page of a select, plus the exact total the server reported for the whole query (if any). */
+        internal class Page<T>(
+            val rows: List<T>,
+            val total: Long?,
+        )
+
+        /**
+         * The page loop behind [selectIn]: keep asking from the next offset until the rows collected
+         * reach the server's exact [Page.total]. A page shorter than [PAGE_SIZE] does NOT end it on its
+         * own, because PostgREST's `max_rows` can cap a page below what was asked. Without a total it
+         * falls back to stopping on an empty page, the old behaviour, which costs one extra request.
+         * Not inline and not a member for the same 64KB reason as [chunkedSelect]; `internal` so
+         * [SyncEngineTest] can pin it without a live client.
+         */
+        internal suspend fun <T> pagedSelect(fetchPage: suspend (offset: Long) -> Page<T>): List<T> {
+            val out = ArrayList<T>()
+            while (true) {
+                val page = fetchPage(out.size.toLong())
+                out += page.rows
+                if (page.rows.isEmpty()) return out
+                val total = page.total ?: continue
+                if (out.size >= total) return out
+            }
+        }
 
         /**
          * The chunk loop behind [selectIn], deliberately NOT inline and NOT a member. [pull] inlines

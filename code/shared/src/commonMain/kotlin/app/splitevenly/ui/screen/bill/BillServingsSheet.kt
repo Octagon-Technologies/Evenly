@@ -1,21 +1,21 @@
 package app.splitevenly.ui.screen.bill
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,36 +23,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.AvatarSize
-import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvAvatar
 import app.splitevenly.ui.components.EvButton
-import app.splitevenly.ui.components.EvDragSheet
-import app.splitevenly.ui.components.EvIconButton
-import app.splitevenly.ui.components.EvParticipantChip
-import app.splitevenly.ui.components.icon.EvIcon
-import app.splitevenly.ui.components.icon.EvIcons
-import app.splitevenly.ui.components.moneySubunits
+import app.splitevenly.ui.components.EvSheetScaffold
 import app.splitevenly.ui.theme.EvenlyTheme
 
-/**
- * The per-serving assignment sheet for a multi-order line, split out of `BillClaimScreen.kt` when that
- * file reached the 600-line ceiling in `ui/AGENTS.md` (which names this sheet as the thing to take with
- * you on the way past). Its types still live next door: it is one surface of the assign screen, not a
- * separate feature.
- */
+/** Retain holes in numbered slots. An empty serving has no stored row. */
+internal fun ClaimItemUi.editableServings(): List<Set<String>> {
+    val slots = MutableList(quantity) { emptySet<String>() }
+    val remaining = mutableListOf<AssignRowUi>()
+    for (row in rows) {
+        val index = row.portionId?.substringAfter("${id}__slot", "")?.toIntOrNull()
+        if (index != null && index in slots.indices && row.quantity == 1 && slots[index].isEmpty()) {
+            slots[index] = row.memberIds.toSet()
+        } else {
+            remaining += row
+        }
+    }
+    if (remaining.size == rows.size) return servingSlots()
+    val other = copy(rows = remaining).servingSlots().iterator()
+    return slots.map { it.ifEmpty { other.next() } }
+}
 
-/** The per-item servings sheet — one card per physical unit ("Serving N"), each independently
- *  assignable to one or more people. Every toggle re-derives and writes the item's full serving set
- *  immediately (same live-commit pattern as the simple chip path); there's no separate confirm step.
- *  Opens in a [EvDragSheet] (drag to expand, no dimming), and leads with the three figures that matter —
- *  servings, cost each, and the line total — so opening an item is also how you inspect it. */
-@OptIn(ExperimentalLayoutApi::class)
+internal fun List<Set<String>>.firstEmptyServing(): Int? = indexOfFirst { it.isEmpty() }.takeIf { it >= 0 }
+
+/** Keep a local draft until the sheet closes. Done, outside taps, swipe and Back share one save path. */
 @Composable
 internal fun ServingsSheet(
     item: ClaimItemUi,
@@ -62,164 +63,106 @@ internal fun ServingsSheet(
     onDismiss: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
-    var expandedSlot by remember { mutableStateOf<Int?>(null) }
-    val slots = item.servingSlots()
-    val perUnit = if (item.quantity > 0) item.lineTotalSubunits / item.quantity else item.lineTotalSubunits
-
-    EvDragSheet(onDismiss = onDismiss) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(item.label, color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            EvIconButton(EvIcons.Close, onDismiss, size = 18.dp, tint = c.ink2)
+    val initial = remember(item.id, item.quantity) { item.editableServings() }
+    var slots by remember(item.id, initial) { mutableStateOf(initial) }
+    var expanded by remember(item.id, initial) { mutableStateOf(initial.firstEmptyServing()) }
+    var closing by remember { mutableStateOf(false) }
+    EvSheetScaffold(
+        dimBackground = true,
+        dismissRequested = closing,
+        onDismiss = {
+            if (slots != initial) onSetServings(slots.map { it.toList() })
+            onDismiss()
+        },
+    ) {
+        val each = receiptEach(item.lineTotalSubunits, item.quantity, currency)
+        val total = "$currency ${receiptPrice(item.lineTotalSubunits, currency)}"
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            val stacked = maxWidth < (160 + total.length * 11).dp * LocalDensity.current.fontScale
+            if (stacked) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(item.label, color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    ReceiptPriceText(total, size = 18.sp)
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(item.label, Modifier.weight(1f), color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    ReceiptPriceText(total, size = 18.sp)
+                }
+            }
         }
+        ReceiptPriceText("${item.quantity} × $currency $each", Modifier.padding(top = 4.dp), size = 13.sp, color = c.ink2)
+        Text("Who had each serving?", Modifier.padding(top = 16.dp, bottom = 12.dp),
+            color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
 
-        // The three figures the owner asked to keep prominent: how many servings, the per-serving price,
-        // and the whole-line total.
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            StatTile("servings", "${item.quantity}", Modifier.weight(1f))
-            StatTile("each", moneySubunits(perUnit, currency), Modifier.weight(1f), mono = true)
-            StatTile("total", moneySubunits(item.lineTotalSubunits, currency), Modifier.weight(1f), mono = true)
+        val list = rememberLazyListState(initialFirstVisibleItemIndex = expanded ?: 0)
+        LaunchedEffect(expanded) {
+            val index = expanded ?: return@LaunchedEffect
+            val info = list.layoutInfo
+            val row = info.visibleItemsInfo.firstOrNull { it.index == index }
+            if (row == null || row.offset < 0 || row.offset + row.size > info.viewportEndOffset) {
+                list.animateScrollToItem(index)
+            }
         }
-
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 10.dp)) {
-            Text("Tap a name for each serving", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text(
-                if (item.leftQty > 0) "${item.assignedQty} of ${item.quantity} assigned" else "All ${item.quantity} assigned",
-                color = if (item.leftQty > 0) c.warning else c.ink3,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        LazyColumn(
+            Modifier.weight(1f, fill = false).fillMaxWidth(),
+            state = list,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            slots.forEachIndexed { index, members ->
+            itemsIndexed(slots) { index, members ->
                 ServingCard(
                     index = index,
                     members = members,
                     participants = participants,
-                    expanded = expandedSlot == index,
-                    onToggleExpand = { expandedSlot = if (expandedSlot == index) null else index },
-                    onToggleMember = { uid ->
-                        val nextMembers = if (uid in members) members - uid else members + uid
-                        val nextSlots = slots.toMutableList().also { it[index] = nextMembers }
-                        onSetServings(nextSlots.map { it.toList() })
+                    expanded = expanded == index,
+                    onOpen = { expanded = if (expanded == index) null else index },
+                    onPick = { id ->
+                        val next = slots.toMutableList()
+                        next[index] = if (id in members) members - id else members + id
+                        slots = next
+                        expanded = if (next[index].isEmpty()) index else next.firstEmptyServing()
                     },
                 )
             }
         }
-
-        Box(Modifier.fillMaxWidth().padding(16.dp)) {
-            EvButton("Done", onDismiss, variant = ButtonVariant.Primary)
-        }
+        EvButton("Done", { closing = true }, modifier = Modifier.padding(top = 16.dp))
     }
 }
 
-/** A compact "big number over small label" figure used in the sheet header (servings / each / total). */
-@Composable
-private fun StatTile(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    mono: Boolean = false,
-) {
-    val c = EvenlyTheme.colors
-    Column(
-        modifier.clip(RoundedCornerShape(12.dp)).background(c.surface).padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(1.dp),
-    ) {
-        Text(value, color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = if (mono) EvenlyTheme.monoFamily else null)
-        Text(label, color = c.ink3, fontSize = 10.5.sp)
-    }
-}
-
-/** One physical serving — label left, assigned names right-aligned and capped at 40% of the card's
- *  width; tapping opens an inline picker to add/deselect people, matching the participant chip used
- *  everywhere else people are picked. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ServingCard(
     index: Int,
     members: Set<String>,
     participants: List<ClaimParticipantUi>,
     expanded: Boolean,
-    onToggleExpand: () -> Unit,
-    onToggleMember: (String) -> Unit,
+    onOpen: () -> Unit,
+    onPick: (String) -> Unit,
 ) {
     val c = EvenlyTheme.colors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(14.dp)
+    val selected = participants.filter { it.userId in members }
     Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(if (expanded) c.surface else c.page)
-            .border(1.dp, if (expanded) c.blueTint2 else c.border, shape)
-            .clickable(onClick = onToggleExpand)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().clip(shape).border(1.dp, if (expanded) c.blueText else c.border, shape),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Serving ${index + 1}",
-                color = c.ink,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(0.55f),
-            )
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onOpen).heightIn(min = 58.dp).padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Serving ${index + 1}", Modifier.weight(1f), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             if (members.isEmpty()) {
-                // Bigger + accented so the "this is where you assign" affordance is obvious in the sheet.
-                Text(
-                    "Tap to assign",
-                    color = c.blueText,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                    modifier = Modifier.weight(0.45f),
-                )
+                if (!expanded) Text("Choose", color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             } else {
-                val names =
-                    participants.filter { it.userId in members }.joinToString(
-                        ", ",
-                    ) { if (it.isMe) "You" else capitalizeName(it.name) }
+                selected.singleOrNull()?.let { EvAvatar(it.label(), me = it.isMe, size = AvatarSize.Xs) }
                 Text(
-                    names,
-                    color = c.blueText,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(0.4f),
+                    members.joinToString(", ") { id -> selected.firstOrNull { it.userId == id }?.label() ?: "Someone" },
+                    Modifier.weight(1f, fill = false), color = c.ink, fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End,
                 )
             }
         }
         if (expanded) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                participants.forEach { p ->
-                    val on = p.userId in members
-                    EvParticipantChip(
-                        if (p.isMe) "You" else capitalizeName(p.name),
-                        selected = on,
-                        leading = { EvAvatar(p.name, me = p.isMe, size = AvatarSize.Xs) },
-                        trailing = if (on) ({ EvIcon(EvIcons.Check, size = 14.dp) }) else null,
-                        onClick = { onToggleMember(p.userId) },
-                    )
-                }
-            }
+            AssignmentChips(participants, members, onPick, Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
         }
     }
 }

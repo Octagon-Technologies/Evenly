@@ -28,7 +28,7 @@ the web too, by up to 30s.
 
 **NEVER re-add app tables to the `supabase_realtime` publication.** Publishing all tables fanned out one
 message *per row per connected client* and burned **13.9M messages against a 5M quota**. Triggers skip
-`shares` (no `group_id`; covered by the same-transaction `expenses` bump) and `users` (no group scope).
+`shares` (no `group_id`; covered by the same-transaction `expenses` bump) and real-account `users` (no single group scope). Placeholder-user writes ring the same doorbell for their group.
 
 ## `merge_expense` — the zone-aware merge RPC
 
@@ -561,6 +561,20 @@ group. `resolve_group_by_invite_token` (definer) is the only path, and
 also records the caller's join grant (above). A plain select on `groups` there returns zero
 rows and breaks cross-device join silently.
 
+**Mobile invite previews and confirmations.** `preview_mobile_group_invite` is read-only and token-scoped:
+group name/emoji, active display names, and claimable-name summaries. `preview_mobile_invite_claim` gives
+selected-name evidence only after verifying the same token and eligibility. The existing public name-only
+landing RPC stays narrow. `confirm_mobile_group_invite` atomically checks the live token and returns the
+caller's canonical active membership, preserving its id on retry/rejoin. The old grant-based path remains
+callable for installed clients.
+
+**Name creation crosses the same lock.** `add_mobile_group_name` delegates to `add_web_group_name` under its
+group/normalized-name advisory lock. A conflict returns the existing authorized user/member pair. Older
+and offline clients may have already assigned money to a provisional identity when their members-first
+push reaches a duplicate. `private.distinguish_queued_group_name` keeps the ID and its ledger references
+and gives the incoming placeholder a visibly distinct review name. Never silently combine identities.
+Placeholder user arrivals bump the existing group doorbell (statement-level); no user table publication.
+
 **The `private` schema holds guards and helpers the REST API must never reach.** Only `public` and
 `graphql_public` are exposed (calling a `private` function over REST returns `PGRST202`); `authenticated`
 has USAGE only because the guard triggers run as the caller. `members_guard`, `users_guard` and
@@ -573,8 +587,10 @@ cron (`postgres`). So no RPC needs a flag to bypass them, unlike `regroup_guard`
   in `private.member_join_grants`. With no grant and `private.join_grants_enforced()` true, the row is
   stored `LEFT` (with `updated_at + 1`), never raised: a raise would wedge that device's whole membership
   batch. Self-promotion to admin and changes to `id`/`group_id`/`user_id` are coerced back the same way.
-- **Removing a real account rotates the group's invite token** (`private.rotate_invite_token`), so the
-  removed person's copy stops working. Removing a placeholder, leaving, or a claim does not.
+- **Nothing rotates the invite token** (owner, 2026-12-18, superseding D1): links stay valid as long as
+  possible so the web opens a returning guest in one call. A removed real account's copy keeps working and
+  can rejoin through it. `private.rotate_invite_token` is kept, unused, for a future "reset link"; bringing
+  it back means changing the web with it (`web/AGENTS.md`, the `/j/` one-call open).
 - `groups_guard` makes `invite_token`, `invite_token_rotated_at` and `created_by` server-owned; a stale
   full-row push keeps the server's values and gets a newer `updated_at` so the device re-pulls them.
 - **Upsert gotcha:** `INSERT … ON CONFLICT DO UPDATE` fires `BEFORE INSERT` on the proposed row even when it

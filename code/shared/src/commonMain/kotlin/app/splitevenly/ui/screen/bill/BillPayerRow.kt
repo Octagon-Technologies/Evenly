@@ -92,11 +92,11 @@ internal fun BillPayerSheet(
     participants: List<ParticipantChipUi>,
     payerUserId: String,
     onPickMember: (String) -> Unit,
-    onAddSomeoneNew: () -> Unit,
+    onAddSomeoneNew: suspend (String) -> String?,
     onDismiss: () -> Unit,
 ) {
     PayerSheet(
-        participants = participants.map { AddParticipantUi(it.userId, if (it.isMe) "You" else capitalizeName(it.name), it.isMe) },
+        participants = participants.map { AddParticipantUi(it.userId, it.name, it.isMe) },
         effectivePayerId = payerUserId,
         onPickMember = onPickMember,
         onAddSomeoneNew = onAddSomeoneNew,

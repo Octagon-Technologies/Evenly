@@ -156,6 +156,7 @@
       case "feedback": return `<div class="banner offline">Offline. Your changes will sync.</div><div class="banner warning">3 conflicts need your attention.</div><span class="pending">Pending sync</span><div class="progress"><i></i></div>`;
       case "loading": return `<div class="skeleton-row"><i></i><span><b></b><small></small></span></div><span class="spinner"></span>`;
       case "empty": return `<div class="empty-state"><span>${icons.users}</span><b>No groups yet</b><p>Create a group to start tracking who owes whom.</p><button class="ev-button tonal small">Create group</button></div>`;
+      case "refresh": return `<span class="spinner"></span><div class="toast">Couldn't refresh. Check your connection and try again.</div>`;
       case "toast": return `<div class="toast">Expense saved</div><div class="toast"><span>Expense removed</span><button>Undo</button></div>`;
       case "overlays": return `<div class="overlay-demo"><div class="sheet"><i></i><b>Paid by</b><p>Choose the person who covered this expense.</p>${personRows()}</div><div class="modal"><b>Remove Maya?</b><p>Her claims on this bill will be discarded.</p><div><button>Keep</button><button class="danger-text">Remove</button></div></div></div>`;
       case "notifications": return `<div class="permission"><span>${icons.receipt}</span><h3>Turn on notifications</h3><p>Evenly tells you when a friend adds a bill you're on or pays you back.</p><button class="ev-button primary">Continue</button><button class="ev-button text">Not now</button></div>`;

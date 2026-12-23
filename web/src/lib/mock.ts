@@ -107,8 +107,11 @@ function paymentsView() {
   };
 }
 
+// The flags the page was opened with: moving between pages in place changes the address.
+const SEARCH = typeof location === 'undefined' ? '' : location.search;
+
 function flag(name: string): string | null {
-  return new URLSearchParams(location.search).get(name);
+  return new URLSearchParams(SEARCH).get(name);
 }
 
 function nextId(prefix: string): string {
@@ -127,6 +130,8 @@ function header() {
     };
   }
   return {
+    // `?grouplink`: a group bill's link, which opens its group once the guest has a name.
+    ...(flag('grouplink') !== null ? { kind: 'group', groupToken: 'mockgroupmockgroup' } : {}),
     groupName: 'Ramen night',
     title: 'Tuk Tuk Kitchen',
     currency: 'USD',
@@ -739,6 +744,9 @@ export function installMockTransport(): void {
 
 
       case 'group-view':
+        // Like the server, the group needs a session it still knows: an unknown visitor holding an old one
+        // is refused, and the invite page falls back to "Who are you?".
+        if (!state.me || !body.sessionToken) fail('SESSION_REQUIRED', 401);
         return groupView(state.me ?? 'u-purity', body.token === 'mockmockmockmock' && !QUICK);
 
       case 'group-pay': {

@@ -21,6 +21,7 @@ Precedence is unchanged: the nearest `AGENTS.md` > root `AGENTS.md` > `design/` 
 | Split by items flow | Ready for implementation | [split-by-items-flow.md](split-by-items-flow.md) |
 | Tester feedback Oct 2026 (coordination) | Planned | [feedback-round-oct-2026.md](feedback-round-oct-2026.md) |
 | Auth + onboarding polish (T1, T6, T8) | Planned | [auth-onboarding-polish.md](auth-onboarding-polish.md) |
+| Group joining and live roster (December feedback 01) | Implemented; server functions live 2026-12-22 | [group-joining-and-roster.md](group-joining-and-roster.md) |
 | Group members + sharing cleanup (T2, T9, T10) | Planned | [group-members-and-sharing.md](group-members-and-sharing.md) |
 | Loading vs genuinely empty (T3) | Planned | [loading-vs-empty-states.md](loading-vs-empty-states.md) |
 | Bill edit auto-save + Scan (T5a–c) | Planned | [bill-edit-autosave-and-scan.md](bill-edit-autosave-and-scan.md) |
@@ -38,8 +39,12 @@ Precedence is unchanged: the nearest `AGENTS.md` > root `AGENTS.md` > `design/` 
 | Membership, payment-handle + receipt-storage hardening (audit 1–3) | Planned; server SQL prototyped locally | [membership-and-storage-hardening.md](membership-and-storage-hardening.md) |
 | "Where are my books?" after sign-up (W9) | Future, not scheduled | [claim-your-books.md](claim-your-books.md) |
 | Membership, payment-handle + receipt-storage hardening (audit 1–3) | Live on server; app change in PR | [membership-and-storage-hardening.md](membership-and-storage-hardening.md) |
+| Pull to refresh (group tabs, expense details, Assign the items) | Built; Android verified, iOS not run | [pull-to-refresh.md](pull-to-refresh.md) |
 | Payment handle ask after you pay (replaces onboarding step) | Built | [payment-handle-ask.md](payment-handle-ask.md) |
 | Overpayments (extra money pays the next bill) | Built, server change not applied | [overpayments.md](overpayments.md) |
 | Netted balances (one amount per person, breakdown on their page) | Design locked, not started | [netted-balances.md](netted-balances.md) |
 | Edit expense from the web claim page | DB + web-claim live 2026-12-13; web not deployed | [web-claim-edit-expense.md](web-claim-edit-expense.md) |
+| Group emoji picker | Implemented | [group-emoji-picker.md](group-emoji-picker.md) |
+| Mobile expense editor: participants, categories and prices | Implemented | [mobile-expense-editor-dec-2026.md](mobile-expense-editor-dec-2026.md) |
+| Sign-in account decision, code entry and loading states | Implemented | [dec21-auth-loading.md](dec21-auth-loading.md) |
 | Display currency + converted payments | Built; server change live 2026-12-22 | [display-currency.md](display-currency.md) |

@@ -10,10 +10,15 @@ import app.splitevenly.ui.screen.group.ExpensesState
 import app.splitevenly.ui.screen.group.buildGroupExpenses
 import app.splitevenly.ui.screen.home.HomeUiState
 import app.splitevenly.ui.screen.home.homeState
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class HydrationTrackerTest {
     private val ok = AppResult.Ok(Unit)
@@ -62,10 +67,12 @@ class HydrationTrackerTest {
         t.markGroupPending("g")
         assertEquals(ListReadiness.Waiting, t.observeGroupReadiness("u", "g").first())
         assertEquals(ListReadiness.Ready, t.observeGroupReadiness("u", "other").first())
+        t.pullStarted("u")
         t.pullFinished("u", offlineErr)
         assertEquals(ListReadiness.Failed(offline = true), t.observeGroupReadiness("u", "g").first())
+        assertEquals(ListReadiness.Ready, t.observeUserReadiness("u").first())
         t.pullStarted("u")
-        t.pullFinished("u", ok)
+        t.pullFinished("u", ok, setOf("g"))
         assertEquals(ListReadiness.Ready, t.observeGroupReadiness("u", "g").first())
     }
 
@@ -78,8 +85,20 @@ class HydrationTrackerTest {
         t.pullFinished("u", ok)
         assertEquals(ListReadiness.Waiting, t.observeGroupReadiness("u", "g").first())
         t.pullStarted("u")
-        t.pullFinished("u", ok)
+        t.pullFinished("u", ok, setOf("g"))
         assertEquals(ListReadiness.Ready, t.observeGroupReadiness("u", "g").first())
+    }
+
+    @Test
+    fun aSuccessfulPullWithoutTheJoinedGroupDoesNotClaimItIsHydrated() = runTest {
+        val t = HydrationTracker()
+        t.pullFinished("u", ok)
+        t.markGroupPending("g")
+        t.pullStarted("u")
+        t.pullFinished("u", ok, setOf("other"))
+        assertEquals(ListReadiness.Failed(offline = false), t.observeGroupReadiness("u", "g").first())
+        assertEquals(ListReadiness.Ready, t.observeUserReadiness("u").first())
+        assertEquals(ListReadiness.Ready, t.observeGroupReadiness("u", "other").first())
     }
 
     @Test
@@ -97,6 +116,47 @@ class HydrationTrackerTest {
         t.attachSyncer { ran = it; ok }
         t.retry("u")
         assertEquals("u", ran)
+    }
+
+    @Test
+    fun acknowledgedJoinPullDoesNotWaitForUnrelatedPendingWrites() = runTest {
+        val tracker = HydrationTracker(refreshScope = backgroundScope)
+        var pulled: String? = null
+        tracker.attachSyncer { error("join hydration must not push first") }
+        tracker.attachPuller { pulled = it; ok }
+        tracker.refreshDetached("u")
+        runCurrent()
+        assertEquals("u", pulled)
+    }
+
+    @Test
+    fun refreshReturnsTheSyncResult() = runTest {
+        val t = HydrationTracker(refreshScope = backgroundScope)
+        t.attachSyncer { offlineErr }
+        assertEquals(offlineErr, t.refresh("u"))
+    }
+
+    @Test
+    fun refreshWithoutASyncEngineIsOk() = runTest {
+        assertEquals(ok, HydrationTracker(refreshScope = backgroundScope).refresh("u"))
+    }
+
+    @Test
+    fun leavingTheScreenDoesNotCancelARefreshHalfWay() = runTest {
+        val t = HydrationTracker(refreshScope = backgroundScope)
+        val release = CompletableDeferred<Unit>()
+        var finished = false
+        t.attachSyncer {
+            release.await()
+            finished = true
+            ok
+        }
+        val caller = launch { t.refresh("u") }
+        runCurrent()
+        caller.cancelAndJoin() // the screen that pulled is gone
+        release.complete(Unit)
+        runCurrent()
+        assertTrue(finished)
     }
 
     @Test

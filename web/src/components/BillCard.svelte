@@ -46,13 +46,18 @@
     </div>
   {/if}
   {#if progress}
+    <!-- Two numbers at one size, each with its label: a big "claimed" beside a small "of total" read as
+         two unrelated figures (owner, 2026-12-18). -->
     <div class="bc-sep">
       <div class="bc-nums">
-        <span
-          ><b class="bc-big mono">{money(progress.claimedSubunits, header.currency)}</b>
-          <span class="bc-of">of <b class="mono">{money(progress.totalSubunits, header.currency)}</b></span></span
-        >
-        <span class="bc-ppl">{progress.peopleClaimed} of {progress.peopleTotal} claimed</span>
+        <div class="bc-col">
+          <span class="bc-k">Claimed</span>
+          <b class="bc-n mono">{money(progress.claimedSubunits, header.currency)}</b>
+        </div>
+        <div class="bc-col bc-col--end">
+          <span class="bc-k">Items total</span>
+          <b class="bc-n bc-n--muted mono">{money(progress.totalSubunits, header.currency)}</b>
+        </div>
       </div>
       <div
         class="bc-trk"
@@ -64,6 +69,7 @@
       >
         <i style="width:{pct}%"></i>
       </div>
+      <div class="bc-ppl">{progress.peopleClaimed} of {progress.peopleTotal} people claimed</div>
     </div>
   {/if}
 </div>
@@ -147,25 +153,31 @@
   }
   .bc-nums {
     display: flex;
-    align-items: baseline;
     justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 4px 10px;
+    align-items: flex-end;
+    gap: 12px;
   }
-  .bc-big {
-    font-size: 22px;
+  .bc-col {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .bc-col--end {
+    align-items: flex-end;
+    text-align: right;
+  }
+  .bc-n {
+    font-size: 19px;
     font-weight: 600;
     color: var(--ink);
+    white-space: nowrap;
   }
-  .bc-of {
-    font-size: 16px;
+  .bc-n--muted {
     color: var(--ink-2);
   }
-  .bc-of b {
-    font-weight: 600;
-    color: var(--ink);
-  }
   .bc-ppl {
+    margin-top: 10px;
     font-size: 15px;
     font-weight: 600;
     color: var(--ink);
