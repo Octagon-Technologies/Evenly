@@ -44,7 +44,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.snapshots.Snapshot
+import app.splitevenly.ui.screen.expense.ReceiptReadingUi
+import app.splitevenly.ui.screen.expense.ReceiptHandoff
+import app.splitevenly.ui.screen.expense.ReceiptItemsSaver
+import app.splitevenly.ui.screen.expense.ReceiptReadingCard
+import app.splitevenly.ui.screen.expense.ReceiptCancellationUndo
+import app.splitevenly.ui.screen.expense.receiptEditorAccessibility
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
@@ -206,7 +216,11 @@ fun BillEditScreen(
     initial: EditBillState?,
     scanned: EditBillState? = null,
     currencyCode: String = "USD",
-    scanState: ScanUiState = ScanUiState.Idle,
+    readingCard: ReceiptReadingUi? = null,
+    receiptHandoff: ReceiptHandoff? = null,
+    onConsumeHandoff: (Long) -> Boolean = { false },
+    onReadFirstFrame: (Long) -> Unit = {},
+    receiptUndo: (() -> Unit)? = null,
     attachedReceipts: List<PickedReceiptUi> = emptyList(),
     // Pages already saved to this bill. Shown ahead of [attachedReceipts] so a re-scan sees what is there.
     savedReceipts: List<PickedReceiptUi> = emptyList(),
@@ -239,36 +253,39 @@ fun BillEditScreen(
     val c = EvenlyTheme.colors
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
-    val scanning = scanState is ScanUiState.Working
+    val scanning = readingCard != null
     var scanSource by remember { mutableStateOf(false) }
 
     fun startScan(source: PickSource) = onScanReceipt(source)
     // Which scanned page the full-screen viewer is open on; null = closed.
     var viewerIndex by remember { mutableStateOf<Int?>(null) }
-    var title by remember { mutableStateOf(initial?.title ?: "") }
+    val titleFocus = remember { FocusRequester() }
+    var title by rememberSaveable { mutableStateOf(initial?.title ?: "") }
+    var billCurrency by rememberSaveable { mutableStateOf(currencyCode) }
+    var currencyLocked by rememberSaveable { mutableStateOf(editing) }
     val today = remember { Clock.System.localToday() }
-    var expenseDate by remember { mutableStateOf(initial?.expenseDate ?: today) }
-    var datePicked by remember { mutableStateOf(initial?.expenseDate != null) }
+    var expenseDate by rememberSaveable { mutableStateOf(initial?.expenseDate ?: today) }
+    var datePicked by rememberSaveable { mutableStateOf(initial?.expenseDate != null) }
     var showDateSheet by remember { mutableStateOf(false) }
-    var items by remember { mutableStateOf(initial?.items ?: listOf(editBillItemUi(null, "", 1, 0L))) }
-    var taxText by remember { mutableStateOf(initial?.taxText ?: "") }
-    var gratuityText by remember { mutableStateOf(initial?.gratuityText ?: "") }
-    var otherChargesText by remember { mutableStateOf(initial?.otherChargesText ?: "") }
-    var tipText by remember { mutableStateOf(initial?.tipText ?: "") }
-    var discountText by remember { mutableStateOf(initial?.discountText ?: "") }
+    var items by rememberSaveable(stateSaver = ReceiptItemsSaver) { mutableStateOf(initial?.items ?: listOf(editBillItemUi(null, "", 1, 0L))) }
+    var taxText by rememberSaveable { mutableStateOf(initial?.taxText ?: "") }
+    var gratuityText by rememberSaveable { mutableStateOf(initial?.gratuityText ?: "") }
+    var otherChargesText by rememberSaveable { mutableStateOf(initial?.otherChargesText ?: "") }
+    var tipText by rememberSaveable { mutableStateOf(initial?.tipText ?: "") }
+    var discountText by rememberSaveable { mutableStateOf(initial?.discountText ?: "") }
     // Shows the "couldn't verify" banner after a scan that didn't reconcile; dismissible for this
     // editing session only (a fresh re-scan re-arms it via the LaunchedEffect below).
     var showUnverifiedNotice by remember { mutableStateOf(false) }
     // Null = "everyone" (the default, resilient to members loading async); an explicit set once the user
     // deselects. So a fresh bill defaults to the whole group and the creator pares it down.
-    var selected by remember { mutableStateOf(initialSelectedIds.takeIf { editing || it.isNotEmpty() }) }
+    var selected by rememberSaveable { mutableStateOf(initialSelectedIds.takeIf { editing || it.isNotEmpty() }) }
     val allIds = participants.mapTo(LinkedHashSet()) { it.userId }
     val effectiveSelected: Set<String> = selected ?: allIds
     var showAddDialog by remember { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
     var pickerQuery by remember { mutableStateOf("") }
     var showPayerSheet by remember { mutableStateOf(false) }
-    var payerId by remember { mutableStateOf(initialPayerId) }
+    var payerId by rememberSaveable { mutableStateOf(initialPayerId) }
     // Set when "Add someone new" came from the payer picker: the payer is claimed once the new
     // placeholder member shows up in [participants].
     var pendingPayerName by remember { mutableStateOf<String?>(null) }
@@ -329,21 +346,36 @@ fun BillEditScreen(
         s: EditBillState,
         mode: ScanMergeMode,
     ) {
-        val result = mergeScan(currentState(), s, mode)
+        val result = mergeReceiptScan(currentState(), s, mode)
         applyState(result.state)
         extraSuggestions = result.suggestions
         pendingScan = null
     }
-    LaunchedEffect(scanned) {
-        scanned?.let { s ->
-            // The scan's suggested name ("Dinner at Tavolo") fills an empty Name field, never a typed one.
-            if (title.isBlank() && s.title.isNotBlank()) title = s.title
-            if (!datePicked) s.receiptDate?.let { expenseDate = it }
-            if (items.any { it.isComplete() }) pendingScan = s else applyScan(s, ScanMergeMode.REPLACE)
+    LaunchedEffect(receiptHandoff?.readId) {
+        val handoff = receiptHandoff ?: return@LaunchedEffect
+        val applied = Snapshot.withMutableSnapshot {
+            if (!onConsumeHandoff(handoff.readId)) return@withMutableSnapshot false
+            handoff.draft?.let { s ->
+                if (title.isBlank() && s.title.isNotBlank()) title = s.title
+                if (!datePicked) s.receiptDate?.let { expenseDate = it }
+                if (!currencyLocked && items.all { it.isUntouched() } && listOf(taxText, gratuityText, otherChargesText, tipText, discountText).all { it.isBlank() }) {
+                    s.receiptCurrency?.let { billCurrency = it }
+                }
+                if (currentState().hasReceiptDraftEntries()) pendingScan = s else applyScan(s, ScanMergeMode.REPLACE)
+            }
+            true
+        }
+        if (!applied) return@LaunchedEffect
+        scope.launch {
+            scrollState.scrollTo(0)
+            if (handoff.manual && title.isBlank()) {
+                androidx.compose.runtime.withFrameNanos { }
+                titleFocus.requestFocus()
+            }
         }
     }
 
-    val symbol = currencySymbol(currencyCode)
+    val symbol = currencySymbol(billCurrency)
     val allReceipts = savedReceipts + attachedReceipts
     // Nothing typed or scanned yet: the Scan card leads the page.
     val notScannedYet = items.all { it.isUntouched() } && allReceipts.isEmpty()
@@ -379,6 +411,7 @@ fun BillEditScreen(
             participantIds = effectiveSelected,
             payerUserId = payerId.takeIf { it.isNotBlank() },
             expenseDate = expenseDate,
+            currency = billCurrency,
         )
     // The last snapshot written. For an existing bill it is captured once members have loaded, so opening
     // the editor does not count as a change.
@@ -400,6 +433,7 @@ fun BillEditScreen(
             if (snap == lastSubmitted) return@withLock attachPages()
             if (snap.title.isEmpty() || snap.items.isEmpty()) return@withLock pendingPageIds.isEmpty()
             val saved = onSave(snap) ?: return@withLock false
+            currencyLocked = true
             val byIndex = ids.zip(saved).toMap()
             // Hand the new ids to the rows they belong to, but only if the row is still the same line.
             items =
@@ -416,7 +450,8 @@ fun BillEditScreen(
             true
         }
 
-    LaunchedEffect(submit, title, participants.isNotEmpty(), pendingPageIds) {
+    LaunchedEffect(submit, title, participants.isNotEmpty(), pendingPageIds, scanning, pendingScan) {
+        if (scanning || pendingScan != null) return@LaunchedEffect
         if (lastSubmitted == null && initial != null) {
             // Existing bill: the first stable snapshot is the baseline, not a change.
             if (participants.isNotEmpty() || initialSelectedIds.isNotEmpty()) lastSubmitted = submit
@@ -467,7 +502,7 @@ fun BillEditScreen(
     val focusManager = LocalFocusManager.current
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(c.page)) {
+        Column(Modifier.fillMaxSize().receiptEditorAccessibility(scanning).background(c.page)) {
             StatusBarScrim()
             EvTopBar(
                 title = if (editing) "Edit bill" else "Split the bill",
@@ -490,6 +525,7 @@ fun BillEditScreen(
                 // The scan exhausted its passes and still couldn't reconcile the draft against the receipt's
                 // printed total. Markup lives in UnverifiedReceiptNotice so AddExpenseScreen shows the same
                 // banner from the same state instead of quietly showing none.
+                ReceiptCancellationUndo(receiptUndo)
                 if (showUnverifiedNotice) {
                     UnverifiedReceiptNotice(onDismiss = { showUnverifiedNotice = false })
                 }
@@ -509,7 +545,7 @@ fun BillEditScreen(
                 // Nothing scanned or typed yet: scanning leads, above Name, because a scan fills the name and the
                 // items in one go. Once there is a receipt or an item it moves to the Scan pill beside Items.
                 if (notScannedYet) {
-                    ScanReceiptCard(scanning = scanning, onClick = { scanSource = true })
+                    ScanReceiptCard(scanning = false, onClick = { scanSource = true })
                 }
 
                 TitleWithDateRow(expenseDate, today, onDateClick = { showDateSheet = true }, titleLabel = "Name") {
@@ -517,6 +553,7 @@ fun BillEditScreen(
                         title,
                         { title = it },
                         placeholder = "Dinner at Tavolo",
+                        modifier = Modifier.focusRequester(titleFocus),
                         isError =
                             leaveNoticeText != null && title.isBlank(),
                     )
@@ -577,7 +614,7 @@ fun BillEditScreen(
                             ) {
                                 EvIcon(EvIcons.Camera, size = 14.dp, tint = c.blueText)
                                 Text(
-                                    if (scanning) "Scanning..." else "Scan",
+                                    "Scan",
                                     color = c.blueText,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -627,7 +664,7 @@ fun BillEditScreen(
                     symbol = symbol,
                     subtotalSubunits = subtotal,
                     totalSubunits = total,
-                    currencyCode = currencyCode,
+                    currencyCode = billCurrency,
                     taxText = taxText,
                     onTax = { taxText = it },
                     gratuityText = gratuityText,
@@ -687,10 +724,10 @@ fun BillEditScreen(
         EvKeyboardDoneBar(
             onDone = { focusManager.clearFocus() },
             modifier = Modifier.align(Alignment.BottomCenter),
-            visible = !overlayOpen,
+            visible = !overlayOpen && !scanning,
         )
 
-        pendingScan?.let { s ->
+        pendingScan?.takeIf { !scanning }?.let { s ->
             val have = items.count { it.isComplete() }
             val found = s.items.count { it.isComplete() }
             // Dismissing is not "throw the scan away": that would drop items the user paid a scan for with no
@@ -863,26 +900,10 @@ fun BillEditScreen(
             }
         }
 
-        // The scan round-trip drives its own sheet: progress while reading, a typed error card otherwise.
-        when (val s = scanState) {
-            is ScanUiState.Working -> {
-                ScanProgressSheet(pages = s.pages, onCancel = onCancelScan)
-            }
-
-            is ScanUiState.Failed -> {
-                ScanErrorSheet(
-                    kind = s.kind,
-                    onManual = onDismissScan,
-                    onRetry = onRetryScan,
-                    onPickAgain = {
-                        onDismissScan()
-                        scanSource = true
-                    },
-                )
-            }
-
-            ScanUiState.Idle -> {}
-        }
+        ReceiptReadingCard(
+            readingCard, onReadFirstFrame, onCancelScan, onDismissScan, onRetryScan,
+            onNewPhoto = { onScanReceipt(PickSource.Camera) },
+        )
 
         // Covers the editor, so it renders last and outside the scrolling Column.
         LaunchedEffect(allReceipts.size) {
