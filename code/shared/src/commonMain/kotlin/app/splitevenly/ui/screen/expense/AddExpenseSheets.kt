@@ -4,6 +4,17 @@ import app.splitevenly.domain.people.duplicateNameMessage
 import app.splitevenly.domain.people.duplicateNameOf
 import app.splitevenly.ui.components.EvNameMatches
 import app.splitevenly.ui.components.NameMatchUi
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import app.splitevenly.ui.screen.bill.NameEntry
+import app.splitevenly.ui.screen.bill.PeopleList
+import app.splitevenly.ui.screen.bill.PickerHeader
+import app.splitevenly.ui.screen.bill.PickerPersonUi
+import app.splitevenly.ui.components.EvSheetScaffold
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,61 +65,54 @@ import app.splitevenly.ui.theme.EvenlyTheme
 /** The currencies offered in the expense-currency sheet (F2). The group base is seeded separately. */
 private val CurrencyChoices = listOf("USD", "EUR", "GBP", "MXN", "CAD", "AUD", "JPY", "INR", "KES")
 
-/** Creates a placeholder member from a typed name (also reachable from inside the payer sheet). */
+/** Both pickers select by the ID returned by the local write, including on an existing bill. */
 @Composable
 internal fun AddParticipantSheet(
-    onAdd: (String) -> Unit,
+    people: List<PickerPersonUi>,
+    selected: Set<String>,
+    onPick: (String, Boolean) -> Unit,
+    onAdd: suspend (String) -> String?,
     onDismiss: () -> Unit,
-    title: String = "Add a participant",
-    existing: List<NameMatchUi> = emptyList(),
-    // Picking someone who is already in the group selects them rather than making a second person.
-    onPickExisting: (String) -> Unit = {},
+    payer: Boolean = false,
 ) {
-    val c = EvenlyTheme.colors
-    var newName by remember { mutableStateOf("") }
-    // Shown after a tap on Add, cleared as soon as the name changes: the button stays live and explains itself.
-    var error by remember { mutableStateOf<String?>(null) }
-    EvModalScaffold(onDismiss = onDismiss) {
-        Text(title, color = c.ink, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 12.dp))
-        EvField("Name") {
-            EvTextField(newName, {
-                newName = it
-                error = null
-            }, placeholder = "e.g. Bob")
-        }
-        EvNameMatches(
-            typed = newName,
-            people = existing,
-            caption = "Already in this group",
-            pickLabel = "Pick",
-            onPick = {
-                onPickExisting(it.userId)
-                onDismiss()
-            },
-        )
-        error?.let { Text(it, color = c.danger, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
-        Box(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-            EvButton("Add", {
-                val taken = duplicateNameOf(newName, existing.map { it.name })
-                when {
-                    newName.isBlank() -> {
-                        error = "Type a name first."
-                    }
+    val entry = remember { NameEntry() }
+    val scope = rememberCoroutineScope()
+    val pick by rememberUpdatedState(onPick)
+    var closing by remember { mutableStateOf(false) }
+    var dismissedDuringAdd by remember { mutableStateOf(false) }
 
-                    taken != null -> {
-                        error = duplicateNameMessage(taken)
-                    }
+    fun choose(id: String, include: Boolean) {
+        pick(id, include)
+        if (payer) closing = true
+    }
 
-                    else -> {
-                        onAdd(newName.trim())
-                        onDismiss()
+    EvSheetScaffold(
+        onDismiss = { if (entry.busy) dismissedDuringAdd = true else onDismiss() },
+        dimBackground = true,
+        dismissRequested = closing,
+    ) {
+        if (payer) PickerHeader("Who paid?")
+        else PickerHeader("Who's splitting?", onDone = { closing = true }, busy = entry.busy)
+        PeopleList(
+            entry, people, selected,
+            onPick = ::choose,
+            onCreate = { name ->
+                entry.busy = true
+                scope.launch {
+                    val id = onAdd(name)
+                    entry.busy = false
+                    if (id != null) {
+                        choose(id, true)
+                        if (!payer) entry.picked(id, name)
+                    } else {
+                        entry.prompt("Couldn't add $name. Try again.")
                     }
+                    if (dismissedDuringAdd) onDismiss()
                 }
-            })
-        }
-        Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-            EvButton("Cancel", onDismiss, variant = ButtonVariant.Dismiss)
-        }
+            },
+            payer = payer,
+            modifier = Modifier.heightIn(max = if (payer) 420.dp else 470.dp),
+        )
     }
 }
 
@@ -207,7 +211,7 @@ internal fun CurrencySheet(
     }
 }
 
-/** Category picker. Tapping the active category clears it (the field is optional). */
+/** Clear is explicit, so reselecting the current category keeps it. */
 @Composable
 internal fun CategorySheet(
     categories: List<GroupCategory>,
@@ -216,114 +220,53 @@ internal fun CategorySheet(
     onDismiss: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
-    EvModalScaffold(onDismiss = onDismiss) {
-        Text("Category", color = c.ink, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 12.dp))
-        // A 2-per-row grid of equal-width chips (not a fixed 152dp width) so two always fit
-        // side by side regardless of the sheet's width, instead of collapsing to one long column.
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            categories.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { cat ->
-                        val on = categoryId == cat.key
-                        val tint = Color(cat.colorHex)
-                        val shape = RoundedCornerShape(12.dp)
-                        Row(
-                            Modifier
-                                .weight(1f)
-                                .clip(shape)
-                                .background(if (on) tint.copy(alpha = 0.12f) else c.page)
-                                .border(if (on) 2.dp else 1.dp, if (on) tint else c.borderStrong, shape)
-                                .clickable {
-                                    onPick(if (on) null else cat.key)
-                                    onDismiss()
-                                }.padding(horizontal = 12.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            EvIcon(CategoryCatalog.icon(cat.iconToken), size = 18.dp, tint = tint)
-                            Text(
-                                cat.label,
-                                color = c.ink,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (on) EvIcon(EvIcons.Check, size = 15.dp, tint = tint)
-                        }
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+    fun choose(id: String?) {
+        onPick(id)
+        onDismiss()
+    }
+    EvSheetScaffold(onDismiss = onDismiss, dimBackground = true) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Category", Modifier.weight(1f), color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            if (categoryId != null) {
+                Text("Clear", Modifier.clickable { choose(null) }.padding(12.dp), color = c.blueText, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            categories.forEach { category ->
+                val selected = category.key == categoryId
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .background(if (selected) c.blueTint else c.page)
+                        .clickable { choose(category.key) }.heightIn(min = 54.dp).padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CategoryIcon(category)
+                    Text(category.label, Modifier.weight(1f), color = c.ink, fontSize = 15.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+                    if (selected) EvIcon(EvIcons.Check, size = 20.dp, tint = c.blueText)
                 }
             }
         }
     }
 }
 
-/**
- * "Who paid?" — a member, or a brand-new placeholder member. Picking a member also adds them to the
- * split (they're still removable). There is no outside payer: an expense nobody in the group has to
- * repay isn't worth logging.
- */
 @Composable
 internal fun PayerSheet(
     participants: List<AddParticipantUi>,
     effectivePayerId: String,
     onPickMember: (String) -> Unit,
-    onAddSomeoneNew: () -> Unit,
+    onAddSomeoneNew: suspend (String) -> String?,
     onDismiss: () -> Unit,
 ) {
-    val c = EvenlyTheme.colors
-    EvModalScaffold(onDismiss = onDismiss) {
-        Text("Who paid?", color = c.ink, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 12.dp))
-        participants.forEach { p ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        onPickMember(p.userId)
-                        onDismiss()
-                    }.padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                EvAvatar(p.name, me = p.isMe, size = AvatarSize.Sm)
-                Text(
-                    capitalizeName(p.name),
-                    color = c.ink,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                if (p.userId == effectivePayerId) EvIcon(EvIcons.Check, size = 18.dp, tint = c.blueText)
-            }
-        }
-        // Add a brand-new person right here (creates a placeholder member) — a member who paid must
-        // exist first, and this covers "the payer isn't in the group yet".
-        Box(Modifier.topHairline(c.border)) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        onDismiss()
-                        onAddSomeoneNew()
-                    }.padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(Modifier.size(28.dp).clip(RoundedCornerShape(99.dp)).background(c.blueTint), contentAlignment = Alignment.Center) {
-                    EvIcon(EvIcons.Plus, size = 15.dp, tint = c.blueText)
-                }
-                Text(
-                    "Add someone new",
-                    color = c.blueText,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
+    AddParticipantSheet(
+        people = participants.map { PickerPersonUi(it.userId, it.name, it.isMe) },
+        selected = setOf(effectivePayerId),
+        onPick = { id, _ -> onPickMember(id) },
+        onAdd = onAddSomeoneNew,
+        onDismiss = onDismiss,
+        payer = true,
+    )
 }
 
 /** A tappable source row in the "Add a receipt" sheet (Photos / Files / Camera). */

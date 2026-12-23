@@ -23,6 +23,8 @@ import app.splitevenly.data.db.entity.ExpenseItemEntity
 import app.splitevenly.data.db.entity.ExpenseSyncStateEntity
 import app.splitevenly.data.db.entity.GroupEntity
 import app.splitevenly.data.db.entity.MemberEntity
+import app.splitevenly.data.db.entity.UserEntity
+import app.splitevenly.data.db.entity.rowFingerprint
 import app.splitevenly.data.db.entity.SettlementAllocationEntity
 import app.splitevenly.data.db.entity.SettlementEntity
 import app.splitevenly.data.db.inMemoryTestDatabase
@@ -108,8 +110,9 @@ class SyncTransportTest {
         }
         try {
             fixture.client = client
-            fixture.gateway = SupabaseRemoteGroupGateway(client, db)
-            block(db, SyncEngine(client, db), fixture)
+            val engine = SyncEngine(client, db)
+            fixture.gateway = SupabaseRemoteGroupGateway(client, db, engine)
+            block(db, engine, fixture)
         } finally {
             client.close()
             db.close()
@@ -123,6 +126,61 @@ class SyncTransportTest {
     )
 
     private fun member(id: String) = MemberEntity(id = id, groupId = id, userId = "a", joinedAt = 1, createdAt = 1, updatedAt = 1)
+
+    @Test
+    fun invitePreviewReturnsServerNamesAndHistoryWithoutSeedingRoom() = withDb { db, _, fake ->
+        fake.respond = { table, _, _ ->
+            when (table) {
+                "preview_mobile_group_invite" ->
+                    """{"group_id":"g","name":"Fall Break","emoji":"✈️","already_member":false,"member_names":["Bob","Steve","Alex"],"candidates":[{"user_id":"steve","display_name":"Steve","expense_count":1,"owed_subunits":800,"currency":"KES","currency_count":1}]}"""
+                "preview_mobile_invite_claim" ->
+                    """{"display_name":"Steve","owed":[{"title":"Dinner","amount_subunits":800,"currency":"KES"}],"paid":[]}"""
+                else -> error("Unexpected invite action $table")
+            }
+        }
+        val result = fake.gateway.previewInvite("token") as AppResult.Ok
+        val preview = requireNotNull(result.value)
+        assertEquals(listOf("Bob", "Steve", "Alex"), preview.memberNames)
+        assertEquals(800L, preview.candidates.single().owedSubunits)
+        val history = requireNotNull((fake.gateway.inviteClaimPreview("token", "steve") as AppResult.Ok).value)
+        assertEquals("Dinner", history.owed.single().title)
+        assertEquals(800L, history.owedTotalSubunits)
+        assertTrue(db.memberDao().allForSync().isEmpty())
+        assertTrue(db.groupDao().allForSync().isEmpty())
+        assertTrue(db.userDao().allForSync().isEmpty())
+    }
+
+    @Test
+    fun acknowledgedJoinAdoptsCanonicalMembershipIdAndFingerprintsIt() = withDb { db, _, fake ->
+        val g = group("g")
+        val provisional = member("g").copy(id = "local", status = MemberEntity.STATUS_LEFT)
+        val canonical = provisional.copy(id = "server", status = MemberEntity.STATUS_ACTIVE)
+        db.groupDao().upsert(g)
+        db.memberDao().upsert(provisional)
+        fake.respond = { table, _, _ ->
+            assertEquals("confirm_mobile_group_invite", table)
+            json.encodeToString(ConfirmedInvite(g, canonical))
+        }
+        assertTrue(fake.gateway.confirmInvite("token", "a", "local") is AppResult.Ok)
+        assertEquals(listOf(canonical), db.memberDao().allForSync())
+        assertEquals(rowFingerprint(canonical), db.rowSyncStateDao().forTable("members").single().syncedHash)
+    }
+
+    @Test
+    fun serverDuplicateLandsTheExistingMemberInTheLocalRoster() = withDb { db, _, fake ->
+        val g = group("g")
+        db.cachePreview(g)
+        val existingUser = UserEntity("steve", isPlaceholder = true, displayName = "Steve", placeholderGroupId = "g", createdAt = 1, updatedAt = 8)
+        val existing = member("g").copy(id = "steve-member", userId = "steve", updatedAt = 8)
+        fake.respond = { table, _, _ ->
+            assertEquals("add_mobile_group_name", table)
+            json.encodeToString(MobileNameWrite(false, existingUser, existing))
+        }
+        val result = fake.gateway.addName("g", "Steve", "proposed", "proposed-member", "a", 9)
+        assertTrue(result is AppResult.Ok && !result.value.created)
+        assertEquals(listOf("Steve"), db.memberDao().observeActiveMembersWithUser("g").first().map { it.displayName })
+        assertEquals(listOf(existingUser), db.userDao().allForSync())
+    }
 
     @Test
     fun paginatesMembershipAndNestedRowsPastAnUnknownRestCap() = withDb { db, engine, fake ->

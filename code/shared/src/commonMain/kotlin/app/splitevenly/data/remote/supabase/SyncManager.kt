@@ -4,10 +4,12 @@ import app.splitevenly.core.id.UserId
 import app.splitevenly.data.db.EvenlyDatabase
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -18,10 +20,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Live sync driver (F7) — supersedes the old fixed 15s heartbeat. While the app is **visible and
@@ -81,27 +87,34 @@ class SyncManager(
                     //    publication isn't enabled) doesn't kill the loop — the fallback tick still
                     //    keeps data fresh.
                     launch {
-                        runCatching {
+                        while (true) {
                             val channel = client.channel(REALTIME_CHANNEL)
-                            // Must be created BEFORE subscribe() — the channel errors if it's already
-                            // SUBSCRIBED. Payload ignored: the event itself is the whole signal.
-                            val changes =
-                                channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                            try {
+                                val changes = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                                     table = DOORBELL_TABLE
                                 }
-                            try {
-                                channel.subscribe()
-                                changes.debounce(PULL_DEBOUNCE_MS).collect { syncEngine.pull(userId) }
+                                val subscribed = withTimeoutOrNull(REALTIME_SUBSCRIBE_TIMEOUT_MS) {
+                                    channel.subscribe(blockUntilSubscribed = true)
+                                    true
+                                } ?: false
+                                if (subscribed) {
+                                    // Pull on every (re-)subscription as well as on activity. The socket
+                                    // may have missed a member addition while it was connecting.
+                                    val reconnects = channel.status.filter { it == RealtimeChannel.Status.SUBSCRIBED }.map { Unit }
+                                    merge(changes.map { Unit }, reconnects)
+                                        .debounce(PULL_DEBOUNCE_MS)
+                                        .collect { syncEngine.pull(userId) }
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                // A failed subscribe will retry without waiting for a new foreground event.
                             } finally {
-                                // NonCancellable: these are suspend calls running under cancellation,
-                                // so they'd abort instantly and leak the socket. removeChannel alone is
-                                // the complete teardown (it unsubscribes, drops the channel from the
-                                // map, and lets disconnectOnNoSubscriptions close the socket) —
-                                // unsubscribe() alone would leave it in the map and the socket open.
                                 withContext(NonCancellable) {
                                     runCatching { client.realtime.removeChannel(channel) }
                                 }
                             }
+                            delay(REALTIME_RETRY_MS)
                         }
                     }
                     // 3. Periodic full-sync safety net (also drains offline edits once connectivity returns).
@@ -126,6 +139,8 @@ class SyncManager(
         const val PUSH_DEBOUNCE_MS = 1_200L
         const val PULL_DEBOUNCE_MS = 600L
         const val FALLBACK_INTERVAL_MS = 60_000L
+        const val REALTIME_SUBSCRIBE_TIMEOUT_MS = 15_000L
+        const val REALTIME_RETRY_MS = 5_000L
 
         /**
          * How long the app must stay backgrounded before we tear the loops down. Absorbs Android

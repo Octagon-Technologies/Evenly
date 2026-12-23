@@ -29,6 +29,7 @@ import app.splitevenly.domain.group.Group
 import app.splitevenly.domain.group.GroupDeleteImpact
 import app.splitevenly.domain.group.GroupKind
 import app.splitevenly.domain.group.Member
+import app.splitevenly.domain.group.InvitePreview
 import app.splitevenly.domain.group.MemberSnapshot
 import app.splitevenly.domain.group.NewGroup
 import app.splitevenly.domain.group.RecentlyDeleted
@@ -94,6 +95,19 @@ class GroupRepositoryImpl(
         if (duplicateNameOf(trimmed, taken) != null) return validationErr("name", AppError.Validation.Reason.Duplicate)
         val now = clock.nowEpochMillis()
         val userId = newId()
+        val memberId = newId()
+        if (createdBy != null) {
+            when (val result = remoteGroups?.addName(groupId.value, trimmed, userId, memberId, createdBy.value, now)) {
+                is AppResult.Ok -> {
+                    if (!result.value.created) return validationErr("name", AppError.Validation.Reason.Duplicate)
+                    analytics?.capture(AnalyticsEvents.PLACEHOLDER_ADDED, mapOf("group_id" to groupId.value))
+                    val added = result.value
+                    return Member(UserId(added.user.id), added.user.displayName, true, false, added.member.joinedAt).asOk()
+                }
+                is AppResult.Err -> if (result.error !is AppError.Network) return result
+                null -> Unit
+            }
+        }
         // A placeholder is the users row PLUS the members row, so it is one write: every read that
         // matters JOINs the two, and the half that can survive on its own is invisible everywhere with no
         // screen offering a way to remove it (R9).
@@ -112,7 +126,7 @@ class GroupRepositoryImpl(
                 updatedAt = now,
             ),
             MemberEntity(
-                id = newId(),
+                id = memberId,
                 groupId = groupId.value,
                 userId = userId,
                 status = MemberEntity.STATUS_ACTIVE,
@@ -137,6 +151,23 @@ class GroupRepositoryImpl(
 
     override suspend fun findGroupByToken(token: String): Group? =
         (groupDao.findByInviteToken(token.trim()) ?: remoteGroups?.resolveByToken(token.trim()))?.toDomain()
+
+    override suspend fun previewInvite(token: String, userId: UserId): AppResult<InvitePreview?> {
+        remoteGroups?.previewInvite(token.trim())?.let { return it }
+        val group = findGroupByToken(token) ?: return AppResult.Ok(null)
+        val members = observeMembers(group.id).first()
+        val candidates = observeUnclaimedNames(group.id, userId).first()
+        return AppResult.Ok(
+            InvitePreview(group.id, group.name, group.emoji, members.map { it.displayName ?: "Member" },
+                candidates, members.any { it.userId == userId }),
+        )
+    }
+
+    override suspend fun inviteClaimPreview(
+        token: String, groupId: GroupId, placeholderId: UserId, name: String,
+    ): AppResult<ClaimPreview?> =
+        remoteGroups?.inviteClaimPreview(token, placeholderId.value)
+            ?: AppResult.Ok(claimPreview(groupId, placeholderId, name))
 
     // Device-local per-process dedup so a group visited across many screens in one session only snapshots
     // once. Fallback for group-level analysis (F-1 §3): the PostHog wrapper's group() associates only ONE
@@ -213,6 +244,26 @@ class GroupRepositoryImpl(
         // A freshly created group always has exactly one member: the creator/admin row above.
         analytics?.capture(AnalyticsEvents.GROUP_CREATED, mapOf("group_id" to groupId, "member_count" to 1))
         return group.toDomain().asOk()
+    }
+
+    override suspend fun confirmInvite(token: String, userId: UserId): AppResult<Group> {
+        val gateway = remoteGroups
+        if (gateway?.authoritativeInvites != true) return joinByToken(token, userId)
+        val cached = groupDao.findByInviteToken(token.trim())
+        val membershipId = cached?.let { memberDao.getMember(it.id, userId.value)?.id } ?: newId()
+        return when (val result = gateway.confirmInvite(token.trim(), userId.value, membershipId)) {
+            is AppResult.Err -> result
+            is AppResult.Ok -> {
+                val confirmed = result.value
+                    ?: return AppError.Backend(null, "GROUP_NOT_FOUND", "No group matches this invite link.").asErr()
+                // Membership is already acknowledged and cached. The pull does not wait on unrelated
+                // pending uploads, and the explicit group gate prevents partial contents from showing.
+                hydration?.markGroupPending(confirmed.group.id)
+                hydration?.refreshDetached(userId.value)
+                analytics?.capture(AnalyticsEvents.GROUP_JOINED, mapOf("group_id" to confirmed.group.id))
+                confirmed.group.toDomain().asOk()
+            }
+        }
     }
 
     override suspend fun joinByToken(

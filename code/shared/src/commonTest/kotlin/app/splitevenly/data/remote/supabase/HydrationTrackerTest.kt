@@ -67,10 +67,12 @@ class HydrationTrackerTest {
         t.markGroupPending("g")
         assertEquals(ListReadiness.Waiting, t.observeGroupReadiness("u", "g").first())
         assertEquals(ListReadiness.Ready, t.observeGroupReadiness("u", "other").first())
+        t.pullStarted("u")
         t.pullFinished("u", offlineErr)
         assertEquals(ListReadiness.Failed(offline = true), t.observeGroupReadiness("u", "g").first())
+        assertEquals(ListReadiness.Ready, t.observeUserReadiness("u").first())
         t.pullStarted("u")
-        t.pullFinished("u", ok)
+        t.pullFinished("u", ok, setOf("g"))
         assertEquals(ListReadiness.Ready, t.observeGroupReadiness("u", "g").first())
     }
 
@@ -83,8 +85,20 @@ class HydrationTrackerTest {
         t.pullFinished("u", ok)
         assertEquals(ListReadiness.Waiting, t.observeGroupReadiness("u", "g").first())
         t.pullStarted("u")
-        t.pullFinished("u", ok)
+        t.pullFinished("u", ok, setOf("g"))
         assertEquals(ListReadiness.Ready, t.observeGroupReadiness("u", "g").first())
+    }
+
+    @Test
+    fun aSuccessfulPullWithoutTheJoinedGroupDoesNotClaimItIsHydrated() = runTest {
+        val t = HydrationTracker()
+        t.pullFinished("u", ok)
+        t.markGroupPending("g")
+        t.pullStarted("u")
+        t.pullFinished("u", ok, setOf("other"))
+        assertEquals(ListReadiness.Failed(offline = false), t.observeGroupReadiness("u", "g").first())
+        assertEquals(ListReadiness.Ready, t.observeUserReadiness("u").first())
+        assertEquals(ListReadiness.Ready, t.observeGroupReadiness("u", "other").first())
     }
 
     @Test
@@ -102,6 +116,17 @@ class HydrationTrackerTest {
         t.attachSyncer { ran = it; ok }
         t.retry("u")
         assertEquals("u", ran)
+    }
+
+    @Test
+    fun acknowledgedJoinPullDoesNotWaitForUnrelatedPendingWrites() = runTest {
+        val tracker = HydrationTracker(refreshScope = backgroundScope)
+        var pulled: String? = null
+        tracker.attachSyncer { error("join hydration must not push first") }
+        tracker.attachPuller { pulled = it; ok }
+        tracker.refreshDetached("u")
+        runCurrent()
+        assertEquals("u", pulled)
     }
 
     @Test

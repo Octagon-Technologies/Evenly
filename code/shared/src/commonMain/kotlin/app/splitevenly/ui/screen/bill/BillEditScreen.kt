@@ -1,6 +1,6 @@
 package app.splitevenly.ui.screen.bill
 
-import app.splitevenly.domain.people.duplicateNameMessage
+import app.splitevenly.ui.screen.expense.AddParticipantSheet
 import app.splitevenly.domain.people.duplicateNameOf
 import app.splitevenly.ui.components.EvNameMatches
 import app.splitevenly.ui.components.NameMatchUi
@@ -16,6 +16,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -95,42 +101,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.math.roundToLong
 import kotlin.time.Clock
 
-/** Which price the user is entering — the per-unit ("each") or the whole-line ("total"). */
-enum class PriceDriver { EACH, TOTAL }
-
-/**
- * One editable line in the bill editor. [id] is null for a freshly-added line. The line's **total** is
- * the source of truth ([totalText]); [eachText] is the per-unit mirror. You can type either — the other
- * derives — and [driver] records which one you last touched (so a quantity change recomputes the other).
- */
-data class EditBillItemUi(
-    val id: String?,
-    val label: String,
-    val quantity: Int,
-    val eachText: String,
-    val totalText: String,
-    val driver: PriceDriver = PriceDriver.TOTAL,
-)
-
-/** subunits → an editable "18.50" string; blank for zero (so the field shows its placeholder). */
-private fun subunitsToText(subunits: Long): String = if (subunits == 0L) "" else format2dp(subunits / 100.0)
-
-/** Build an editor line from its line total, deriving the per-unit mirror (used by scan + existing bills). */
-fun editBillItemUi(
-    id: String?,
-    label: String,
-    quantity: Int,
-    lineTotalSubunits: Long,
-): EditBillItemUi =
-    EditBillItemUi(
-        id = id,
-        label = label,
-        quantity = quantity,
-        eachText = subunitsToText(perUnitSubunits(lineTotalSubunits, quantity)),
-        totalText = subunitsToText(lineTotalSubunits),
-        driver = PriceDriver.TOTAL,
-    )
-
 /** Initial contents of the editor (null builds a blank new bill). Tip always splits evenly. */
 data class EditBillState(
     val title: String,
@@ -188,12 +158,6 @@ data class EditBillSubmit(
 /** After a new bill saves: ask how people will pick, assign on this phone, or share the link. */
 enum class BillNext { Choose, Assign, Share }
 
-/** Parse a "18.50" style string to integer minor units; blank/garbage → 0. */
-fun priceToSubunits(text: String): Long {
-    val v = text.trim().toDoubleOrNull() ?: return 0L
-    return (v * 100.0).roundToLong()
-}
-
 /**
  * The "Split the bill" editor (the creator-owned menu + extras). Available for a new bill and any time
  * after — saving re-derives shares without disturbing claims. DI-free; the wrapper supplies state and
@@ -226,8 +190,8 @@ fun BillEditScreen(
     onRetryScan: () -> Unit = {},
     onDismissScan: () -> Unit = {},
     // Add someone who isn't in the group yet (a placeholder member) straight from the bill — so a bill can
-    // include a friend without the app. The new member arrives via [participants] and is auto-selected.
-    onAddPerson: (String) -> Unit = {},
+    // include a friend without the app. Returns the local member ID, or null to keep the name for a retry.
+    onAddPerson: suspend (String) -> String? = { null },
     // Writes a snapshot and returns the saved line ids in the order of [EditBillSubmit.items], or null when
     // the write failed. The ids let the editor update the same lines on the next auto-save instead of
     // creating them again.
@@ -265,14 +229,8 @@ fun BillEditScreen(
     val allIds = participants.mapTo(LinkedHashSet()) { it.userId }
     val effectiveSelected: Set<String> = selected ?: allIds
     var showAddDialog by remember { mutableStateOf(false) }
-    var showPicker by remember { mutableStateOf(false) }
-    var pickerQuery by remember { mutableStateOf("") }
     var showPayerSheet by remember { mutableStateOf(false) }
     var payerId by remember { mutableStateOf(initialPayerId) }
-    // Set when "Add someone new" came from the payer picker: the payer is claimed once the new
-    // placeholder member shows up in [participants].
-    var pendingPayerName by remember { mutableStateOf<String?>(null) }
-    var addingPayer by remember { mutableStateOf(false) }
     // Set while a removal that would discard someone's claims waits on the confirm sheet.
     var pendingRemoval by remember { mutableStateOf<PendingRemoval?>(null) }
 
@@ -280,31 +238,6 @@ fun BillEditScreen(
     fun selectTo(next: Set<String>) {
         val gate = pendingRemovalFor(participants, effectiveSelected, next, claimedItemsByUser)
         if (gate == null) selected = next else pendingRemoval = gate
-    }
-    // Auto-select a person added mid-edit (a placeholder), without disturbing the current selection. The
-    // baseline is set on the FIRST non-empty member load so a pared-down [initialSelectedIds] survives the
-    // async load; only members that appear *after* that (i.e. just added) are folded into an explicit set.
-    // A null selection already means "everyone", so a newcomer is included with no change needed.
-    var memberBaseline by remember { mutableStateOf<Set<String>?>(null) }
-    LaunchedEffect(participants) {
-        if (participants.isEmpty()) return@LaunchedEffect
-        val ids = participants.mapTo(HashSet()) { it.userId }
-        val prev = memberBaseline
-        if (prev == null) {
-            memberBaseline = ids
-            return@LaunchedEffect
-        }
-        val fresh = ids - prev
-        if (fresh.isNotEmpty()) {
-            if (!editing) selected = selected?.plus(fresh)
-            memberBaseline = ids
-            pendingPayerName?.let { name ->
-                participants.firstOrNull { it.userId in fresh && it.name.equals(name, ignoreCase = true) }?.let {
-                    payerId = it.userId
-                    pendingPayerName = null
-                }
-            }
-        }
     }
 
     // A completed scan pre-fills ONLY the item list + extras, never the name or who's-on-the-bill the user
@@ -343,7 +276,6 @@ fun BillEditScreen(
         }
     }
 
-    val symbol = currencySymbol(currencyCode)
     val allReceipts = savedReceipts + attachedReceipts
     // Nothing typed or scanned yet: the Scan card leads the page.
     val notScannedYet = items.all { it.isUntouched() } && allReceipts.isEmpty()
@@ -507,7 +439,7 @@ fun BillEditScreen(
                 }
 
                 // Nothing scanned or typed yet: scanning leads, above Name, because a scan fills the name and the
-                // items in one go. Once there is a receipt or an item it moves to the Scan pill beside Items.
+                // items in one go. Once there is a receipt or an item it moves above Items.
                 if (notScannedYet) {
                     ScanReceiptCard(scanning = scanning, onClick = { scanSource = true })
                 }
@@ -546,7 +478,7 @@ fun BillEditScreen(
                     onSelectAll = { selected = allIds },
                     onDeselectAll = { selectTo(emptySet()) },
                     onAddPersonClick = { showAddDialog = true },
-                    onOpenPicker = { showPicker = true },
+                    onOpenPicker = { showAddDialog = true },
                 )
 
                 // Paid by comes AFTER the people, like the add-expense editor: pick who was there, then who
@@ -560,72 +492,26 @@ fun BillEditScreen(
                     )
                 }
 
-                // Items
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Items", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        // Once the top Scan card is gone, Scan stays reachable as a labelled entry here.
-                        if (!notScannedYet) {
-                            Row(
-                                Modifier
-                                    .clip(RoundedCornerShape(99.dp))
-                                    .border(1.dp, c.blueText, RoundedCornerShape(99.dp))
-                                    .clickable(enabled = !scanning) { scanSource = true }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                EvIcon(EvIcons.Camera, size = 14.dp, tint = c.blueText)
-                                Text(
-                                    if (scanning) "Scanning..." else "Scan",
-                                    color = c.blueText,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                            Box(Modifier.width(8.dp))
-                        }
-                        Row(
-                            Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    items = items + editBillItemUi(null, "", 1, 0L)
-                                }.padding(horizontal = 6.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            EvIcon(EvIcons.Plus, size = 15.dp, tint = c.blueText)
-                            Text("Add item", color = c.blueText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                    EvCard {
-                        items.forEachIndexed { index, item ->
-                            ItemEditorRow(
-                                item = item,
-                                symbol = symbol,
-                                showDivider = index > 0,
-                                hint =
-                                    if (item.isComplete() ||
-                                        item.isUntouched()
-                                    ) {
-                                        null
-                                    } else if (item.label.isBlank()) {
-                                        "This item needs a name"
-                                    } else {
-                                        "Add a price"
-                                    },
-                                hintIsError = leaveNoticeText != null,
-                                onChange = { updated -> items = items.toMutableList().also { it[index] = updated } },
-                                onRemove = { items = items.filterIndexed { i, _ -> i != index } },
-                            )
-                        }
+                // Once there is an item, scanning stays available without crowding the currency label.
+                if (!notScannedYet) {
+                    Row(
+                        Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = !scanning) { scanSource = true }
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        EvIcon(EvIcons.Camera, size = 16.dp, tint = c.blueText)
+                        Text(if (scanning) "Scanning…" else "Scan", color = c.blueText, fontWeight = FontWeight.SemiBold)
                     }
                 }
-
-                // Extras
+                ReceiptItems(
+                    items = items,
+                    currency = currencyCode,
+                    onChange = { items = it },
+                    showErrors = leaveNoticeText != null,
+                    requirePrice = true,
+                )
                 ExtrasCard(
-                    symbol = symbol,
-                    subtotalSubunits = subtotal,
                     totalSubunits = total,
                     currencyCode = currencyCode,
                     taxText = taxText,
@@ -682,7 +568,7 @@ fun BillEditScreen(
 
         // Prices and quantity use a decimal/number pad, which has no return key on iOS.
         val overlayOpen =
-            showAddDialog || showPicker || showPayerSheet || showDateSheet || scanSource ||
+            showAddDialog || showPayerSheet || showDateSheet || scanSource ||
                 pendingScan != null || pendingRemoval != null || viewerIndex != null
         EvKeyboardDoneBar(
             onDone = { focusManager.clearFocus() },
@@ -746,25 +632,13 @@ fun BillEditScreen(
             }
         }
 
-        if (showPicker) {
-            ParticipantPickerSheet(
-                participants = participants,
+        if (showAddDialog) {
+            AddParticipantSheet(
+                people = participants.map { PickerPersonUi(it.userId, it.name, it.isMe) },
                 selected = effectiveSelected,
-                allCount = allIds.size,
-                query = pickerQuery,
-                onQuery = { pickerQuery = it },
-                onToggle = { id -> selectTo(if (id in effectiveSelected) effectiveSelected - id else effectiveSelected + id) },
-                onSelectAll = { selected = allIds },
-                onDeselectAll = { selectTo(emptySet()) },
-                onAddPerson = {
-                    showPicker = false
-                    pickerQuery = ""
-                    showAddDialog = true
-                },
-                onDone = {
-                    showPicker = false
-                    pickerQuery = ""
-                },
+                onPick = { id, include -> selectTo(if (include) effectiveSelected + id else effectiveSelected - id) },
+                onAdd = onAddPerson,
+                onDismiss = { showAddDialog = false },
             )
         }
 
@@ -789,78 +663,13 @@ fun BillEditScreen(
             BillPayerSheet(
                 participants = participants,
                 payerUserId = payerId,
-                onPickMember = { id -> payerId = id },
-                onAddSomeoneNew = {
-                    addingPayer = true
-                    showAddDialog = true
+                onPickMember = { id ->
+                    payerId = id
+                    selectTo(effectiveSelected + id)
                 },
+                onAddSomeoneNew = onAddPerson,
                 onDismiss = { showPayerSheet = false },
             )
-        }
-
-        if (showAddDialog) {
-            var newName by remember { mutableStateOf("") }
-            var nameError by remember { mutableStateOf<String?>(null) }
-            val closeAdd = {
-                showAddDialog = false
-                addingPayer = false
-            }
-            EvModalScaffold(onDismiss = closeAdd) {
-                Text(
-                    if (addingPayer) "Who paid?" else "Add a person",
-                    color = c.ink,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-                Text(
-                    "Add someone who isn't in the group yet, even if they don't have the app. They'll be on this bill.",
-                    color = c.ink2,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
-                EvField("Name") {
-                    EvTextField(newName, {
-                        newName = it
-                        nameError = null
-                    }, placeholder = "e.g. Bob")
-                }
-                EvNameMatches(
-                    typed = newName,
-                    people = participants.map { NameMatchUi(it.userId, it.name) },
-                    caption = "Already in this group",
-                    pickLabel = "Pick",
-                    onPick = {
-                        // Already in the group: put them on the bill instead of making a second person.
-                        if (addingPayer) payerId = it.userId
-                        selectTo(effectiveSelected + it.userId)
-                        closeAdd()
-                    },
-                )
-                nameError?.let { Text(it, color = c.danger, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
-                Box(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-                    EvButton("Add", {
-                        val taken = duplicateNameOf(newName, participants.map { it.name })
-                        when {
-                            newName.isBlank() -> {
-                                nameError = "Type a name first."
-                            }
-
-                            taken != null -> {
-                                nameError = duplicateNameMessage(taken)
-                            }
-
-                            else -> {
-                                if (addingPayer) pendingPayerName = newName.trim()
-                                onAddPerson(newName.trim())
-                                closeAdd()
-                            }
-                        }
-                    })
-                }
-                Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                    EvButton("Cancel", closeAdd, variant = ButtonVariant.Dismiss)
-                }
-            }
         }
 
         // The scan round-trip drives its own sheet: progress while reading, a typed error card otherwise.
@@ -901,279 +710,98 @@ fun BillEditScreen(
 }
 
 @Composable
-internal fun ItemEditorRow(
-    item: EditBillItemUi,
-    symbol: String,
-    showDivider: Boolean,
-    onChange: (EditBillItemUi) -> Unit,
-    onRemove: () -> Unit,
-    hint: String? = null,
-    hintIsError: Boolean = false,
-) {
+internal fun QtyField(value: Int, onChange: (Int) -> Unit) {
     val c = EvenlyTheme.colors
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .then(if (showDivider) Modifier.topHairline(c.border) else Modifier)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            EvTextField(
-                item.label,
-                { onChange(item.copy(label = it)) },
-                placeholder = "Item",
-                modifier = Modifier.weight(1f),
-                minHeight = 44.dp,
-            )
-            EvIconButton(EvIcons.Trash, onRemove, tint = c.ink3, size = 18.dp)
-        }
-        if (hint != null) Text(hint, color = if (hintIsError) c.danger else c.ink3, fontSize = 12.sp)
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Qty is always shown and labeled (and typable) so it's obvious that raising it reveals the
-            // "each / total of N" pair — the discoverability the old hidden stepper lacked.
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Qty", color = c.ink3, fontSize = 11.sp)
-                QtyField(value = item.quantity, onChange = { onChange(item.withQuantity(it)) })
-            }
-            Box(Modifier.weight(1f))
-            // Both "each" and "total" show on EVERY item (not just qty>1), so you can always type whichever
-            // the receipt lists — never dividing by hand. Editing one derives the other; the highlighted box
-            // is the source of truth. At qty 1 they mirror each other; past that the "total of N" earns its keep.
-            LabeledPriceField(
-                label = "each",
-                text = item.eachText,
-                active = item.driver == PriceDriver.EACH,
-                symbol = symbol,
-                onChange = { onChange(item.withEach(it)) },
-                modifier = Modifier.width(94.dp),
-            )
-            LabeledPriceField(
-                label = if (item.quantity > 1) "total of ${item.quantity}" else "total",
-                text = item.totalText,
-                active = item.driver == PriceDriver.TOTAL,
-                symbol = symbol,
-                onChange = { onChange(item.withTotal(it)) },
-                modifier = Modifier.width(94.dp),
-            )
-        }
-    }
-}
-
-/** A −/typable-number/+ quantity control for the item editor. Typing avoids tapping "+" many times. */
-@Composable
-private fun QtyField(
-    value: Int,
-    onChange: (Int) -> Unit,
-) {
-    val c = EvenlyTheme.colors
-    // Local text so the middle field can be cleared and retyped smoothly; re-seeds when [value] changes
-    // externally (via the −/+ buttons). An empty field doesn't propagate — the quantity holds at its last
-    // value until a digit lands, so it never snaps to 1 mid-edit.
     var text by remember(value) { mutableStateOf(value.toString()) }
-    val shape = RoundedCornerShape(8.dp)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StepBtn(EvIcons.Minus, enabled = value > 1, tint = if (value > 1) c.blue else c.ink3) { onChange((value - 1).coerceAtLeast(1)) }
-        Box(
-            Modifier
-                .width(40.dp)
-                .height(30.dp)
-                .clip(shape)
-                .border(1.dp, c.borderStrong, shape),
-            contentAlignment = Alignment.Center,
-        ) {
-            BasicTextField(
-                value = text,
-                onValueChange = { raw ->
-                    val digits = raw.filter { it.isDigit() }.take(3)
-                    text = digits
-                    digits.toIntOrNull()?.let { if (it >= 1) onChange(it) }
-                },
-                singleLine = true,
-                textStyle = TextStyle(color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
-                cursorBrush = SolidColor(c.blue),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.width(36.dp),
-            )
-        }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        StepBtn(EvIcons.Minus, enabled = value > 1, tint = if (value > 1) c.blueText else c.ink3) { onChange(value - 1) }
+        BasicTextField(
+            value = text,
+            onValueChange = { raw ->
+                val digits = raw.filter { it.isDigit() }.take(3)
+                text = digits
+                digits.toIntOrNull()?.takeIf { it > 0 }?.let(onChange)
+            },
+            singleLine = true,
+            textStyle = TextStyle(color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
+            cursorBrush = SolidColor(c.blue),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.width(46.dp).semantics { contentDescription = "Quantity" }
+                .onFocusChanged { if (!it.isFocused) text = value.toString() },
+        )
         StepBtn(EvIcons.Plus, enabled = true, tint = c.blueText) { onChange(value + 1) }
     }
 }
 
-/** Derive the sibling price whenever one field (or the quantity) changes; the line total is the truth. */
-private fun EditBillItemUi.withEach(text: String): EditBillItemUi =
-    copy(eachText = text, totalText = subunitsToText(priceToSubunits(text) * quantity), driver = PriceDriver.EACH)
-
-private fun EditBillItemUi.withTotal(text: String): EditBillItemUi =
-    copy(totalText = text, eachText = subunitsToText(perUnitSubunits(priceToSubunits(text), quantity)), driver = PriceDriver.TOTAL)
-
-private fun EditBillItemUi.withQuantity(raw: Int): EditBillItemUi {
-    val qty = raw.coerceAtLeast(1)
-    return if (driver == PriceDriver.EACH) {
-        copy(quantity = qty, totalText = subunitsToText(priceToSubunits(eachText) * qty))
-    } else {
-        copy(quantity = qty, eachText = subunitsToText(perUnitSubunits(priceToSubunits(totalText), qty)))
-    }
-}
-
-/**
- * A price box with a small label above ("each" / "total of N"). The [active] one — the field you last
- * typed in, i.e. the source of truth — is accented; the other reads as the derived value.
- */
 @Composable
-private fun LabeledPriceField(
+internal fun LabeledPriceField(
     label: String,
     text: String,
     active: Boolean,
-    symbol: String,
+    currency: String,
+    modifier: Modifier,
+    preview: String? = null,
     onChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val c = EvenlyTheme.colors
-    val shape = RoundedCornerShape(10.dp)
-    Column(
-        modifier.bringIntoViewOnFocus(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        // Active (source-of-truth) is signalled by the blue ring + subtle fill + a bolder white label —
-        // NOT by colouring the value blue. Blue digits on the dark field read poorly; white stays legible
-        // and the border carries the "this is the one I'm editing" cue.
-        Text(
-            label,
-            color = if (active) c.ink else c.ink3,
-            fontSize = 11.sp,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-        )
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(if (active) c.blueTint else c.page)
-                .border(if (active) 2.dp else 1.dp, if (active) c.blue else c.borderStrong, shape)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(symbol, color = if (active) c.ink2 else c.ink3, fontSize = 13.sp)
-            BasicTextField(
-                value = text,
-                onValueChange = { onChange(it.filter { ch -> ch.isDigit() || ch == '.' }) },
-                singleLine = true,
-                textStyle =
-                    TextStyle(
-                        color = c.ink,
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.End,
-                        fontFamily = EvenlyTheme.monoFamily,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    ),
-                cursorBrush = SolidColor(c.blue),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.weight(1f),
-                decorationBox = { inner ->
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                        if (text.isEmpty()) Text("0.00", color = c.ink3, fontSize = 14.sp, fontFamily = EvenlyTheme.monoFamily)
-                        inner()
-                    }
-                },
-            )
-        }
+    Column(modifier.bringIntoViewOnFocus(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, color = if (active) c.ink else c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        PriceField(text, onChange, currency, label, active = active, preview = preview)
     }
 }
 
-/**
- * A compact right-aligned price input ("$ 0.00") used for item prices and extras. [sign] is an optional
- * leading glyph (e.g. "−" for the discount) that flags the amount as a deduction without recoloring it.
- */
+/** Raw digits while typing, grouped receipt figures at rest. Focus alone never switches the driver. */
 @Composable
-// [accent]/[accentFill] tint the whole field (border, sign, symbol, value) one colour — used to paint
-// the discount GREEN, so the "−" and the box read as "this reduces the total" while you type.
 internal fun PriceField(
     text: String,
     onChange: (String) -> Unit,
-    symbol: String,
-    sign: String = "",
-    accent: Color? = null,
-    accentFill: Color? = null,
+    currency: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    preview: String? = null,
+    deduction: Boolean = false,
 ) {
     val c = EvenlyTheme.colors
-    val shape = RoundedCornerShape(10.dp)
-    Row(
-        Modifier
-            .width(96.dp)
-            .clip(shape)
-            .background(accentFill ?: c.page)
-            .border(1.dp, accent ?: c.borderStrong, shape)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        if (sign.isNotEmpty()) Text(sign, color = accent ?: c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Text(symbol, color = accent ?: c.ink3, fontSize = 13.sp)
+    val shape = RoundedCornerShape(12.dp)
+    var focused by remember { mutableStateOf(false) }
+    val amount = priceToSubunits(text)
+    val formatted = preview ?: receiptPrice(amount, currency)
+    val whole = wholeCurrency(currency) && '.' !in formatted
+    val raw = if (whole && text.isNotEmpty()) formatted.replace(",", "") else text
+    val value = if (focused || text.isEmpty()) raw else formatted
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val sign = if (deduction && amount > 0) "−" else ""
+        val maxSp = (maxWidth.value - 24f) / (0.63f * (value.length + sign.length).coerceAtLeast(4) * LocalDensity.current.fontScale)
+        val size = maxSp.coerceIn(9f, 17f).sp
         BasicTextField(
-            value = text,
-            onValueChange = { onChange(it.filter { ch -> ch.isDigit() || ch == '.' }) },
+            value = value,
+            onValueChange = { incoming -> priceInput(incoming, whole)?.let(onChange) },
             singleLine = true,
-            textStyle =
-                TextStyle(
-                    color = accent ?: c.ink,
-                    fontSize = 14.sp,
-                    textAlign = TextAlign.End,
-                    fontFamily = EvenlyTheme.monoFamily,
-                ),
-            cursorBrush = SolidColor(accent ?: c.blue),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.weight(1f),
+            textStyle = TextStyle(
+                color = c.ink, fontSize = size, textAlign = TextAlign.End, fontFamily = EvenlyTheme.monoFamily,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            ),
+            cursorBrush = SolidColor(c.blue),
+            keyboardOptions = KeyboardOptions(keyboardType = if (whole) KeyboardType.Number else KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$label in $currency" }
+                .onFocusChanged { focused = it.isFocused },
             decorationBox = { inner ->
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                    if (text.isEmpty()) Text("0.00", color = c.ink3, fontSize = 14.sp, fontFamily = EvenlyTheme.monoFamily)
-                    inner()
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(shape)
+                        .background(if (active) c.blueTint else c.page)
+                        .border(if (active) 2.dp else 1.dp, if (active) c.blue else c.borderStrong, shape)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (sign.isNotEmpty()) Text(sign, color = c.ink, fontSize = size)
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                        if (value.isEmpty()) ReceiptPriceText(receiptPrice(0, currency), color = c.ink3, size = 16.sp)
+                        inner()
+                    }
                 }
             },
         )
-    }
-}
-
-/** A −/value/+ stepper. [min] clamps the bottom (1 for item quantity, 0 for claim counters). */
-@Composable
-fun Stepper(
-    value: Int,
-    onChange: (Int) -> Unit,
-    min: Int = 0,
-    modifier: Modifier = Modifier,
-) {
-    val c = EvenlyTheme.colors
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        StepBtn(
-            EvIcons.Minus,
-            enabled = value > min,
-            tint =
-                if (value >
-                    min
-                ) {
-                    c.blue
-                } else {
-                    c.ink3
-                },
-        ) { onChange((value - 1).coerceAtLeast(min)) }
-        Text(
-            "$value",
-            color =
-                if (value >
-                    0
-                ) {
-                    c.ink
-                } else {
-                    c.ink3
-                },
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.width(16.dp),
-            textAlign = TextAlign.Center,
-        )
-        StepBtn(EvIcons.Plus, enabled = true, tint = c.blueText) { onChange(value + 1) }
     }
 }
 
@@ -1188,7 +816,8 @@ private fun StepBtn(
     val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier
-            .size(30.dp)
+            .size(44.dp)
+            .semantics { contentDescription = if (icon == EvIcons.Plus) "More" else "Fewer" }
             .clip(shape)
             .border(1.dp, c.borderStrong, shape)
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),

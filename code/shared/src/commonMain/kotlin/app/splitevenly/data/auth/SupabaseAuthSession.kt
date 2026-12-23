@@ -5,6 +5,7 @@ import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.error.asErr
 import app.splitevenly.core.error.asOk
 import app.splitevenly.core.id.UserId
+import app.splitevenly.core.log.Log
 import app.splitevenly.core.time.nowEpochMillis
 import app.splitevenly.data.db.dao.SignOutWipeDao
 import app.splitevenly.data.db.dao.UserDao
@@ -13,6 +14,7 @@ import app.splitevenly.data.remote.supabase.PushController
 import app.splitevenly.data.remote.supabase.SupabaseConfig
 import app.splitevenly.data.remote.supabase.SyncEngine
 import app.splitevenly.data.remote.supabase.SyncManager
+import app.splitevenly.domain.auth.AccountStatus
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.auth.CacheIssue
 import app.splitevenly.domain.auth.OAuthProvider
@@ -27,6 +29,7 @@ import app.splitevenly.platform.isDebugBuild
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.auth.providers.Apple
 import io.github.jan.supabase.auth.providers.Facebook
 import io.github.jan.supabase.auth.providers.Google
@@ -45,8 +48,11 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -56,6 +62,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -64,6 +71,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import kotlin.time.TimeSource
 
 /**
  * Real [AuthSession] over Supabase Auth (06 §5.5). Supports the three providers the sign-in screen
@@ -96,8 +104,16 @@ class SupabaseAuthSession(
     private val secureStorage: SecureStorage? = null,
 ) : AuthSession {
     private val accountLock = Mutex()
+    // The first mirror already read the live profile on a fresh install. Consume its account
+    // decision at the navigation gate, rather than reading those same columns a second time.
+    private var initialAccountStatus: Pair<String, AppResult<AccountStatus>>? = null
+    private var mirroredEmail: String? = null
     private val _currentUserId = MutableStateFlow<UserId?>(null)
     override val currentUserId: StateFlow<UserId?> = _currentUserId.asStateFlow()
+    private val _suggestedProfileName = MutableStateFlow<String?>(null)
+    override val suggestedProfileName = _suggestedProfileName.asStateFlow()
+    private val _admittingAccount = MutableStateFlow(false)
+    override val admittingAccount = _admittingAccount.asStateFlow()
     private val _cacheIssue = MutableStateFlow<CacheIssue?>(null)
     override val cacheIssue = _cacheIssue.asStateFlow()
 
@@ -108,7 +124,7 @@ class SupabaseAuthSession(
             _currentUserId.value?.value == id && client.auth.currentUserOrNull()?.id == id
         }
         scope.launch {
-            client.auth.sessionStatus.collect { mirrorCurrentUser() }
+            client.auth.sessionStatus.collect { accountLock.withLock { mirrorCurrentUser() } }
         }
         // Live sync (F7): prompt push-on-write + Realtime doorbell pull + a periodic safety net,
         // replacing the old fixed 15s heartbeat. Gated on the app being visible so a backgrounded
@@ -128,13 +144,13 @@ class SupabaseAuthSession(
             if (client.auth.currentUserOrNull() == null) null else currentUserId.first { it != null }
         } ?: currentUserId.value
 
-    override suspend fun signIn(displayName: String): UserId {
+    override suspend fun signIn(displayName: String): UserId = accountLock.withLock {
         if (client.auth.currentUserOrNull() == null) {
             client.auth.signInAnonymously()
         }
         val user = client.auth.currentUserOrNull() ?: error("Supabase sign-in returned no session")
-        check(mirrorCurrentUser(fallbackName = displayName.ifBlank { "You" }) == user.id)
-        return UserId(user.id)
+        check(mirrorCurrentUser(seedName = displayName.ifBlank { PLACEHOLDER_NAME }) == user.id)
+        UserId(user.id)
     }
 
     override suspend fun signInWithProvider(provider: OAuthProvider): AppResult<Unit> =
@@ -156,20 +172,21 @@ class SupabaseAuthSession(
     ): AppResult<Unit> =
         runCatching {
             _cacheIssue.value = null
-            client.auth.signInWith(IDToken) {
-                this.idToken = idToken
-                this.provider = Apple
-                this.nonce = rawNonce
+            // Apple supplies the name only on first authorization, outside the token. The
+            // session collector must not publish an id before we have saved that suggestion.
+            accountLock.withLock {
+                client.auth.signInWith(IDToken) {
+                    this.idToken = idToken
+                    this.provider = Apple
+                    this.nonce = rawNonce
+                }
+                if (mirrorCurrentUser(fallbackName = fullName) == null) return AppError.SessionExpired.asErr()
+                // Capture this session's credentials before releasing the lock. The best-effort
+                // grant exchange must outlive navigation away from the sign-in screen.
+                if (authorizationCode != null) {
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) { linkAppleToken(authorizationCode) }
+                }
             }
-            // The ID token flow is synchronous (unlike the browser redirect), so mirror right away
-            // rather than waiting on the sessionStatus collector — same as verifyEmailOtp. fullName only
-            // ever arrives here, never in Apple's JWT, so it must ride through as the seed fallback now.
-            if (mirrorCurrentUser(fallbackName = fullName) == null) return AppError.SessionExpired.asErr()
-            // Best-effort (Apple Sign In native plan §5 P4): links this Apple grant server-side so
-            // account deletion can later revoke it via apple-revoke-token. Deliberately swallowed inside
-            // linkAppleToken — a missing code, a down function, or no httpClient wired must never turn a
-            // successful sign-in into a failure; the only consequence is a later revoke being a no-op.
-            if (authorizationCode != null) linkAppleToken(authorizationCode)
             AppResult.Ok(Unit)
         }.getOrElse { AppError.Unexpected(it).asErr() }
 
@@ -201,11 +218,21 @@ class SupabaseAuthSession(
     override suspend fun sendEmailOtp(email: String): AppResult<Unit> {
         _cacheIssue.value = null
         val trimmed = email.trim()
-        if (isDebugBuild() && trimmed.lowercase().endsWith(DEBUG_TEST_EMAIL_DOMAIN)) return relayDebugOtp(trimmed)
-        return runCatching {
-            client.auth.signInWith(OTP) { this.email = trimmed }
-            AppResult.Ok(Unit)
-        }.getOrElse { it.toEmailSendError().asErr() }
+        val started = TimeSource.Monotonic.markNow()
+        return try {
+            if (isDebugBuild() && trimmed.lowercase().endsWith(DEBUG_TEST_EMAIL_DOMAIN)) {
+                relayDebugOtp(trimmed)
+            } else {
+                client.auth.signInWith(OTP) { this.email = trimmed }
+                AppResult.Ok(Unit)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            failure.toEmailSendError().asErr()
+        } finally {
+            Log.d("Auth email send: ${started.elapsedNow().inWholeMilliseconds}ms")
+        }
     }
 
     /**
@@ -251,13 +278,21 @@ class SupabaseAuthSession(
         email: String,
         token: String,
     ): AppResult<UserId> =
-        runCatching {
+        try {
             _cacheIssue.value = null
+            val started = TimeSource.Monotonic.markNow()
             client.auth.verifyEmailOtp(type = OtpType.Email.EMAIL, email = email.trim(), token = token.trim())
+            Log.d("Auth OTP exchange: ${started.elapsedNow().inWholeMilliseconds}ms")
             val user = client.auth.currentUserOrNull() ?: return AppError.SessionExpired.asErr()
-            if (mirrorCurrentUser() != user.id) return AppError.SessionExpired.asErr()
+            if (accountLock.withLock { mirrorCurrentUser() } != user.id) return AppError.SessionExpired.asErr()
             AppResult.Ok(UserId(user.id))
-        }.getOrElse { AppError.Unexpected(it).asErr() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: AuthRestException) {
+            AppError.Backend(status = failure.statusCode, code = failure.error, detail = null).asErr()
+        } catch (failure: Exception) {
+            AppError.Unexpected(failure).asErr()
+        }
 
     override suspend fun signInWithPassword(
         email: String,
@@ -279,26 +314,49 @@ class SupabaseAuthSession(
                 this.password = password
             }
             val user = client.auth.currentUserOrNull() ?: return AppError.SessionExpired.asErr()
-            if (mirrorCurrentUser() != user.id) return AppError.SessionExpired.asErr()
+            if (accountLock.withLock { mirrorCurrentUser() } != user.id) return AppError.SessionExpired.asErr()
             AppResult.Ok(UserId(user.id))
         }.getOrElse { AppError.Unexpected(it).asErr() }
 
-    override suspend fun hasOnboardedProfile(): Boolean {
-        val uid = client.auth.currentUserOrNull()?.id ?: return false
-        // Ask the server directly: a returning user's `users` row carries a real display name, while a
-        // brand-new account has either no row yet or the "You" placeholder mirrorCurrentUser seeds. We
-        // can't trust local Room here — on a fresh install it's empty (or momentarily "You") until the
-        // first pull lands. Best-effort: any network/decode failure → treat as not-onboarded.
-        return runCatching {
-            val row =
-                client
-                    .from("users")
-                    .select(Columns.ALL) { filter { eq("id", uid) } }
-                    .decodeList<UserEntity>()
-                    .firstOrNull()
-            val name = row?.displayName?.trim()
-            !name.isNullOrBlank() && name != PLACEHOLDER_NAME
-        }.getOrDefault(false)
+    // App's debug launch path asks for a start destination before the NavHost mounts.
+    // Leave its result (including an error) for the same gate that handles all other paths.
+    override suspend fun hasOnboardedProfile(): Boolean = accountLock.withLock {
+        val uid = _currentUserId.value?.value ?: return@withLock false
+        val result = accountStatusLocked()
+        initialAccountStatus = uid to result
+        (result as? AppResult.Ok)?.value?.needsOnboarding == false
+    }
+
+    override suspend fun accountStatus(): AppResult<AccountStatus> = accountLock.withLock { accountStatusLocked() }
+
+    private suspend fun accountStatusLocked(): AppResult<AccountStatus> {
+        val uid = _currentUserId.value?.value ?: return AppError.SessionExpired.asErr()
+        val user = client.auth.currentUserOrNull()?.takeIf { it.id == uid } ?: return AppError.SessionExpired.asErr()
+        initialAccountStatus?.takeIf { it.first == uid }?.let {
+            initialAccountStatus = null
+            return it.second
+        }
+        val start = TimeSource.Monotonic.markNow()
+        var localName: String? = null
+        val result = try {
+            val local = userDao.getById(uid)
+            localName = local?.displayName
+            if (local == null) {
+                // Retry after a failed mirror. Setup needs a real row to update.
+                loadMissingProfile(user, seedName = null)
+            } else {
+                val row = client.from("users")
+                    .select(Columns.list("display_name", "deletion_requested_at")) { filter { eq("id", uid) } }
+                    .decodeList<AccountProfileRow>().singleOrNull()
+                resolveAccountStatus(localName, profileStatus(row?.displayName, row?.deletionRequestedAt).asOk())
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            resolveAccountStatus(localName, AppError.Unexpected(failure).asErr())
+        }
+        Log.d("Auth profile decision: ${start.elapsedNow().inWholeMilliseconds}ms")
+        return if (client.auth.currentUserOrNull()?.id == uid) result else AppError.SessionExpired.asErr()
     }
 
     /**
@@ -364,15 +422,21 @@ class SupabaseAuthSession(
 
         analytics?.capture(AnalyticsEvents.USER_SIGNED_OUT)
         analytics?.reset()
+        finishSignOut(userId)
+        return SignOutOutcome.SignedOut
+    }
+
+    // Publishing null removes the signed-in UI and cancels its scope. Once the decision to
+    // sign out is final, finish unregistering this device and removing its credentials.
+    private suspend fun finishSignOut(userId: String?) = withContext(NonCancellable) {
         _currentUserId.value = null
-        // While A's session can still authenticate it: otherwise the server goes on believing this
-        // handset is A's, and every push for one of A's groups renders on whoever holds it next.
+        _suggestedProfileName.value = null
+        initialAccountStatus = null
+        mirroredEmail = null
         if (userId != null) runCatching { pushController?.unregisterCurrentToken(userId) }
-        // The bill-link plaintext tokens live here, not Room: bearer credentials for one bill each, so
-        // they must not outlive the session that minted them (`data/AGENTS.md`, WebBillLinkRepository).
         runCatching { secureStorage?.clear() }
         runCatching { client.auth.signOut() }
-        return SignOutOutcome.SignedOut
+        Unit
     }
 
     override suspend fun requestAccountDeletion(): AppResult<Long> =
@@ -397,11 +461,7 @@ class SupabaseAuthSession(
                 // call the client is making anyway. A user who never linked Apple, or a flaky Apple
                 // endpoint, must never block or fail the deletion countdown.
                 runCatching { callAppleEdgeFunction("apple-revoke-token", "{}") }
-                val departing = _currentUserId.value
-                _currentUserId.value = null
-                departing?.let { runCatching { pushController?.unregisterCurrentToken(it.value) } }
-                runCatching { secureStorage?.clear() }
-                runCatching { client.auth.signOut() }
+                finishSignOut(_currentUserId.value?.value)
                 purgeAt.asOk()
             },
             onFailure = { AppError.Unexpected(it).asErr() },
@@ -440,12 +500,50 @@ class SupabaseAuthSession(
      * seed nothing and let the subsequent pull hydrate, rather than risk pushing a default over a real row.
      * An existing local row is left intact except its email, so a user's own edits survive a session refresh.
      */
-    private suspend fun mirrorCurrentUser(fallbackName: String? = null): String? = accountLock.withLock {
+    private suspend fun mirrorCurrentUser(fallbackName: String? = null, seedName: String? = null): String? {
+        // All callers hold accountLock. Read the current session here, not a queued collector event.
         val status = client.auth.sessionStatus.value as? SessionStatus.Authenticated
         val user = status?.session?.user
-        if (user == null || _currentUserId.value?.value != user.id) _currentUserId.value = null
-        if (user == null) return@withLock null
+        if (user != null && _currentUserId.value?.value == user.id) {
+            // The exchange and collector can both arrive. Never repeat admission, retry a failed
+            // profile lookup behind the user's back, or start a second sync on the second arrival.
+            if (mirroredEmail != user.email) {
+                try {
+                    userDao.getById(user.id)?.let { updateEmail(it, user.email) }
+                    mirroredEmail = user.email
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Keep the collector alive. A later session refresh can retry the email update.
+                    Log.w("Could not update the profile email")
+                }
+            }
+            return user.id
+        }
+        _currentUserId.value = null
+        _suggestedProfileName.value = null
+        initialAccountStatus = null
+        if (user == null) return null
 
+        _admittingAccount.value = true
+        try {
+            return admitAccount(status, user, fallbackName, seedName)
+        } finally {
+            _admittingAccount.value = false
+        }
+    }
+
+    private suspend fun updateEmail(existing: UserEntity, email: String?) {
+        if (existing.email != email) userDao.upsert(existing.copy(email = email, updatedAt = clock.nowEpochMillis()))
+    }
+
+    private suspend fun admitAccount(
+        status: SessionStatus.Authenticated,
+        user: UserInfo,
+        fallbackName: String?,
+        seedName: String?,
+    ): String? {
+        val started = TimeSource.Monotonic.markNow()
         val issue = try {
             val restored = when (val source = status.source) {
                 SessionSource.Storage -> true
@@ -456,82 +554,85 @@ class SupabaseAuthSession(
                 secureStorage?.clear()
                 analytics?.reset()
             }
+            Log.d("Auth cache admission: ${started.elapsedNow().inWholeMilliseconds}ms")
             if (blocked == null && client.auth.currentUserOrNull()?.id == user.id) {
-                mirrorAdmittedUser(user, fallbackName)
+                val nameKey = "onboarding_name_${user.id}"
+                val savedName = try {
+                    if (!fallbackName.isNullOrBlank()) secureStorage?.putString(nameKey, fallbackName)
+                    secureStorage?.getString(nameKey)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                _suggestedProfileName.value = fallbackName?.takeIf { it.isNotBlank() } ?: providerName(user) ?: savedName
+                val existing = userDao.getById(user.id)
+                if (existing == null) {
+                    initialAccountStatus = user.id to loadMissingProfile(user, seedName)
+                } else {
+                    updateEmail(existing, user.email)
+                }
             }
             blocked
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             CacheIssue.Unavailable
         }
-        if (client.auth.currentUserOrNull()?.id != user.id) return@withLock null
+        if (client.auth.currentUserOrNull()?.id != user.id) return null
         _cacheIssue.value = issue
         if (issue != null) {
-            _currentUserId.value = null
             // Drop the unadmitted device session only. Never sign out other devices.
             runCatching { client.auth.clearSession() }
-            return@withLock null
+            return null
         }
-        _currentUserId.value?.value
-    }
-
-    private suspend fun mirrorAdmittedUser(user: UserInfo, fallbackName: String?) {
-        val wasSignedOut = _currentUserId.value == null
-        val now = clock.nowEpochMillis()
-        val existing = userDao.getById(user.id)
-        when {
-            existing == null -> {
-                val fetch =
-                    runCatching {
-                        client
-                            .from("users")
-                            .select(Columns.ALL) { filter { eq("id", user.id) } }
-                            .decodeList<UserEntity>()
-                    }
-                val serverRow = fetch.getOrNull()?.firstOrNull()
-                when {
-                    // Returning account → mirror the real profile verbatim (same timestamp, so it can't
-                    // out-race a newer edit made elsewhere).
-                    serverRow != null -> {
-                        userDao.upsert(serverRow)
-                    }
-
-                    // Server confirmed no row → brand-new account, seed the default.
-                    fetch.isSuccess -> {
-                        userDao.upsert(
-                            UserEntity(
-                                id = user.id,
-                                displayName = providerName(user) ?: fallbackName ?: PLACEHOLDER_NAME,
-                                email = user.email,
-                                baseCurrency = "USD",
-                                createdAt = now,
-                                updatedAt = now,
-                            ),
-                        )
-                    }
-
-                    // Network/decode failure → seed nothing; the pull triggered below hydrates the profile.
-                    else -> {
-                        Unit
-                    }
-                }
-            }
-
-            existing.email != user.email -> {
-                userDao.upsert(existing.copy(email = user.email, updatedAt = now))
-            }
-        }
-        if (client.auth.currentUserOrNull()?.id != user.id) return
+        syncEngine?.reopenSync(user.id)
+        mirroredEmail = user.email
         _currentUserId.value = UserId(user.id)
         analytics?.identify(user.id)
-        if (wasSignedOut) analytics?.capture(AnalyticsEvents.USER_SIGNED_IN)
-        // This account signing back in on a device it signed out of is the one thing that should lift
-        // sign-out's sync fence, and it is a no-op for anyone else (the fence is keyed by user id, so a
-        // different account's sign-in cannot unblock work still queued for the one that left).
-        syncEngine?.reopenSync(user.id)
-        scope.launch { syncEngine?.syncNow(user.id) }
+        analytics?.capture(AnalyticsEvents.USER_SIGNED_IN)
+        // SyncManager catches up on signed-in + foreground. Start exactly one initial sync.
+        if (syncManager == null) scope.launch { syncEngine?.syncNow(user.id) }
+        return user.id
     }
+
+    private suspend fun loadMissingProfile(user: UserInfo, seedName: String?): AppResult<AccountStatus> {
+        val start = TimeSource.Monotonic.markNow()
+        val (serverRow, deletion) = try {
+            val response = client.from("users").select(Columns.ALL) { filter { eq("id", user.id) } }
+            response.decodeList<UserEntity>().singleOrNull() to
+                response.decodeList<PendingDeletionRow>().singleOrNull()?.deletionRequestedAt
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            // Unknown is not a new account. Do not seed a row or overwrite a real profile.
+            return AppError.Unexpected(failure).asErr()
+        } finally {
+            Log.d("Auth mirror profile: ${start.elapsedNow().inWholeMilliseconds}ms")
+        }
+        if (client.auth.currentUserOrNull()?.id != user.id) return AppError.SessionExpired.asErr()
+        // A pull may have supplied the row during a retry. Preserve any newer local edits.
+        val local = userDao.getById(user.id)
+        if (local == null) {
+            val now = clock.nowEpochMillis()
+            userDao.upsert(
+                serverRow ?: UserEntity(
+                    id = user.id,
+                    displayName = seedName ?: PLACEHOLDER_NAME,
+                    email = user.email,
+                    baseCurrency = "USD",
+                    createdAt = now,
+                    updatedAt = now,
+                ),
+            )
+        }
+        return resolveAccountStatus(local?.displayName, profileStatus(serverRow?.displayName ?: seedName, deletion).asOk())
+    }
+
+    private fun profileStatus(name: String?, deletionRequestedAt: Long?) = AccountStatus(
+        needsOnboarding = !hasCompletedProfile(name),
+        pendingDeletionAt = deletionRequestedAt?.let { it + GRACE_PERIOD_MS },
+    )
 
     /** Best-effort display name from OAuth provider metadata (`full_name` / `name`). */
     private fun providerName(user: UserInfo): String? {
@@ -549,6 +650,16 @@ class SupabaseAuthSession(
         const val GRACE_PERIOD_MS = 30L * 24 * 60 * 60 * 1000
     }
 }
+
+internal fun hasCompletedProfile(displayName: String?): Boolean =
+    !displayName.isNullOrBlank() && displayName.trim() != "You"
+
+/** Preserve a completed local profile during an offline launch, without inventing a new account. */
+internal fun resolveAccountStatus(localName: String?, remote: AppResult<AccountStatus>): AppResult<AccountStatus> =
+    when (remote) {
+        is AppResult.Ok -> remote.value.copy(needsOnboarding = remote.value.needsOnboarding && !hasCompletedProfile(localName)).asOk()
+        is AppResult.Err -> if (hasCompletedProfile(localName)) AccountStatus(needsOnboarding = false).asOk() else remote
+    }
 
 /**
  * "We could not tell how much is unsaved." Negative rather than a large positive so it can never be
@@ -598,6 +709,12 @@ internal fun saveBlockerOf(pushed: AppResult<Unit>?): SaveBlocker? {
 /** Narrow projection of `public.users` for [SupabaseAuthSession.pendingDeletionAt]. */
 @Serializable
 private data class PendingDeletionRow(
+    @SerialName("deletion_requested_at") val deletionRequestedAt: Long? = null,
+)
+
+@Serializable
+private data class AccountProfileRow(
+    @SerialName("display_name") val displayName: String,
     @SerialName("deletion_requested_at") val deletionRequestedAt: Long? = null,
 )
 

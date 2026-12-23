@@ -1,5 +1,11 @@
 package app.splitevenly.ui.navigation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -7,12 +13,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.UserId
+import app.splitevenly.data.remote.supabase.HydrationTracker
+import app.splitevenly.data.remote.supabase.ListReadiness
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.export.ExportOutcome
 import app.splitevenly.domain.export.GroupExporter
@@ -20,10 +30,17 @@ import app.splitevenly.domain.group.InviteLink
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.platform.PlatformShare
 import app.splitevenly.platform.SecureStorage
+import app.splitevenly.ui.components.EvIconButton
+import app.splitevenly.ui.components.EvSkeleton
+import app.splitevenly.ui.components.EvTopBar
+import app.splitevenly.ui.components.icon.EvIcons
+import app.splitevenly.ui.screen.group.ExpensePlaceholders
 import app.splitevenly.ui.screen.group.toMemberRows
 import app.splitevenly.ui.screen.settings.GroupDeleteImpactUi
 import app.splitevenly.ui.screen.settings.GroupSettingsScreen
+import app.splitevenly.ui.theme.EvenlyTheme
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -39,8 +56,29 @@ fun GroupSettingsRoute(
     val groups = koinInject<GroupRepository>()
     val auth = koinInject<AuthSession>()
     val gid = remember(groupId) { GroupId(groupId) }
+    // Settings also exposes member counts, claim, removal and delete impact. They need the full roster.
+    val hydration = koinInject<HydrationTracker>()
+    val readiness by remember(gid) {
+        hydration.observePendingGroup(groupId).map { it ?: ListReadiness.Ready }
+    }.collectAsStateWithLifecycle(null)
+    val roster by remember(gid, readiness) {
+        if (readiness == ListReadiness.Ready) groups.observeMembers(gid) else flowOf(null)
+    }.collectAsStateWithLifecycle(null)
+    val members = roster
+    if (readiness != ListReadiness.Ready || members == null) {
+        Column(Modifier.fillMaxSize().background(EvenlyTheme.colors.page).systemBarsPadding()) {
+            EvTopBar("Group settings", navIcon = { EvIconButton(EvIcons.Back, onBack) })
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (readiness is ListReadiness.Failed) {
+                    ExpensePlaceholders(true, onRetry = { auth.currentUserId.value?.let { hydration.refreshDetached(it.value) } })
+                } else {
+                    repeat(3) { EvSkeleton(height = 56.dp, radius = 14.dp) }
+                }
+            }
+        }
+        return
+    }
     val group by remember(gid) { groups.observeGroup(gid) }.collectAsStateWithLifecycle(null)
-    val members by remember(gid) { groups.observeMembers(gid) }.collectAsStateWithLifecycle(emptyList())
     val storageUsedBytes by remember(gid) { groups.observeStorageUsedBytes(gid) }.collectAsStateWithLifecycle(0L)
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -81,7 +119,7 @@ fun GroupSettingsRoute(
 
     val rows = members.toMemberRows(userId)
     val storage = koinInject<SecureStorage>()
-    val recentEmojis by rememberRecentEmojis(storage)
+    var recentEmojis by rememberRecentEmojis(storage)
 
     GroupSettingsScreen(
         groupName = group?.name ?: "",
@@ -129,12 +167,11 @@ fun GroupSettingsRoute(
             }
         },
         onBack = onBack,
-        onRename = { name, emoji ->
-            // Only a changed emoji counts as a use; re-saving a name shouldn't evict a recent.
-            val emojiChanged = emoji != group?.emoji
+        onRename = { name, emoji, emojiDraft ->
             scope.launch {
-                groups.renameGroup(gid, name, emoji)
-                if (emojiChanged) storage.recordRecentEmoji(emoji)
+                if (groups.renameGroup(gid, name, emoji) is AppResult.Ok && emojiDraft.picks.isNotEmpty()) {
+                    recentEmojis = storage.recordRecentEmojis(emojiDraft)
+                }
             }
         },
         onCopyInvite = {
