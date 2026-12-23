@@ -8,19 +8,16 @@
    */
   import BillCard from '../components/BillCard.svelte';
   import ErrorBanner from '../components/ErrorBanner.svelte';
-  import Feather from '../components/Feather.svelte';
-  import ViewAs from '../components/ViewAs.svelte';
+
+  import IdentityBar from '../components/IdentityBar.svelte';
   import type { ClaimStore } from '../lib/store.svelte.ts';
 
   const { store }: { store: ClaimStore } = $props();
 </script>
 
 <div class="page">
+  <IdentityBar name={store.identity?.name} onchange={() => store.changeName()} />
   <div class="scroll">
-    <div class="wb-top">
-      <span class="wb-logo"><Feather size={23} /></span>
-      <ViewAs name={store.identity?.name ?? 'you'} onclick={() => store.release()} />
-    </div>
     <h1 class="wb-h">Welcome back, {store.identity?.name ?? 'you'}</h1>
 
     {#if store.header}
@@ -38,22 +35,6 @@
 </div>
 
 <style>
-  .wb-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .wb-logo {
-    flex: none;
-    width: 40px;
-    height: 40px;
-    border-radius: 11px;
-    background: #3762e3;
-    color: #fff;
-    display: grid;
-    place-items: center;
-  }
   .wb-h {
     margin-top: 28px;
     font-size: 32px;

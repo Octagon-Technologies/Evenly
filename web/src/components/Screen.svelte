@@ -19,9 +19,10 @@
     dock?: Snippet;
     /** The top bar's trailing action, as the app's add-expense Save. */
     action?: Snippet;
+    header?: Snippet;
   }
 
-  const { title, subtitle, nav = 'back', onback, children, dock, action }: Props = $props();
+  const { title, subtitle, nav = 'back', onback, children, dock, action, header }: Props = $props();
 
   let panel = $state<HTMLDivElement | null>(null);
   $effect(() => {
@@ -42,6 +43,7 @@
 <svelte:window on:keydown={onkeydown} />
 
 <div class="screen" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" bind:this={panel}>
+  {#if header}{@render header()}{/if}
   <header class="topbar" class:topbar--bare={nav === 'none'}>
     {#if nav !== 'none'}
       <button type="button" class="tb-nav" aria-label={nav === 'back' ? 'Back' : 'Close'} onclick={onback}>

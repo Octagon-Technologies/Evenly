@@ -7,6 +7,7 @@
    * typing it again would make a duplicate person. Account holders are listed too (spec §4.4), so
    * Andrew can open his own group on a laptop.
    */
+  import KeepName from '../../components/KeepName.svelte';
   import ErrorBanner from '../../components/ErrorBanner.svelte';
   import WhoHeader from '../../components/WhoHeader.svelte';
   import NamePicker from '../../components/NamePicker.svelte';
@@ -17,6 +18,7 @@
 </script>
 
 <div class="page">
+  {#if store.switching && store.me}<KeepName name={store.me} onkeep={() => store.keepName()} />{/if}
   <div class="scroll">
     {#if store.header}
       {@const h = store.header}

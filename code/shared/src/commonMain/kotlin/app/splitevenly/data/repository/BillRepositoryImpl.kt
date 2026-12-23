@@ -40,6 +40,7 @@ import app.splitevenly.domain.expense.ItemStatus
 import app.splitevenly.domain.expense.NewBill
 import app.splitevenly.domain.expense.PendingBillEdit
 import app.splitevenly.domain.expense.SPLIT_MODE_ITEMIZED
+import app.splitevenly.domain.expense.ServingSnapshot
 import app.splitevenly.domain.expense.SharedMember
 import app.splitevenly.domain.expense.SharedPortion
 import app.splitevenly.domain.expense.UnresolvedBill
@@ -393,6 +394,7 @@ class BillRepositoryImpl(
             expected = existing,
             expectedItems = existingItems,
             expectedParticipants = existingParts,
+            expectedServings = input.expectedServings,
             expense = updated,
             itemUpserts = upserts,
             removedItemIds = removedItemIds,
@@ -654,6 +656,7 @@ class BillRepositoryImpl(
         itemId: String,
         servings: List<List<UserId>>,
         addedBy: UserId,
+        expected: ServingSnapshot?,
     ): AppResult<Unit> {
         val expense = expenseDao.getById(expenseId.value)
         if (expense == null || expense.deletedAt != null) {
@@ -683,7 +686,9 @@ class BillRepositoryImpl(
             }
         // Atomic teardown + rebuild of the item's claims + portions (#15). Shares re-derive after (they're a
         // self-healing materialization, not part of the atomic unit).
-        itemShareDao.setServings(itemId, newPortions, now)
+        if (!itemShareDao.setServings(itemId, newPortions, now, expected)) {
+            return validationErr("stale", AppError.Validation.Reason.OutOfRange)
+        }
         materializeShares(expense, now)
         return AppResult.Ok(Unit)
     }

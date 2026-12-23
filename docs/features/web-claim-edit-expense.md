@@ -1,5 +1,14 @@
 # Edit expense from the web claim page
 
+## Session 07 update (2026-12-22)
+
+The approved design is `design/brainstorm/dec21-07-web-bill-editing.html`. The details-only editor described below is superseded for itemized bills. The new web editor opens directly from the blue Edit pill, covers title, date, category, payer, item names, quantity, each/total price, additions/removals and all five charges. Save uses one `bill-edit-once` request with per-field base values and a durable request id. A stale response rebases edits whose fields were untouched and asks which value to keep for overlapping edits. Removing a saved line or stepping below one requires confirmation. Excess assigned servings use Session 06 repair after saving.
+
+Add what's missing now sends `add-line-once` with zero claims. Once saved, the guest may assign people or leave the item for friends. Both entry points use the same collapsed Changes to this bill card, combining item edits, expense edits and app history, with Undo guarded against later changes. Older claimed ADD calls remain compatible. Non-itemized editing retains its existing form.
+
+**Status:** Web implementation in progress. The matching edge/RPC changes and live cross-platform review are owned by Claude. The December 13 implementation and rollout record follows.
+
+
 **Status:** Built 2026-12-13. DB applied to the hosted project 2026-12-13 (no drift beforehand; bodies verified equal after). `web-claim` deployed 2026-12-13 (from the working tree; it also shipped `631b091`'s `home` action). Web not deployed yet. SQL in `schema.sql` plus
 `rollouts/20261213_web_itemized_edit*.sql` (forward, rollback, and rollback-then-forward all checked on a
 local stack; `tests/web_group_page.sql` green). Also adds `taxSubunits`/`tipSubunits` to

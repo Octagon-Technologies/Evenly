@@ -14,7 +14,7 @@
    * anyone on any serving, as the app's phone holder can (decided 2026-12-10).
    */
   import BillCard from '../components/BillCard.svelte';
-  import ViewAs from '../components/ViewAs.svelte';
+  import IdentityBar from '../components/IdentityBar.svelte';
   import ErrorBanner from '../components/ErrorBanner.svelte';
   import SaveStatus from '../components/SaveStatus.svelte';
   import Avatar from '../components/Avatar.svelte';
@@ -22,9 +22,11 @@
   import Icon from '../components/Icon.svelte';
   import AddItemSheet from './AddItemSheet.svelte';
   import ServingsSheet from './ServingsSheet.svelte';
-  import BillDetails from './BillDetails.svelte';
-  import { amount, money } from '../lib/format.ts';
-  import type { LineView } from '../lib/lines.ts';
+  import EditBill from './EditBill.svelte';
+  import BillChanges from '../components/BillChanges.svelte';
+  import { mergeBillChanges } from '../lib/billChanges.ts';
+  import { money } from '../lib/format.ts';
+  import { overMessage, servingSnapshot, type LineView } from '../lib/lines.ts';
   import type { ClaimStore } from '../lib/store.svelte.ts';
 
   const { store }: { store: ClaimStore } = $props();
@@ -49,6 +51,16 @@
 
   const meId = $derived(store.identity?.userId ?? '');
   const people = $derived(store.peopleOnBill);
+  const changes = $derived(mergeBillChanges(store.bill, [], {}, store.currency));
+  let saveNotice = $state('');
+  function savedBill() {
+    editingBill = false;
+    saveNotice = 'Changes saved';
+    store.changesOpen = true;
+    const over = store.lines.find(l => l.status === 'OVERCLAIMED');
+    if (over) servingsId = over.itemId;
+    else requestAnimationFrame(() => document.querySelector('.changes-anchor')?.scrollIntoView({ block: 'nearest' }));
+  }
 
   function nameOf(userId: string): string {
     if (userId === meId) return 'You';
@@ -63,7 +75,7 @@
   /** The card's second line, the app's `assigneeLine`. */
   function assigneeLine(line: LineView): string {
     const names = [...new Set(line.chips.map((c) => (c.isMe ? 'You' : c.name)))];
-    if (line.status === 'OVERCLAIMED') return 'Too many servings assigned';
+    if (line.status === 'OVERCLAIMED') return names.join(' + ');
     if (line.quantity > 1 && line.status !== 'RESOLVED') return `${line.assigned} of ${line.quantity} servings`;
     if (names.length === 0) return 'Needs someone';
     if (names.length <= 3) return names.join(' + ');
@@ -85,19 +97,19 @@
   }
 
   function servingsRow(line: LineView): string {
-    if (line.status === 'OVERCLAIMED') return 'Too many servings assigned. Tap to fix';
     if (line.left === 0) return `All ${line.quantity} servings assigned`;
     return `${line.assigned} of ${line.quantity} servings assigned`;
   }
 
   function toggle(line: LineView) {
+    if (line.status === "OVERCLAIMED") { servingsId = line.itemId; return; }
     openId = openId === line.itemId ? null : line.itemId;
     typingFor = null;
   }
 
   function setMembers(line: LineView, ids: string[]) {
     hint = null;
-    store.setServings(line.itemId, ids.length > 0 ? [ids] : []);
+    store.setServings(line.itemId, ids.length > 0 ? [ids] : [], servingSnapshot(line));
   }
 
   function toggleMember(line: LineView, userId: string) {
@@ -124,6 +136,21 @@
   }
 
   /** A sheet is a real modal: the page behind it must not be tabbable or readable underneath. */
+  function fitFix(node: HTMLElement) {
+    const update = () => {
+      const fix = node.querySelector<HTMLElement>('.fix');
+      if (!fix) return;
+      fix.hidden = false;
+      if (node.scrollHeight > node.clientHeight + 1) fix.hidden = true;
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    const mutations = new MutationObserver(update);
+    mutations.observe(node, { childList: true, characterData: true, subtree: true });
+    update();
+    return { destroy() { observer.disconnect(); mutations.disconnect(); } };
+  }
+
   const sheetOpen = $derived(servingsId !== null || adding || editingBill);
 
   /**
@@ -138,14 +165,6 @@
     ]).size,
   );
 
-  /** "Purity added Mango sticky rice". Past tense, because it already happened. */
-  function verb(kind: string): string {
-    if (kind === 'ADD') return 'added';
-    if (kind === 'REMOVE') return 'removed';
-    if (kind === 'RELABEL') return 'renamed';
-    return 'changed';
-  }
-
   function finish() {
     if (store.myTotalSubunits === 0) {
       // Never a silent dead end (root AGENTS.md §7): the button stays live and says what's missing.
@@ -157,16 +176,13 @@
 </script>
 
 <div class="page" inert={sheetOpen}>
+  <IdentityBar name={store.identity?.name} onchange={() => store.changeName()} />
   <div class="scroll">
     {#if store.header}
-      <!-- The way out of a wrong name is the group page's "Viewing as" pill, at the top where it is seen. -->
-      <div class="ctop">
-        <ViewAs name={store.identity?.name ?? 'you'} onclick={() => store.release()} />
-      </div>
       <h1 class="ctitle">What did you have, {store.identity?.name ?? 'you'}?</h1>
       <BillCard
         header={store.header}
-        onedit={store.identity ? () => (editingBill = true) : undefined}
+        onedit={store.writable && store.bill ? () => (editingBill = true) : undefined}
         progress={!store.bill ? undefined : {
           claimedSubunits: store.progress.claimedSubunits,
           totalSubunits: store.progress.totalSubunits,
@@ -217,7 +233,7 @@
               {#if line.chips.length > 0 && line.status !== 'OVERCLAIMED' && (line.quantity === 1 || line.status === 'RESOLVED')}
                 <PeopleLine people={holders(line)} />
               {:else}
-                <span class="asub" class:asub--warn={line.status === 'OVERCLAIMED'} class:asub--need={line.assigned === 0}
+                <span class="asub" class:asub--over={line.status === 'OVERCLAIMED'} class:asub--need={line.assigned === 0}
                   >{assigneeLine(line)}</span
                 >
               {/if}
@@ -228,7 +244,12 @@
             >
           </button>
 
-          {#if open}
+          {#if line.status === 'OVERCLAIMED'}
+            <button type="button" class="over-warning" onclick={() => (servingsId = line.itemId)}>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3l9 16H3l9-16zM12 10v4M12 17h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
+              <span class="warning-copy" use:fitFix>{overMessage(line)} <span class="fix">Fix</span></span>
+            </button>
+          {:else if open}
             <div class="abody">
               {#if line.quantity > 1}
                 <div class="k">Assign each serving</div>
@@ -292,50 +313,17 @@
       {/each}
     </div>
 
-    {#if store.bill}
+    {#if store.bill && store.writable}
       <button type="button" class="btn btn--ghost addmiss" onclick={() => (adding = true)}>
         <Icon name="plus" size={18} />Add something that's missing
       </button>
     {/if}
 
-    <!--
-      What changed, and the way to take it back (§2.7). This is NOT prose in the claim list: the rule
-      there is chips only, and this is a separate section below the lines that renders on the minority
-      of bills where anyone edited anything.
-
-      **Anyone on the bill may undo**, not just the person who did it and not just the payer. An undo is
-      itself an attributed entry here, and undoing something already undone does nothing, so the log is
-      the tiebreak. A rights hierarchy would re-import the adjudication the approval gate used to be.
-    -->
-    {#if store.changes.length > 0}
-      <div class="changes">
-        <div class="k">Changes to this bill</div>
-        {#each store.changes as change (change.id)}
-          <div class="chg" class:chg--done={!change.live}>
-            <div class="grow">
-              <span class="lbl">{change.mine ? 'You' : change.byName} {verb(change.kind)} {change.label}</span
-              >
-              <div class="meta">
-                {#if change.live}
-                  {#if change.deltaSubunits !== 0}
-                    {change.deltaSubunits > 0 ? '+' : '−'}<span class="mono"
-                      >{amount(Math.abs(change.deltaSubunits), store.currency)}</span
-                    > on the bill
-                  {:else}
-                    No change to the total
-                  {/if}
-                {:else}
-                  Undone by {change.undoneByName}
-                {/if}
-              </div>
-            </div>
-            {#if change.live}
-              <button type="button" class="link" onclick={() => store.undoChange(change.id)}>Undo</button>
-            {/if}
-          </div>
-        {/each}
-      </div>
-    {/if}
+    <div class="changes-anchor">
+      {#if saveNotice}<div class="note note--blue" role="status">{saveNotice}</div>{/if}
+      <BillChanges rows={changes} open={store.changesOpen} ontoggle={() => store.changesOpen = !store.changesOpen}
+        onundo={id => store.undoChange(id)} writable={store.writable} refused={store.refusedUndoIds} />
+    </div>
 
     {#if hint}
       <div class="note note--amber" role="alert" style="margin-top:14px">{hint}</div>
@@ -347,6 +335,9 @@
     <!-- In the dock, not at the top: the guest is wherever the tap was, usually scrolled down. -->
     {#if store.error && store.failedSave && !sheetOpen}
       <div class="dock-err"><ErrorBanner message={store.error} onretry={() => store.retrySave()} /></div>
+    {/if}
+    {#if store.repairUndo && !servingsId}
+      <div class="repair-toast" role="status">{store.repairUndo.message}<button onclick={() => store.undoRepair()}>Undo</button></div>
     {/if}
     <div class="dockrow">
       <span class="k">Your total so far<SaveStatus saving={store.saving} /></span>
@@ -361,18 +352,19 @@
   <ServingsSheet {store} itemId={servingsId} onclose={() => (servingsId = null)} />
 {/if}
 {#if adding}
-  <AddItemSheet {store} onclose={() => (adding = false)} />
+  <AddItemSheet {store} onclose={() => {
+    adding = false;
+    if (store.editNotice) void store.refresh();
+    if (store.changesOpen) requestAnimationFrame(() => document.querySelector('.changes-anchor')?.scrollIntoView({ block: 'nearest' }));
+  }} />
 {/if}
 
 {#if editingBill}
-  <BillDetails claim={store} onclose={() => (editingBill = false)} />
+  <EditBill {store} onclose={() => { editingBill = false; if (store.editNotice) void store.refresh(); }} onsaved={savedBill} />
 {/if}
 
 <style>
-  .ctop {
-    display: flex;
-    justify-content: flex-end;
-  }
+
   .ctitle {
     margin-top: 10px;
     font-size: 27px;
@@ -449,7 +441,7 @@
     gap: 12px;
     width: 100%;
     min-height: 56px;
-    padding: 14px 12px;
+    padding: 12px 10px;
     background: none;
     border: none;
     font: inherit;
@@ -483,9 +475,13 @@
     color: var(--amber);
     font-weight: 500;
   }
-  .asub--warn {
-    color: var(--amber);
-  }
+  .asub--over { white-space:normal; overflow:visible; display:block; }
+  .over-warning { display:flex; align-items:center; gap:8px; margin:0 12px 12px; width:calc(100% - 24px); padding:8px; border:0; border-radius:9px; background:var(--amber-tint); color:var(--ink); text-align:left; font:inherit; cursor:pointer; }
+  .over-warning svg { color:var(--amber); flex:none; }
+  .warning-copy { font-size:13px; line-height:18px; max-height:36px; overflow:hidden; flex:1; }
+  .fix { color:var(--blue); font-weight:600; white-space:nowrap; }
+  .repair-toast { display:flex; align-items:center; justify-content:space-between; gap:8px; background:var(--ink); color:var(--page); padding:10px 14px; border-radius:12px; }
+  .repair-toast button { background:none; border:0; color:inherit; font:inherit; font-weight:700; padding:6px; cursor:pointer; }
   .mark {
     flex: none;
     width: 30px;
@@ -592,34 +588,11 @@
     border-radius: 26px;
   }
 
-  .changes {
-    margin-top: 18px;
-  }
-  .changes > .k {
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--ink-3);
-    margin-bottom: 6px;
-  }
-  .chg {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 9px 0;
-    border-top: 1px solid var(--border);
-  }
-  /* An undone change stays on screen: a mis-tap that vanished would be worse than one that is legible. */
-  .chg--done .lbl {
-    text-decoration: line-through;
-    color: var(--ink-3);
-  }
-  .chg .lbl {
-    font-size: 15px;
-  }
-  .chg .meta {
-    font-size: 14px;
-    color: var(--ink-2);
-  }
+  .dock { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .dockrow { flex-wrap: wrap; gap: 4px 12px; }
+  .dockrow .k { font-size: 1rem; }
+  .dockrow .v { font-size: 1.375rem; white-space: nowrap; }
+  @media (max-width: 359px) { .dockrow .k { flex-basis: 100%; } }
   .dock-err {
     margin-bottom: 11px;
   }

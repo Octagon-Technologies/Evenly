@@ -49,9 +49,14 @@ class BillMaterializer(
             sharedPortions = sharedRows.toEnginePortions(),
             participants = participantDao.getByExpense(expense.id).map { UserId(it.userId) },
         )
-        // Review still shows the overclaim. Do not turn it into a payable debt.
-        val owed = if (split.overClaimedCount == 0) split.owedByUser else emptyMap()
         val existing = shareDao.includingRemoved(expense.id)
+        val owed = split.owedByUser.toMutableMap()
+        // A paid share with no current claim must still supply its allocation identity to the extra-money ledger.
+        for (user in (existing + remote).map { it.userId }.distinct()) {
+            if (UserId(user) !in owed && shareDao.paidIdentities(expense.id, user, remote.firstOrNull { it.userId == user }?.id).isNotEmpty()) {
+                owed[UserId(user)] = 0L
+            }
+        }
         val preferred = remote.filter { it.deletedAt == null }.associate { it.userId to it.id }
         val keep = mutableSetOf<String>()
         val shares = owed.mapNotNull { (user, amount) ->

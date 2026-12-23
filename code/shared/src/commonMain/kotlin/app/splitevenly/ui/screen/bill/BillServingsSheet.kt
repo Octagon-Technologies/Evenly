@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import app.splitevenly.domain.expense.perUnitSubunits
+import app.splitevenly.ui.components.EvUndoToast
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -60,11 +64,17 @@ internal fun ServingsSheet(
     currency: String,
     onSetServings: (List<List<String>>) -> Unit,
     onDismiss: () -> Unit,
+    onTakeOff: (Int) -> Unit,
+    onRestoreQuantity: () -> Unit,
+    undoMessage: String?,
+    onUndo: () -> Unit,
+    notice: String?,
 ) {
     val c = EvenlyTheme.colors
     var expandedSlot by remember { mutableStateOf<Int?>(null) }
     val slots = item.servingSlots()
-    val perUnit = if (item.quantity > 0) item.lineTotalSubunits / item.quantity else item.lineTotalSubunits
+    val perUnit = perUnitSubunits(item.lineTotalSubunits, item.quantity)
+    val over = item.leftQty < 0
 
     EvDragSheet(onDismiss = onDismiss) {
         Row(
@@ -88,8 +98,9 @@ internal fun ServingsSheet(
         }
 
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 10.dp)) {
-            Text("Tap a name for each serving", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text(
+            if (over) ServingWarning(item.overMessage)
+            Text(if (over) "Who had each serving?" else "Tap a name for each serving", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            if (!over) Text(
                 if (item.leftQty > 0) "${item.assignedQty} of ${item.quantity} assigned" else "All ${item.quantity} assigned",
                 color = if (item.leftQty > 0) c.warning else c.ink3,
                 fontSize = 12.5.sp,
@@ -107,7 +118,8 @@ internal fun ServingsSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             slots.forEachIndexed { index, members ->
-                ServingCard(
+                if (over) RepairServingRow(index, members, participants) { onTakeOff(index) }
+                else ServingCard(
                     index = index,
                     members = members,
                     participants = participants,
@@ -120,7 +132,19 @@ internal fun ServingsSheet(
                     },
                 )
             }
+            if (over) {
+                Text("Or", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, c.border, RoundedCornerShape(12.dp))
+                        .clickable(onClick = onRestoreQuantity).padding(12.dp),
+                ) {
+                    Text("Make it ${item.assignedQty} servings again", color = c.blueText, fontWeight = FontWeight.SemiBold)
+                    Text("${moneySubunits(perUnitSubunits(item.lineTotalSubunits, item.assignedQty), currency)} each", color = c.ink3, fontSize = 12.sp)
+                }
+            }
         }
+        if (notice != null) Text(notice, color = c.warning, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
+        if (undoMessage != null) EvUndoToast(undoMessage, onUndo, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
 
         Box(Modifier.fillMaxWidth().padding(16.dp)) {
             EvButton("Done", onDismiss, variant = ButtonVariant.Primary)
@@ -181,9 +205,10 @@ private fun ServingCard(
                 modifier = Modifier.weight(0.55f),
             )
             if (members.isEmpty()) {
+                Text("New", color = c.blueText, fontSize = 11.sp, modifier = Modifier.padding(end = 6.dp))
                 // Bigger + accented so the "this is where you assign" affordance is obvious in the sheet.
                 Text(
-                    "Tap to assign",
+                    "Choose",
                     color = c.blueText,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -220,6 +245,65 @@ private fun ServingCard(
                     )
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun RepairServingRow(
+    index: Int,
+    members: Set<String>,
+    participants: List<ClaimParticipantUi>,
+    onTakeOff: () -> Unit,
+) {
+    val c = EvenlyTheme.colors
+    val people = members.map { id -> participants.firstOrNull { it.userId == id } ?: ClaimParticipantUi(id, "Someone", false) }
+        .sortedBy { it.isMe }
+    val names = people.joinToString(" + ") { if (it.isMe) "you" else capitalizeName(it.name) }
+    Row(
+        Modifier.fillMaxWidth().border(1.dp, c.border, RoundedCornerShape(12.dp)).padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("Serving ${index + 1}", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            people.forEach { EvAvatar(it.name, me = it.isMe, size = AvatarSize.Xs) }
+            Text(names, color = c.ink, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
+        }
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).border(1.dp, c.border, CircleShape).clickable(onClick = onTakeOff),
+            contentAlignment = Alignment.Center,
+        ) {
+            EvIcon(EvIcons.Minus, contentDescription = "Take off $names", size = 18.dp, tint = c.ink2)
+        }
+    }
+}
+
+@Composable
+internal fun ServingWarning(message: String, onClick: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+    val c = EvenlyTheme.colors
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(c.warningTint)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        EvIcon(EvIcons.Alert, size = 16.dp, tint = c.warning)
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
+            val style = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, color = c.ink)
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            val withFix = androidx.compose.ui.text.buildAnnotatedString {
+                append(message)
+                append("  ")
+                pushStyle(androidx.compose.ui.text.SpanStyle(color = c.blueText, fontWeight = FontWeight.SemiBold))
+                append("Fix")
+                pop()
+            }
+            val fits = onClick != null && !measurer.measure(
+                withFix, style = style, maxLines = 2, constraints = androidx.compose.ui.unit.Constraints(maxWidth = constraints.maxWidth),
+            ).hasVisualOverflow
+            Text(if (fits) withFix else androidx.compose.ui.text.AnnotatedString(message), style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

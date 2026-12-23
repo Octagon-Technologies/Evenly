@@ -18,7 +18,7 @@ async function fixture(t: TestContext, transport: Transport, fixed = false) {
   const { ClaimStore } = await vite.ssrLoadModule('/src/lib/store.svelte.ts') as typeof import('../src/lib/store.svelte.ts');
   api.setTransport(async (action, body) => action === 'bill' ? {
     expense: { id: 'bill', currency: 'USD', title: 'Dinner', splitVersion: 1 },
-    payer: { userId: 'alice' }, participants: [], items: fixed ? [] : [{ id: 'line', label: 'Soup' }], fixedShares: fixed ? [{ userId: 'diego', owedSubunits: 2400 }] : [],
+    payer: { userId: 'alice' }, participants: [], items: fixed ? [] : [{ id: 'line', label: 'Soup', quantity: 1, line_total_subunits: 2400 }, { id: 'other', label: 'Salad', quantity: 1, line_total_subunits: 1000 }], fixedShares: fixed ? [{ userId: 'diego', owedSubunits: 2400 }] : [],
     shares: [], claims: [], pendingEdits: [], namesByUser: {},
   } : transport(action, body));
   return async () => {
@@ -128,4 +128,257 @@ test('only the current matching credit can prove a bill paid, including after a 
   answer = { owedSubunits: 2400, remainingSubunits: 1900, payments: [{ hereSubunits: 500 }] };
   await store.loadPayments();
   assert.equal(store.verifiedRemaining, 1900);
+});
+
+test('stale take-off sends the full displayed snapshot and redraws without offering undo', async (t) => {
+  const attempts: Record<string, unknown>[] = [];
+  const reopen = await fixture(t, async (action, body) => {
+    assert.equal(action, 'servings');
+    attempts.push(body);
+    return { ok: false, reason: 'STALE' };
+  });
+  const store = await reopen();
+  const shown = {
+    ...store.lines[0], status: 'OVERCLAIMED' as const, quantity: 1, assigned: 2,
+    slots: [['a', 'b'], ['c']], left: -1,
+  };
+  await store.takeOffServing(shown, 0);
+  assert.deepEqual(attempts[0].expected, { quantity: 1, slots: [['a', 'b'], ['c']] });
+  assert.deepEqual(attempts[0].servings, [['c']]);
+  assert.equal(store.repairUndo, null);
+  assert.deepEqual(store.lines[0].slots, [[]]);
+  assert.match(store.error ?? '', /servings changed/);
+});
+
+test('add missing Chips writes zero claims and reuses the request after a lost acknowledgement', async (t) => {
+  const requests: Record<string, unknown>[] = [];
+  const journal = new Map<string, string>();
+  const bill = {
+    expense: { id: 'bill', currency: 'KES', title: 'Dinner', splitVersion: 2 },
+    payer: { userId: 'alice' }, participants: [{ userId: 'diego', name: 'Diego', doneAt: null }],
+    items: [{ id: 'chips', label: 'Chips', quantity: 2, line_total_subunits: 70000 }],
+    claims: [], shares: [], pendingEdits: [], namesByUser: {},
+  };
+  const reopen = await fixture(t, async (action, body) => {
+    assert.equal(action, 'add-line-once');
+    requests.push(body);
+    journal.set(String(body.requestId), 'chips');
+    if (requests.length === 1) throw new Error('Response lost after adding');
+    return { ok: true, itemId: 'chips', bill };
+  });
+  const line = { label: 'Chips', quantity: 2, unitSubunits: 35000 };
+  assert.equal((await (await reopen()).addMissingLine(line)).ok, false);
+  const store = await reopen();
+  assert.deepEqual(await store.addMissingLine(line), { ok: true, itemId: 'chips' });
+  assert.equal(requests[0].requestId, requests[1].requestId);
+  assert.equal(journal.size, 1);
+  assert.equal(store.bill?.claims.length, 0);
+  assert.equal(store.bill?.shares.length, 0);
+  assert.equal(store.lines[0].assigned, 0);
+  assert.equal(store.lines[0].lineTotalSubunits, 70000);
+  assert.equal(store.changesOpen, true);
+});
+
+test('one bill edit request carries all changes and retries with the same id', async (t) => {
+  const requests: Record<string, unknown>[] = [];
+  const reopen = await fixture(t, async (action, body) => {
+    assert.equal(action, 'bill-edit-once');
+    requests.push(body);
+    if (requests.length === 1) throw new Error('Lost acknowledgement');
+    return { ok: true, bill: {
+      expense: { id: 'bill', currency: 'USD', title: 'Lunch', splitVersion: 2 }, payer: { userId: 'alice' },
+      participants: [], items: [], claims: [], shares: [], pendingEdits: [], namesByUser: {},
+    } };
+  });
+  const edit = {
+    baseSplitVersion: 1,
+    details: { title: { base: 'Dinner', value: 'Lunch' }, date: { base: '2026-12-21', value: '2026-12-22' } },
+    charges: { tip: { base: 0, value: 500 } },
+    lines: [{ op: 'edit' as const, itemId: 'line', label: 'Tomato soup', base: { label: 'Soup' } }],
+  };
+  const store = await reopen();
+  assert.equal((await store.saveBillEdit(edit)).ok, false);
+  assert.equal((await store.saveBillEdit(edit)).ok, true);
+  assert.equal(requests[0].requestId, requests[1].requestId);
+  assert.deepEqual(requests[0], requests[1]);
+  assert.equal(store.changesOpen, true);
+});
+
+import { appendOrReuseLine, buildBillEdit, draftLine, focusAddedLine, priceChanged, quantityChange, rebaseBillEdit, type DraftLine } from '../src/lib/billEditing.ts';
+import { mergeBillChanges } from '../src/lib/billChanges.ts';
+import type { BillChange, BillEditCurrent, BillResponse, GroupEdit } from '../src/lib/api.ts';
+
+const original: BillEditCurrent = {
+  splitVersion: 3,
+  details: { title: 'Breakfast', date: '2026-12-21', categoryId: 'food', payerId: 'abel' },
+  charges: { tax: 0, gratuity: 0, other: 0, tip: 100, discount: 0 },
+  lines: [{ itemId: 'croissant', label: 'Croissant', quantity: 1, lineTotalSubunits: 90000 }],
+};
+
+test('only overlapping stale fields ask for a choice; title, payer, and item price survive', () => {
+  const rows = original.lines.map(l => draftLine(l, 'KES'));
+  priceChanged(rows[0], 'total', '950.01', 'KES');
+  const edit = buildBillEdit(original, { ...original.details, title: 'Brunch', payerId: 'joy' }, { ...original.charges, tip: 200 }, rows, 'KES');
+  const current = { ...original, splitVersion: 4, charges: { ...original.charges, tip: 300 }, lines: [{ ...original.lines[0], label: 'Butter croissant' }] };
+  const pending = rebaseBillEdit(edit, current);
+  assert.deepEqual(pending.conflicts.map(c => c.key), ['charges.tip']);
+  assert.equal(pending.edit.details?.title?.value, 'Brunch');
+  assert.equal(pending.edit.details?.payerId?.value, 'joy');
+  assert.equal(pending.edit.lines[0].lineTotalSubunits, 95001);
+  assert.equal(pending.edit.lines[0].label, undefined);
+  assert.equal(pending.edit.baseSplitVersion, 4);
+  assert.deepEqual(rebaseBillEdit(edit, current, { 'charges.tip': 'mine' }).edit.charges?.tip, { base: 300, value: 200 });
+  assert.equal(rebaseBillEdit(edit, current, { 'charges.tip': 'theirs' }).edit.charges?.tip, undefined);
+});
+
+test('quantity one minus requests removal, and an odd total stays exact', () => {
+  const row = draftLine(original.lines[0], 'KES');
+  assert.equal(quantityChange(row, -1, 'KES'), 'remove');
+  assert.equal(row.quantity, 1);
+  quantityChange(row, 1, 'KES');
+  priceChanged(row, 'total', '900.01', 'KES');
+  assert.equal(buildBillEdit(original, original.details, original.charges, [row], 'KES').lines[0].lineTotalSubunits, 90001);
+  row.removed = true;
+  assert.equal(buildBillEdit(original, original.details, original.charges, [row], 'KES').lines[0].op, 'remove');
+});
+
+test('Add item reuses empty row, focuses name and scrolls the add button into view', (t) => {
+  const rows: DraftLine[] = [];
+  assert.equal(appendOrReuseLine(rows, () => 'new'), 'new');
+  assert.equal(appendOrReuseLine(rows, () => 'duplicate'), 'new');
+  assert.equal(rows.length, 1);
+  rows[0].label = 'Chips';
+  assert.equal(appendOrReuseLine(rows, () => 'next'), 'next');
+  const calls: string[] = [];
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { visualViewport: undefined } });
+  t.after(() => Reflect.deleteProperty(globalThis, 'window'));
+  Object.defineProperty(globalThis, 'requestAnimationFrame', { configurable: true, value: (run: () => void) => { run(); return 0; } });
+  t.after(() => Reflect.deleteProperty(globalThis, 'requestAnimationFrame'));
+  focusAddedLine({ focus: () => calls.push('focus') } as unknown as HTMLInputElement, {} as HTMLElement,
+    { scrollIntoView: () => calls.push('scroll') } as unknown as HTMLElement);
+  assert.deepEqual(calls, ['focus', 'scroll', 'scroll']);
+});
+
+test('changes combine three sources, newest first, with safe Undo and an undone state', () => {
+  function item(id: string, at: number, kind: BillChange['kind'], undone = false): BillChange {
+    return { id, item_id: 'croissant', kind, proposed_label: 'Croissant', proposed_quantity: 1,
+      proposed_unit_price_subunits: 90000, previous_label: 'Bread', previous_quantity: 1,
+      previous_unit_price_subunits: 80000, proposed_by: 'abel', proposed_at: at,
+      decided_at: at, decided_by: 'joy', decision: undone ? 'UNDONE' : 'APPLIED' };
+  }
+  const state = { title: 'Breakfast', amount: 90000, payer: 'abel', split_mode: 'ITEMIZED', shares: [], tip: 100, tax: 0 };
+  const field: GroupEdit = { id: 'field', expenseId: 'bill', actorUserId: 'joy', createdAt: 4, undone: false, before: state, after: { ...state, title: 'Brunch', tip: 300 } };
+  const bill: BillResponse = {
+    expense: { id: 'bill', title: 'Breakfast', currency: 'KES', splitVersion: 1 },
+    items: [], claims: [], shares: [], participants: [], payer: { userId: 'abel', name: 'Abel', app: null, handle: null },
+    pendingEdits: [item('old', 1, 'ADD'), item('new', 3, 'RELABEL'), item('undone', 0, 'REMOVE', true)],
+    webExpenseEdits: [field],
+    expenseHistory: [{ id: 'app', actorUserId: 'abel', createdAt: 5, kind: 'EDITED' }],
+    namesByUser: { abel: 'Abel', joy: 'Joy' },
+  };
+  const changes = mergeBillChanges(bill, [], {}, 'KES');
+  assert.equal(changes[0].sentence, 'edited this bill in the app');
+  assert.equal(changes[0].canUndo, false);
+  assert.equal(changes.filter(r => r.editId === 'field').length, 2);
+  assert.equal(changes.find(r => r.editId === 'new')?.canUndo, true);
+  assert.equal(changes.find(r => r.editId === 'old')?.note, 'Changed again since');
+  assert.equal(changes.find(r => r.editId === 'old')?.canUndo, false);
+  assert.equal(changes.find(r => r.editId === 'undone')?.note, 'Undone by Joy');
+});
+
+test('Undo refusal hides the changed-since entry even before the next poll', async (t) => {
+  const reopen = await fixture(t, async (action, body) => {
+    assert.equal(action, 'undo');
+    assert.equal(body.editId, 'old');
+    return { ok: false, reason: 'CHANGED_SINCE', changed: false };
+  });
+  const store = await reopen();
+  assert.equal(store.changesOpen, false);
+  await store.undoChange('old');
+  assert.deepEqual(store.refusedUndoIds, ['old']);
+});
+
+test('the browser mock follows the bill edit, add, stale and undo contracts', async (t) => {
+  const vite = await createServer({ server: { middlewareMode: true, ws: false, watch: null } });
+  t.after(() => vite.close());
+  t.mock.method(globalThis, 'fetch', () => { throw new Error('No network in fixture'); });
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: { search: '?mock&stale&latency=0' } });
+  t.after(() => Reflect.deleteProperty(globalThis, 'location'));
+  const { api, groupApi } = await vite.ssrLoadModule('/src/lib/api.ts') as typeof import('../src/lib/api.ts');
+  const { installMockTransport } = await vite.ssrLoadModule('/src/lib/mock.ts') as typeof import('../src/lib/mock.ts');
+  installMockTransport();
+  const token = 'mockmockmockmock', session = 'mock-session';
+  await api.claimPlaceholder(token, 'u-purity');
+  const initial = await api.bill(token);
+  assert.equal(initial.pendingEdits.length, 1);
+  assert.equal(initial.pendingEdits[0].canUndo, true);
+  assert.equal(initial.webExpenseEdits?.length, 1);
+  assert.equal(initial.expenseHistory?.[0].kind, 'EDITED');
+  assert.ok(initial.expense.date);
+  assert.equal(initial.expense.categoryId, 'food');
+  const initialTitle = initial.expense.title;
+  const initialTip = initial.expense.tipSubunits!;
+  const requestId = crypto.randomUUID();
+  const edit = {
+    baseSplitVersion: initial.expense.splitVersion,
+    details: { title: { base: initialTitle, value: 'Dinner' } },
+    charges: { tip: { base: initialTip, value: initialTip + 500 } },
+    lines: [{ op: 'edit' as const, itemId: 'i-juice', lineTotalSubunits: 551, base: { lineTotalSubunits: 450 } }],
+  };
+  const stale = await api.editBillOnce(token, session, requestId, edit);
+  assert.ok(!stale.ok && stale.reason === 'STALE');
+  assert.deepEqual(stale.conflicts, ['charges.tip']);
+  assert.equal(stale.current.actorName, 'Mary');
+  assert.equal(stale.bill.expense.title, initialTitle);
+  assert.equal(stale.current.charges.tip, initialTip + 100);
+
+  const rebased = rebaseBillEdit(edit, stale.current, { 'charges.tip': 'mine' }).edit;
+  const saveId = crypto.randomUUID();
+  const saved = await api.editBillOnce(token, session, saveId, rebased);
+  assert.ok(saved.ok && saved.changed);
+  assert.equal(saved.splitVersion, stale.current.splitVersion + 1);
+  assert.equal(saved.bill.expense.title, 'Dinner');
+  assert.equal(saved.bill.expense.tipSubunits, initialTip + 500);
+  assert.equal(saved.bill.items.find(i => i.id === 'i-juice')?.line_total_subunits, 551);
+  assert.equal(saved.expenseEditIds.length, 2);
+  assert.equal(saved.editIds.length, 1);
+  assert.deepEqual(await api.editBillOnce(token, session, saveId, rebased), saved);
+  const reuse = await api.editBillOnce(token, session, saveId, { ...rebased, details: {} });
+  assert.ok(!reuse.ok && reuse.reason === 'REQUEST_REUSED');
+  const oldEdit = saved.bill.pendingEdits.find(e => e.id === initial.pendingEdits[0].id)!;
+  assert.equal(oldEdit.changedSince, true);
+  assert.equal(oldEdit.canUndo, false);
+  const blocked = await api.undo(token, session, oldEdit.id);
+  assert.equal(blocked.reason, 'CHANGED_SINCE');
+  assert.equal(blocked.changed, false);
+
+  const addId = crypto.randomUUID(), chips = { label: 'Chips', quantity: 2, lineTotalSubunits: 701 };
+  const added = await api.addLineOnce(token, session, addId, chips);
+  assert.ok(added.ok);
+  assert.equal(added.bill.items.find(i => i.id === added.itemId)?.line_total_subunits, 701);
+  assert.equal(added.bill.claims.some(c => c.item_id === added.itemId), false);
+  assert.equal(added.bill.shares.some(s => s.item_id === added.itemId), false);
+  assert.deepEqual(await api.addLineOnce(token, session, addId, chips), added);
+  const undone = await api.undo(token, session, added.editId);
+  assert.ok(undone.ok && undone.changed);
+  assert.ok(!undone.bill?.items.some(i => i.id === added.itemId));
+  assert.equal((await api.undo(token, session, added.editId)).changed, false);
+  // A replay after undo returns the original ADD result without creating a second dish.
+  const replay = await api.addLineOnce(token, session, addId, chips);
+  assert.ok(replay.ok && replay.itemId === added.itemId);
+  assert.ok(!replay.bill.items.some(i => i.id === added.itemId));
+
+  const titleEdit = saved.bill.webExpenseEdits!.find(e => e.id === saved.expenseEditIds[0])!;
+  const groupToken = 'mockgroupmockgroup';
+  const groupSave = await api.editBillOnce(groupToken, session, crypto.randomUUID(), {
+    baseSplitVersion: saved.splitVersion,
+    details: { title: { base: 'Dinner', value: 'Ramen' } },
+  }, initial.expense.id);
+  assert.ok(groupSave.ok);
+  const blockedTitle = await api.undo(groupToken, session, titleEdit.id, undefined, initial.expense.id);
+  assert.equal(blockedTitle.reason, 'CHANGED_SINCE');
+  const groupBill = await api.bill(groupToken, { expenseId: initial.expense.id, sessionToken: session });
+  assert.equal(groupBill.expense.title, 'Ramen');
+  const group = await groupApi.view(groupToken, session);
+  assert.equal(group.expenses.find(e => e.id === groupBill.expense.id)?.title, 'Ramen');
 });

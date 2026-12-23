@@ -12,6 +12,7 @@
  *   `?mock&as=purity`     → a recognised returning guest               → frame 3
  *   `?mock&state=expired` → legacy expiry or temporary refusal          → frame 9
  *   `?mock&state=gone`    → revoked / deleted
+ *   `?mock&stale`         → Mary's tip edit races the next Edit bill save, once
  *   `?mock&race=payer`    → every "I paid" loses the causal race (spec E25)
  *
  * The group invite page takes the same fixture: `/j/01a16973-8c78-7001-9dd8-3bdbc21b7339?mock`
@@ -23,7 +24,9 @@
 
 import { ApiError, setTransport, type ApiErrorCode } from './api.ts';
 import { splitBill, toSplitInput } from './money/index.ts';
-import type { BillResponse } from './api.ts';
+import type { AppBillEdit, BillChange, BillChargeFields, BillDetailsFields, BillEditRefusal, BillEditRequest, BillLineEdit, BillResponse, EditKind, ExpenseState, GroupEdit } from './api.ts';
+import { billSnapshot, CHARGE_FIELDS, DETAIL_FIELDS } from './billEditing.ts';
+import { buildLines, servingSnapshot, type ServingSnapshot } from './lines.ts';
 import { allocate } from './money/allocate.ts';
 import { rememberLink, saveInviteSession, saveSessionToken } from './session.ts';
 
@@ -83,12 +86,18 @@ const state = {
     { id: 'c5', item_id: 'i-edamame', user_id: 'u-mo', quantity: 1 },
   ] as Claim[],
   shares: [] as Share[],
-  items: [...ITEMS],
+  items: ITEMS.map(i => ({ ...i })),
   /** The bill's change log. Named for the wire field, which is named for the table. */
-  pendingEdits: [] as Array<Record<string, unknown>>,
+  pendingEdits: [] as BillChange[],
+  webExpenseEdits: [] as GroupEdit[],
+  expenseHistory: [] as AppBillEdit[],
+  title: 'Tuk Tuk Kitchen',
+  date: '2026-11-23',
+  categoryId: 'food' as string | null,
+  charges: { tax: 1340, gratuity: 0, other: 0, tip: 2800, discount: 0 } satisfies BillChargeFields,
   /** The causal Zone-2 version a payer write is decided against (spec §5.5, E25). */
   splitVersion: 1,
-  participants: ['u-andrew', 'u-mary', 'u-bob', 'u-steve', 'u-mo'],
+  participants: ['u-andrew', 'u-mary', 'u-bob', 'u-steve', 'u-mo', 'u-purity', 'u-kim'],
   doneAt: null as number | null,
   payerUserId: 'u-andrew',
   me: null as string | null,
@@ -133,10 +142,10 @@ function header() {
     // `?grouplink`: a group bill's link, which opens its group once the guest has a name.
     ...(flag('grouplink') !== null ? { kind: 'group', groupToken: 'mockgroupmockgroup' } : {}),
     groupName: 'Ramen night',
-    title: 'Tuk Tuk Kitchen',
+    title: state.title,
     currency: 'USD',
-    totalSubunits: ITEMS.reduce((s, i) => s + i.line_total_subunits, 0) + 1340 + 2800,
-    itemCount: ITEMS.length,
+    totalSubunits: billTotal(),
+    itemCount: state.items.length,
     claimedCount: new Set(state.claims.map((c) => c.item_id)).size,
     participantCount: state.participants.length,
   };
@@ -210,11 +219,12 @@ function evenShares(amount: number, ids: string[]): MockShare[] {
   }));
 }
 
+const BILL_ID = 'gx-ramen';
 const groupState = {
   expenses: [
-    { id: 'gx-ramen', title: 'Ramen night', date: '2026-11-23', createdAt: 5, amountSubunits: 9640, currency: 'USD',
-      payerUserId: 'u-andrew', splitMode: 'ITEMIZED', splitVersion: 1, createdBy: 'u-andrew', shares: [],
-      participantIds: ['u-andrew', 'u-mary', 'u-purity', 'u-mo', 'u-kim'], lineCount: 6, taxSubunits: 780, tipSubunits: 1200 },
+    { id: BILL_ID, title: state.title, date: state.date, createdAt: 5, amountSubunits: billTotal(), currency: 'USD',
+      payerUserId: state.payerUserId, splitMode: 'ITEMIZED', splitVersion: state.splitVersion, createdBy: 'u-andrew', shares: [],
+      participantIds: state.participants, lineCount: state.items.length, taxSubunits: state.charges.tax, tipSubunits: state.charges.tip },
     { id: 'gx-taco', title: 'Taco night', date: '2026-11-23', createdAt: 4, amountSubunits: 6400, currency: 'USD',
       payerUserId: 'u-steve', splitMode: 'EVEN', splitVersion: 1, createdBy: 'u-steve',
       shares: evenShares(6400, ['u-steve', 'u-bob', 'u-mary']), participantIds: [], lineCount: 0 },
@@ -270,6 +280,392 @@ function mockImage(label: string, sub: string, tint: string): string {
   ];
 }
 
+// Replay the first write result, attaching the current bill just as the edge action does.
+const lineResults = new Map<string, { before: MockItem | null; after: MockItem | null; claims: Claim[]; shares: Share[] }>();
+const editJournal = new Map<string, { payload: string; result: { ok: true; changed: boolean; splitVersion: number; editIds: string[]; expenseEditIds: string[]; addedItemIds: string[] } }>();
+const addJournal = new Map<string, { payload: string; result: { ok: true; itemId: string; editId: string } }>();
+let lastWrite = 0;
+let forceStale = flag('stale') !== null;
+
+function writeTime() {
+  lastWrite = Math.max(Date.now(), lastWrite + 1);
+  return lastWrite;
+}
+
+function billTotal() {
+  const c = state.charges;
+  return state.items.reduce((sum, i) => sum + i.line_total_subunits, 0) + c.tax + c.gratuity + c.other + c.tip - c.discount;
+}
+
+function expenseSnapshot(): ExpenseState {
+  return { title: state.title, amount: billTotal(), payer: state.payerUserId, split_mode: 'ITEMIZED',
+    date: state.date, category: state.categoryId, ...state.charges, shares: [] };
+}
+
+const expenseFields = ['title', 'date', 'category', 'payer', ...CHARGE_FIELDS] as const;
+type ExpenseField = typeof expenseFields[number];
+function changedFields(edit: GroupEdit): ExpenseField[] {
+  return expenseFields.filter(key => edit.before[key] !== edit.after[key]);
+}
+
+function expenseChangedSince(edit: GroupEdit) {
+  const now = expenseSnapshot();
+  return !edit.undone && changedFields(edit).some(key => now[key] !== edit.after[key] ||
+    state.webExpenseEdits.some(later => !later.undone && later.createdAt > edit.createdAt && changedFields(later).includes(key)));
+}
+
+function lineChangedSince(edit: BillChange) {
+  if (edit.decision !== 'APPLIED') return false;
+  const structural = (kind: EditKind) => kind === 'ADD' || kind === 'REMOVE';
+  if (state.pendingEdits.some(later => later.item_id === edit.item_id && later.decision === 'APPLIED' &&
+    later.proposed_at > edit.proposed_at &&
+    (structural(later.kind) || structural(edit.kind) || (later.kind === 'RELABEL') === (edit.kind === 'RELABEL')))) return true;
+  const current = state.items.find(i => i.id === edit.item_id);
+  const after = lineResults.get(edit.id)?.after;
+  if (edit.kind === 'REMOVE') return !!current;
+  if (!current || !after) return true;
+  if (edit.kind === 'RELABEL') return current.label !== after.label;
+  return current.quantity !== after.quantity || current.line_total_subunits !== after.line_total_subunits ||
+    (edit.kind === 'ADD' && current.label !== after.label);
+}
+
+function expenseEditsView(): GroupEdit[] {
+  return state.webExpenseEdits.map(edit => {
+    const changedSince = expenseChangedSince(edit);
+    return { ...edit, changedSince, canUndo: !edit.undone && !changedSince };
+  });
+}
+
+function billView(): BillResponse {
+  if (QUICK) {
+    const uber = groupState.expenses.find(e => e.id === 'gx-uber')!;
+    return structuredClone({
+      expense: { id: uber.id, title: uber.title, date: uber.date, categoryId: uber.categoryId ?? null, currency: 'USD',
+        taxSubunits: 0, gratuitySubunits: 0, otherChargesSubunits: 0, tipSubunits: 0, tipSplitMode: 'EVEN',
+        discountSubunits: 0, splitVersion: uber.splitVersion, amountSubunits: uber.amountSubunits },
+      items: [], claims: [], shares: [], pendingEdits: [], webExpenseEdits: [], expenseHistory: [],
+      fixedShares: uber.shares.map(sh => ({ userId: sh.userId, owedSubunits: sh.owedSubunits })),
+      participants: uber.shares.map(sh => ({ userId: sh.userId, name: NAMES[sh.userId] ?? 'Someone', doneAt: null })),
+      namesByUser: NAMES, payer: { userId: uber.payerUserId, name: NAMES[uber.payerUserId], app: null, handle: null },
+    });
+  }
+  return structuredClone({
+    expense: {
+      id: BILL_ID, title: state.title, date: state.date, categoryId: state.categoryId, currency: 'USD',
+      amountSubunits: billTotal(), taxSubunits: state.charges.tax, gratuitySubunits: state.charges.gratuity,
+      otherChargesSubunits: state.charges.other, tipSubunits: state.charges.tip, tipSplitMode: 'EVEN',
+      discountSubunits: state.charges.discount, splitVersion: state.splitVersion,
+    },
+    items: state.items, claims: state.claims, shares: state.shares,
+    pendingEdits: state.pendingEdits.map(edit => {
+      const changedSince = lineChangedSince(edit);
+      return { ...edit, changedSince, canUndo: edit.decision === 'APPLIED' && !changedSince };
+    }),
+    webExpenseEdits: expenseEditsView(), expenseHistory: state.expenseHistory,
+    participants: state.participants.map(userId => ({ userId, name: NAMES[userId] ?? 'Someone', doneAt: userId === state.me ? state.doneAt : null })),
+    namesByUser: NAMES,
+    payer: { userId: state.payerUserId, name: NAMES[state.payerUserId] ?? null,
+      app: state.payerUserId === 'u-andrew' ? 'venmo' : null, handle: state.payerUserId === 'u-andrew' ? '@andrew-chelimo' : null },
+  });
+}
+
+function checkBillScope(body: Record<string, unknown>) {
+  if (body.expenseId != null && body.expenseId !== (QUICK ? 'gx-uber' : BILL_ID)) fail('GONE', 404);
+  if (body.expenseId != null && (!state.me || !body.sessionToken)) fail('SESSION_REQUIRED', 401);
+}
+
+function requireBillWriter(body: Record<string, unknown>) {
+  checkBillScope(body);
+  if (!state.me || !body.sessionToken) fail('SESSION_REQUIRED', 401);
+}
+
+function matchesServings(itemId: string, expected: ServingSnapshot) {
+  const line = buildLines({ bill: billView(), myUserId: state.me, perItemByUser: {}, itemStatus: {} }).find(l => l.itemId === itemId);
+  if (!line) return false;
+  const canonical = (slots: string[][]) => JSON.stringify(slots.filter(s => s.length).map(s => [...new Set(s)].sort().join(',')).sort());
+  const current = servingSnapshot(line);
+  return expected.quantity === current.quantity && canonical(expected.slots) === canonical(current.slots);
+}
+
+function deleteLine(id: string) {
+  state.items = state.items.filter(i => i.id !== id);
+  state.claims = state.claims.filter(c => c.item_id !== id);
+  state.shares = state.shares.filter(s => s.item_id !== id);
+}
+
+function applyLine(kind: EditKind, before: MockItem | undefined, input: Pick<MockItem, 'label' | 'quantity' | 'line_total_subunits'>,
+  actor: string, at: number, requestId: string | null): BillChange {
+  const itemId = before?.id ?? nextId('i');
+  let after: MockItem | null;
+  if (kind === 'ADD') {
+    after = { ...input, id: itemId, sort_order: Math.max(0, ...state.items.map(i => i.sort_order)) + 1 };
+    state.items.push(after);
+  } else if (kind === 'REMOVE') {
+    after = null;
+  } else {
+    after = kind === 'RELABEL' ? { ...before!, label: input.label } :
+      { ...before!, quantity: input.quantity, line_total_subunits: input.line_total_subunits };
+    state.items = state.items.map(i => i.id === itemId ? after! : i);
+  }
+  const moneyChanged = kind === 'ADD' || kind === 'REPRICE' || kind === 'REQUANTITY';
+  const edit: BillChange = {
+    id: nextId('pe'), item_id: itemId, kind, proposed_by: actor, proposed_at: at, decided_by: actor,
+    decided_at: at, decision: 'APPLIED', request_id: requestId,
+    proposed_label: kind === 'ADD' || kind === 'RELABEL' ? after!.label : null,
+    proposed_quantity: kind === 'ADD' || kind === 'REQUANTITY' ? after!.quantity : null,
+    proposed_unit_price_subunits: moneyChanged ? Math.round(after!.line_total_subunits / after!.quantity) : null,
+    proposed_line_total_subunits: moneyChanged ? after!.line_total_subunits : null,
+    previous_label: before?.label ?? null, previous_quantity: before?.quantity ?? null,
+    previous_unit_price_subunits: before ? Math.round(before.line_total_subunits / before.quantity) : null,
+    previous_line_total_subunits: before?.line_total_subunits ?? null,
+  };
+  lineResults.set(edit.id, {
+    before: before ? { ...before } : null, after: after ? { ...after } : null,
+    claims: kind === 'REMOVE' ? state.claims.filter(c => c.item_id === itemId) : [],
+    shares: kind === 'REMOVE' ? state.shares.filter(s => s.item_id === itemId) : [],
+  });
+  if (kind === 'REMOVE') deleteLine(itemId);
+  state.pendingEdits.push(edit);
+  return edit;
+}
+
+function setExpenseField(key: ExpenseField, value: string | number | null) {
+  switch (key) {
+    case 'title': state.title = value as string; break;
+    case 'date': state.date = value as string; break;
+    case 'category': state.categoryId = value as string | null; break;
+    case 'payer': state.payerUserId = value as string; break;
+    default: state.charges[key] = value as number;
+  }
+}
+
+function recordExpenseField(key: ExpenseField, value: string | number | null, actor: string, at: number, requestId: string | null) {
+  const before = expenseSnapshot();
+  setExpenseField(key, value);
+  const edit: GroupEdit = {
+    id: nextId('ge'), expenseId: BILL_ID, actorUserId: actor, before, after: expenseSnapshot(),
+    createdAt: at, undone: false, undoneByUserId: null, undoneAt: null, requestId,
+  };
+  state.webExpenseEdits.push(edit);
+  return edit.id;
+}
+
+// Three distinct sources, already applied to the fixture's canonical rows.
+{
+  const at = writeTime() - 3000;
+  const juice = state.items.find(i => i.id === 'i-juice')!;
+  applyLine('REPRICE', { ...juice, line_total_subunits: 400 }, juice, 'u-mary', at, null);
+  state.title = 'Tuk Tuk';
+  recordExpenseField('title', 'Tuk Tuk Kitchen', 'u-bob', at + 1000, null);
+  state.expenseHistory.push({ id: 'app-edit-1', actorUserId: 'u-andrew', createdAt: at + 2000, kind: 'EDITED' });
+}
+
+function refusal(reason: BillEditRefusal, detail: string | null = null) {
+  return { ok: false as const, reason, detail, bill: billView() };
+}
+
+function requestKey(body: Record<string, unknown>) {
+  if (typeof body.requestId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId)) fail('BAD_REQUEST', 400);
+  return JSON.stringify([state.me, body.requestId]);
+}
+
+// JSONB comparison ignores object-key ordering; normalize it here as well.
+function payloadKey(value: unknown) {
+  return JSON.stringify(value, (_key, item: unknown) => {
+    if (item && typeof item === 'object' && !Array.isArray(item))
+      return Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)));
+    return item;
+  });
+}
+
+function linePrice(line: BillLineEdit, before?: MockItem) {
+  const quantity = line.quantity ?? before?.quantity ?? 0;
+  const total = line.lineTotalSubunits ?? (line.unitSubunits !== undefined ? line.unitSubunits * quantity : before?.line_total_subunits);
+  return { quantity, total };
+}
+
+function validLine(line: BillLineEdit) {
+  if (!['add', 'edit', 'remove'].includes(line.op)) return false;
+  if (line.op === 'remove') return typeof line.itemId === 'string';
+  if (line.op === 'add' && (typeof line.label !== 'string' || line.quantity === undefined || (line.unitSubunits === undefined && line.lineTotalSubunits === undefined))) return false;
+  if (line.op === 'edit' && (typeof line.itemId !== 'string' || !line.base ||
+    !['label', 'quantity', 'lineTotalSubunits', 'unitSubunits'].some(k => k in line))) return false;
+  if (line.label !== undefined && (typeof line.label !== 'string' || !line.label.trim())) return false;
+  if (line.quantity !== undefined && (!Number.isSafeInteger(line.quantity) || line.quantity < 1)) return false;
+  return [line.unitSubunits, line.lineTotalSubunits].every(v => v === undefined || (Number.isSafeInteger(v) && v >= 0));
+}
+
+function editBillOnce(body: Record<string, unknown>) {
+  const key = requestKey(body);
+  const request = body as unknown as BillEditRequest;
+  const details = request.details ?? {};
+  const charges = request.charges ?? {};
+  const lines = request.lines ?? [];
+  const payload = payloadKey([request.baseSplitVersion, details, charges, lines]);
+  const rejected = (reason: BillEditRefusal, detail?: string) => ({ ...refusal(reason, detail), conflicts: [], current: null });
+  if (QUICK) return rejected('UNSUPPORTED');
+  const replay = editJournal.get(key);
+  if (replay) return replay.payload === payload ? { ...replay.result, bill: billView() } : rejected('REQUEST_REUSED');
+
+  if (!Array.isArray(lines) || lines.length > 400 || !lines.every(validLine) ||
+    Object.keys(details).some(k => !DETAIL_FIELDS.includes(k as keyof BillDetailsFields)) ||
+    Object.keys(charges).some(k => !CHARGE_FIELDS.includes(k as keyof BillChargeFields))) return rejected('INVALID', 'Check the changes');
+  const edited = lines.filter(l => l.op !== 'add');
+  if (new Set(edited.map(l => l.itemId)).size !== edited.length) return rejected('INVALID', 'An item is listed twice');
+  for (const field of DETAIL_FIELDS) {
+    const change = details[field];
+    if (!change) continue;
+    if (field === 'title' && (typeof change.value !== 'string' || !change.value.trim())) return rejected('INVALID', 'Add a title');
+    if (field === 'date' && (typeof change.value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(change.value))) return rejected('INVALID', 'Pick a valid date');
+    if (field === 'categoryId' && change.value !== null && typeof change.value !== 'string') return rejected('INVALID', 'Pick a category');
+    if (field === 'payerId' && !state.participants.includes(change.value as string)) return rejected('NOT_A_MEMBER');
+  }
+  for (const field of CHARGE_FIELDS) {
+    const change = charges[field];
+    if (change && (!Number.isSafeInteger(change.value) || !Number.isSafeInteger(change.base) || change.value < 0)) return rejected('INVALID', 'Charges must be nonnegative amounts');
+  }
+  if ((details.payerId || Object.keys(charges).length || lines.length) && !Number.isSafeInteger(request.baseSplitVersion))
+    return rejected('INVALID', 'A split version is required');
+
+  // One concurrent web edit, so the next save exercises a real rebase and the history card updates.
+  const forced = forceStale;
+  if (forced) {
+    forceStale = false;
+    recordExpenseField('tip', state.charges.tip + 100, 'u-mary', writeTime(), null);
+    state.splitVersion++;
+  }
+  const current = billSnapshot(billView());
+  const conflicts: string[] = [];
+  if (details.payerId && details.payerId.base !== current.details.payerId) conflicts.push('details.payerId');
+  for (const field of CHARGE_FIELDS) if (charges[field] && charges[field]!.base !== current.charges[field]) conflicts.push('charges.' + field);
+  if (forced && !conflicts.includes('charges.tip')) conflicts.push('charges.tip');
+  for (const line of edited) {
+    const now = current.lines.find(i => i.itemId === line.itemId);
+    const prefix = 'line.' + line.itemId;
+    if (!now) { conflicts.push(prefix); continue; }
+    const fields = ['label', 'quantity', 'lineTotalSubunits'] as const;
+    if (line.op === 'remove') {
+      if (fields.some(f => line.base?.[f] !== undefined && line.base[f] !== now[f])) conflicts.push(prefix);
+    } else {
+      for (const f of fields) {
+        if (line[f] !== undefined || (f === 'lineTotalSubunits' && line.unitSubunits !== undefined)) {
+          if (line.base?.[f] === undefined) return rejected('INVALID', 'An edited item needs the values it was read with');
+          if (line.base[f] !== now[f]) conflicts.push(prefix + '.' + f);
+        }
+      }
+    }
+  }
+  if (conflicts.length) {
+    const latest = [...state.pendingEdits.map(e => ({ at: e.decided_at ?? e.proposed_at, actor: e.decided_by ?? e.proposed_by })),
+      ...state.webExpenseEdits.map(e => ({ at: e.undoneAt ?? e.createdAt, actor: e.undoneByUserId ?? e.actorUserId })),
+      ...state.expenseHistory.map(e => ({ at: e.createdAt, actor: e.actorUserId }))].sort((a, b) => b.at - a.at)[0];
+    return { ok: false, reason: 'STALE', detail: null, conflicts, current: { ...current, actorName: NAMES[latest?.actor ?? ''] ?? 'Someone' }, bill: billView() };
+  }
+  if (state.items.length + lines.filter(l => l.op === 'add').length - lines.filter(l => l.op === 'remove').length > 200)
+    return rejected('INVALID', 'This bill has the most items it can hold');
+  for (const line of lines.filter(l => l.op !== 'remove')) {
+    const { total } = linePrice(line, state.items.find(i => i.id === line.itemId));
+    if (!Number.isSafeInteger(total) || total! < 0) return rejected('INVALID', 'Add what each item cost');
+  }
+
+  const at = writeTime();
+  const actor = state.me!;
+  const requestId = String(body.requestId);
+  const editIds: string[] = [], expenseEditIds: string[] = [], addedItemIds: string[] = [];
+  let moneyChanged = false;
+  const detailMap = { title: 'title', date: 'date', categoryId: 'category', payerId: 'payer' } as const;
+  for (const field of DETAIL_FIELDS) {
+    const change = details[field];
+    if (!change || current.details[field] === change.value) continue;
+    const value = field === 'title' ? String(change.value).trim().slice(0, 80) : change.value;
+    expenseEditIds.push(recordExpenseField(detailMap[field], value, actor, at, requestId));
+    moneyChanged ||= field === 'payerId';
+  }
+  for (const field of CHARGE_FIELDS) {
+    const change = charges[field];
+    if (!change || current.charges[field] === change.value) continue;
+    expenseEditIds.push(recordExpenseField(field, change.value, actor, at, requestId));
+    moneyChanged = true;
+  }
+  for (const line of lines) {
+    let before = state.items.find(i => i.id === line.itemId);
+    const { quantity, total } = linePrice(line, before);
+    const input = { label: line.label?.trim().slice(0, 80) ?? before?.label ?? '', quantity, line_total_subunits: total ?? 0 };
+    if (line.op === 'add' || line.op === 'remove') {
+      const edit = applyLine(line.op === 'add' ? 'ADD' : 'REMOVE', before, input, actor, at, requestId);
+      editIds.push(edit.id);
+      if (line.op === 'add') addedItemIds.push(edit.item_id!);
+      moneyChanged = true;
+    } else {
+      if (input.label !== before!.label) {
+        editIds.push(applyLine('RELABEL', before, input, actor, at, requestId).id);
+        before = state.items.find(i => i.id === line.itemId);
+      }
+      if (quantity !== before!.quantity || total !== before!.line_total_subunits) {
+        editIds.push(applyLine(quantity !== before!.quantity ? 'REQUANTITY' : 'REPRICE', before, input, actor, at, requestId).id);
+        moneyChanged = true;
+      }
+    }
+  }
+  if (moneyChanged) state.splitVersion++;
+  const result = { ok: true as const, changed: editIds.length + expenseEditIds.length > 0, splitVersion: state.splitVersion, editIds, expenseEditIds, addedItemIds };
+  editJournal.set(key, { payload, result });
+  return { ...result, bill: billView() };
+}
+
+function addLineOnce(body: Record<string, unknown>) {
+  const key = requestKey(body);
+  if (QUICK) fail('GONE', 404);
+  const line = { op: 'add', label: body.label, quantity: body.quantity, unitSubunits: body.unitSubunits, lineTotalSubunits: body.lineTotalSubunits } as BillLineEdit;
+  const payload = payloadKey([line.label, line.quantity, line.unitSubunits, line.lineTotalSubunits]);
+  const replay = addJournal.get(key);
+  if (replay) return replay.payload === payload ? { ...replay.result, bill: billView() } : refusal('REQUEST_REUSED');
+  const { quantity, total } = linePrice(line);
+  if (!validLine(line) || !Number.isSafeInteger(total)) return refusal('INVALID', 'Add a name, quantity and price');
+  if (state.items.length >= 200) return refusal('INVALID', 'This bill has the most items it can hold');
+  const edit = applyLine('ADD', undefined, { label: line.label!.trim().slice(0, 80), quantity, line_total_subunits: total! }, state.me!, writeTime(), String(body.requestId));
+  state.splitVersion++;
+  const result = { ok: true as const, itemId: edit.item_id!, editId: edit.id };
+  addJournal.set(key, { payload, result });
+  return { ...result, bill: billView() };
+}
+
+function undoBillEdit(body: Record<string, unknown>) {
+  const line = state.pendingEdits.find(e => e.id === body.editId);
+  const field = state.webExpenseEdits.find(e => e.id === body.editId);
+  if (!line && !field) fail('BAD_REQUEST', 400);
+  const done = (changed: boolean) => ({ ok: true, changed, bill: billView() });
+  const changed = () => ({ ok: false, reason: 'CHANGED_SINCE', changed: false, bill: billView() });
+  if (line) {
+    if (body.expected && !matchesServings(line.item_id!, body.expected as ServingSnapshot))
+      return { ok: false, stale: true, reason: 'STALE', changed: false, bill: billView() };
+    if (line.decision !== 'APPLIED') return done(false);
+    if (lineChangedSince(line)) return changed();
+    const saved = lineResults.get(line.id)!;
+    if (line.kind === 'ADD') deleteLine(line.item_id!);
+    else if (line.kind === 'REMOVE') {
+      state.items.push(saved.before!);
+      state.items.sort((a, b) => a.sort_order - b.sort_order);
+      state.claims.push(...saved.claims);
+      state.shares.push(...saved.shares);
+    } else {
+      state.items = state.items.map(i => i.id !== line.item_id ? i :
+        line.kind === 'RELABEL' ? { ...i, label: saved.before!.label } :
+          { ...i, quantity: saved.before!.quantity, line_total_subunits: saved.before!.line_total_subunits });
+    }
+    line.decision = 'UNDONE'; line.decided_at = writeTime(); line.decided_by = state.me;
+    state.splitVersion++;
+  } else if (field) {
+    if (field.undone) return done(false);
+    if (expenseChangedSince(field)) return changed();
+    const keys = changedFields(field);
+    for (const key of keys) setExpenseField(key, field.before[key] ?? null);
+    field.undone = true; field.undoneAt = writeTime(); field.undoneByUserId = state.me;
+    if (keys.some(key => !['title', 'date', 'category'].includes(key))) state.splitVersion++;
+  }
+  return done(true);
+}
+
 function snapshotOf(e: MockExpense) {
   return {
     title: e.title, amount: e.amountSubunits, payer: e.payerUserId, split_mode: e.splitMode,
@@ -279,6 +675,13 @@ function snapshotOf(e: MockExpense) {
 }
 
 function groupView(me: string, billOnly = false) {
+  // The group expense and its bill link refer to the same mutable fixture.
+  const bill = groupState.expenses.find(e => e.id === BILL_ID)!;
+  Object.assign(bill, {
+    title: state.title, date: state.date, categoryId: state.categoryId, payerUserId: state.payerUserId,
+    amountSubunits: billTotal(), splitVersion: state.splitVersion, participantIds: state.participants,
+    lineCount: state.items.length, taxSubunits: state.charges.tax, tipSubunits: state.charges.tip,
+  });
   return {
     header: { groupName: 'Tulum trip', emoji: '🏝️', baseCurrency: 'USD' },
     me: { userId: me, name: NAMES[me] ?? 'You' },
@@ -297,7 +700,7 @@ function groupView(me: string, billOnly = false) {
         remainingSubunits: s.userId === e.payerUserId ? 0 : s.owedSubunits - s.paid })),
     })),
     payments: [...groupState.payments].sort((a, b) => b.settledAt - a.settledAt),
-    edits: groupState.edits.map(({ snapshot: _s, ...rest }) => rest),
+    edits: [...groupState.edits.map(({ snapshot: _s, ...rest }) => rest), ...expenseEditsView()],
   };
 }
 
@@ -358,15 +761,20 @@ export function installMockTransport(): void {
     if (action === 'version') return { version };
     // `?failsave` refuses every serving save, to see the page put a tap back and say so.
     if (action === 'servings' && flag('failsave') !== null) fail('NETWORK', 0);
-    if (!READS.has(action)) version++;
+    const billWrite = ['bill-edit-once', 'add-line-once', 'undo'].includes(action);
+    const seqBefore = state.seq;
+    if (!READS.has(action) && !billWrite) version++;
     if (['payments', 'pay-once', 'payment'].includes(action) && state.me) {
       const bill = await route('bill', body) as BillResponse;
       state.myOwedSubunits = bill.fixedShares?.find((s) => s.userId === state.me)?.owedSubunits
         ?? splitBill(toSplitInput(bill)).owedByUser[state.me] ?? 0;
     }
     const res = await route(action, body);
+    // A replay or refusal does not ring the doorbell. A forced stale response includes Mary's write.
+    if (billWrite && (state.seq !== seqBefore || (action === 'undo' && (res as { changed?: boolean }).changed))) version++;
     if ((action === 'bill' || action === 'group-view') && res && typeof res === 'object') return { ...res, version };
-    if (action === 'servings') return { ok: true, bill: { ...((await route('bill', body)) as object), version } };
+    if (action === 'servings' && (res as { ok?: boolean }).ok) return { ok: true, bill: { ...billView(), version } };
+    if (res && typeof res === 'object' && 'bill' in res) return { ...res, bill: { ...(res.bill as object), version } };
     return res;
   });
 
@@ -442,7 +850,8 @@ export function installMockTransport(): void {
       }
 
       case 'resolve': {
-        if (state.me) {
+        // Like the server: no session token means "who are you?", even if this browser has a name.
+        if (state.me && body.sessionToken) {
           return { state: 'welcome_back', header: header(), identity: { userId: state.me, name: NAMES[state.me] } };
         }
         if (as === 'new') return { state: 'name_entry', header: header() };
@@ -488,47 +897,8 @@ export function installMockTransport(): void {
       }
 
       case 'bill':
-        if (QUICK) {
-          const uber = groupState.expenses.find((e) => e.id === 'gx-uber')!;
-          return {
-            expense: { id: 'gx-uber', title: 'Airport Uber', currency: 'USD', taxSubunits: 0, gratuitySubunits: 0, tipSubunits: 0,
-              tipSplitMode: 'EVEN', discountSubunits: 0, splitVersion: uber.splitVersion },
-            items: [], claims: [], shares: [], pendingEdits: [],
-            fixedShares: uber.shares.map((sh) => ({ userId: sh.userId, owedSubunits: sh.owedSubunits })),
-            participants: uber.shares.map((sh) => ({ userId: sh.userId, name: NAMES[sh.userId] ?? 'Someone', doneAt: null })),
-            namesByUser: NAMES,
-            payer: { userId: 'u-andrew', name: NAMES['u-andrew'], app: null, handle: null },
-          };
-        }
-        return {
-          expense: {
-            id: 'e-ramen',
-            title: 'Tuk Tuk Kitchen',
-            currency: 'USD',
-            taxSubunits: 1340,
-            gratuitySubunits: 0,
-            tipSubunits: 2800,
-            tipSplitMode: 'EVEN',
-            discountSubunits: 0,
-            splitVersion: state.splitVersion,
-          },
-          items: state.items,
-          claims: state.claims,
-          shares: state.shares,
-          pendingEdits: state.pendingEdits,
-          participants: state.participants.map((userId) => ({
-            userId,
-            name: NAMES[userId] ?? 'Someone',
-            doneAt: userId === state.me ? state.doneAt : null,
-          })),
-          namesByUser: NAMES,
-          payer: {
-            userId: state.payerUserId,
-            name: NAMES[state.payerUserId] ?? null,
-            app: state.payerUserId === 'u-andrew' ? 'venmo' : null,
-            handle: state.payerUserId === 'u-andrew' ? '@andrew-chelimo' : null,
-          },
-        };
+        checkBillScope(body);
+        return billView();
 
       case 'claim': {
         const itemId = String(body.itemId);
@@ -554,6 +924,10 @@ export function installMockTransport(): void {
       }
 
       case 'servings': {
+        requireBillWriter(body);
+        if (body.expected && !matchesServings(String(body.itemId), body.expected as ServingSnapshot)) {
+          return { ok: false, stale: true, reason: 'STALE', bill: billView() };
+        }
         // `set_web_item_servings`: tombstone the line, then one quantity-1 portion per non-empty serving.
         const itemId = String(body.itemId);
         const servings = body.servings as string[][];
@@ -581,113 +955,36 @@ export function installMockTransport(): void {
         return { ok: true };
       }
 
+      case 'bill-edit-once':
+        requireBillWriter(body);
+        return editBillOnce(body);
+
+      case 'add-line-once':
+        requireBillWriter(body);
+        return addLineOnce(body);
+
       case 'add-once':
       case 'edit': {
-        // Applies, in one step, exactly like `apply_web_bill_edit` does server-side. previous_* are
-        // captured here from the row as it stands, because they are what Undo restores.
-        const id = nextId('pe');
-        const kind = String(body.kind);
-        const target = state.items.find((i) => i.id === body.itemId);
-        const previous = target
-          ? {
-              previous_label: target.label,
-              previous_quantity: target.quantity,
-              previous_unit_price_subunits: Math.round(target.line_total_subunits / Math.max(target.quantity, 1)),
-              previous_line_total_subunits: target.line_total_subunits,
-            }
-          : { previous_label: null, previous_quantity: null, previous_unit_price_subunits: null, previous_line_total_subunits: null };
-        let itemId = (body.itemId as string | null) ?? null;
-
-        if (kind === 'ADD') {
-          const quantity = Math.max(Number(body.quantity ?? 1), 1);
-          itemId = nextId('i');
-          state.claims.push({ id: nextId('c'), item_id: itemId, user_id: state.me!, quantity });
-          state.items = [
-            ...state.items,
-            {
-              id: itemId,
-              label: String(body.label ?? 'Item'),
-              quantity,
-              line_total_subunits: Number(body.unitPriceSubunits ?? 0) * quantity,
-              sort_order: state.items.length + 1,
-            },
-          ];
-        } else if (target) {
-          state.items = state.items.map((i) => {
-            if (i.id !== target.id) return i;
-            if (kind === 'RELABEL') return { ...i, label: String(body.label ?? i.label) };
-            if (kind === 'REPRICE') {
-              return { ...i, line_total_subunits: Number(body.unitPriceSubunits ?? 0) * i.quantity };
-            }
-            const quantity = Math.max(Number(body.quantity ?? i.quantity), 1);
-            const perUnit = Number(body.unitPriceSubunits ?? Math.round(i.line_total_subunits / Math.max(i.quantity, 1)));
-            return { ...i, quantity, line_total_subunits: perUnit * quantity };
-          });
-          if (kind === 'REMOVE') {
-            state.items = state.items.filter((i) => i.id !== target.id);
-            state.claims = state.claims.filter((c) => c.item_id !== target.id);
-            state.shares = state.shares.filter((sh) => sh.item_id !== target.id);
-          }
+        requireBillWriter(body);
+        const kind = body.kind as EditKind;
+        const before = state.items.find(i => i.id === body.itemId);
+        if (body.expected && !matchesServings(String(body.itemId), body.expected as ServingSnapshot)) {
+          return { ok: false, stale: true, reason: 'STALE', bill: billView() };
         }
-
-        state.splitVersion += 1;
-        state.pendingEdits.push({
-          id,
-          item_id: itemId,
-          kind,
-          proposed_label: body.label ?? null,
-          proposed_quantity: body.quantity ?? null,
-          proposed_unit_price_subunits: body.unitPriceSubunits ?? null,
-          ...previous,
-          proposed_by: state.me,
-          proposed_at: Date.now(),
-          decided_at: Date.now(),
-          decided_by: state.me,
-          decision: 'APPLIED',
-        });
-        return { ok: true, editId: id, itemId };
+        const quantity = Math.max(Number(body.quantity ?? before?.quantity ?? 1), 1);
+        const total = Number(body.unitPriceSubunits ?? Math.round((before?.line_total_subunits ?? 0) / (before?.quantity ?? 1))) * quantity;
+        if (kind !== 'ADD' && !before) fail('BAD_REQUEST', 400);
+        const { id: editId, item_id: itemId } = applyLine(kind, before, {
+          label: String(body.label ?? before?.label ?? 'Item'), quantity, line_total_subunits: total,
+        }, state.me!, writeTime(), null);
+        if (kind === 'ADD') state.claims.push({ id: nextId('c'), item_id: itemId!, user_id: state.me!, quantity });
+        state.splitVersion++;
+        return { ok: true, editId, itemId };
       }
 
-      case 'undo': {
-        // First-undo-wins, and a second undo is a no-op rather than an error.
-        const change = state.pendingEdits.find((e) => e.id === body.editId);
-        if (!change || change.decision !== 'APPLIED') return { ok: true, changed: false };
-        const itemId = change.item_id as string;
-        if (change.kind === 'ADD') {
-          state.items = state.items.filter((i) => i.id !== itemId);
-          state.claims = state.claims.filter((c) => c.item_id !== itemId);
-          state.shares = state.shares.filter((sh) => sh.item_id !== itemId);
-        } else if (change.kind === 'REMOVE') {
-          state.items = [
-            ...state.items,
-            {
-              id: itemId,
-              label: String(change.previous_label ?? 'Item'),
-              quantity: Number(change.previous_quantity ?? 1),
-              line_total_subunits: Number(change.previous_line_total_subunits ?? 0),
-              sort_order: state.items.length + 1,
-            },
-          ];
-        } else {
-          state.items = state.items.map((i) =>
-            i.id === itemId
-              ? {
-                  ...i,
-                  label: String(change.previous_label ?? i.label),
-                  quantity: Number(change.previous_quantity ?? i.quantity),
-                  // The stored line total, never per-unit x quantity: rebuilding a $10.00 line over 3
-                  // units from the rounded per-unit gives back $9.99.
-                  line_total_subunits: Number(change.previous_line_total_subunits ?? i.line_total_subunits),
-                }
-              : i,
-          );
-        }
-        state.splitVersion += 1;
-        change.decision = 'UNDONE';
-        change.decided_at = Date.now();
-        change.decided_by = state.me;
-        return { ok: true, changed: true };
-      }
+      case 'undo':
+        requireBillWriter(body);
+        return undoBillEdit(body);
 
       case 'payer': {
         // E25: a base that is behind canonical loses and is told who the payer is. `?mock&race=payer`

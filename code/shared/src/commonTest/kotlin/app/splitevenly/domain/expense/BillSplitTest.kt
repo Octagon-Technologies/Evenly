@@ -183,7 +183,7 @@ class BillSplitTest {
         assertEquals(ItemStatus.RESOLVED, statusOf(r, "dosa"))
     }
 
-    // Over-claim (more individual units than ordered) → OVERCLAIMED flag; still costs every claimed unit.
+    // Over-claim (more individual units than ordered) → OVERCLAIMED flag; holds the line until repaired.
     @Test
     fun overClaim_flagged() {
         val items = listOf(item("beer", 900L, quantity = 2))
@@ -194,9 +194,21 @@ class BillSplitTest {
                 shared(),
                 BillExtras(),
             )
-        assertEquals(2700L, r.owedByUser.values.sum())
+        assertEquals(0L, r.owedByUser.values.sum())
         assertEquals(ItemStatus.OVERCLAIMED, statusOf(r, "beer"))
         assertEquals(1, r.overClaimedCount)
+    }
+
+    @Test
+    fun legacyLeftoverDoesNotHideTwoSoloUnitsAfterQuantityDropToOne() {
+        val r = splitBill(
+            listOf(item("juice", 500L, 1)),
+            indiv(IndividualClaim("juice", A, 2)),
+            shared(SharedMember("juice", B)),
+            BillExtras(),
+        )
+        assertEquals(ItemStatus.OVERCLAIMED, statusOf(r, "juice"))
+        assertEquals(emptyMap(), r.owedByUser)
     }
 
     // A single unit that was individually claimed AND then shared is treated as fully shared: the whole

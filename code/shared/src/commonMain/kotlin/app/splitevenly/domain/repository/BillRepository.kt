@@ -7,6 +7,7 @@ import app.splitevenly.core.id.UserId
 import app.splitevenly.domain.expense.BillView
 import app.splitevenly.domain.expense.EditBill
 import app.splitevenly.domain.expense.NewBill
+import app.splitevenly.domain.expense.ServingSnapshot
 import app.splitevenly.domain.expense.PendingBillEdit
 import app.splitevenly.domain.expense.UnresolvedBill
 import kotlinx.coroutines.flow.Flow
@@ -73,6 +74,7 @@ interface BillRepository {
         itemId: String,
         servings: List<List<UserId>>,
         addedBy: UserId,
+        expected: ServingSnapshot? = null,
     ): AppResult<Unit>
 
     /**

@@ -35,6 +35,7 @@ import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvSkeleton
 import app.splitevenly.ui.components.EvTopBar
+import app.splitevenly.ui.components.EvUndoToast
 import app.splitevenly.ui.components.StatusBarScrim
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
@@ -75,7 +76,11 @@ fun BillAssignScreen(
     onOpenItem: (itemId: String?) -> Unit = {},
     // Replaces a single-serving line's assignees: they share the whole line.
     onSetMembers: (itemId: String, memberIds: List<String>) -> Unit = { _, _ -> },
-    onSetServings: (itemId: String, servings: List<List<String>>) -> Unit = { _, _ -> },
+    onSetServings: (item: ClaimItemUi, servings: List<List<String>>) -> Unit = { _, _ -> },
+    onTakeOff: (ClaimItemUi, Int) -> Unit = { _, _ -> },
+    onRestoreQuantity: (ClaimItemUi) -> Unit = {},
+    undoMessage: String? = null,
+    onUndo: () -> Unit = {},
     // The "Add person" sheet's answer for one line: who shares it, including people new to the bill.
     onPickPeople: (itemId: String, pick: PeoplePick) -> Unit = { _, _ -> },
     onReviewEdits: () -> Unit = {},
@@ -143,7 +148,7 @@ fun BillAssignScreen(
                             open = id == state.activeItemId,
                             participants = state.participants,
                             currency = state.currency,
-                            onHeaderClick = { onOpenItem(if (id == state.activeItemId) null else id) },
+                            onHeaderClick = { if (item.status == ItemStatus.OVERCLAIMED) servingsItemId = id else onOpenItem(if (id == state.activeItemId) null else id) },
                             onToggle = { uid ->
                                 val now = item.assignedMemberIds
                                 onSetMembers(id, (if (uid in now) now - uid else now + uid).toList())
@@ -159,6 +164,7 @@ fun BillAssignScreen(
                 section("h-todo", "Still to assign", state.unfinishedIds)
             }
 
+            if (servingsItemId == null && undoMessage != null) EvUndoToast(undoMessage, onUndo, Modifier.padding(16.dp))
             Box(Modifier.fillMaxWidth().topHairline(c.border).padding(16.dp)) {
                 EvButton("Review assignments", onReview)
             }
@@ -169,7 +175,12 @@ fun BillAssignScreen(
                 item = item,
                 participants = state.participants,
                 currency = state.currency,
-                onSetServings = { servings -> onSetServings(item.id, servings) },
+                onSetServings = { servings -> onSetServings(item, servings) },
+                onTakeOff = { index -> onTakeOff(item, index) },
+                onRestoreQuantity = { onRestoreQuantity(item) },
+                undoMessage = undoMessage,
+                onUndo = onUndo,
+                notice = notice,
                 onDismiss = { servingsItemId = null },
             )
         }

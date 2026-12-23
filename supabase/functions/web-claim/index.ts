@@ -510,9 +510,18 @@ async function actionClaimPlaceholder(
 /** POST /web-claim/bill — the claim list's raw data (spec §3.3, §4.3 read scope). Money is computed
  *  CLIENT-side by the ported TS allocator (spec §2.10, build-order step 4) — this only ever returns
  *  items/claims/shares/extras, never a computed total, so there is exactly one place split math lives. */
-async function actionBill(sb: SupabaseClient, body: { token?: string }): Promise<Response> {
-  const ctx = await resolveLink(sb, body.token);
-  if (ctx instanceof Response) return ctx;
+/** The group page reads an itemized bill with its `/j/` invite token plus `expenseId` and `sessionToken`
+ *  (any member's session, read-only ones included, as `group-view` allows). A bill token needs neither. */
+async function actionBill(
+  sb: SupabaseClient,
+  body: { token?: string; sessionToken?: string; expenseId?: unknown },
+): Promise<Response> {
+  const scope = await resolveBillScope(sb, body, { itemizedOnly: true });
+  if (scope instanceof Response) return scope;
+  const ctx = scope.ctx;
+  if (scope.viaInvite && !(await resolveSession(sb, ctx.link.group_id, body.sessionToken))) {
+    return err("SESSION_REQUIRED", 401);
+  }
   if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
   return json(await buildBill(sb, ctx));
 }
@@ -524,30 +533,49 @@ async function activityVersion(sb: SupabaseClient, groupId: string): Promise<num
   return data?.bumped_at ? Date.parse(data.bumped_at as string) : 0;
 }
 
+// deno-lint-ignore no-explicit-any
+type Row = Record<string, any>;
+
+/** The bill's change log (spec §2.7) from `web_bill_changes`: the line log with `changedSince`/`canUndo`
+ *  worked out by the same rule Undo enforces, the details/charges log, and the app's own edits. Every
+ *  `pendingEdits` row has ALREADY moved the money in `items` (an edit applies on write), so it is never
+ *  folded into the split; it exists so the guest can see what changed and undo it, and so E19 holds for
+ *  the honest reason: her total includes her edit because the edit is real.
+ *  Falls back to the plain line log when the RPC is not deployed yet, so this function can ship first. */
+async function billChanges(sb: SupabaseClient, expenseId: string): Promise<{ pendingEdits: Row[]; webExpenseEdits: Row[]; expenseHistory: Row[] }> {
+  const { data, error } = await sb.rpc("web_bill_changes", { p_expense_id: expenseId });
+  if (!error && data) {
+    return { pendingEdits: data.pendingEdits ?? [], webExpenseEdits: data.webExpenseEdits ?? [], expenseHistory: data.expenseHistory ?? [] };
+  }
+  const { data: pendingEdits } = await sb.from("pending_item_edits")
+    .select("id, item_id, kind, proposed_label, proposed_quantity, proposed_unit_price_subunits, previous_label, previous_quantity, previous_unit_price_subunits, previous_line_total_subunits, proposed_by, proposed_at, decided_at, decided_by, decision")
+    .eq("expense_id", expenseId).order("proposed_at");
+  return { pendingEdits: pendingEdits ?? [], webExpenseEdits: [], expenseHistory: [] };
+}
+
 /** The bill page's one read, also returned by a serving save so the page needs no second round trip.
  *  `version` is read BEFORE the rows: a change landing in between then shows as a newer version on the
  *  next `version` check and is re-read, where reading it after would hide that change until the next one. */
 async function buildBill(sb: SupabaseClient, ctx: LinkContext) {
   const version = await activityVersion(sb, ctx.link.group_id);
   const expenseId = ctx.link.expense_id;
-  const [{ data: items }, { data: claims }, { data: shares }, { data: participants }, { data: pendingEdits }] = await Promise.all([
+  const [{ data: items }, { data: claims }, { data: shares }, { data: participants }, changes] = await Promise.all([
     sb.from("expense_items").select("id, label, quantity, line_total_subunits, sort_order").eq("expense_id", expenseId).is("deleted_at", null).order("sort_order"),
     sb.from("item_claims").select("id, item_id, user_id, quantity").eq("expense_id", expenseId).is("deleted_at", null),
     sb.from("item_shares").select("id, item_id, user_id, portion_id, quantity, added_by").eq("expense_id", expenseId).is("deleted_at", null),
     sb.from("bill_participants").select("user_id, done_at").eq("expense_id", expenseId).is("deleted_at", null),
-    // The bill's change log (spec §2.7). Every row here has ALREADY moved the money in `items` above —
-    // an edit applies on write — so this is never folded into the split. It exists so the guest can see
-    // what changed and undo it, and so E19 holds for the honest reason: her total includes her edit
-    // because the edit is real, not because the client is guessing at a provisional one.
-    sb.from("pending_item_edits")
-      .select("id, item_id, kind, proposed_label, proposed_quantity, proposed_unit_price_subunits, previous_label, previous_quantity, previous_unit_price_subunits, proposed_by, proposed_at, decided_at, decided_by, decision")
-      .eq("expense_id", expenseId).order("proposed_at"),
+    billChanges(sb, expenseId),
   ]);
+  const { pendingEdits, webExpenseEdits, expenseHistory } = changes;
 
   const participantIds = (participants ?? []).map((p) => p.user_id as string);
   const claimantIds = (claims ?? []).map((c) => c.user_id as string);
   const shareUserIds = (shares ?? []).map((s) => s.user_id as string);
-  const proposerIds = (pendingEdits ?? []).flatMap((e) => [e.proposed_by, e.decided_by]).filter(Boolean) as string[];
+  const proposerIds = [
+    ...pendingEdits.flatMap((e) => [e.proposed_by, e.decided_by]),
+    ...webExpenseEdits.flatMap((e) => [e.actorUserId, e.undoneByUserId]),
+    ...expenseHistory.map((e) => e.actorUserId),
+  ].filter(Boolean) as string[];
   const nameIds = Array.from(new Set([...participantIds, ...claimantIds, ...shareUserIds, ...proposerIds]));
   const { data: users } = nameIds.length
     ? await sb.from("users").select("id, display_name").in("id", nameIds)
@@ -586,6 +614,8 @@ async function buildBill(sb: SupabaseClient, ctx: LinkContext) {
     fixedShares,
     expense: {
       id: ctx.expense.id, title: ctx.expense.title, currency: ctx.expense.currency,
+      // The bill editor's details (Session 07): its base values for `bill-edit-once`.
+      date: ctx.expense.expense_date ?? null, categoryId: ctx.expense.category_id ?? null,
       taxSubunits: ctx.expense.tax_subunits, gratuitySubunits: ctx.expense.gratuity_subunits,
       tipSubunits: ctx.expense.tip_subunits, tipSplitMode: ctx.expense.tip_split_mode,
       discountSubunits: ctx.expense.discount_subunits,
@@ -600,7 +630,12 @@ async function buildBill(sb: SupabaseClient, ctx: LinkContext) {
     items: items ?? [],
     claims: claims ?? [],
     shares: shares ?? [],
-    pendingEdits: pendingEdits ?? [],
+    pendingEdits,
+    // The rest of the "Changes to this bill" card (Session 07): details/charges edits, one row per field
+    // from a bill-editor save, and the app's own EDITED history rows (web mirrors left out). Empty until
+    // `web_bill_changes` is deployed.
+    webExpenseEdits,
+    expenseHistory,
     participants: (participants ?? []).map((p) => ({ userId: p.user_id, name: namesByUser[p.user_id as string] ?? "Someone", doneAt: p.done_at })),
     namesByUser,
     payer,
@@ -726,39 +761,89 @@ async function actionShare(
   });
 }
 
+function isServingList(v: unknown): v is string[][] {
+  return Array.isArray(v) && v.every((s) => Array.isArray(s) && s.every((u) => typeof u === "string"));
+}
+
+/** `expected` is what a servings sheet showed: `{ quantity, slots }`. Absent from older pages. */
+type ExpectedServings = { quantity: number; slots: string[][] };
+
+function readExpected(v: unknown): ExpectedServings | null | Response {
+  if (v === undefined || v === null) return null;
+  const e = v as { quantity?: unknown; slots?: unknown };
+  if (!Number.isInteger(e.quantity) || !isServingList(e.slots)) {
+    return err("BAD_REQUEST", 400, "expected must be { quantity, slots }");
+  }
+  return { quantity: e.quantity as number, slots: e.slots };
+}
+
+/** The RPCs' STALE answer: nothing was written because the line moved since the sheet drew it. A 200 with
+ *  `ok: false`, like a lost payer race: a state to redraw, not a failure to retry. */
+function isStale(data: unknown): boolean {
+  return (data as { reason?: unknown } | null)?.reason === "STALE";
+}
+
 /** POST /web-claim/servings — set who had each serving of a line, the app's "Assign each serving" sheet
  *  (decided 2026-12-10). The guest may assign any serving to anyone on the bill, as the app's phone
  *  holder can. `servings[i]` is the member list of serving i; an empty list leaves it unassigned. The
- *  whole line is rebuilt in one transaction by `set_web_item_servings`, which also checks membership. */
+ *  whole line is rebuilt in one transaction by `set_web_item_servings`, which also checks membership.
+ *
+ *  Session 06 option C: `expected` is the `{ quantity, slots }` the sheet showed. If the line has moved
+ *  since, nothing is written and the answer is `{ ok: false, stale: true, reason: "STALE", bill }`.
+ *  While a line has more servings than its quantity, only a take-off is accepted, and a write without
+ *  `expected` (an older page, which draws only `quantity` servings) is answered STALE too. `undo: true`
+ *  puts one taken-off serving back, which may exceed the quantity. The new keys are forwarded only when
+ *  sent, so older pages call the RPC exactly as before
+ *  The group page sends its `/j/` invite token plus `expenseId` instead of a bill token (`resolveBillScope`). */
 async function actionServings(
   sb: SupabaseClient,
-  body: { token?: string; sessionToken?: string; itemId?: string; servings?: unknown },
+  body: {
+    token?: string; sessionToken?: string; expenseId?: unknown; itemId?: string; servings?: unknown;
+    expected?: unknown; undo?: unknown;
+  },
 ): Promise<Response> {
-  const ctx = await resolveLink(sb, body.token);
-  if (ctx instanceof Response) return ctx;
+  const scope = await resolveBillScope(sb, body, { itemizedOnly: true });
+  if (scope instanceof Response) return scope;
+  const ctx = scope.ctx;
   if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
-  return withWriteGuard(sb, ctx, async () => {
+  return withTokenWriteGuard(sb, scope.tokenHash, `expense ${ctx.link.expense_id}`, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
     if (!body.itemId) return err("BAD_REQUEST", 400, "itemId required");
     const servings = body.servings;
-    if (!Array.isArray(servings) || !servings.every((s) => Array.isArray(s) && s.every((u) => typeof u === "string"))) {
+    if (!isServingList(servings)) {
       return err("BAD_REQUEST", 400, "servings must be a list of member lists");
     }
-    const { error } = await sb.rpc("set_web_item_servings", {
+    const expected = readExpected(body.expected);
+    if (expected instanceof Response) return expected;
+    if (body.undo !== undefined && typeof body.undo !== "boolean") return err("BAD_REQUEST", 400, "undo must be a boolean");
+    const args: Record<string, unknown> = {
       p_expense_id: ctx.link.expense_id,
       p_item_id: body.itemId,
       p_servings: servings,
       p_actor: session.user_id,
       p_now: Date.now(),
-    });
+    };
+    if (expected) {
+      args.p_expected_servings = expected.slots;
+      args.p_expected_quantity = expected.quantity;
+    }
+    if (body.undo === true) args.p_undo = true;
+    const { data, error } = await sb.rpc("set_web_item_servings", args);
     if (error) {
-      if (error.message?.includes("not a participant") || error.message?.includes("not on this bill") || error.message?.includes("more servings")) {
+      if (error.message?.includes("past the quantity") || error.message?.includes("only taking one off")) {
+        return err("OVER_QUANTITY", 409, error.message);
+      }
+      if (error.message?.includes("not a participant") || error.message?.includes("not on this bill") ||
+          error.message?.includes("more servings") || error.message?.includes("member lists") ||
+          error.message?.includes("undo needs")) {
         return err("BAD_REQUEST", 400, error.message);
       }
       return err("BACKEND", 500, error.message);
     }
     // The fresh bill rides back with the save, so the page never spends a second round trip re-reading it.
+    // A STALE answer carries it too: an older page reads `bill` and simply redraws.
+    if (isStale(data)) return json({ ok: false, stale: true, reason: "STALE", bill: await buildBill(sb, ctx) });
     return json({ ok: true, bill: await buildBill(sb, ctx) });
   });
 }
@@ -842,18 +927,20 @@ async function actionJoin(
  *  Nothing here writes `expenses` or `expense_items` directly, and that is not stylistic. This function
  *  has a service key and no `auth.uid()`, so it cannot go through `merge_expense`; a blind update that
  *  skipped the causal `split_version` bump would be silently reverted by the payer's next push. The RPC
- *  is the only place that write is expressed. See `WEB_CLAIM_SPEC.md` §5.8. */
+ *  is the only place that write is expressed. See `WEB_CLAIM_SPEC.md` §5.8.
+ *  The group page sends its `/j/` invite token plus `expenseId` instead of a bill token (`resolveBillScope`). */
 async function actionEdit(
   sb: SupabaseClient,
   body: {
-    token?: string; sessionToken?: string; kind?: string; itemId?: string;
-    label?: string; quantity?: number; unitPriceSubunits?: number; requestId?: string;
+    token?: string; sessionToken?: string; expenseId?: unknown; kind?: string; itemId?: string;
+    label?: string; quantity?: number; unitPriceSubunits?: number; requestId?: string; expected?: unknown;
   },
 ): Promise<Response> {
-  const ctx = await resolveLink(sb, body.token);
-  if (ctx instanceof Response) return ctx;
+  const scope = await resolveBillScope(sb, body, { itemizedOnly: true });
+  if (scope instanceof Response) return scope;
+  const ctx = scope.ctx;
   if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
-  return withWriteGuard(sb, ctx, async () => {
+  return withTokenWriteGuard(sb, scope.tokenHash, `expense ${ctx.link.expense_id}`, async () => {
     const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
     if (session instanceof Response) return session;
     const kind = body.kind;
@@ -874,7 +961,11 @@ async function actionEdit(
     // `previous_*` are captured inside the RPC, from the row as it stands at that instant, rather than
     // sent from here: they are what Undo restores, so a value that took a round trip through a browser
     // would let a stale client restore the wrong price.
-    const { data, error } = await sb.rpc("apply_web_bill_edit", {
+    // `expected` (the servings sheet's "Make it N servings again") routes through the checked twin, which
+    // writes nothing if the line moved since the sheet drew it. Older pages never send it.
+    const expected = readExpected(body.expected);
+    if (expected instanceof Response) return expected;
+    const args: Record<string, unknown> = {
       p_expense_id: ctx.link.expense_id,
       p_group_id: ctx.link.group_id,
       p_kind: kind,
@@ -884,16 +975,185 @@ async function actionEdit(
       p_unit_price_subunits: body.unitPriceSubunits ?? null,
       p_actor: session.user_id,
       p_now: Date.now(),
-    });
+    };
+    if (expected) {
+      args.p_expected_servings = expected.slots;
+      args.p_expected_quantity = expected.quantity;
+    }
+    const { data, error } = await sb.rpc(expected ? "apply_web_bill_edit_checked" : "apply_web_bill_edit", args);
     if (error) {
       if (error.message?.includes("item not on this bill")) return err("BAD_REQUEST", 400, error.message);
       return err("BACKEND", 500, error.message);
     }
+    if (isStale(data)) return json({ ok: false, stale: true, reason: "STALE" });
     return json({ ok: true, editId: data.edit_id, itemId: data.item_id });
   });
 }
 
-/** POST /web-claim/undo — take back a change to the menu (spec §2.7).
+// ── Session 07: the bill editor's one save, "Add what's missing", and Undo from either page ─────────
+
+const REQUEST_ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The bill an action names, from either a `/b/`/`/s/` bill token (its own bill; an `expenseId`, if sent,
+ *  must be that bill) or a `/j/` group invite token plus `expenseId` (any bill of that group: the group
+ *  page reads and edits an itemized bill through the same actions). `tokenHash` is the write-rate key, the
+ *  same one `withWriteGuard` / `withGroupWriter` use for that token. `itemizedOnly` refuses a non-itemized
+ *  bill on the invite path only: a bill token resolves exactly as it always has, so older pages see no
+ *  change. The caller still checks the session; the invite proves only which group. */
+async function resolveBillScope(
+  sb: SupabaseClient,
+  body: { token?: string; expenseId?: unknown },
+  opts: { itemizedOnly?: boolean } = {},
+): Promise<{ ctx: LinkContext; tokenHash: string; viaInvite: boolean } | Response> {
+  const token = body.token;
+  if (typeof token === "string" && INVITE_TOKEN_SHAPE.test(token)) {
+    const invite = await resolveInvite(sb, token);
+    if (!(invite instanceof Response)) {
+      if (typeof body.expenseId !== "string" || !body.expenseId) return err("BAD_REQUEST", 400, "expenseId required");
+      const [{ data: expense }, { data: group }] = await Promise.all([
+        sb.from("expenses").select("*").eq("id", body.expenseId).maybeSingle(),
+        sb.from("groups").select("*").eq("id", invite.group.id).maybeSingle(),
+      ]);
+      if (!expense || expense.deleted_at || expense.group_id !== invite.group.id) return err("GONE", 404, "bill deleted");
+      if (!group || group.deleted_at) return err("GONE", 404, "group deleted");
+      if (opts.itemizedOnly && expense.split_mode !== "ITEMIZED") return err("UNSUPPORTED", 409, "this bill has no lines");
+      return {
+        ctx: {
+          link: { id: "", token_hash: invite.tokenHash, expense_id: expense.id as string, group_id: invite.group.id, expires_at: null, revoked_at: null },
+          expense, group,
+        },
+        tokenHash: invite.tokenHash,
+        viaInvite: true,
+      };
+    }
+  }
+  const ctx = await resolveLink(sb, token);
+  if (ctx instanceof Response) return ctx;
+  if (body.expenseId != null && body.expenseId !== ctx.link.expense_id) return err("FORBIDDEN", 403, "this link is for one bill");
+  return { ctx, tokenHash: ctx.link.token_hash, viaInvite: false };
+}
+
+/** A bill write from either page: scope, rate limit, then a writable session in that bill's group. */
+async function withBillWriter(
+  sb: SupabaseClient,
+  body: { token?: string; sessionToken?: string; expenseId?: unknown },
+  action: (ctx: LinkContext, session: Session) => Promise<Response>,
+): Promise<Response> {
+  const scope = await resolveBillScope(sb, body);
+  if (scope instanceof Response) return scope;
+  return withTokenWriteGuard(sb, scope.tokenHash, `expense ${scope.ctx.link.expense_id}`, async () => {
+    const session = requireWritableSession(await resolveSession(sb, scope.ctx.link.group_id, body.sessionToken));
+    if (session instanceof Response) return session;
+    return action(scope.ctx, session);
+  });
+}
+
+/** `buildBill` after a write that may have changed the expense row itself (title, payer, charges, total). */
+async function freshBill(sb: SupabaseClient, ctx: LinkContext) {
+  const { data: expense } = await sb.from("expenses").select("*").eq("id", ctx.link.expense_id).maybeSingle();
+  return buildBill(sb, { ...ctx, expense: expense ?? ctx.expense });
+}
+
+function isWhole(v: unknown): v is number {
+  return typeof v === "number" && Number.isSafeInteger(v);
+}
+
+/** POST /web-claim/bill-edit-once — the bill editor's Save (Session 07): details, payer, charges and every
+ *  line in one transaction, via `apply_web_bill_edits_once`. Body: `{ token, sessionToken, requestId,
+ *  expenseId?, baseSplitVersion, details?: { title?, date?, categoryId?, payerId? }, charges?: { tax?,
+ *  gratuity?, other?, tip?, discount? }, lines?: [...] }`, each detail and charge `{ value, base }`, each line
+ *  `{ op: add|edit|remove, itemId?, label?, quantity?, unitSubunits? | lineTotalSubunits?, base? }`.
+ *  The RPC validates the values; this only checks the envelope. Answers, all 200 except a dead link:
+ *  `{ ok: true, changed, splitVersion, editIds, expenseEditIds, addedItemIds, bill }`;
+ *  `{ ok: false, reason: "STALE", conflicts, current, bill }` (nothing written; re-apply against `current`,
+ *  the same request id may be reused); `{ ok: false, reason: INVALID|NOT_A_MEMBER|UNSUPPORTED|REQUEST_REUSED,
+ *  detail?, bill }`. A replayed request id answers what the first one did, with a fresh `bill`. */
+async function actionBillEditOnce(
+  sb: SupabaseClient,
+  body: {
+    token?: string; sessionToken?: string; expenseId?: string; requestId?: unknown; baseSplitVersion?: unknown;
+    details?: unknown; charges?: unknown; lines?: unknown;
+  },
+): Promise<Response> {
+  return withBillWriter(sb, body, async (ctx, session) => {
+    if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
+    if (typeof body.requestId !== "string" || !REQUEST_ID_SHAPE.test(body.requestId)) {
+      return err("BAD_REQUEST", 400, "requestId must be a UUID");
+    }
+    const isObject = (v: unknown) => v === undefined || v === null || (typeof v === "object" && !Array.isArray(v));
+    if (!isObject(body.details) || !isObject(body.charges) || (body.lines != null && !Array.isArray(body.lines))) {
+      return err("BAD_REQUEST", 400, "details and charges must be objects, lines a list");
+    }
+    if (body.baseSplitVersion != null && !isWhole(body.baseSplitVersion)) {
+      return err("BAD_REQUEST", 400, "baseSplitVersion must be a whole number");
+    }
+    const { data, error } = await sb.rpc("apply_web_bill_edits_once", {
+      p_expense_id: ctx.link.expense_id,
+      p_group_id: ctx.link.group_id,
+      p_actor: session.user_id,
+      p_request_id: body.requestId,
+      p_base_split_version: body.baseSplitVersion ?? null,
+      p_details: body.details ?? null,
+      p_charges: body.charges ?? null,
+      p_lines: body.lines ?? [],
+      p_now: Date.now(),
+    });
+    if (error) return err("BACKEND", 500, error.message);
+    if (data.reason === "GONE") return err("GONE", 404, "bill deleted");
+    const bill = await freshBill(sb, ctx);
+    if (!data.ok) {
+      return json({ ok: false, reason: data.reason, detail: data.detail ?? null, conflicts: data.conflicts ?? [], current: data.current ?? null, bill });
+    }
+    return json({
+      ok: true, changed: data.changed, splitVersion: data.split_version,
+      editIds: data.edit_ids ?? [], expenseEditIds: data.expense_edit_ids ?? [], addedItemIds: data.added_item_ids ?? [],
+      bill,
+    });
+  });
+}
+
+/** POST /web-claim/add-line-once — "Add what's missing" step 1 (Session 07): a line with nobody on it, via
+ *  `add_web_line_once`. Body: `{ token, sessionToken, requestId, expenseId?, label, quantity, unitSubunits? |
+ *  lineTotalSubunits? }` (the line total wins when both are sent). Answers `{ ok: true, itemId, editId,
+ *  bill }`, or 200 `{ ok: false, reason: INVALID|NOT_A_MEMBER|REQUEST_REUSED, detail?, bill }`. Step 2's
+ *  assignment goes through `servings`. Older tabs keep `edit`/`add-once` kind ADD, which claims for them. */
+async function actionAddLineOnce(
+  sb: SupabaseClient,
+  body: {
+    token?: string; sessionToken?: string; expenseId?: string; requestId?: unknown; label?: unknown;
+    quantity?: unknown; unitSubunits?: unknown; lineTotalSubunits?: unknown;
+  },
+): Promise<Response> {
+  return withBillWriter(sb, body, async (ctx, session) => {
+    if (!compatibleScale(body, ctx.expense.currency)) return refreshForMoney();
+    if (typeof body.requestId !== "string" || !REQUEST_ID_SHAPE.test(body.requestId)) {
+      return err("BAD_REQUEST", 400, "requestId must be a UUID");
+    }
+    if (typeof body.label !== "string" || !isWhole(body.quantity) ||
+        (body.unitSubunits != null && !isWhole(body.unitSubunits)) ||
+        (body.lineTotalSubunits != null && !isWhole(body.lineTotalSubunits))) {
+      return err("BAD_REQUEST", 400, "label, a whole quantity and a whole price are required");
+    }
+    const { data, error } = await sb.rpc("add_web_line_once", {
+      p_expense_id: ctx.link.expense_id,
+      p_group_id: ctx.link.group_id,
+      p_actor: session.user_id,
+      p_request_id: body.requestId,
+      p_label: body.label,
+      p_quantity: body.quantity,
+      p_unit_price_subunits: body.unitSubunits ?? null,
+      p_line_total_subunits: body.lineTotalSubunits ?? null,
+      p_now: Date.now(),
+    });
+    if (error) return err("BACKEND", 500, error.message);
+    if (data.reason === "GONE") return err("GONE", 404, "bill deleted");
+    const bill = await freshBill(sb, ctx);
+    if (!data.ok) return json({ ok: false, reason: data.reason, detail: data.detail ?? null, bill });
+    return json({ ok: true, itemId: data.item_id, editId: data.edit_id, bill });
+  });
+}
+
+/** POST /web-claim/undo — take back a change to the bill (spec §2.7).
  *
  *  **Anyone on the bill may call this**, not only the person who made the change and not only the payer.
  *  That is the decision, not an oversight: an undo is itself an attributed entry in the log, undoing an
@@ -901,31 +1161,51 @@ async function actionEdit(
  *  re-import the adjudication model that dropping the approval gate removed.
  *
  *  Session-gated all the same — "anyone on the bill" means an identified guest, not an anonymous holder
- *  of the URL. */
+ *  of the URL. Takes a bill token, or (Session 07) a group invite token plus `expenseId`. `editId` names a
+ *  line change (`pending_item_edits`) or, since Session 07, a details/charges change (`web_expense_edits`),
+ *  so the Changes card has one Undo. A later change to the same line or field answers
+ *  `200 { ok: false, reason: "CHANGED_SINCE", changed: false, bill }` with nothing written. */
 async function actionUndoEdit(
   sb: SupabaseClient,
-  body: { token?: string; sessionToken?: string; editId?: string },
+  body: { token?: string; sessionToken?: string; editId?: string; expected?: unknown; expenseId?: string },
 ): Promise<Response> {
-  const ctx = await resolveLink(sb, body.token);
-  if (ctx instanceof Response) return ctx;
-  return withWriteGuard(sb, ctx, async () => {
-    const session = requireWritableSession(await resolveSession(sb, ctx.link.group_id, body.sessionToken));
-    if (session instanceof Response) return session;
+  return withBillWriter(sb, body, async (ctx, session) => {
     if (!body.editId) return err("BAD_REQUEST", 400, "editId required");
+    const expected = readExpected(body.expected);
+    if (expected instanceof Response) return expected;
 
     // Scoped to THIS bill before the RPC sees it: a token authorises writes to one expense (spec §4.3),
     // and the RPC takes only an edit id, so nothing else stops a guest naming a change on another bill.
-    const { data: edit } = await sb.from("pending_item_edits")
-      .select("id").eq("id", body.editId).eq("expense_id", ctx.link.expense_id).maybeSingle();
-    if (!edit) return err("BAD_REQUEST", 400, "change not on this bill");
+    const [{ data: edit }, { data: fieldEdit }] = await Promise.all([
+      sb.from("pending_item_edits").select("id").eq("id", body.editId).eq("expense_id", ctx.link.expense_id).maybeSingle(),
+      sb.from("web_expense_edits").select("id").eq("id", body.editId).eq("expense_id", ctx.link.expense_id).maybeSingle(),
+    ]);
+    if (!edit && !fieldEdit) return err("BAD_REQUEST", 400, "change not on this bill");
 
-    const { data, error } = await sb.rpc("undo_web_bill_edit", {
-      p_edit_id: body.editId,
-      p_actor: session.user_id,
-      p_now: Date.now(),
-    });
+    // With `expected` (the Undo of "Make it N servings again"), the checked twin writes nothing if the
+    // line moved since the sheet drew it.
+    const now = Date.now();
+    const { data, error } = fieldEdit
+      ? await sb.rpc("undo_web_expense_edit", {
+        p_edit_id: body.editId, p_group_id: ctx.link.group_id, p_actor: session.user_id, p_now: now,
+      })
+      : expected
+      ? await sb.rpc("undo_web_bill_edit_checked", {
+        p_edit_id: body.editId,
+        p_actor: session.user_id,
+        p_now: now,
+        p_expected_servings: expected.slots,
+        p_expected_quantity: expected.quantity,
+      })
+      : await sb.rpc("undo_web_bill_edit", {
+        p_edit_id: body.editId,
+        p_actor: session.user_id,
+        p_now: now,
+      });
     if (error) return err("BACKEND", 500, error.message);
-    return json({ ok: true, changed: data.changed });
+    if (isStale(data)) return json({ ok: false, stale: true, reason: "STALE", changed: false, bill: await freshBill(sb, ctx) });
+    if (data.ok === false) return json({ ok: false, reason: data.reason ?? null, changed: false, bill: await freshBill(sb, ctx) });
+    return json({ ok: true, changed: data.changed ?? false, bill: await freshBill(sb, ctx) });
   });
 }
 
@@ -1887,6 +2167,8 @@ const ACTIONS: Record<string, (sb: SupabaseClient, body: any, req: Request) => P
   edit: actionEdit,
   "add-once": actionEdit,
   undo: actionUndoEdit,
+  "bill-edit-once": actionBillEditOnce,
+  "add-line-once": actionAddLineOnce,
   payer: actionSetPayer,
   payments: actionPayments,
   pay: actionPay, // An old tab without a replay ID must refresh before writing.
