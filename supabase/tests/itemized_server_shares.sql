@@ -40,7 +40,10 @@ begin
     values ('legacy',i,e,g,'host',i||'__all',1,'host',5,5);
   r := public.record_web_group_payment(g,'guest','host','USD',1,null,6,e);
   if r->>'ok' is distinct from 'false' then raise exception 'Overclaim is payable: %',r; end if;
-  perform public.set_web_item_servings(e,i,'[["guest"]]','host',7);
+  -- A write onto an over line must say what it saw; the take-off then repairs it.
+  if public.set_web_item_servings(e,i,'[["guest"]]','host',7)->>'reason' is distinct from 'STALE' then
+    raise exception 'Blind write onto an overclaim was accepted'; end if;
+  perform public.set_web_item_servings(e,i,'[["guest"]]','host',7,'[["guest"],["host"]]',1);
   if public._share_remaining(sid) is distinct from 2400 then raise exception 'Repair lost payment'; end if;
 end $$;
 rollback;

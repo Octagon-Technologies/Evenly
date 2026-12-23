@@ -52,4 +52,19 @@ class PersonalBandTest {
         assertEquals("You still owe", band.label)
         assertEquals("$4.00", band.amount)
     }
+
+    @Test
+    fun aPartialBillSaysTheTotalIsNotFinal() {
+        val owed = assertNotNull(personalBand(listOf(me, friend(600, 0), unclaimed), "USD", partialBill = true))
+        assertEquals("You're owed back so far", owed.label)
+        assertEquals("$6.00", owed.amount)
+
+        // A line held for repair can leave no Unclaimed row, and still must not read as fully paid back.
+        val held = assertNotNull(personalBand(listOf(me, friend(600, 600)), "USD", partialBill = true))
+        assertEquals("Waiting for item picks", held.label)
+        assertFalse(held.done)
+
+        val mine = DetailShareUi("You", owedSubunits = 600, paidSubunits = 200, remainingSubunits = 400, me = true)
+        assertEquals("You owe so far", assertNotNull(personalBand(listOf(mine), "USD", partialBill = true)).label)
+    }
 }

@@ -61,6 +61,17 @@ function onPop() {
     swallow--;
     return;
   }
+  // A forward entry belongs to a layer that has already been closed. Returning to that
+  // entry must never pop a live layer or release the identity beneath it.
+  const depth = (state: unknown) => {
+    const entry = state as { evLoad?: string; evLayer?: number } | null;
+    return entry?.evLoad === LOAD ? (entry.evLayer ?? 0) : 0;
+  };
+  if (depth(here) > depth(started)) {
+    swallow++;
+    history.back();
+    return;
+  }
   let mode = chain;
   chain = null;
   if (!mode) {

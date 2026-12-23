@@ -39,7 +39,7 @@ internal fun ClaimItemUi.assigneeLine(): String {
     val names = rows.flatMap { it.memberIds.zip(it.memberNames) }.distinctBy { it.first }
         .map { it.second }.sortedBy { it == "You" }
     return when {
-        status == ItemStatus.OVERCLAIMED -> "Too many servings assigned"
+        status == ItemStatus.OVERCLAIMED -> names.joinToString(" + ")
         quantity > 1 && status != ItemStatus.RESOLVED -> "$assignedQty of $quantity servings"
         names.isEmpty() -> "Needs someone"
         quantity > 1 -> names.joinToString(", ")
@@ -75,7 +75,7 @@ internal fun AccordionCard(
                 Text(item.label, color = c.ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     if (open && item.assignedMemberIds.isEmpty()) "Tap everyone who had it" else item.assigneeLine(),
-                    color = if (item.status == ItemStatus.OVERCLAIMED) c.warning else c.ink2,
+                    color = c.ink2,
                     fontSize = 13.sp,
                 )
             }
@@ -86,6 +86,9 @@ internal fun AccordionCard(
                     ReceiptPriceText("${item.quantity} × $each", size = 13.sp, color = c.ink2, weight = FontWeight.Medium)
                 }
             }
+        }
+        if (item.status == ItemStatus.OVERCLAIMED) {
+            ServingWarning(item.overMessage, onHeaderClick, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp))
         }
         if (open) {
             AssignmentChips(

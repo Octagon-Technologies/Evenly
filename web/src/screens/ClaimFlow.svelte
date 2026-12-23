@@ -27,7 +27,8 @@
   // owns one history entry (`lib/back.ts`), so Back leaves the site only from there.
   // Typing a name over the list is one layer over it, like the invite page's. Declared
   // first: effects run in order, so its entry is given back before the claim list's is taken, and reused.
-  const typingOverList = $derived(store.phase === 'name_entry' && store.candidates.length > 0);
+  const basePhase = $derived(store.switchingFrom ?? store.phase);
+  const typingOverList = $derived(!store.switchingFrom && store.phase === 'name_entry' && store.candidates.length > 0);
   $effect(() =>
     typingOverList
       ? openBackLayer(() => {
@@ -39,49 +40,64 @@
   // the list, and only Back from there leaves the site (owner, 2026-12-13). The entry stays while the
   // claim list it led to is open, so it is declared before the claim list's.
   const welcomeRoot = $derived(
-    store.phase === 'welcome_back' ||
-      ((store.phase === 'claiming' || store.phase === 'summary') && store.claimEntry === 'welcome_back'),
+    basePhase === 'welcome_back' ||
+      ((basePhase === 'claiming' || basePhase === 'summary') && store.claimEntry === 'welcome_back'),
   );
   $effect(() => (welcomeRoot ? openBackLayer(() => void store.release()) : undefined));
   // Opened by someone the site already knows (the group page's "Pick items"): no layer of its own, so Back
   // returns there with the name kept. Letting go of it here would sign the group page out too (one session).
   const pastWho = $derived(
-    (store.phase === 'claiming' || store.phase === 'summary') && store.claimEntry !== 'group',
+    (basePhase === 'claiming' || basePhase === 'summary') && store.claimEntry !== 'group',
   );
   $effect(() => {
     if (!pastWho) return;
     // Back to "Who are you?" lets go of the name, as "Viewing as" does: the list only offers unclaimed names.
     return openBackLayer(() => (store.claimEntry === 'welcome_back' ? store.backToWelcome() : void store.release()));
   });
-  const inSummary = $derived(store.phase === 'summary' && !store.sharesOnly);
+  const inSummary = $derived(basePhase === 'summary' && !store.sharesOnly);
   $effect(() => (inSummary ? openBackLayer(() => store.backToClaiming()) : undefined));
+  $effect(() => (store.switchingFrom ? openBackLayer(() => store.keepName()) : undefined));
+  $effect(() => (store.switchingFrom && store.phase === 'name_entry'
+    ? openBackLayer(() => { store.phase = 'pick_name'; }) : undefined));
 </script>
 
-{#if store.phase === 'loading' && store.error}
+<div class="claim-underlay" inert={!!store.switchingFrom}>
+{#if basePhase === 'loading' && store.error}
   <div class="page">
     <div class="scroll"><ErrorBanner message="Couldn't open the bill. Check your connection and try again." onretry={() => store.resolve()} /></div>
   </div>
-{:else if store.phase === 'loading'}
+{:else if basePhase === 'loading'}
   <FeatherLoader label="Opening the bill…" />
-{:else if store.phase === 'pick_name'}
+{:else if basePhase === 'pick_name'}
   <PickName {store} />
-{:else if store.phase === 'name_entry'}
+{:else if basePhase === 'name_entry'}
   <NameEntry {store} />
-{:else if store.phase === 'welcome_back'}
+{:else if basePhase === 'welcome_back'}
   <WelcomeBack {store} />
-{:else if (store.phase === 'claiming' || store.phase === 'summary') && store.sharesOnly && store.sessionToken}
+{:else if (basePhase === 'claiming' || basePhase === 'summary') && store.sharesOnly && store.sessionToken}
   <!-- Keyed on the session so "Not you?" builds a fresh page for whoever picks a name next. -->
   {#key store.sessionToken}<OneTimeBill claim={store} />{/key}
-{:else if store.phase === 'claiming' && store.sharesOnly}
+{:else if basePhase === 'claiming' && store.sharesOnly}
   <Summary {store} />
-{:else if store.phase === 'claiming'}
+{:else if basePhase === 'claiming'}
   <ClaimList {store} />
-{:else if store.phase === 'summary'}
+{:else if basePhase === 'summary'}
   <Summary {store} />
-{:else if store.phase === 'expired'}
+{:else if basePhase === 'expired'}
   <Expired {store} />
-{:else if store.phase === 'claimed_elsewhere'}
+{:else if basePhase === 'claimed_elsewhere'}
   <Gone reason="claimed_elsewhere" name={store.identity?.name} />
 {:else}
-  <Gone reason={store.phase === 'no_token' ? 'no_token' : 'gone'} />
+  <Gone reason={basePhase === 'no_token' ? 'no_token' : 'gone'} />
 {/if}
+
+</div>
+{#if store.switchingFrom}
+  <div class="identity-picker" role="dialog" aria-modal="true" aria-label="Change name">
+    {#if store.phase === 'name_entry'}<NameEntry {store} />{:else}<PickName {store} />{/if}
+  </div>
+{/if}
+<style>
+  .claim-underlay { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .identity-picker { position: fixed; inset: 0; z-index: 25; max-width: 480px; margin: auto; display: flex; flex-direction: column; background: var(--page); }
+</style>

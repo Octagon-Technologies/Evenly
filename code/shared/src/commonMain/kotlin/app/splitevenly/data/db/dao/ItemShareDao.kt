@@ -4,7 +4,13 @@ import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import app.splitevenly.core.id.UserId
+import app.splitevenly.data.db.entity.ItemClaimEntity
 import app.splitevenly.data.db.entity.ItemShareEntity
+import app.splitevenly.domain.expense.BillClaimView
+import app.splitevenly.domain.expense.BillShareView
+import app.splitevenly.domain.expense.ServingSnapshot
+import app.splitevenly.domain.expense.servingSnapshot
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -82,6 +88,15 @@ interface ItemShareDao {
         now: Long,
     )
 
+    @Query("SELECT quantity FROM expense_items WHERE id = :itemId AND deleted_at IS NULL")
+    suspend fun servingQuantity(itemId: String): Int?
+
+    @Query("SELECT * FROM item_claims WHERE item_id = :itemId AND deleted_at IS NULL")
+    suspend fun servingClaims(itemId: String): List<ItemClaimEntity>
+
+    @Query("SELECT * FROM item_shares WHERE item_id = :itemId")
+    suspend fun allServings(itemId: String): List<ItemShareEntity>
+
     /**
      * Atomically re-slice an item into servings (#15): zero its claims, tombstone its existing portions,
      * and write [newPortions] — all in ONE transaction. The "Who had what?" per-serving assignment used to
@@ -97,9 +112,50 @@ interface ItemShareDao {
         itemId: String,
         newPortions: List<ItemShareEntity>,
         now: Long,
-    ) {
+        expected: ServingSnapshot? = null,
+    ): Boolean {
+        val quantity = servingQuantity(itemId) ?: return false
+        val claims = servingClaims(itemId)
+        val prior = allServings(itemId)
+        val active = prior.filter { it.deletedAt == null }
+        val current = currentServings(itemId, quantity, claims, active)
+        // A caller without a snapshot must never rebuild an over-assigned line from a truncated list.
+        if (expected == null && current.slots.size > quantity) return false
+        if (expected != null && expected != current) return false
         clearClaimsForItem(itemId, now)
         softDeleteByItems(listOf(itemId), now)
-        if (newPortions.isNotEmpty()) upsertAll(newPortions)
+        if (newPortions.isNotEmpty()) {
+            upsertAll(newPortions.map { row ->
+                val existing = prior.firstOrNull { it.id == row.id }
+                    ?: prior.firstOrNull { it.userId == row.userId && it.portionId == row.portionId }
+                if (existing == null) row else row.copy(
+                    id = existing.id,
+                    createdAt = existing.createdAt,
+                    rowVersion = existing.rowVersion + 2,
+                )
+            })
+        }
+        return true
     }
 }
+
+internal fun matchesServings(
+    expected: ServingSnapshot,
+    quantity: Int?,
+    claims: List<ItemClaimEntity>,
+    shares: List<ItemShareEntity>,
+): Boolean {
+    if (quantity != expected.quantity) return false
+    return expected == currentServings(expected.itemId, quantity, claims, shares)
+}
+
+private fun currentServings(
+    itemId: String,
+    quantity: Int,
+    claims: List<ItemClaimEntity>,
+    shares: List<ItemShareEntity>,
+) = servingSnapshot(
+    itemId, quantity,
+    claims.map { BillClaimView(it.id, it.itemId, UserId(it.userId), it.quantity) },
+    shares.map { BillShareView(it.id, it.itemId, UserId(it.userId), UserId(it.addedBy), it.portionId, it.quantity) },
+)

@@ -67,6 +67,7 @@ data class EditBill(
     val editedBy: UserId? = null,
     /** Snapshot the editor actually opened. A fresh read at Save cannot identify a stale draft. */
     val opened: BillView? = null,
+    val expectedServings: ServingSnapshot? = null,
 )
 
 /** A line item as shown on the edit/claim screens. [lineTotalSubunits] is the truth; per-unit is derived. */

@@ -4,127 +4,492 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import app.splitevenly.core.time.localHour
 import app.splitevenly.domain.expense.CategoryHistoryEntry
 import app.splitevenly.domain.expense.ExpenseWithShares
 import app.splitevenly.domain.receipt.ReceiptOcr
 import app.splitevenly.domain.receipt.ReceiptOcrFile
+import app.splitevenly.domain.receipt.ReceiptTransfer
 import app.splitevenly.domain.receipt.ScanOutcome
+import app.splitevenly.domain.receipt.SummaryOutcome
+import app.splitevenly.domain.receipt.looksItemized
 import app.splitevenly.domain.receipt.printedHourOf
 import app.splitevenly.domain.receipt.suggestBillTitle
+import app.splitevenly.data.upload.ReceiptUploadManager
+import app.splitevenly.data.upload.StagedReceipt
+import app.splitevenly.platform.AnalyticsEvents
+import app.splitevenly.platform.EvAnalytics
 import app.splitevenly.platform.PickSource
 import app.splitevenly.platform.PickedFile
+import app.splitevenly.ui.screen.bill.EditBillState
 import app.splitevenly.ui.screen.expense.ReceiptReadUi
+import app.splitevenly.ui.screen.expense.ReceiptReadingUi
+import app.splitevenly.ui.screen.expense.ReceiptReadPhase
+import app.splitevenly.ui.screen.expense.ReceiptReadFailure
+import app.splitevenly.ui.screen.expense.ReceiptHandoff
+import app.splitevenly.ui.screen.expense.RECEIPT_UNDO_MS
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.time.Clock
+import kotlin.time.TimeSource
 
-/**
- * Runs the receipt quick read for "Split one amount" and holds its state for the editor. Lives in the route
- * (it needs [ReceiptOcr] and a clock), kept out of `LedgerRoutes.kt` because that file is over its size
- * ceiling. A new read cancels the one in flight, so replacing a receipt never lets the old answer land.
- *
- * The line-by-line read starts at the same moment as the quick read rather than after it. It needs nothing
- * from the quick read (only the quick read's verdict decides whether it is used), so waiting cost the whole
- * quick read (~1.4s) on every restaurant receipt. The price is a Sonnet call (~$0.04) on receipts that turn
- * out not to be itemized, which the server bills even when the client cancels.
- */
-@Stable
-class ReceiptQuickRead internal constructor(
-    private val ocr: ReceiptOcr,
-    private val groupId: String,
-    private val scope: CoroutineScope,
-) {
-    var state by mutableStateOf<ReceiptReadUi>(ReceiptReadUi.None)
+/** All mutations of a read happen on the UI dispatcher. A generation is consumable exactly once. */
+internal class ReadGeneration {
+    var id = 0L
         private set
-    private var job: Job? = null
-    private var itemized: Deferred<ScanOutcome>? = null
+    private var pending = false
 
-    /** The pages being read and where they came from, kept so "Split by item" can run the full scan on the
-     *  same receipt without asking the user to pick it again. */
-    var files: List<PickedFile> = emptyList()
-        private set
-    var source: PickSource? = null
-        private set
-
-    fun start(
-        files: List<PickedFile>,
-        source: PickSource,
-    ) {
-        job?.cancel()
-        itemized?.cancel()
-        itemized = null
-        if (files.isEmpty()) return
-        this.files = files
-        this.source = source
-        state = ReceiptReadUi.Reading
-        val ocrFiles = files.map { ReceiptOcrFile(it.bytes, it.mimeType) }
-        itemized = scope.async { ocr.extract(ocrFiles, groupId) }
-        job =
-            scope.launch {
-                val summary = ocr.summarize(ocrFiles, groupId)
-                state =
-                    if (summary == null) {
-                        ReceiptReadUi.Unreadable
-                    } else {
-                        val title =
-                            suggestBillTitle(
-                                merchant = summary.merchantName,
-                                kind = summary.kind,
-                                printedHour = printedHourOf(summary.printedTime),
-                                fallbackHour = Clock.System.localHour(),
-                                modelTitle = summary.shortTitle,
-                            )
-                        ReceiptReadUi.Read(summary, title)
-                    }
-            }
+    fun start(): Long {
+        pending = true
+        return ++id
     }
 
-    /** Hands over the line-by-line read already running on these pages; the caller now owns cancelling it. */
-    fun takeItemized(): Deferred<ScanOutcome>? = itemized.also { itemized = null }
+    fun isPending(id: Long): Boolean = pending && this.id == id
 
-    /** The receipt was removed: forget the read, but leave whatever it already filled in. */
-    fun clear() {
-        job?.cancel()
-        itemized?.cancel()
-        itemized = null
-        state = ReceiptReadUi.None
-        files = emptyList()
-        source = null
+    fun finish(id: Long): Boolean {
+        if (!isPending(id)) return false
+        pending = false
+        return true
+    }
+
+    fun invalidate() {
+        ++id
+        pending = false
     }
 }
 
-/** The line-by-line read: the one already [inFlight] for these pages if there is one, else a fresh call. */
-suspend fun ReceiptOcr.extractOrAwait(
-    inFlight: Deferred<ScanOutcome>?,
-    files: List<PickedFile>,
-    groupId: String,
-): ScanOutcome {
-    if (inFlight == null) return extract(files.map { ReceiptOcrFile(it.bytes, it.mimeType) }, groupId = groupId)
-    return try {
-        inFlight.await()
-    } catch (e: CancellationException) {
-        // The scan was cancelled while waiting: stop the read it was waiting on too.
-        inFlight.cancel()
-        throw e
+/** Route-scoped read session. The old attachment and draft stay intact until the new read hands over. */
+@Stable
+internal class ReceiptQuickRead(
+    private val ocr: ReceiptOcr,
+    private val groupId: String,
+    private val uploadManager: ReceiptUploadManager?,
+    private val analytics: EvAnalytics?,
+    private val appendPages: Boolean,
+    private val stageFiles: suspend (List<PickedFile>) -> List<StagedReceipt> = { uploadManager?.stage(it).orEmpty() },
+) : ViewModel() {
+    var card by mutableStateOf<ReceiptReadingUi?>(null)
+        private set
+    var receipts by mutableStateOf<List<StagedReceipt>>(emptyList())
+    var read by mutableStateOf<ReceiptReadUi>(ReceiptReadUi.None)
+        private set
+    var scanned by mutableStateOf<EditBillState?>(null)
+        private set
+    var handoff by mutableStateOf<ReceiptHandoff?>(null)
+        private set
+    var undo by mutableStateOf<(() -> Unit)?>(null)
+        private set
+
+    private val generation = ReadGeneration()
+    private val removals = DeferredRemovals()
+    private var job: Job? = null
+    private var waitJob: Job? = null
+    private var sendJob: Job? = null
+    private var undoJob: Job? = null
+    private var itemized: Deferred<ScanOutcome>? = null
+    private var attempt: Attempt? = null
+    private var lastPick: Pick? = null
+    // Saved pages no longer belong to the editor.
+    var attachedIds: Set<String> = emptySet()
+
+    private class Pick(
+        val files: List<PickedFile>,
+        val source: PickSource,
+        val staged: Deferred<List<StagedReceipt>>,
+        val replace: Boolean,
+        val itemsOnly: Boolean,
+        val autoItems: Boolean,
+        val alreadyAttached: Boolean = false,
+        val startStaging: CompletableDeferred<Unit> = CompletableDeferred(Unit),
+    )
+
+    private class Attempt(val id: Long, val pick: Pick) {
+        val started = TimeSource.Monotonic.markNow()
+        var firstFeedback: Long? = null
+        var reply: Long? = null
+        var quick: ReceiptReadUi.Read? = null
+        var draft: EditBillState? = null
+        var itemReadRan = false
+        var scanId: String? = null
+        var failure: ReceiptReadFailure? = null
+        var reported = false
+        var staged: List<StagedReceipt> = emptyList()
+        var manual = false
+        var reportAs: Attempt? = null
+        fun elapsed() = started.elapsedNow().inWholeMilliseconds
+    }
+
+    fun start(files: List<PickedFile>, source: PickSource, itemsOnly: Boolean, autoItems: Boolean = true) {
+        if (files.isEmpty()) return
+        attempt?.let { previous ->
+            generation.invalidate()
+            stopJobs()
+            report(previous, if (previous.failure != null) AnalyticsEvents.SCAN_FAILED else AnalyticsEvents.SCAN_CANCELLED)
+            previous.pick.startStaging.complete(Unit)
+            if (!previous.pick.alreadyAttached) {
+                removals.schedule("superseded-${previous.id}") { discardPick(previous.pick) }
+            }
+        }
+        val replacing = !appendPages && receipts.isNotEmpty()
+        val ready = CompletableDeferred<Unit>()
+        val staged = CoroutineScope(Dispatchers.Main.immediate).async {
+            ready.await()
+            // Staging belongs to the attachment even if the read is cancelled. Finish writing, then
+            // either commit or dispose of the sandbox copy through the attempt's cancellation path.
+            withContext(NonCancellable) { stageFiles(files) }
+        }
+        begin(Pick(files, source, staged, replacing, itemsOnly, autoItems, startStaging = ready))
+    }
+
+    fun retry() {
+        val previous = attempt ?: return
+        report(previous, AnalyticsEvents.SCAN_FAILED)
+        begin(previous.pick)
+    }
+
+    fun itemizeAttached() {
+        val picked = lastPick ?: return
+        if (receipts.isEmpty() || card != null) return
+        begin(Pick(picked.files, picked.source, picked.staged, false, true, false, alreadyAttached = true))
+    }
+
+    private fun begin(pick: Pick) {
+        generation.invalidate()
+        stopJobs()
+        val id = generation.start()
+        val current = Attempt(id, pick)
+        attempt = current
+        handoff = null
+        undo = null
+        card = ReceiptReadingUi(id, pick.files.size, pick.source == PickSource.Files, pick.itemsOnly)
+        analytics?.capture(AnalyticsEvents.SCAN_STARTED, baseProps(current))
+        waitJob = viewModelScope.launch {
+            delay(10_000)
+            if (generation.isPending(id)) card = card?.copy(waitSeconds = 10)
+            delay(20_000)
+            if (generation.isPending(id)) card = card?.copy(waitSeconds = 30)
+        }
+        job = viewModelScope.launch {
+            try {
+                current.staged = pick.staged.await()
+                if (!valid(current)) return@launch
+                val files = pick.files.map { ReceiptOcrFile(it.bytes, it.mimeType) }
+                // Both requests start together. A summary decides if the speculative item read is needed.
+                if (!pick.itemsOnly && pick.autoItems) {
+                    itemized = viewModelScope.async { ocr.extract(files, groupId) }
+                    current.itemReadRan = true
+                }
+                if (!pick.itemsOnly) {
+                    when (val summary = ocr.summarize(files, groupId, transfer(current))) {
+                        is SummaryOutcome.Read -> {
+                            if (!valid(current)) return@launch
+                            val value = summary.summary
+                            current.quick = ReceiptReadUi.Read(
+                                value,
+                                suggestBillTitle(value.merchantName, value.kind, printedHourOf(value.printedTime),
+                                    Clock.System.localHour(), value.shortTitle),
+                            )
+                            if (!pick.autoItems || !value.looksItemized()) {
+                                itemized?.cancel()
+                                succeed(current)
+                                return@launch
+                            }
+                            card = card?.copy(phase = ReceiptReadPhase.Items, found = current.quick?.summary)
+                        }
+                        else -> {
+                            if (!valid(current)) return@launch
+                            itemized?.cancel()
+                            fail(current, when (summary) {
+                                SummaryOutcome.Offline -> ReceiptReadFailure.Offline
+                                SummaryOutcome.Cooldown -> ReceiptReadFailure.Cooldown
+                                SummaryOutcome.NotReceipt -> ReceiptReadFailure.NotReceipt
+                                else -> ReceiptReadFailure.Unreadable
+                            })
+                            return@launch
+                        }
+                    }
+                }
+                current.itemReadRan = true
+                val outcome = itemized?.await() ?: ocr.extract(files, groupId, transfer(current))
+                if (!valid(current)) return@launch
+                when (outcome) {
+                    is ScanOutcome.Success -> {
+                        current.draft = outcome.draft.toAddEditState()
+                        current.scanId = outcome.scanId
+                        succeed(current)
+                    }
+                    else -> fail(current, when (outcome) {
+                        ScanOutcome.Offline -> ReceiptReadFailure.Offline
+                        is ScanOutcome.Blocked -> ReceiptReadFailure.Cooldown
+                        ScanOutcome.NoReceiptFound -> ReceiptReadFailure.NotReceipt
+                        else -> ReceiptReadFailure.Unreadable
+                    })
+                }
+            } catch (e: CancellationException) {
+                // An intentional cancellation already invalidated this generation. Otherwise surface
+                // an interrupted request (for example on return from background).
+                if (generation.isPending(current.id)) fail(current, ReceiptReadFailure.Unreadable)
+                throw e
+            } catch (_: Exception) {
+                if (valid(current)) fail(current, ReceiptReadFailure.Unreadable)
+            }
+        }
+    }
+
+    private fun transfer(current: Attempt): (ReceiptTransfer) -> Unit = { phase ->
+        viewModelScope.launch {
+            if (generation.isPending(current.id) && card?.phase != ReceiptReadPhase.Items &&
+                card?.phase != ReceiptReadPhase.Success && card?.failure == null
+            ) {
+                sendJob?.cancel()
+                card = card?.copy(
+                    phase = when (phase) {
+                        ReceiptTransfer.Sending -> ReceiptReadPhase.Sending
+                        ReceiptTransfer.Reading -> ReceiptReadPhase.Reading
+                    },
+                    slowSending = false,
+                )
+                if (phase == ReceiptTransfer.Sending) {
+                    sendJob = viewModelScope.launch {
+                        delay(1_000)
+                        if (generation.isPending(current.id) && card?.phase == ReceiptReadPhase.Sending) {
+                            card = card?.copy(slowSending = true)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun valid(current: Attempt): Boolean {
+        if (generation.isPending(current.id)) return true
+        analytics?.capture(AnalyticsEvents.RECEIPT_READ_LATE_IGNORED, baseProps(current))
+        return false
+    }
+
+    private suspend fun succeed(current: Attempt) {
+        current.reply = current.elapsed()
+        waitJob?.cancel()
+        sendJob?.cancel()
+        card = card?.copy(
+            phase = ReceiptReadPhase.Success,
+            found = current.quick?.summary,
+            draft = current.draft,
+        )
+        delay(700)
+        commit(current, manual = false)
+    }
+
+    private fun fail(current: Attempt, failure: ReceiptReadFailure) {
+        current.reply = current.elapsed()
+        current.failure = failure
+        waitJob?.cancel()
+        sendJob?.cancel()
+        if (failure == ReceiptReadFailure.Cooldown) analytics?.capture(AnalyticsEvents.SCAN_BLOCKED, baseProps(current) + ("reason" to "rate_limited"))
+        card = card?.copy(failure = failure, found = current.quick?.summary)
+    }
+
+    fun firstFrame(id: Long) {
+        attempt?.takeIf { it.id == id && it.firstFeedback == null }?.let {
+            it.firstFeedback = it.elapsed()
+            it.pick.startStaging.complete(Unit)
+        }
+    }
+
+    fun manual() {
+        val previous = attempt ?: return
+        generation.invalidate()
+        stopJobs()
+        previous.pick.startStaging.complete(Unit)
+        val current = Attempt(generation.start(), previous.pick).also {
+            it.quick = previous.quick
+            it.draft = previous.draft
+        }
+        current.reportAs = previous.reportAs ?: previous
+        current.manual = true
+        attempt = current
+        handoff = null
+        job = viewModelScope.launch {
+            try {
+                current.staged = previous.pick.staged.await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // A staging failure must still offer the manual escape.
+            }
+            commit(current, manual = true)
+        }
+    }
+
+    private fun commit(current: Attempt, manual: Boolean) {
+        if (!valid(current)) return
+        if (handoff != null) {
+            analytics?.capture(AnalyticsEvents.RECEIPT_READ_LATE_IGNORED, baseProps(current))
+            return
+        }
+        current.manual = manual
+        handoff = ReceiptHandoff(current.id, current.quick, current.draft, current.pick.replace, manual)
+    }
+
+    /** Called in the editor's snapshot write, making the attachment, field fill and unlock one handoff. */
+    fun consumeHandoff(id: Long): Boolean {
+        val current = attempt ?: return false
+        if (handoff?.readId != id || !generation.finish(id)) return false
+        if (!current.pick.alreadyAttached) {
+            if (!appendPages) uploadManager?.discardStagedDetached(receipts)
+            receipts = if (appendPages) receipts + current.staged else current.staged
+            lastPick = current.pick
+        }
+        if (!current.pick.alreadyAttached || current.quick != null) read = current.quick ?: ReceiptReadUi.None
+        scanned = current.draft ?: scanned.takeIf { appendPages }
+        handoff = null
+        card = null
+        attempt = null
+        val measured = current.reportAs ?: current
+        val event = when {
+            measured.failure != null -> AnalyticsEvents.SCAN_FAILED
+            current.manual -> AnalyticsEvents.SCAN_CANCELLED
+            else -> AnalyticsEvents.SCAN_COMPLETED
+        }
+        report(measured, event)
+        return true
+    }
+
+    fun cancel() {
+        val current = attempt ?: return
+        generation.invalidate()
+        stopJobs()
+        attempt = null
+        card = null
+        handoff = null
+        val measured = current.reportAs ?: current
+        report(measured, if (measured.failure != null) AnalyticsEvents.SCAN_FAILED else AnalyticsEvents.SCAN_CANCELLED)
+        val pick = current.pick
+        pick.startStaging.complete(Unit)
+        if (pick.alreadyAttached) {
+            receipts = emptyList()
+            read = ReceiptReadUi.None
+            lastPick = null
+        }
+        val removalId = "read-${current.id}"
+        removals.schedule(removalId) { discardPick(pick) }
+        // A cancelled replacement restores the old receipt and its fills untouched.
+        if (pick.replace) return
+        undo = {
+            if (removals.cancel(removalId)) {
+                val undoId = generation.id
+                undoJob = viewModelScope.launch {
+                    try {
+                        val staged = pick.staged.await()
+                        if (generation.id == undoId && card == null && (appendPages || receipts.isEmpty())) {
+                            receipts = receipts + staged
+                            lastPick = pick
+                        } else {
+                            uploadManager?.discardStagedDetached(staged)
+                        }
+                    } catch (e: CancellationException) {
+                        removals.schedule("undo-abandoned-${current.id}") { discardPick(pick) }
+                        throw e
+                    } catch (_: Exception) {
+                        // The sandbox write itself failed; no staged receipt is available to restore.
+                    }
+                }
+            }
+            undo = null
+        }
+        viewModelScope.launch {
+            delay(RECEIPT_UNDO_MS)
+            if (generation.id == current.id + 1) undo = null
+        }
+    }
+
+    suspend fun awaitUndo() { undoJob?.join() }
+
+    fun removed() {
+        generation.invalidate()
+        stopJobs()
+        handoff = null
+        lastPick = null
+        read = ReceiptReadUi.None
+    }
+
+    private suspend fun discardPick(pick: Pick) {
+        val staged = try {
+            pick.staged.await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return
+        }
+        uploadManager?.discardStaged(staged)
+    }
+
+    private fun stopJobs() {
+        job?.cancel()
+        waitJob?.cancel()
+        sendJob?.cancel()
+        itemized?.cancel()
+        itemized = null
+    }
+
+    private fun baseProps(current: Attempt): Map<String, Any> = mapOf(
+        "page_count" to current.pick.files.size,
+        "source" to current.pick.source.name.lowercase(),
+        "group_id" to groupId,
+        "item_read_ran" to current.itemReadRan,
+    )
+
+    private fun report(current: Attempt, event: String) {
+        if (current.reported) return
+        current.reported = true
+        val elapsed = current.elapsed()
+        analytics?.capture(event, baseProps(current) + buildMap {
+            put("first_feedback_ms", current.firstFeedback ?: elapsed)
+            put("read_ms", current.reply ?: elapsed)
+            put("editable_ms", elapsed)
+            put("duration_ms", elapsed)
+            current.failure?.let { put("kind", it.name.lowercase()) }
+            current.draft?.let { put("item_count", it.items.size) }
+            current.scanId?.let { put("scan_id", it) }
+        })
+    }
+
+    override fun onCleared() {
+        val current = attempt
+        generation.invalidate()
+        stopJobs()
+        if (current != null) {
+            current.pick.startStaging.complete(Unit)
+            report(current, AnalyticsEvents.SCAN_CANCELLED)
+            if (!current.pick.alreadyAttached) {
+                removals.schedule("abandoned-${current.id}") { discardPick(current.pick) }
+            }
+        }
+        uploadManager?.discardStagedDetached(receipts.filter { it.id !in attachedIds })
     }
 }
 
 @Composable
-fun rememberReceiptQuickRead(
+internal fun rememberReceiptQuickRead(
     ocr: ReceiptOcr,
     groupId: String,
-): ReceiptQuickRead {
-    val scope = rememberCoroutineScope()
-    return remember(ocr, groupId) { ReceiptQuickRead(ocr, groupId, scope) }
-}
+    uploadManager: ReceiptUploadManager?,
+    analytics: EvAnalytics?,
+    appendPages: Boolean = false,
+): ReceiptQuickRead = viewModel { ReceiptQuickRead(ocr, groupId, uploadManager, analytics, appendPages) }
 
 /** The group's expenses (newest first) as category history: only the ones someone filed under a category. */
 fun categoryHistoryOf(expenses: List<ExpenseWithShares>?): List<CategoryHistoryEntry> =

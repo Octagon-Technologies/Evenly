@@ -194,7 +194,7 @@ class BillSplitVectorsTest {
      *     expense, which the `> 0` outstanding filters then hid entirely.
      *
      * Both are gated on the bill being fully claimed (every line RESOLVED): mid-claim, the unclaimed
-     * remainder deliberately rides a phantom bucket, and over-claimed lines deliberately over-sum.
+     * remainder and over-assigned lines ride the unclaimed bucket.
      */
     private fun assertMoneyInvariants(
         case: JsonObject,
@@ -212,6 +212,9 @@ class BillSplitVectorsTest {
                 extras.long("otherChargesSubunits") + extras.long("tipSubunits") -
                 extras.long("discountSubunits").coerceIn(0L, lineTotals)
 
+        for (line in actual.rows("items").filter { it.str("status") == "OVERCLAIMED" }) {
+            assertEquals(null, actual.getValue("perItemByUser").jsonObject[line.str("itemId")], "$name: over-assigned line must be held")
+        }
         val statuses = actual.rows("items").map { it.str("status") }
         val fullyClaimed = statuses.isNotEmpty() && statuses.all { it == "RESOLVED" }
         if (!fullyClaimed) return

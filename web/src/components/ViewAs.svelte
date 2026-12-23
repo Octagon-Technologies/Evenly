@@ -1,58 +1,48 @@
 <script lang="ts">
-  /** "Viewing as" pill: who this page thinks you are. The chevron says it can change; tapping goes back to "Who are you?". */
   import Avatar from './Avatar.svelte';
-  import Icon from './Icon.svelte';
-
   const { name, onclick }: { name: string; onclick: () => void } = $props();
 </script>
 
-<button type="button" class="viewas" aria-label={`Viewing as ${name}. Change who you are`} {onclick}>
+<button type="button" class="viewas" aria-label={`Viewing as ${name}. Change name`} {onclick}>
   <Avatar {name} me size="sm" />
   <span class="viewas-t">
     <span class="viewas-k">Viewing as</span>
     <span class="viewas-n">{name}</span>
   </span>
-  <Icon name="chevD" size={16} />
+  <span class="change">Change</span>
 </button>
 
 <style>
-  /* 44px tall so it is a real tap target. */
   .viewas {
-    flex: none;
+    flex: 1;
+    min-width: 0;
     display: flex;
     align-items: center;
-    gap: 8px;
-    max-width: min(48vw, 220px);
-    min-height: 44px;
-    padding: 4px 10px 4px 5px;
-    border: 1px solid var(--border-strong);
-    border-radius: 99px;
-    background: var(--surface);
-    color: var(--ink-2);
+    gap: 6px;
+    min-height: 48px;
+    padding: 4px 4px 4px 6px;
+    border: 1.5px solid var(--border-strong);
+    border-radius: 14px;
+    background: var(--page);
+    color: var(--ink);
     font: inherit;
+    text-align: left;
     cursor: pointer;
   }
-  .viewas:active {
+  .viewas:active { background: var(--blue-tint); }
+  .viewas-t { flex: 1; min-width: 0; line-height: 1.15; }
+  .viewas-k { display: block; font-size: .8125rem; color: var(--ink-2); }
+  .viewas-n { display: block; font-size: 1.0625rem; font-weight: 600; overflow-wrap: anywhere; }
+  .change {
+    flex: none;
+    display: grid;
+    place-items: center;
+    min-height: 38px;
+    padding: 0 10px;
+    border-radius: 10px;
     background: var(--blue-tint);
-  }
-  .viewas-t {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    min-width: 0;
-    line-height: 1.15;
-  }
-  .viewas-k {
-    font-size: 13px;
-    color: var(--ink-2);
-  }
-  .viewas-n {
-    max-width: 100%;
-    font-size: 16px;
+    color: var(--blue);
+    font-size: .9375rem;
     font-weight: 600;
-    color: var(--ink);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 </style>

@@ -38,7 +38,7 @@ export class GroupStore {
   busy = $state(false);
 
   readonly token: string;
-  readonly sessionToken: string;
+  sessionToken: string;
 
   /**
    * [initial] is a `group-view` the caller already read with this same session (the `/j/` page's one call

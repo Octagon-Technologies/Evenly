@@ -7,6 +7,9 @@ import androidx.room.Upsert
 import app.splitevenly.data.db.entity.BillParticipantEntity
 import app.splitevenly.data.db.entity.ExpenseEntity
 import app.splitevenly.data.db.entity.ExpenseItemEntity
+import app.splitevenly.data.db.entity.ItemClaimEntity
+import app.splitevenly.data.db.entity.ItemShareEntity
+import app.splitevenly.domain.expense.ServingSnapshot
 
 /**
  * The two places a "Split the bill" write is **one fact spread over several tables**, each as ONE Room
@@ -33,6 +36,12 @@ interface BillWriteDao {
 
     @Query("SELECT * FROM bill_participants WHERE expense_id = :id AND deleted_at IS NULL")
     suspend fun editParticipants(id: String): List<BillParticipantEntity>
+
+    @Query("SELECT * FROM item_claims WHERE item_id = :itemId AND deleted_at IS NULL")
+    suspend fun servingClaims(itemId: String): List<ItemClaimEntity>
+
+    @Query("SELECT * FROM item_shares WHERE item_id = :itemId AND deleted_at IS NULL")
+    suspend fun servingShares(itemId: String): List<ItemShareEntity>
 
     @Upsert
     suspend fun upsertExpense(expense: ExpenseEntity)
@@ -156,10 +165,16 @@ interface BillWriteDao {
         expected: ExpenseEntity,
         expectedItems: List<ExpenseItemEntity>,
         expectedParticipants: List<BillParticipantEntity>,
+        expectedServings: ServingSnapshot? = null,
     ): Boolean {
         if (editHeader(expense.id) != expected ||
             editItems(expense.id).toSet() != expectedItems.toSet() ||
             editParticipants(expense.id).toSet() != expectedParticipants.toSet()
+        ) return false
+        if (expectedServings != null && !matchesServings(
+                expectedServings, expectedItems.firstOrNull { it.id == expectedServings.itemId }?.quantity,
+                servingClaims(expectedServings.itemId), servingShares(expectedServings.itemId),
+            )
         ) return false
         upsertExpense(expense)
         if (itemUpserts.isNotEmpty()) upsertItems(itemUpserts)

@@ -21,6 +21,10 @@ import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.expense.AssignOrder
 import app.splitevenly.domain.expense.AssignSession
 import app.splitevenly.domain.expense.BillView
+import app.splitevenly.domain.expense.EditBill
+import app.splitevenly.domain.expense.EditBillItem
+import app.splitevenly.domain.expense.ServingSnapshot
+import kotlinx.coroutines.delay
 import app.splitevenly.domain.expense.ItemStatus
 import app.splitevenly.domain.expense.progress
 import app.splitevenly.domain.expense.receiptOrder
@@ -36,6 +40,9 @@ import app.splitevenly.ui.screen.bill.BillAssignScreen
 import app.splitevenly.ui.screen.bill.ClaimItemUi
 import app.splitevenly.ui.screen.bill.ClaimParticipantUi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import app.splitevenly.domain.expense.unresolvedLines
 import org.koin.compose.koinInject
 
 /**
@@ -44,6 +51,8 @@ import org.koin.compose.koinInject
  * the wrapper would not: a push disposes the destination underneath (ui/AGENTS.md).
  */
 class AssignSessionHolder : ViewModel() {
+    var finishing by mutableStateOf(false)
+    val pendingWrites = MutableStateFlow(0)
     var session by mutableStateOf<AssignSession?>(null)
     val writeLock = Mutex()
     var notice by mutableStateOf<String?>(null)
@@ -64,7 +73,7 @@ fun BillAssignRoute(
     onFocusConsumed: () -> Unit,
     onBack: () -> Unit,
     onReviewEdits: () -> Unit,
-    onReview: () -> Unit,
+    onFinish: () -> Unit,
 ) {
     val bills = koinInject<BillRepository>()
     val groups = koinInject<GroupRepository>()
@@ -78,6 +87,13 @@ fun BillAssignRoute(
     val pendingEdits by remember(eid) { bills.observePendingEdits(eid) }.collectAsStateWithLifecycle(emptyList())
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
     val scope = holder.viewModelScope
+    var undo by remember { mutableStateOf<Pair<String, suspend () -> Unit>?>(null) }
+    LaunchedEffect(undo) {
+        if (undo != null) {
+            delay(5000)
+            undo = null
+        }
+    }
     var changesSeenAt by remember(eid) { mutableStateOf(0L) }
     LaunchedEffect(eid, pendingEdits) {
         changesSeenAt = storage.getString(changesSeenKey(eid.value))?.toLongOrNull() ?: 0L
@@ -118,14 +134,16 @@ fun BillAssignRoute(
     val names = billNames(view, members.associate { it.userId.value to capitalizeName(it.displayName ?: "Someone") }, me)
     val order = view.receiptOrder()
     val layout = AssignOrder.layout(session, order)
+    val overIds = view.reconcile.filter { it.status == ItemStatus.OVERCLAIMED }.map { it.itemId }.toSet()
+    val completed = layout.completed.filterNot { it in overIds }
     val state =
         AssignScreenState(
             title = view.expense.title,
             currency = view.expense.currency,
             totalSubunits = view.expense.amountSubunits,
             items = view.toClaimItems(names::nameOf),
-            completedIds = layout.completed,
-            unfinishedIds = layout.unfinished,
+            completedIds = completed,
+            unfinishedIds = order.filterNot { it in completed },
             activeItemId = layout.activeItemId,
             participants = names.participants,
             resolvedCount = view.progress().resolvedCount,
@@ -135,9 +153,65 @@ fun BillAssignRoute(
                 },
         )
 
-    // Wait for queued assignments before leaving or opening their review.
+    // Wait for queued assignments before leaving.
     fun afterWrites(action: () -> Unit) {
         scope.launch { holder.writeLock.withLock { action() } }
+    }
+    suspend fun saveServings(expected: ServingSnapshot, next: List<Set<String>>, who: UserId): Boolean {
+        holder.notice = null
+        val result = bills.setServings(eid, expected.itemId, next.map { slot -> slot.map { UserId(it) } }, who, expected)
+        if (result is AppResult.Err) holder.notice = "The servings couldn't be saved. Check the latest picks and try again."
+        return result is AppResult.Ok
+    }
+    suspend fun saveQuantity(expected: ServingSnapshot, quantity: Int, who: UserId): Boolean {
+        holder.notice = null
+        val current = bills.observeBill(eid).first() ?: return false
+        val result = bills.editBill(eid, EditBill(
+            title = current.expense.title,
+            expenseDate = current.expense.expenseDate,
+            payerUserId = current.expense.payerUserId,
+            items = current.items.map {
+                EditBillItem(it.id, it.label, if (it.id == expected.itemId) quantity else it.quantity, it.lineTotalSubunits)
+            },
+            extras = current.extras,
+            editedBy = who,
+            opened = current,
+            expectedServings = expected,
+        ))
+        if (result is AppResult.Err) holder.notice = "The quantity couldn't be saved. Check the latest picks and try again."
+        return result is AppResult.Ok
+    }
+    var finishIssues by remember { mutableStateOf<List<app.splitevenly.domain.expense.UnresolvedLine>>(emptyList()) }
+    // One write at a time, in tap order: two quick taps can precede Room's first emission, so each reads the
+    // bill under the lock and includes the one before it. Finish waits for the count to reach zero.
+    fun write(block: suspend () -> Unit) {
+        if (holder.finishing) return
+        holder.pendingWrites.update { it + 1 }
+        scope.launch {
+            try { holder.writeLock.withLock { block() } } finally { holder.pendingWrites.update { it - 1 } }
+        }
+    }
+    fun finish(allowRepairLater: Boolean = false) {
+        if (holder.finishing) return
+        holder.finishing = true
+        scope.launch {
+            var exited = false
+            try {
+                holder.pendingWrites.first { it == 0 }
+                val latest = bills.observeBill(eid).first()
+                val issues = latest?.unresolvedLines()?.let(::finishRepairLines).orEmpty()
+                if (issues.isNotEmpty() && !allowRepairLater) {
+                    finishIssues = issues
+                    return@launch
+                }
+                if (me == null || latest == null || bills.markDone(eid, me, true) is AppResult.Err) {
+                    holder.notice = "Couldn't save that you're done. Your picks are safe. Tap to try again."
+                    return@launch
+                }
+                exited = true
+                onFinish()
+            } finally { if (!exited) holder.finishing = false }
+        }
     }
     BillAssignScreen(
         state = state,
@@ -145,77 +219,92 @@ fun BillAssignRoute(
         onOpenItem = { id -> holder.session = AssignOrder.open(session, id, order, view.resolvedItemIds()) },
         onToggleMember = { itemId, uid ->
             val who = me ?: return@BillAssignScreen
-            scope.launch {
-                // Two quick taps can precede Room's first emission. Read under the same lock as the write
-                // so the second change includes the first, even when it is a tap on the very same chip.
-                holder.writeLock.withLock {
-                    val latest = bills.observeBill(eid).first() ?: return@withLock
-                    val line = latest.toClaimItems(names::nameOf).firstOrNull { it.id == itemId && it.quantity == 1 }
-                        ?: return@withLock
-                    val ids = line.toggledMembers(uid).map { UserId(it) }
-                    // Removing the last solo assignment also has to clear its claim. Joining an existing
-                    // solo goes through setPortion, which owns the conversion to a shared serving.
-                    val result = if (ids.isEmpty()) {
-                        bills.setServings(eid, itemId, listOf(emptyList()), who)
-                    } else {
-                        bills.setPortion(eid, itemId, "${itemId}__all", ids, 1, who)
-                    }
-                    if (result is AppResult.Err) holder.notice = "Couldn't save that. Check your connection and tap again."
+            write {
+                val latest = bills.observeBill(eid).first() ?: return@write
+                val line = latest.toClaimItems(names::nameOf).firstOrNull { it.id == itemId && !it.opensServings } ?: return@write
+                val ids = line.toggledMembers(uid).map { UserId(it) }
+                // Removing the last solo assignment also has to clear its claim. Joining an existing
+                // solo goes through setPortion, which owns the conversion to a shared serving.
+                val result = if (ids.isEmpty()) {
+                    bills.setServings(eid, itemId, listOf(emptyList()), who)
+                } else {
+                    bills.setPortion(eid, itemId, "${itemId}__all", ids, 1, who)
                 }
+                if (result is AppResult.Err) holder.notice = "Couldn't save that. Check your connection and tap again."
             }
         },
         // One atomic teardown + rebuild of the line's servings (BillRepository.setServings, #15).
-        onSetServings = { itemId, servings ->
+        onSetServings = { item, servings ->
             val who = me ?: return@BillAssignScreen
-            scope.launch {
-                holder.writeLock.withLock {
-                    val latest = bills.observeBill(eid).first()?.items?.firstOrNull { it.id == itemId }
-                    if (latest == null || latest.quantity != servings.size) {
-                        holder.notice = "This item changed. Open it again to assign the servings."
-                        return@withLock
-                    }
-                    if (bills.setServings(eid, itemId, servings.map { slot -> slot.map { UserId(it) } }, who) is AppResult.Err) {
-                        holder.notice = "Couldn't save those servings. Check your connection and try again."
+            write { saveServings(item.servingSnapshot(), servings.map { it.toSet() }, who) }
+        },
+        onTakeOff = { item, index ->
+            val who = me ?: return@BillAssignScreen
+            val before = item.servingSnapshot()
+            val next = before.takeOff(index)
+            write {
+                if (saveServings(before, next, who)) {
+                    undo = "Serving taken off" to {
+                        saveServings(before.copy(slots = next), before.slots, who)
                     }
                 }
             }
+        },
+        onRestoreQuantity = { item ->
+            val who = me ?: return@BillAssignScreen
+            val before = item.servingSnapshot()
+            write {
+                if (saveQuantity(before, item.assignedQty, who)) {
+                    undo = "${item.label} is ${item.assignedQty} servings again." to {
+                        saveQuantity(before.copy(quantity = item.assignedQty), before.quantity, who)
+                    }
+                }
+            }
+        },
+        undoMessage = undo?.first,
+        onUndo = {
+            val action = undo?.second
+            undo = null
+            if (action != null) write { action() }
         },
         // The roster is the bill's participants, so a group member or a new placeholder only shows up
         // here once they join the bill. A bill with no participant rows falls back to the whole group, so
         // that roster is written down first or adding one person would hide everyone else.
         onPickPeople = { itemId, pick ->
             val who = me ?: return@BillAssignScreen
-            scope.launch {
-                holder.writeLock.withLock {
-                    val latest = bills.observeBill(eid).first() ?: return@withLock
-                    if (latest.items.none { it.id == itemId && it.quantity == 1 }) {
-                        holder.notice = "This item changed. Open it again to pick people."
-                        return@withLock
+            write {
+                val latest = bills.observeBill(eid).first() ?: return@write
+                if (latest.items.none { it.id == itemId && it.quantity == 1 }) {
+                    holder.notice = "This item changed. Open it again to pick people."
+                    return@write
+                }
+                val created = mutableListOf<UserId>()
+                for (name in pick.newNames) {
+                    val added = groups.addPlaceholder(gid, name, createdBy = who)
+                    if (added !is AppResult.Ok) {
+                        holder.notice = "Couldn't add $name. Check your connection and try again."
+                        return@write
                     }
-                    val created = mutableListOf<UserId>()
-                    for (name in pick.newNames) {
-                        val added = groups.addPlaceholder(gid, name, createdBy = who)
-                        if (added !is AppResult.Ok) {
-                            holder.notice = "Couldn't add $name. Check your connection and try again."
-                            return@withLock
-                        }
-                        created += added.value.userId
-                    }
-                    val ids = pick.userIds.map { UserId(it) } + created
-                    val onBill = latest.participants.map { it.userId }.toSet()
-                    val joining = ids.filter { it !in onBill }
-                    if (joining.isNotEmpty() && latest.participants.isEmpty()) {
-                        names.participants.forEach { bills.setParticipant(eid, UserId(it.userId), included = true) }
-                    }
-                    joining.forEach { bills.setParticipant(eid, it, included = true) }
-                    if (bills.setPortion(eid, itemId, "${itemId}__all", ids, 1, who) is AppResult.Err) {
-                        holder.notice = "Couldn't save that. Check your connection and tap again."
-                    }
+                    created += added.value.userId
+                }
+                val ids = pick.userIds.map { UserId(it) } + created
+                val onBill = latest.participants.map { it.userId }.toSet()
+                val joining = ids.filter { it !in onBill }
+                if (joining.isNotEmpty() && latest.participants.isEmpty()) {
+                    names.participants.forEach { bills.setParticipant(eid, UserId(it.userId), included = true) }
+                }
+                joining.forEach { bills.setParticipant(eid, it, included = true) }
+                if (bills.setPortion(eid, itemId, "${itemId}__all", ids, 1, who) is AppResult.Err) {
+                    holder.notice = "Couldn't save that. Check your connection and tap again."
                 }
             }
         },
         onReviewEdits = { afterWrites(onReviewEdits) },
-        onReview = { afterWrites(onReview) },
+        onFinish = { finish() },
+        finishing = holder.finishing,
+        finishIssues = finishIssues,
+        onDismissFinishIssues = { finishIssues = emptyList() },
+        onSaveAndFixLater = { finishIssues = emptyList(); finish(true) },
         unseenChangeCount = pendingEdits.count { it.proposedAt > changesSeenAt },
         notice = holder.notice,
         onDismissNotice = { holder.notice = null },
@@ -259,8 +348,12 @@ internal fun BillView.toClaimItems(nameOf: (String) -> String): List<ClaimItemUi
     return receiptOrder().mapIndexedNotNull { index, id ->
         val item = byId[id] ?: return@mapIndexedNotNull null
         val perUnit = if (item.quantity <= 0) item.lineTotalSubunits else (item.lineTotalSubunits + item.quantity / 2) / item.quantity
+        val legacy = shares.filter { it.itemId == item.id && it.portionId == null }
+        val hasExplicit = portions.keys.any { it.first == item.id }
+        val lineClaims = claimsByItem[item.id].orEmpty().filter { it.quantity > 0 }
+        val legacySingleUnit = item.quantity == 1 && !hasExplicit && legacy.isNotEmpty() && lineClaims.sumOf { it.quantity } <= 1
         val solo =
-            claimsByItem[item.id].orEmpty().map { claim ->
+            lineClaims.filterNot { legacySingleUnit }.map { claim ->
                 AssignRowUi(null, listOf(claim.userId.value), listOf(nameOf(claim.userId.value)), claim.quantity, perUnit * claim.quantity)
             }
         val shared =
@@ -278,9 +371,15 @@ internal fun BillView.toClaimItems(nameOf: (String) -> String): List<ClaimItemUi
             label = item.label,
             quantity = item.quantity,
             lineTotalSubunits = item.lineTotalSubunits,
-            rows = solo + shared,
+            rows = solo + shared + if (!hasExplicit && legacy.isNotEmpty() && item.quantity > solo.sumOf { it.quantity }) {
+                val remaining = item.quantity - solo.sumOf { it.quantity }
+                listOf(AssignRowUi("legacy", legacy.map { it.userId.value }, legacy.map { nameOf(it.userId.value) }, remaining, perUnit * remaining))
+            } else emptyList(),
             status = statusById[item.id] ?: ItemStatus.UNCLAIMED,
             number = index + 1,
         )
     }
 }
+
+internal fun finishRepairLines(lines: List<app.splitevenly.domain.expense.UnresolvedLine>) =
+    lines.filter { it.status == ItemStatus.OVERCLAIMED }

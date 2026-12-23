@@ -13,6 +13,7 @@
    * (`screens/group/GroupPage.svelte`): balances, every expense, settling, editing and adding.
    */
   import { onMount, untrack } from 'svelte';
+  import ErrorBanner from '../components/ErrorBanner.svelte';
   import FeatherLoader from '../components/FeatherLoader.svelte';
   import JoinPick from '../screens/join/JoinPick.svelte';
   import JoinName from '../screens/join/JoinName.svelte';
@@ -43,19 +44,22 @@
   // Joined from "Who are you?" on this visit: Back returns to it, letting go of the name as "Not you?" does.
   // A returning guest landed on the group itself, so there Back leaves the site. A name typed in the
   // "Add your name" sheet hands the sheet's entry to this one (`openBackLayer` reuses it in the same tick).
-  const joinedHere = $derived(store.phase === 'joined' && !store.returning);
+  const joinedHere = $derived((store.phase === 'joined' || store.switching) && !store.returning);
   $effect(() => (joinedHere ? openBackLayer(() => void store.forget()) : undefined));
 
   // A returning guest landed on the group itself; "Your groups" sits one Back beneath it (owner 2026-12-13,
   // `design/web-home-mockup.html`), and Back from there leaves the site. Its row for this group comes back up.
   let showHome = $state(false);
-  const homeBeneath = $derived(store.phase === 'joined' && store.returning && !showHome);
+  const homeBeneath = $derived((store.phase === 'joined' || store.switching) && store.returning && !showHome);
   $effect(() => (homeBeneath ? openBackLayer(() => (showHome = true)) : undefined));
+
+  $effect(() => (store.switching ? openBackLayer(() => store.keepName()) : undefined));
 
   // Once the page knows who this browser is, the invite page IS the group (docs/features/web-group-page.md).
   // Keyed on the name, so "Not you?" followed by a different name starts a fresh group store.
+  const hasGroup = $derived(store.phase === 'joined' || store.switching);
   const groupStore = $derived.by(() => {
-    if (store.phase !== 'joined' || !store.me) return null;
+    if (!hasGroup || !store.me) return null;
     const session = store.sessionToken;
     return session ? new GroupStore(token, session, store.initialView) : null;
   });
@@ -70,7 +74,7 @@
 <div class="claim-shell">
   {#if store.phase === 'loading'}
     <FeatherLoader label="Opening the invite…" />
-  {:else if store.phase === 'pick_name' || store.phase === 'name_entry'}
+  {:else if !store.switching && (store.phase === 'pick_name' || store.phase === 'name_entry')}
     <!-- Typing a name is a sheet over "Who are you?", which opens on its own when no names are left to pick. -->
     <JoinPick {store} />
     {#if store.phase === 'name_entry'}
@@ -78,10 +82,21 @@
     {/if}
   {:else if store.phase === 'joined' && showHome}
     <WebHome currentToken={token} onopencurrent={() => (showHome = false)} />
-  {:else if store.phase === 'joined' && groupStore}
+  {:else if hasGroup && groupStore}
     {#key groupStore}
-      <GroupPage store={groupStore} onNotMe={() => store.forget()} />
+      <div class="group-underlay" inert={store.switching}>
+        {#if store.error && !store.switching}<ErrorBanner message={store.error} />{/if}
+        <GroupPage store={groupStore} onNotMe={() => { if (groupStore.phase === 'gone') void store.forget(); else void store.changeName(groupStore.sessionToken, groupStore.view); }} onIdentityChanged={() => { void store.load(); }} />
+      </div>
     {/key}
+    {#if store.switching}
+      <div class="identity-picker" role="dialog" aria-modal="true" aria-label="Change name">
+        <JoinPick {store} />
+        {#if store.phase === 'name_entry'}
+          <JoinName {store} onclose={() => (store.phase = 'pick_name')} />
+        {/if}
+      </div>
+    {/if}
   {:else if store.phase === 'claimed_elsewhere'}
     <div class="page">
       <div class="scroll">
@@ -119,3 +134,8 @@
     </div>
   {/if}
 </div>
+
+<style>
+  .group-underlay { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .identity-picker { position: fixed; inset: 0; z-index: 25; max-width: 480px; margin: auto; display: flex; flex-direction: column; background: var(--page); }
+</style>

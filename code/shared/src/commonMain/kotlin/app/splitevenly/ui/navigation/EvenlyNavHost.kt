@@ -1,5 +1,7 @@
 package app.splitevenly.ui.navigation
 
+import androidx.compose.foundation.background
+import app.splitevenly.ui.theme.EvenlyTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -21,7 +23,10 @@ import app.splitevenly.core.error.AppResult
 import app.splitevenly.domain.auth.AccountStatus
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.platform.PlaceholderClaimSources
+import app.splitevenly.core.id.GroupId
+import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.ui.screen.auth.AccountProgressScreen
+import kotlinx.coroutines.flow.first
 import app.splitevenly.ui.screen.bill.BillNext
 import app.splitevenly.ui.screen.group.FilterRoute
 import app.splitevenly.ui.screen.group.GroupHomeScreen
@@ -232,7 +237,7 @@ fun EvenlyNavHost(
                         onEditExpense = { id, itemized ->
                             navController.navigate(if (itemized) Route.SplitBill(r.groupId, id) else Route.EditExpense(r.groupId, id))
                         },
-                        onOpenBill = { navController.navigate(Route.FinishBill(r.groupId, it)) },
+                        onOpenBill = { navController.openAssign(r.groupId, it, null) },
                         onSearch = { navController.navigate(Route.Search(r.groupId)) },
                         onOpenSettings = { navController.navigate(Route.GroupSettings(r.groupId)) },
                         onClaimNames = {
@@ -269,7 +274,7 @@ fun EvenlyNavHost(
                     onBack = { navController.popBackStack() },
                     onEdit = { navController.navigate(Route.EditExpense(r.groupId, r.expenseId)) },
                     // The card's own Share button covers the QR path, so picking skips the chooser.
-                    onOpenClaim = { navController.navigate(Route.ClaimBill(r.groupId, r.expenseId)) },
+                    onOpenClaim = { itemId -> navController.openAssign(r.groupId, r.expenseId, itemId) },
                     onShareItems = { navController.navigate(Route.ShareBillLink(r.groupId, r.expenseId)) },
                     onEditBill = { navController.navigate(Route.SplitBill(r.groupId, r.expenseId)) },
                     onDeleted = { navController.popBackStack() },
@@ -357,6 +362,7 @@ fun EvenlyNavHost(
         }
         composable<Route.ClaimBill> { entry ->
             val r = entry.toRoute<Route.ClaimBill>()
+            val quick = rememberIsQuickSplit(r.groupId)
             val focusRequest by entry.savedStateHandle.getStateFlow<String?>(FOCUS_ITEM_KEY, null).collectAsStateWithLifecycle()
             // Pull down to see what others claimed meanwhile. The assign screen draws under the status bar.
             SyncRefresh(underStatusBar = true) {
@@ -368,19 +374,18 @@ fun EvenlyNavHost(
                     onFocusConsumed = { entry.savedStateHandle[FOCUS_ITEM_KEY] = null },
                     onBack = { navController.popBackStack() },
                     onReviewEdits = { navController.navigate(Route.ReviewBillEdits(r.groupId, r.expenseId)) },
-                    onReview = { navController.navigate(Route.BillReview(r.groupId, r.expenseId)) },
+                    onFinish = { navController.exitBillFlow(r.groupId, r.expenseId, quick) },
                 )
             }
         }
         composable<Route.BillReview> { entry ->
             val r = entry.toRoute<Route.BillReview>()
-            BillReviewRoute(
-                groupId = r.groupId,
-                expenseId = r.expenseId,
-                onBack = { navController.popBackStack() },
-                onAssign = { itemId -> navController.openAssign(r.groupId, r.expenseId, itemId) },
-                onExit = { navController.exitBillFlow(r.groupId, r.expenseId) },
-            )
+            val groups = koinInject<GroupRepository>()
+            LaunchedEffect(r.groupId, r.expenseId) {
+                val quick = groups.observeGroup(GroupId(r.groupId)).first()?.isQuick == true
+                navController.exitBillFlow(r.groupId, r.expenseId, quick)
+            }
+            Box(Modifier.fillMaxSize().background(EvenlyTheme.colors.page))
         }
 
         composable<Route.ReviewBillEdits> { entry ->
@@ -389,12 +394,13 @@ fun EvenlyNavHost(
         }
         composable<Route.BillClaimProgress> { entry ->
             val r = entry.toRoute<Route.BillClaimProgress>()
+            val quick = rememberIsQuickSplit(r.groupId)
             BillClaimProgressRoute(
                 groupId = r.groupId,
                 expenseId = r.expenseId,
                 onBack = { navController.popBackStack() },
                 onAssignItem = { itemId -> navController.openAssign(r.groupId, r.expenseId, itemId) },
-                onReview = { navController.navigate(Route.BillReview(r.groupId, r.expenseId)) },
+                onFinish = { navController.exitBillFlow(r.groupId, r.expenseId, quick) },
             )
         }
         composable<Route.ShareBillLink> { entry ->
@@ -493,7 +499,18 @@ private fun NavHostController.openAssign(
 private fun NavHostController.exitBillFlow(
     groupId: String,
     expenseId: String,
+    quick: Boolean,
 ) {
+    if (quick) {
+        navigate(Route.QuickSplit(groupId)) {
+            popUpTo<Route.Home> { inclusive = false }
+        }
+        return
+    }
+    val groupEntry = runCatching { getBackStackEntry<Route.GroupHome>() }.getOrNull()
+    if (groupEntry?.toRoute<Route.GroupHome>()?.groupId != groupId) {
+        navigate(Route.GroupHome(groupId)) { popUpTo<Route.Home> { inclusive = false } }
+    }
     navigate(Route.ExpenseDetail(groupId, expenseId)) {
         popUpTo<Route.GroupHome> { inclusive = false }
     }

@@ -14,7 +14,7 @@
   import { onMount } from 'svelte';
   import ErrorBanner from '../../components/ErrorBanner.svelte';
   import Avatar from '../../components/Avatar.svelte';
-  import ViewAs from '../../components/ViewAs.svelte';
+  import IdentityBar from '../../components/IdentityBar.svelte';
   import Icon from '../../components/Icon.svelte';
   import { money, shortDate } from '../../lib/format.ts';
   import { category, dayLabel, tint } from '../../lib/category.ts';
@@ -35,9 +35,10 @@
   interface Props {
     store: GroupStore;
     onNotMe: () => void;
+    onIdentityChanged: () => void;
   }
 
-  const { store, onNotMe }: Props = $props();
+  const { store, onNotMe, onIdentityChanged }: Props = $props();
 
   let tab = $state<'expenses' | 'balances'>('expenses');
   let sub = $state<'Active' | 'All' | 'Settled'>('Active');
@@ -126,7 +127,7 @@
       details: expense ? { ...view, expenses: [expense], extras: [] } : null,
       onrelease: () => {
         picking = null;
-        onNotMe();
+        onIdentityChanged();
       },
     });
     picking = claim;
@@ -246,12 +247,12 @@
   </div>
 {:else}
   <div class="page">
+    <IdentityBar name={view.me.name} onchange={onNotMe} />
     <header class="topbar gtop">
       <span class="gemoji" aria-hidden="true">{view.header.emoji}</span>
       <div class="tb-titles">
         <div class="tb-title">{tab === 'expenses' ? view.header.groupName : 'Balances'}</div>
       </div>
-      <ViewAs name={view.me.name} onclick={onNotMe} />
     </header>
 
     {#if tab === 'expenses'}
@@ -492,7 +493,7 @@
     />
   {/if}
   {#if opened}
-    <ExpenseSheet {store} expense={opened} onclose={() => (openId = null)} onsaved={flash} onpick={pick} />
+    <ExpenseSheet {store} expense={opened} onclose={() => (openId = null)} onsaved={flash} onpick={pick} onchange={onNotMe} />
   {/if}
   {#if addingMember}
     <MembersSheet {store} onclose={() => (addingMember = false)} />
