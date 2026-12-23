@@ -299,10 +299,10 @@ testing cannot surface. See `../platform/AGENTS.md`.
 **Add expense reads its receipt on attach** (`ReceiptQuickRead.kt`, `AddExpenseReceiptCard`). The card's
 three sources open the camera, photos or files in one tap, with no sheet between. One receipt per expense,
 so a pick replaces. The quick read fills **only empty fields** (`receiptFill`): a typed title or amount is
-never overwritten, and a filled field wears a faint ✦ until it is edited (round-2 mock, replacing the
-2026-11-19 "no marker" call). A printed restaurant or bar receipt (`ReceiptSummary.looksItemized`) is also
+never overwritten. Filled fields look typed by hand, without a marker. The centered reading card locks
+the editor until the combined read hands over, and Cancel or manual entry invalidates the read id. A printed restaurant or bar receipt (`ReceiptSummary.looksItemized`) is also
 read line by line on the same pages (`onItemizeReceipt`, never a re-pick). That read starts with the quick
-read, not after it (`takeItemized`): it needs nothing from it, and waiting cost ~1.4s; the price is a Sonnet
+read, not after it (`ReceiptQuickRead`): it needs nothing from it, and waiting cost ~1.4s; the price is a Sonnet
 call on receipts that turn out not to be itemized. Two or more named lines switch
 it to By items. The scan picks the tile **only while nobody has tapped one**, and no note says what it
 picked: the highlighted tile is the answer. The category picks itself from `guessCategory` until someone

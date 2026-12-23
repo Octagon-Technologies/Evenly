@@ -10,9 +10,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -28,7 +26,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.snapshots.Snapshot
+import app.splitevenly.ui.components.EvModalScaffold
+import app.splitevenly.ui.components.EvButton
+import app.splitevenly.ui.components.ButtonVariant
+import app.splitevenly.ui.screen.bill.ScanMergeMode
+import app.splitevenly.ui.screen.bill.mergeReceiptScan
+import app.splitevenly.ui.screen.bill.hasReceiptDraftEntries
+import app.splitevenly.ui.screen.bill.isComplete
+import app.splitevenly.ui.screen.bill.isUntouched
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
@@ -46,7 +56,6 @@ import app.splitevenly.domain.expense.findLikelyDuplicate
 import app.splitevenly.domain.expense.guessCategory
 import app.splitevenly.domain.expense.trustedReceiptDate
 import app.splitevenly.domain.receipt.ReceiptSummary
-import app.splitevenly.domain.receipt.looksItemized
 import app.splitevenly.platform.PickSource
 import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvKeyboardDoneBar
@@ -57,13 +66,10 @@ import app.splitevenly.ui.components.currencySymbol
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.imeAndDoneBarPadding
 import app.splitevenly.ui.screen.bill.BillNext
-import app.splitevenly.ui.screen.bill.EditBillItemUi
 import app.splitevenly.ui.screen.bill.EditBillState
 import app.splitevenly.ui.screen.bill.EditBillSubmit
 import app.splitevenly.ui.screen.bill.ItemizedExpenseBody
-import app.splitevenly.ui.screen.bill.ScanStateSheets
-import app.splitevenly.ui.screen.bill.ScanUiState
-import app.splitevenly.ui.screen.bill.rememberItemizedBillState
+import app.splitevenly.ui.screen.bill.ItemizedBillState
 import app.splitevenly.ui.theme.EvenlyTheme
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
@@ -109,9 +115,12 @@ fun AddExpenseScreen(
     receiptRead: ReceiptReadUi = ReceiptReadUi.None, // fills only empty fields; see [receiptFill]
     categoryHistory: List<CategoryHistoryEntry> = emptyList(),
     // ── By items — only on a new expense (a saved one can't become an itemized bill in place) ──
-    // The scan pipeline is driven by the route: [scanState] shows progress/errors, [scanned] delivers a
-    // completed draft that pre-fills the item list, and the on* callbacks pick/cancel/retry the scan.
-    scanState: ScanUiState = ScanUiState.Idle,
+    // The route owns the read, and delivers a one-shot handoff once the card is ready to close.
+    readingCard: ReceiptReadingUi? = null,
+    receiptHandoff: ReceiptHandoff? = null,
+    onConsumeHandoff: (Long) -> Boolean = { false },
+    onReadFirstFrame: (Long) -> Unit = {},
+    receiptUndo: (() -> Unit)? = null,
     scanned: EditBillState? = null,
     // The pages that were scanned. They are a receipt in their own right, kept whatever the OCR made of
     // them, so they get the same strip (and the same viewer) as a hand-picked one.
@@ -127,6 +136,7 @@ fun AddExpenseScreen(
     onCancelScan: () -> Unit = {},
     onRetryScan: () -> Unit = {},
     onDismissScan: () -> Unit = {},
+    onReadNewPhoto: () -> Unit = {},
     onAddPlaceholder: (String) -> Unit = {},
     onPickReceipt: (PickSource) -> Unit = {},
     onRemoveReceipt: (Int) -> UndoRemoval = { {} },
@@ -142,28 +152,32 @@ fun AddExpenseScreen(
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
     val focusManager = LocalFocusManager.current
+    val titleFocus = remember { FocusRequester() }
+    val amountFocus = remember { FocusRequester() }
+    val locked = readingCard != null
+    var currencyPicked by rememberSaveable { mutableStateOf(prefill != null) }
     // Flips true the first time Save is tapped while incomplete — the gaps then turn red.
     var showErrors by remember { mutableStateOf(false) }
     var showReceiptSource by remember { mutableStateOf(false) }
     // Which staged receipt the full-screen viewer is open on; null = closed.
     var viewerIndex by remember { mutableStateOf<Int?>(null) }
     // Currency is editable (F2): seed from the group base, let the user pick a foreign currency.
-    var currency by remember { mutableStateOf(currencyCode) }
+    var currency by rememberSaveable { mutableStateOf(currencyCode) }
     val symbol = currencySymbol(currency)
     var showCurrencyDialog by remember { mutableStateOf(false) }
-    var categoryId by remember { mutableStateOf(prefill?.categoryId) }
+    var categoryId by rememberSaveable { mutableStateOf(prefill?.categoryId) }
     // Once someone picks a category (or an edit already has one), the guess never touches it again.
-    var categoryPicked by remember { mutableStateOf(prefill?.categoryId != null) }
+    var categoryPicked by rememberSaveable { mutableStateOf(prefill?.categoryId != null) }
     var showCategoryDialog by remember { mutableStateOf(false) }
-    var title by remember { mutableStateOf(prefill?.title ?: "") }
+    var title by rememberSaveable { mutableStateOf(prefill?.title ?: "") }
     val today = remember { Clock.System.localToday() }
-    var expenseDate by remember { mutableStateOf(prefill?.expenseDate ?: today) }
+    var expenseDate by rememberSaveable { mutableStateOf(prefill?.expenseDate ?: today) }
     // A receipt's date fills in only until someone picks a date by hand (an edit counts as picked).
-    var datePicked by remember { mutableStateOf(prefill?.expenseDate != null) }
+    var datePicked by rememberSaveable { mutableStateOf(prefill?.expenseDate != null) }
     var showDateSheet by remember { mutableStateOf(false) }
     // Default selection: editing keeps its saved shares; a new expense defaults to whoever was on the
     // group's last expense (filtered to people still around); with no such signal, everyone's selected.
-    var selected by remember {
+    var selected by rememberSaveable {
         mutableStateOf(
             prefill?.selectedUserIds
                 ?: lastExpenseParticipantIds
@@ -172,39 +186,33 @@ fun AddExpenseScreen(
                 ?: participants.map { it.userId }.toSet(),
         )
     }
-    var known by remember { mutableStateOf(participants.map { it.userId }.toSet()) }
+    var known by rememberSaveable { mutableStateOf(participants.map { it.userId }.toSet()) }
     var showAddDialog by remember { mutableStateOf(false) }
     // Set when "Add someone new" came from the payer picker: the person is created async, so the payer is
     // claimed once their placeholder member shows up in [participants].
     var pendingPayerName by remember { mutableStateOf<String?>(null) }
     var addingPayer by remember { mutableStateOf(false) }
-    var payerId by remember { mutableStateOf(prefill?.payerUserId ?: "") }
+    var payerId by rememberSaveable { mutableStateOf(prefill?.payerUserId ?: "") }
     var showPayerDialog by remember { mutableStateOf(false) }
     var showScanSource by remember { mutableStateOf(false) }
 
     fun startScan(source: PickSource) = onScanReceipt(source)
 
     // On edit, the divide body seeds every field from the saved expense so it re-renders the exact split.
-    val divide = remember { DivideSplitState(prefill, rememberedSplit.takeIf { prefill == null }) }
-    val itemized = rememberItemizedBillState()
-    var byItems by remember { mutableStateOf(false) }
+    val divide = rememberSaveable(saver = ReceiptDivideSaver) { DivideSplitState(prefill, rememberedSplit.takeIf { prefill == null }) }
+    val itemized = rememberSaveable(saver = ReceiptItemizedSaver) { ItemizedBillState() }
+    var byItems by rememberSaveable { mutableStateOf(false) }
     // A scan only picks the split while nobody has tapped a tile (an edit already has its split).
-    var modeTapped by remember { mutableStateOf(editing) }
+    var modeTapped by rememberSaveable { mutableStateOf(editing) }
     // A saved By share or Exact split keeps a fourth tile of its own; new expenses can't pick those.
     val legacyMode = prefill?.mode?.takeIf { it == SplitMode.Share || it == SplitMode.Exact }
-    // What a receipt filled in, so the field can wear a faint ✦ until someone edits it.
-    var titleFromScan by remember { mutableStateOf<String?>(null) }
-    var amountFromScan by remember { mutableStateOf<String?>(null) }
-    var scannedItems by remember { mutableStateOf<List<EditBillItemUi>?>(null) }
+    // What the old receipt filled, so Replace clears only the values still owned by the scan.
+    var titleFromScan by rememberSaveable { mutableStateOf<String?>(null) }
+    var amountFromScan by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingItems by remember { mutableStateOf<EditBillState?>(null) }
     // The last quick read, kept after the route hands its pages to the item scan, for the receipt row.
     var lastRead by remember { mutableStateOf<ReceiptSummary?>(null) }
-    // Set by Replace: the next read's result takes over the fields the old receipt filled, but only those
-    // still holding what it filled; anything typed since stays.
-    var replacing by remember { mutableStateOf(false) }
-
     fun clearWhatTheOldReceiptFilled() {
-        if (!replacing) return
-        replacing = false
         if (titleFromScan != null && title == titleFromScan) title = ""
         if (amountFromScan != null && divide.amountText == amountFromScan) divide.amountText = ""
         titleFromScan = null
@@ -224,7 +232,7 @@ fun AddExpenseScreen(
         when (tile) {
             SplitTile.ByItems -> {
                 byItems = true
-                if (receiptRead is ReceiptReadUi.Read) onItemizeReceipt()
+                if (receiptRead is ReceiptReadUi.Read && scanned == null) onItemizeReceipt()
             }
 
             SplitTile.Evenly -> {
@@ -242,25 +250,61 @@ fun AddExpenseScreen(
         onSplitApproachChosen(if (tile == SplitTile.ByItems) SplitApproach.ByItem else SplitApproach.Divide)
     }
 
-    // A completed scan pre-fills the items + extras (never the participants). A fresh [scanned] instance
-    // each time, so a re-scan replaces the list. Two or more named lines make it By items.
-    LaunchedEffect(scanned) {
-        scanned?.let {
-            clearWhatTheOldReceiptFilled()
-            // The scan's suggested name ("Dinner at Tavolo") fills an empty Title, never a typed one.
-            if (title.isBlank() && it.title.isNotBlank()) {
-                title = it.title
-                titleFromScan = it.title
+    fun currentItems() = EditBillState(title, itemized.items, itemized.taxText, itemized.gratuityText,
+        itemized.otherChargesText, itemized.tipText, itemized.discountText, !itemized.showUnverifiedNotice)
+
+    fun mergeItems(incoming: EditBillState, mode: ScanMergeMode) {
+        itemized.applyScan(mergeReceiptScan(currentItems(), incoming, mode).state)
+        pendingItems = null
+    }
+
+    // The route delivers one combined handoff, after both requests have finished or manual entry wins.
+    // Consume the id before writing the snapshot so recomposition cannot apply a second reply.
+    LaunchedEffect(receiptHandoff?.readId) {
+        val result = receiptHandoff ?: return@LaunchedEffect
+        val applied = Snapshot.withMutableSnapshot {
+            if (!onConsumeHandoff(result.readId)) return@withMutableSnapshot false
+            if (result.replacing) clearWhatTheOldReceiptFilled()
+            result.quick?.let { read ->
+                lastRead = read.summary
+                val fill = receiptFill(read.summary, read.suggestedTitle, title, divide.amountSubunits,
+                    currencyPicked = currencyPicked || itemized.items.any { !it.isUntouched() }, amountEmpty = divide.amountText.isBlank())
+                fill.title?.let { title = it; titleFromScan = it }
+                fill.amountText?.let { divide.amountText = it; amountFromScan = it }
+                fill.currency?.let { currency = it }
+                if (!datePicked) trustedReceiptDate(read.summary.printedDate, today)?.let { expenseDate = it }
+                if (!categoryPicked) categoryId = guessCategory(title, categoryHistory, read.summary.categoryKey, categories)
             }
-            if (!datePicked) it.receiptDate?.let { d -> expenseDate = d }
-            it.receiptCurrency?.let { code -> currency = code }
-            itemized.applyScan(it)
-            scannedItems = itemized.items
-            if (!modeTapped) {
-                byItems = itemized.namedItems().size >= 2
-                if (!byItems && divide.amountSubunits == 0L && itemized.totalSubunits > 0) {
-                    divide.amountText = format2dp(itemized.totalSubunits / 100.0)
+            result.draft?.let { draft ->
+                if (title.isBlank() && draft.title.isNotBlank()) {
+                    title = draft.title
+                    titleFromScan = title
+                }
+                if (!datePicked && result.quick?.summary?.printedDate == null) draft.receiptDate?.let { expenseDate = it }
+                if (divide.amountText.isBlank() && draft.detectedTotalSubunits > 0) {
+                    divide.amountText = format2dp(draft.detectedTotalSubunits / 100.0)
                     amountFromScan = divide.amountText
+                    if (!currencyPicked && itemized.items.all { it.isUntouched() }) draft.receiptCurrency?.let { currency = it }
+                }
+                if (!modeTapped && draft.items.count { it.label.isNotBlank() } >= 2) byItems = true
+                if (currentItems().hasReceiptDraftEntries()) {
+                    if (byItems) pendingItems = draft
+                } else {
+                    itemized.applyScan(draft)
+                }
+                if (!categoryPicked && result.quick == null) categoryId = draft.categoryKey
+            }
+            true
+        }
+        if (!applied) return@LaunchedEffect
+        scope.launch {
+            scrollState.scrollTo(0)
+            if (result.manual) {
+                androidx.compose.runtime.withFrameNanos { }
+                when {
+                    title.isBlank() -> titleFocus.requestFocus()
+                    !byItems && divide.amountText.isBlank() -> amountFocus.requestFocus()
+                    else -> Unit
                 }
             }
         }
@@ -297,31 +341,12 @@ fun AddExpenseScreen(
     val shownSymbol = currencySymbol(shownCurrency)
     // A restaurant bill is always "Food & Drink" — no point asking, so the Category field is hidden
     // for this path and the category is set for the user.
-    LaunchedEffect(isItemized, scanned) { if (isItemized && !categoryPicked) categoryId = scanned?.categoryKey ?: "food" }
+    LaunchedEffect(isItemized, scanned, locked) { if (!locked && isItemized && !categoryPicked) categoryId = scanned?.categoryKey ?: "food" }
 
-    // A finished quick read fills what is still empty. Keyed on the read itself, so it fills once.
-    LaunchedEffect(receiptRead) {
-        val read = receiptRead as? ReceiptReadUi.Read ?: return@LaunchedEffect
-        clearWhatTheOldReceiptFilled()
-        lastRead = read.summary
-        val fill = receiptFill(read.summary, read.suggestedTitle, title, divide.amountSubunits)
-        fill.title?.let {
-            title = it
-            titleFromScan = it
-        }
-        fill.amountText?.let {
-            divide.amountText = it
-            amountFromScan = it
-        }
-        fill.currency?.let { currency = it }
-        if (!datePicked) trustedReceiptDate(read.summary.printedDate, today)?.let { expenseDate = it }
-        // A restaurant or bar receipt is read again line by line, which lands it in By items.
-        if (!editing && (byItems || (!modeTapped && read.summary.looksItemized()))) onItemizeReceipt()
-    }
     // The category picks itself from the title (and the receipt read) until someone chooses one.
     val receiptCategory = (receiptRead as? ReceiptReadUi.Read)?.summary?.categoryKey
-    LaunchedEffect(title, receiptCategory, categories, isItemized) {
-        if (!categoryPicked && !isItemized) categoryId = guessCategory(title, categoryHistory, receiptCategory, categories)
+    LaunchedEffect(title, receiptCategory, categories, isItemized, locked) {
+        if (!locked && !categoryPicked && !isItemized) categoryId = guessCategory(title, categoryHistory, receiptCategory, categories)
     }
 
     val divideValid = divide.amountSubunits > 0 && title.isNotBlank() && selected.isNotEmpty() && divide.splitValid(ids)
@@ -389,7 +414,7 @@ fun AddExpenseScreen(
     val rowReceipts = if (!editing && attachedReceipts.isNotEmpty()) attachedReceipts else receipts
     val receiptKey = rowReceipts.firstOrNull()?.model
     LaunchedEffect(receiptKey, receiptRead) {
-        if (attachedReceipts.isEmpty() && receiptRead !is ReceiptReadUi.Read) lastRead = null
+        if (rowReceipts.isEmpty() || receiptRead !is ReceiptReadUi.Read) lastRead = null
     }
     val receiptText =
         receiptRowText(
@@ -398,7 +423,6 @@ fun AddExpenseScreen(
             merchant = lastRead?.merchantName ?: scanned?.merchantName,
             printedDate = lastRead?.printedDate?.let { trustedReceiptDate(it, today) } ?: scanned?.receiptDate,
             printedTime = lastRead?.printedTime ?: scanned?.printedTime,
-            scanning = scanState is ScanUiState.Working,
             itemsLine = if (isItemized && scanned != null && itemized.hasItem) itemsLine(itemized, shownCurrency) else null,
         )
 
@@ -406,15 +430,15 @@ fun AddExpenseScreen(
     var dismissedDuplicate by remember { mutableStateOf<String?>(null) }
     val duplicate =
         receiptFingerprint(
-            if (attachedReceipts.isNotEmpty()) lastRead else (receiptRead as? ReceiptReadUi.Read)?.summary,
-            scanned.takeIf { attachedReceipts.isNotEmpty() },
+            lastRead ?: (receiptRead as? ReceiptReadUi.Read)?.summary,
+            scanned,
             today,
         )?.takeIf { !editing && rowReceipts.isNotEmpty() }
             ?.let { findLikelyDuplicate(it, duplicateCandidates, today, currencyCode) }
             ?.takeIf { it.expenseId != dismissedDuplicate }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(c.page).systemBarsPadding()) {
+        Column(Modifier.fillMaxSize().receiptEditorAccessibility(locked).background(c.page).systemBarsPadding()) {
             EvTopBar(
                 title = if (editing) "Edit expense" else "New expense",
                 navIcon = { EvIconButton(if (editing) EvIcons.Close else EvIcons.Back, leave) },
@@ -433,7 +457,8 @@ fun AddExpenseScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 // ── receipt card first: one read fills the title, amount and split below it ──
-                if (receiptsEnabled) {
+                ReceiptCancellationUndo(receiptUndo)
+                if (receiptsEnabled && receiptUndo == null) {
                     EditorReceiptSection(
                         editing = editing,
                         rowReceipts = rowReceipts,
@@ -443,7 +468,6 @@ fun AddExpenseScreen(
                         // In By items a receipt is read line by line straight away; otherwise the quick read decides.
                         onSource = { source ->
                             if (isItemized) {
-                                lastRead = null
                                 startScan(source)
                             } else {
                                 onPickReceipt(source)
@@ -456,10 +480,8 @@ fun AddExpenseScreen(
                         // Same source choice as attaching; a pick swaps the receipt and reads it again, and a
                         // cancelled picker leaves the old one exactly as it was.
                         onReplace = {
-                            replacing = true
                             if (isItemized) showScanSource = true else showReceiptSource = true
                         },
-                        onCancelRead = onCancelScan,
                     )
                 }
                 duplicate?.let { match ->
@@ -474,10 +496,10 @@ fun AddExpenseScreen(
                 TitleWithDateRow(expenseDate, today, onDateClick = { showDateSheet = true }) {
                     EvTextField(
                         title,
-                        { title = it },
+                        { title = it; titleFromScan = null },
                         placeholder = "What was it for?",
                         isError = showErrors && title.isBlank(),
-                        trailing = if (titleFromScan != null && title == titleFromScan) ({ ScanSpark() }) else null,
+                        modifier = Modifier.focusRequester(titleFocus),
                     )
                 }
                 if (showErrors && title.isBlank()) Text("Give it a title", color = c.danger, fontSize = 12.sp)
@@ -492,12 +514,12 @@ fun AddExpenseScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         AmountField(
                             amountText = divide.amountText,
-                            onAmount = { divide.amountText = it },
+                            onAmount = { divide.amountText = it; amountFromScan = null },
                             symbol = shownSymbol,
                             currency = shownCurrency,
                             onCurrencyClick = { showCurrencyDialog = true },
-                            fromScan = amountFromScan != null && divide.amountText == amountFromScan,
                             isError = showErrors && divide.amountSubunits <= 0,
+                            focusRequester = amountFocus,
                         )
                         if (showErrors && divide.amountSubunits <= 0) Text("Enter an amount", color = c.danger, fontSize = 12.sp)
                     }
@@ -539,7 +561,6 @@ fun AddExpenseScreen(
                             onSave = { submit(BillNext.Choose) },
                             errorModifier = Modifier.bringIntoViewRequester(itemError),
                             showReceipts = false,
-                            reading = scanState is ScanUiState.Working,
                         )
                     } else {
                         DivideSplitBody(
@@ -560,8 +581,34 @@ fun AddExpenseScreen(
         EvKeyboardDoneBar(
             onDone = { focusManager.clearFocus() },
             modifier = Modifier.align(Alignment.BottomCenter),
-            visible = !overlayOpen,
+            visible = !overlayOpen && !locked,
         )
+        val announced = readingCard?.let { card ->
+            if (card.phase != ReceiptReadPhase.Success) card else {
+                val fields = buildList {
+                    if ((title.isBlank() || titleFromScan != null) && (card.found?.merchantName != null || card.draft?.title?.isNotBlank() == true)) add("title")
+                    if ((divide.amountText.isBlank() || amountFromScan != null) && (card.found?.totalSubunits ?: card.draft?.detectedTotalSubunits ?: 0) > 0) add("amount")
+                    if (!datePicked && (trustedReceiptDate(card.found?.printedDate, today) != null || card.draft?.receiptDate != null)) add("date")
+                }
+                val names = when (fields.size) {
+                    0 -> null
+                    1 -> fields.single()
+                    else -> fields.dropLast(1).joinToString(", ") + " and " + fields.last()
+                }
+                card.copy(successAnnouncement = names?.let { "Receipt read. Filled $it" })
+            }
+        }
+        ReceiptReadingCard(announced, onReadFirstFrame, onCancelScan, onDismissScan, onRetryScan,
+            onNewPhoto = if (isItemized) ({ onScanReceipt(PickSource.Camera) }) else onReadNewPhoto)
+        if (pendingItems != null && !locked) {
+            val incoming = pendingItems!!
+            EvModalScaffold(onDismiss = { mergeItems(incoming, ScanMergeMode.ADD) }) {
+                Text("Found ${incoming.items.count { it.isComplete() }} items", color = c.ink, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text("This expense already has items.", color = c.ink2, modifier = Modifier.padding(vertical = 12.dp))
+                EvButton("Add to current items", { mergeItems(incoming, ScanMergeMode.ADD) })
+                EvButton("Replace all items", { mergeItems(incoming, ScanMergeMode.REPLACE) }, variant = ButtonVariant.Secondary)
+            }
+        }
     }
 
     if (showDateSheet) {
@@ -601,7 +648,7 @@ fun AddExpenseScreen(
     }
 
     if (showCurrencyDialog) {
-        CurrencySheet(currency = currency, onPick = { currency = it }, onDismiss = { showCurrencyDialog = false })
+        CurrencySheet(currency = currency, onPick = { currency = it; currencyPicked = true }, onDismiss = { showCurrencyDialog = false })
     }
 
     if (showCategoryDialog) {
@@ -655,23 +702,10 @@ fun AddExpenseScreen(
     if (showScanSource) {
         ScanSourceSheet(
             onScan = { source ->
-                if (replacing) lastRead = null
                 startScan(source)
             },
             onDismiss = { showScanSource = false },
         )
     }
-    // Progress shows in the receipt card; only a failed read still needs the sheet, for its next steps.
-    ScanStateSheets(
-        scanState = scanState.takeIf { it is ScanUiState.Failed } ?: ScanUiState.Idle,
-        onCancel = onCancelScan,
-        onRetry = onRetryScan,
-        onManual = onDismissScan,
-        onPickAgain = {
-            onDismissScan()
-            showScanSource = true
-        },
-    )
-
     discardDialog()
 }

@@ -8,6 +8,9 @@ import app.splitevenly.domain.receipt.ReceiptOcrFile
 import app.splitevenly.domain.receipt.ReceiptSource
 import app.splitevenly.domain.receipt.ReceiptSummary
 import app.splitevenly.domain.receipt.ScanOutcome
+import app.splitevenly.domain.receipt.SummaryOutcome
+import app.splitevenly.domain.receipt.ReceiptTransfer
+import io.ktor.client.plugins.onUpload
 import app.splitevenly.domain.receipt.venueKindOf
 import app.splitevenly.platform.ConnectivityObserver
 import app.splitevenly.platform.ImageProcessor
@@ -55,6 +58,7 @@ class ReceiptOcrHttp(
     override suspend fun extract(
         files: List<ReceiptOcrFile>,
         groupId: String?,
+        onTransfer: (ReceiptTransfer) -> Unit,
     ): ScanOutcome {
         if (files.isEmpty()) return ScanOutcome.NoReceiptFound
         if (!SupabaseConfig.isConfigured) return ScanOutcome.Unavailable
@@ -64,7 +68,7 @@ class ReceiptOcrHttp(
         // the server can't attribute the scan, so don't spend a paid call — surface Unavailable (P1 #11).
         val userToken = accessTokenProvider?.token() ?: return ScanOutcome.Unavailable
         return try {
-            val response = post(ExtractReq(files = encodeParts(files), groupId = groupId), userToken)
+            val response = post(ExtractReq(files = encodeParts(files), groupId = groupId), userToken, onTransfer)
             val raw = response.bodyAsText()
             // The rate limit (P1 #11) turns the request away with a 429 BEFORE any vision call — a
             // distinct "you're not allowed right now" outcome, not a generic failure. Any other non-2xx
@@ -96,6 +100,7 @@ class ReceiptOcrHttp(
             // not cause, and counting every cancellation as a scan failure in the OCR funnel.
             throw e
         } catch (t: Throwable) {
+            if (connectivity.status.first() == NetworkStatus.Offline) return ScanOutcome.Offline
             val reason =
                 when (t) {
                     is HttpRequestTimeoutException, is SocketTimeoutException, is ConnectTimeoutException -> "timeout"
@@ -108,18 +113,25 @@ class ReceiptOcrHttp(
     override suspend fun summarize(
         files: List<ReceiptOcrFile>,
         groupId: String?,
-    ): ReceiptSummary? {
-        if (files.isEmpty() || !SupabaseConfig.isConfigured) return null
-        if (connectivity.status.first() == NetworkStatus.Offline) return null
-        val userToken = accessTokenProvider?.token() ?: return null
+        onTransfer: (ReceiptTransfer) -> Unit,
+    ): SummaryOutcome {
+        if (files.isEmpty() || !SupabaseConfig.isConfigured) return SummaryOutcome.Unreadable
+        if (connectivity.status.first() == NetworkStatus.Offline) return SummaryOutcome.Offline
+        val userToken = accessTokenProvider?.token() ?: return SummaryOutcome.Unreadable
         return try {
-            val response = post(ExtractReq(files = encodeParts(files), groupId = groupId, mode = "summary"), userToken)
-            if (!response.status.isSuccess()) return null
-            json.decodeFromString<SummaryResp>(response.bodyAsText()).summary?.toDomain()
+            val response = post(ExtractReq(files = encodeParts(files), groupId = groupId, mode = "summary"), userToken, onTransfer)
+            if (response.status == HttpStatusCode.TooManyRequests) return SummaryOutcome.Cooldown
+            if (!response.status.isSuccess()) return SummaryOutcome.Unreadable
+            val result = json.decodeFromString<SummaryResp>(response.bodyAsText())
+            when {
+                result.summary != null -> SummaryOutcome.Read(result.summary.toDomain())
+                result.noReceipt -> SummaryOutcome.NotReceipt
+                else -> SummaryOutcome.Unreadable
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
-            null
+            if (connectivity.status.first() == NetworkStatus.Offline) SummaryOutcome.Offline else SummaryOutcome.Unreadable
         }
     }
 
@@ -143,6 +155,7 @@ class ReceiptOcrHttp(
     private suspend fun post(
         req: ExtractReq,
         userToken: String,
+        onTransfer: (ReceiptTransfer) -> Unit,
     ) = http.post("${SupabaseConfig.URL}/functions/v1/extract-receipt") {
         // The function sends nothing until the model is done, and a receipt that fails to reconcile gets a
         // re-read and then a stronger model: 15 s is normal, longer is possible. OkHttp's default 10 s read
@@ -155,6 +168,10 @@ class ReceiptOcrHttp(
         header("apikey", SupabaseConfig.ANON_KEY)
         contentType(ContentType.Application.Json)
         setBody(json.encodeToString(req))
+        onTransfer(ReceiptTransfer.Sending)
+        onUpload { sent, total ->
+            if (total != null && sent >= total) onTransfer(ReceiptTransfer.Reading)
+        }
     }
 }
 
@@ -180,6 +197,7 @@ private class ExtractReq(
 
 @Serializable
 private class SummaryResp(
+    val noReceipt: Boolean = false,
     val summary: SummaryDto? = null,
 )
 

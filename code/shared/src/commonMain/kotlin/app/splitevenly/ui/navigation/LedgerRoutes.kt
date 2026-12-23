@@ -1,7 +1,6 @@
 package app.splitevenly.ui.navigation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,7 +20,6 @@ import app.splitevenly.core.time.localNoonEpochMillis
 import app.splitevenly.core.time.localToday
 import app.splitevenly.core.time.nowEpochMillis
 import app.splitevenly.data.upload.ReceiptUploadManager
-import app.splitevenly.data.upload.StagedReceipt
 import app.splitevenly.domain.activity.HistoryEventType
 import app.splitevenly.domain.activity.ReceiptUploadStatus
 import app.splitevenly.domain.auth.AuthSession
@@ -37,7 +35,6 @@ import app.splitevenly.domain.expense.TipSplitMode
 import app.splitevenly.domain.expense.expenseDateChipLabel
 import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.receipt.ReceiptOcr
-import app.splitevenly.domain.receipt.ScanOutcome
 import app.splitevenly.domain.repository.ActivityRepository
 import app.splitevenly.domain.repository.BillRepository
 import app.splitevenly.domain.repository.CategoryRepository
@@ -50,14 +47,8 @@ import app.splitevenly.platform.FilePicker
 import app.splitevenly.platform.PdfRasterizer
 import app.splitevenly.platform.PickKind
 import app.splitevenly.platform.PickSource
-import app.splitevenly.platform.PickedFile
 import app.splitevenly.platform.SecureStorage
 import app.splitevenly.ui.screen.bill.BillNext
-import app.splitevenly.ui.screen.bill.EditBillState
-import app.splitevenly.ui.screen.bill.ScanErrorKind
-import app.splitevenly.ui.screen.bill.ScanPageUi
-import app.splitevenly.ui.screen.bill.ScanUiState
-import app.splitevenly.ui.screen.bill.analyticsKind
 import app.splitevenly.ui.screen.bill.priceToSubunits
 import app.splitevenly.ui.screen.bill.scanEditStats
 import app.splitevenly.ui.screen.expense.AddExpensePrefill
@@ -79,8 +70,6 @@ import app.splitevenly.ui.screen.expense.rememberedSplitOf
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.readRawBytes
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -119,7 +108,7 @@ fun AddExpenseRoute(
     val uploadManager = remember { koin.getOrNull<ReceiptUploadManager>() }
     val stagedPdf = rememberStagedPdfRenderers(uploadManager)
     val analytics = remember { koin.getOrNull<EvAnalytics>() }
-    val quickRead = rememberReceiptQuickRead(ocr, groupId)
+    val quickRead = rememberReceiptQuickRead(ocr, groupId, uploadManager, analytics)
     val gid = remember(groupId) { GroupId(groupId) }
     val group by remember(gid) { groups.observeGroup(gid) }.collectAsStateWithLifecycle(null)
     val members by remember(gid) { groups.observeMembers(gid) }.collectAsStateWithLifecycle(emptyList())
@@ -128,30 +117,8 @@ fun AddExpenseRoute(
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
-    // Picked before the expense exists: compressed and written to the sandbox straight away so the editor
-    // can show the real image, then attached to the new expense id on save.
-    var pickedReceipts by remember { mutableStateOf<List<StagedReceipt>>(emptyList()) }
-    // Itemized scan pipeline (mirrors BillEditRoute) — feeds the "By what each had" body.
-    var scanState by remember { mutableStateOf<ScanUiState>(ScanUiState.Idle) }
-    var scanned by remember { mutableStateOf<EditBillState?>(null) }
-    var scanFiles by remember { mutableStateOf<List<PickedFile>>(emptyList()) }
-    var billReceipts by remember { mutableStateOf<List<StagedReceipt>>(emptyList()) }
-    var scanJob by remember { mutableStateOf<Job?>(null) }
-    var stagingJob by remember { mutableStateOf<Job?>(null) }
-    // Scan-funnel analytics bookkeeping: the source of the in-flight scan (for scan_started/scan_cancelled)
-    // and its start time (for duration_ms). Neither is user-facing state, just event properties.
-    var scanSource by remember { mutableStateOf<PickSource?>(null) }
-    var scanStartedAt by remember { mutableStateOf(0L) }
-    // The group's most recent expense — its participant set seeds a *new* expense's default selection
-    // (whoever was actually there last time, not the whole group). null = the flow hasn't emitted yet.
-    // Staged bytes belong to this editor until a save attaches them. There is no BackHandler here, so
-    // system back and swipe-back leave without ever reaching onBack — clean up on dispose instead, or an
-    // abandoned pick sits in the sandbox forever.
-    var attached by remember { mutableStateOf(false) }
     val deferred = remember { DeferredRemovals() }
-    DisposableEffect(Unit) {
-        onDispose { if (!attached) uploadManager?.discardStagedDetached(pickedReceipts + billReceipts) }
-    }
+    val scanned = quickRead.scanned
     val recentExpenses by remember(gid) { expenses.observeExpensesWithShares(gid) }.collectAsStateWithLifecycle(null)
     // Wait for the group's history to load before rendering — same "gate on first load" convention as
     // BillEditRoute/EditExpenseRoute — so the default participant set is computed exactly once, correctly.
@@ -165,92 +132,25 @@ fun AddExpenseRoute(
     val duplicateCandidates = rememberDuplicateCandidates(gid, userId, expenses, groups)
     val lastExpenseParticipantIds: Set<String> = recentExpenses?.firstOrNull()?.shares?.mapTo(HashSet()) { it.userId.value } ?: emptySet()
 
-    fun runScan(
-        files: List<PickedFile>,
-        source: PickSource,
-        // Pages already staged for the quick read move over as they are, instead of being staged twice.
-        staged: List<StagedReceipt>? = null,
-        // The quick read's line-by-line read of the same pages, already running: awaited instead of a second call.
-        inFlight: Deferred<ScanOutcome>? = null,
-    ) {
-        if (files.isEmpty()) return
-        scanFiles = files
-        scanSource = source
-        scanStartedAt = Clock.System.nowEpochMillis()
-        scanState = ScanUiState.Working(files.map { ScanPageUi(it.mimeType.contains("pdf", ignoreCase = true)) })
+    val pickReceipt = cameraGate.wrap { source ->
         analytics?.capture(
-            AnalyticsEvents.SCAN_STARTED,
-            mapOf("page_count" to files.size, "source" to source.name.lowercase(), "group_id" to gid.value),
+            AnalyticsEvents.SCAN_SOURCE_CHOSEN,
+            mapOf("source" to source.name.lowercase(), "group_id" to gid.value),
         )
-        // The pages the user just photographed ARE the receipt, whatever the OCR makes of them. Stage them
-        // on a job of their own so a cancelled, failed or blocked scan still leaves the receipt attached —
-        // scanJob gets cancelled, and this must not go with it.
-        val superseded = billReceipts
-        if (staged != null) billReceipts = staged
-        if (staged == null) {
-            val previousStage = stagingJob
-            stagingJob =
-                scope.launch {
-                    previousStage?.join()
-                    val previous = billReceipts
-                    billReceipts = uploadManager?.stage(files).orEmpty()
-                    uploadManager?.discardStaged(previous)
-                }
-        } else {
-            scope.launch { uploadManager?.discardStaged(superseded.filter { old -> staged.none { it.id == old.id } }) }
+        if (!saving) scope.launch {
+            val picked = filePicker.pick(source, PickKind.ImageOrPdf)
+            quickRead.start((picked as? AppResult.Ok)?.value.orEmpty(), source, itemsOnly = false)
         }
-        scanJob =
-            scope.launch {
-                val outcome = ocr.extractOrAwait(inFlight, files, gid.value)
-                val durationMs = Clock.System.nowEpochMillis() - scanStartedAt
-                scanState =
-                    when (outcome) {
-                        is ScanOutcome.Success -> {
-                            scanned = outcome.draft.toAddEditState()
-                            analytics?.capture(
-                                AnalyticsEvents.SCAN_COMPLETED,
-                                buildMap {
-                                    put("page_count", files.size)
-                                    put("item_count", outcome.draft.items.size)
-                                    put("duration_ms", durationMs)
-                                    put("group_id", gid.value)
-                                    outcome.scanId?.let { put("scan_id", it) }
-                                },
-                            )
-                            ScanUiState.Idle
-                        }
-
-                        is ScanOutcome.Blocked -> {
-                            analytics?.capture(
-                                AnalyticsEvents.SCAN_BLOCKED,
-                                mapOf("reason" to outcome.reason, "group_id" to gid.value),
-                            )
-                            ScanUiState.Failed(ScanErrorKind.Blocked)
-                        }
-
-                        else -> {
-                            val kind =
-                                when (outcome) {
-                                    ScanOutcome.NoReceiptFound -> ScanErrorKind.NoReceiptFound
-                                    ScanOutcome.Offline -> ScanErrorKind.Offline
-                                    ScanOutcome.Unavailable -> ScanErrorKind.Unavailable
-                                    is ScanOutcome.Failed -> ScanErrorKind.Error
-                                    is ScanOutcome.Success, is ScanOutcome.Blocked -> ScanErrorKind.Error
-                                }
-                            analytics?.capture(
-                                AnalyticsEvents.SCAN_FAILED,
-                                buildMap {
-                                    put("kind", kind.analyticsKind())
-                                    put("page_count", files.size)
-                                    put("duration_ms", durationMs)
-                                    put("group_id", gid.value)
-                                    if (outcome is ScanOutcome.Failed) put("reason", outcome.reason)
-                                },
-                            )
-                            ScanUiState.Failed(kind)
-                        }
-                    }
-            }
+    }
+    val pickItems = cameraGate.wrap { source ->
+        analytics?.capture(
+            AnalyticsEvents.SCAN_SOURCE_CHOSEN,
+            mapOf("source" to source.name.lowercase(), "group_id" to gid.value),
+        )
+        if (!saving) scope.launch {
+            val picked = filePicker.pick(source, PickKind.ImageOrPdf)
+            quickRead.start((picked as? AppResult.Ok)?.value.orEmpty(), source, itemsOnly = true)
+        }
     }
 
     AddExpenseScreen(
@@ -260,53 +160,26 @@ fun AddExpenseRoute(
         saving = saving,
         lastExpenseParticipantIds = lastExpenseParticipantIds,
         rememberedSplit = remember(recentExpenses) { rememberedSplitOf(recentExpenses?.firstOrNull()) },
-        receipts = pickedReceipts.map { it.toUi() },
+        receipts = quickRead.receipts.map { it.toUi() },
         receiptsEnabled = uploadManager != null,
-        receiptRead = quickRead.state,
+        receiptRead = quickRead.read,
         categoryHistory = remember(recentExpenses) { categoryHistoryOf(recentExpenses) },
-        scanState = scanState,
+        readingCard = quickRead.card,
+        receiptHandoff = quickRead.handoff,
+        onConsumeHandoff = quickRead::consumeHandoff,
+        onReadFirstFrame = quickRead::firstFrame,
+        receiptUndo = quickRead.undo,
         scanned = scanned,
         notice = notice,
         onDismissNotice = { notice = null },
-        attachedReceipts = billReceipts.map { it.toUi() },
-        onRemoveAttachedReceipt = { i ->
-            removeStaged({ billReceipts }, i, deferred, uploadManager) { billReceipts = it }
-        },
         loadPdfPageCount = stagedPdf.pageCount,
         renderPdfPage = stagedPdf.renderPage,
         onBack = onBack,
-        onScanReceipt =
-            cameraGate.wrap { source ->
-                // Fires before any cost is incurred — even if the user backs out of the file picker next.
-                analytics?.capture(
-                    AnalyticsEvents.SCAN_SOURCE_CHOSEN,
-                    mapOf("source" to source.name.lowercase(), "group_id" to gid.value),
-                )
-                if (saving) return@wrap
-                val previousStage = stagingJob
-                stagingJob =
-                    scope.launch {
-                        previousStage?.join()
-                        val picked = filePicker.pick(source, PickKind.ImageOrPdf)
-                        runScan((picked as? AppResult.Ok)?.value.orEmpty(), source)
-                    }
-            },
-        onCancelScan = {
-            if (scanState is ScanUiState.Working) {
-                analytics?.capture(
-                    AnalyticsEvents.SCAN_CANCELLED,
-                    mapOf(
-                        "page_count" to scanFiles.size,
-                        "duration_ms" to (Clock.System.nowEpochMillis() - scanStartedAt),
-                        "group_id" to gid.value,
-                    ),
-                )
-            }
-            scanJob?.cancel()
-            scanState = ScanUiState.Idle
-        },
-        onRetryScan = { scanSource?.let { runScan(scanFiles, it, staged = billReceipts.takeIf { pages -> pages.isNotEmpty() }) } },
-        onDismissScan = { scanState = ScanUiState.Idle },
+        onScanReceipt = pickItems,
+        onCancelScan = quickRead::cancel,
+        onRetryScan = quickRead::retry,
+        onDismissScan = quickRead::manual,
+        onReadNewPhoto = { pickReceipt(PickSource.Camera) },
         onSplitApproachChosen = { approach ->
             analytics?.capture(
                 AnalyticsEvents.SPLIT_APPROACH_CHOSEN,
@@ -316,43 +189,18 @@ fun AddExpenseRoute(
         onAddPlaceholder = { name -> scope.launch { groups.addPlaceholder(gid, name, createdBy = userId) } },
         duplicateCandidates = duplicateCandidates,
         onOpenExpense = onOpenExpense,
-        onPickReceipt =
-            cameraGate.wrap { source ->
-                scope.launch {
-                    val picked = filePicker.pick(source, PickKind.ImageOrPdf)
-                    // One receipt per expense here, so a pick replaces the last one and starts a fresh quick read.
-                    // Compress + persist off the main thread, then the thumbnail appears. No wait for save.
-                    if (picked is AppResult.Ok && picked.value.isNotEmpty()) {
-                        val superseded = pickedReceipts
-                        quickRead.clear()
-                        pickedReceipts = uploadManager?.stage(picked.value).orEmpty()
-                        uploadManager?.discardStaged(superseded)
-                        quickRead.start(picked.value, source)
-                    }
-                }
-            },
-        // A restaurant receipt is read again line by line: the attached receipt becomes the bill's scan, so it
-        // moves from the quick read's slot to the scanned pages instead of being staged twice.
-        onItemizeReceipt = {
-            val files = quickRead.files
-            quickRead.source?.let { source ->
-                val moved = pickedReceipts
-                pickedReceipts = emptyList()
-                val inFlight = quickRead.takeItemized()
-                quickRead.clear()
-                runScan(files, source, staged = moved, inFlight = inFlight)
-            }
-        },
+        onPickReceipt = pickReceipt,
+        onItemizeReceipt = quickRead::itemizeAttached,
         onRemoveReceipt = { i ->
-            quickRead.clear()
-            removeStaged({ pickedReceipts }, i, deferred, uploadManager) { pickedReceipts = it }
+            quickRead.removed()
+            removeStaged({ quickRead.receipts }, i, deferred, uploadManager) { quickRead.receipts = it }
         },
         onSave = { submit ->
             val me = userId
             if (!saving && me != null && submit.shares.isNotEmpty()) {
                 saving = true
                 scope.launch {
-                    stagingJob?.join()
+                    quickRead.awaitUndo()
                     val shares =
                         submit.shares.map { s ->
                             NewShare(
@@ -384,8 +232,8 @@ fun AddExpenseRoute(
                         is AppResult.Ok -> {
                             // Bytes are already on disk; this only records them. billReceipts rides along: scanning
                             // and then switching to Divide must not throw away the receipt already photographed.
-                            attached = true
-                            uploadManager?.attach(result.value.id, gid, pickedReceipts + billReceipts)
+                            quickRead.attachedIds = quickRead.receipts.mapTo(HashSet()) { it.id }
+                            uploadManager?.attach(result.value.id, gid, quickRead.receipts)
                             postPaymentHandleAsk(me.value, submit, members)
                             onSaved()
                         }
@@ -403,7 +251,7 @@ fun AddExpenseRoute(
             saving = true
             notice = null
             scope.launch {
-                stagingJob?.join()
+                quickRead.awaitUndo()
                 val extras =
                     BillExtrasInput(
                         taxSubunits = submit.taxSubunits,
@@ -431,8 +279,8 @@ fun AddExpenseRoute(
                 when (result) {
                     is AppResult.Ok -> {
                         // The scanned pages ride along as the bill's receipt (background upload).
-                        attached = true
-                        uploadManager?.attach(result.value, gid, billReceipts + pickedReceipts)
+                        quickRead.attachedIds = quickRead.receipts.mapTo(HashSet()) { it.id }
+                        uploadManager?.attach(result.value, gid, quickRead.receipts)
                         // The trust metric: how much of the OCR draft survived to what actually got saved.
                         scanned?.let { s ->
                             val (changed, total) = scanEditStats(s.items, submit.items)

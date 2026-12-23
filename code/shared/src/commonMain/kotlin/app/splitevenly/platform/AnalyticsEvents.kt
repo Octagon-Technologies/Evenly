@@ -61,6 +61,7 @@ object AnalyticsEvents {
     // abandoned before a bill exists.
     const val SCAN_SOURCE_CHOSEN = "scan_source_chosen"
     const val SCAN_STARTED = "scan_started"
+    const val RECEIPT_READ_LATE_IGNORED = "receipt_read_late_ignored"
     const val SCAN_COMPLETED = "scan_completed"
     const val SCAN_FAILED = "scan_failed"
     const val SCAN_CANCELLED = "scan_cancelled"

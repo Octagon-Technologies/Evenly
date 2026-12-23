@@ -32,7 +32,6 @@ class SplitTileTest {
                 merchant = "Uber",
                 printedDate = "2026-11-24",
                 printedTime = "23:42",
-                scanning = false,
                 itemsLine = null,
             )
         assertEquals("Uber · Nov 24, 11:42 PM", row.headline)
@@ -40,15 +39,10 @@ class SplitTileTest {
     }
 
     @Test
-    fun aRunningReadShowsItsStatusLineInsteadOfACaption() {
-        val itemRead = receiptRowText(false, ReceiptReadUi.None, "Round1", null, null, scanning = true, itemsLine = null)
-        assertEquals(ReadProgress.Full, itemRead.progress)
-        assertEquals("Round1", itemRead.headline)
-        assertEquals(null, itemRead.caption)
-        val quickRead = receiptRowText(false, ReceiptReadUi.Reading, null, null, null, scanning = false, itemsLine = null)
-        assertEquals(ReadProgress.Quick, quickRead.progress)
-        val done = receiptRowText(false, ReceiptReadUi.None, "Round1", null, null, scanning = false, itemsLine = "3 items")
-        assertEquals(null, done.progress)
+    fun receiptRowDisplaysOnlyCommittedResult() {
+        val done = receiptRowText(false, ReceiptReadUi.None, "Round1", null, null, itemsLine = "3 items")
+        assertEquals("Round1", done.headline)
+        assertEquals("3 items", done.caption)
     }
 
     @Test
