@@ -132,6 +132,9 @@ case $cmd in
     git -C "$WT" rev-parse HEAD > "$STATE/base"
     # Gitignored, so a fresh worktree lacks it and Gradle cannot find the Android SDK.
     [[ -f "$REPO/code/local.properties" ]] && cp "$REPO/code/local.properties" "$WT/code/local.properties"
+    # Also gitignored; the Xcode build fails without it when Claude verifies on the simulator.
+    plist=code/iosApp/iosApp/GoogleService-Info.plist
+    [[ -f "$REPO/$plist" ]] && cp "$REPO/$plist" "$WT/$plist"
     { preamble; cat "$STATE/brief.md"; } > "$STATE/prompt.md"
     record_run 1 "$model" "$effort" "$why"
     echo "worktree: $WT"

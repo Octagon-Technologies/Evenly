@@ -47,8 +47,9 @@ State per task: `.claude/handoffs/<slug>/` (gitignored): brief, prompt, `events-
    two rounds without convergence, finish it here and tell the owner why.
 
 5. **Verify here.** Codex's sandbox cannot reach the simulator, and its compile claims are not proof.
-   From the worktree's `code/`, run the `AGENTS.md` §5 compiles and tests, then launch on the iOS
-   simulator from that worktree, and run `ux-firsttimer` for UI changes.
+   From the worktree's `code/`, run the `AGENTS.md` §5 compiles and tests with `--no-daemon` (a daemon
+   Codex started inside its sandbox gets reused and can't reach xcrun/simctl or write `~/.android`), then
+   launch on the iOS simulator from that worktree, and run `ux-firsttimer` for UI changes.
 
 6. **Commit** in the worktree per `AGENTS.md` §6 (branch `codex/<slug>`, conventional message,
    Claude trailer). The safety hooks (`block-risky-git`, `secret-scan`) apply here, which is why Codex
