@@ -91,7 +91,8 @@ fun BillClaimProgressScreen(
     state: BillClaimProgressState,
     onBack: () -> Unit = {},
     onAssignItem: (itemId: String) -> Unit = {},
-    onReview: () -> Unit = {},
+    onFinish: () -> Unit = {},
+    finishing: Boolean = false,
     notice: String? = null,
     onDismissNotice: () -> Unit = {},
 ) {
@@ -158,7 +159,7 @@ fun BillClaimProgressScreen(
             }
         }
         Box(Modifier.fillMaxWidth().topHairline(c.border).padding(16.dp)) {
-            EvButton("Review assignments", onReview)
+            EvButton("Finish", onFinish, loading = finishing)
         }
     }
 }

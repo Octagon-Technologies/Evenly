@@ -191,10 +191,11 @@ fun GroupExpensesRoute(
     // every line has an owner, are reachable from the bill itself and would just be noise here.
     val unresolvedUi =
         unresolved
-            .filter { it.unclaimedCount > 0 && it.youNeedToClaim && !it.youHavePicked }
+            .filter { it.itemCount - it.resolvedCount > it.unclaimedCount || (it.unclaimedCount > 0 && it.youNeedToClaim && !it.youHavePicked) }
             .map { u ->
+                val needsFix = u.itemCount - u.resolvedCount > u.unclaimedCount
                 val sub =
-                    if (u.unclaimedCount ==
+                    if (needsFix) "Needs fixing" else if (u.unclaimedCount ==
                         1
                     ) {
                         "1 item has no one yet. Is it yours?"
@@ -202,7 +203,7 @@ fun GroupExpensesRoute(
                         "${u.unclaimedCount} items have no one yet. Any yours?"
                     }
                 val progress = "${u.resolvedCount} of ${u.itemCount} ${if (u.itemCount == 1) "item" else "items"} picked"
-                UnresolvedBillUi(u.expenseId.value, u.title, sub, progress)
+                UnresolvedBillUi(u.expenseId.value, u.title, sub, progress, needsFix)
             }
     // Invite link (same source/format as Group settings): the token resolves once the group has synced.
     val scope = rememberCoroutineScope()

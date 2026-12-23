@@ -598,7 +598,7 @@ fun ExpenseDetailRoute(
     onBack: () -> Unit,
     onEdit: () -> Unit = {},
     // Where "Pick your items" / "Change picks" goes for an ITEMIZED bill: the assign screen (Route.ClaimBill).
-    onOpenClaim: () -> Unit = {},
+    onOpenClaim: (String?) -> Unit = {},
     // The bill's QR / share-link sheet (Route.ShareBillLink); a quick split's even bill offers it too.
     onShareItems: () -> Unit = {},
     // The itemized bill's menu/items/extras editor (Route.SplitBill), surfaced as the top-bar "Edit".
@@ -664,7 +664,7 @@ fun ExpenseDetailRoute(
     // e.g. of 5 diners, if only Andrew + Bob have claimed, the detail shows Andrew, Bob, then Unclaimed.
     val isItemized = e.splitMode == SPLIT_MODE_ITEMIZED
     val quickSplit = remember(groupId) { groups.observeGroup(GroupId(groupId)) }.collectAsStateWithLifecycle(null).value?.isQuick == true
-    val billPick = rememberBillPick(eid, isItemized, userId)
+    val billPick = rememberBillPick(eid, isItemized, userId, quickSplit, onShareItems)
     val unclaimedSubunits = if (isItemized) (e.amountSubunits - ews.shares.sumOf { it.owedSubunits }).coerceAtLeast(0L) else 0L
     val paymentUi = payments.map { p -> proofs.decorate(paymentUi(p.record, userId, p.appliedHereSubunits, p.billCount) { nameOf(it) }) }
     val rows =
@@ -786,7 +786,8 @@ fun ExpenseDetailRoute(
         // summary-card "Edit bill" action opens the menu/items editor, and the prominent button below opens
         // the claim screen.
         onEdit = onEdit,
-        onClaimItems = if (isItemized) onOpenClaim else null,
+        onClaimItems = if (isItemized) ({ onOpenClaim(null) }) else null,
+        onFocusItem = { onOpenClaim(it) },
         billPick = billPick,
         onShareItems = onShareItems,
         onShareSplit = if (quickSplit && !isItemized) onShareItems else null,
