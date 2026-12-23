@@ -80,7 +80,7 @@ list. `groupToken` comes from `web-claim`'s header; an older function omits it a
 everyone else uses the link. A guest sees the app's group screen: an Expenses tab (Active / All / Settled, as the
 app) and a Balances tab on a bottom bar, their balances (one amount per person, the difference: `netByPair`, the twin of the Kotlin one; a settle with
 no `expenseId` sends `net: true`, so **deploy `web-claim` before the bundle**, or an old function records only one side), a "Needs your pick" section for itemized bills that list them, and can
-settle up, edit an expense (applies at once, logged, anyone may undo; an itemized bill edits only its title, date, category, payer, tax and tip, and its items stay on the claim page), add people by name
+settle up, edit an expense (applies at once, logged, anyone may undo; an itemized bill opens the same Edit bill screen as the claim page, including items and all charges), add people by name
 (`group-member-add`, placeholders) and add an expense (evenly, percentage, or typed items; a By-items save
 lands on Finish splitting). As of 2026-11-23 adding can also start from a receipt photo
 (`group-receipt-scan`, which proxies to `extract-receipt` under the service role with guest-only limits:
@@ -242,14 +242,17 @@ section exists to prevent.
   `web-claim` `servings` → `set_web_item_servings` (portions `<item>__slotN`, the app's ids). Not logged
   as a change, like a join. Keep the price column fixed and never move the claim action into it.
 - **An item edit is announced; joining a claim is not** (§2.7). Both apply instantly. An edit moves
-  the bill total and therefore everyone's money, so it lands in the change log under the item card and
+  the bill total and therefore everyone's money, so it lands in the Changes to this bill card and
   the payer is told in the app; joining moves two people's with both at the table, so nothing is said.
   These look inconsistent and are not. Do not harmonise them, and **do not re-add an approval gate** —
   `store.editLine` applies, `store.undoChange` takes it back, and **anyone on the bill may undo**.
-- **The change log is a section below the lines, never prose inside the cards.** The log renders on the minority of bills where
-  anyone edited anything, and an undone entry stays legible rather than vanishing.
-- **An `ADD` also claims the new line for whoever added it.** The sheet says "Add it and claim it", and
-  someone typing in the dessert they ate has already told us they ate it.
+- **Changes to this bill is one collapsible card below the lines.** It merges item edits, per-field expense edits and app edits,
+  newest first. It opens on your own save, keeps undone entries, and offers Undo only while the same line or field has not changed again.
+- **Adding a line claims nobody.** New bundles send `add-line-once` with a durable request id and offer assignment only
+  after the line is saved. Older tabs' `edit` / `add-once` ADD path still claims it for them.
+- **An itemized bill uses one Edit bill screen and one `bill-edit-once` request.** Send only changed fields and their base values.
+  Rebase untouched fields after STALE and ask which value to keep for overlapping changes. Replay the same request id after
+  an ambiguous failure. Quantity one minus confirms removal, and excess assigned servings use the serving repair flow.
 - **Account holders are on the "Who are you?" list** (§4.4, owner's decision 2026-12-16), so the list is empty
   only when a group has no members. Picking one opens that group only; never treat it as a sign-in.
 - **Exact duplicate names are blocked, not warned** (§2.4), with one-tap suffixes and an always-visible
@@ -289,8 +292,8 @@ blue header with the expense title, the group, what you owe and to whom, then "W
 (two, then "+N"). "Pay {payer}" opens `PaySheet`: amount (typing anything but the full amount flips to "Part
 of it"; the group page's `SettleSheet` has the same All of it / Part of it toggle, owner 2026-12-18), then the payer's app pre-filled via `lib/payLink.ts` (a port of `DeepLinkBuilder.kt`, USD only; keep
 the two in step) and "Did it go through?", or copy-and-confirm for Zelle, or just "I paid" with no app. The claim list's bill card has an "Edit" pill that
-opens `screens/BillDetails.svelte`: the group page's `ExpenseSheet` on this one bill (the bill token works for
-the `group-*` actions), so editing and its change log are the same screen everywhere.
+opens `screens/EditBill.svelte` directly. The group page's itemized `ExpenseSheet` uses the same editor and
+Changes to this bill card.
 
 ## Toolchain
 

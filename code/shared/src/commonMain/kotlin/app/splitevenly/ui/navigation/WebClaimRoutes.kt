@@ -39,6 +39,9 @@ import app.splitevenly.ui.screen.bill.ReviewEditUi
 import app.splitevenly.ui.screen.bill.ReviewEditsState
 import app.splitevenly.ui.screen.bill.ShareBillLinkState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.splitevenly.ui.screen.bill.FinishRepairSheet
 import kotlinx.coroutines.launch
 import org.koin.compose.getKoin
 import org.koin.compose.koinInject
@@ -192,7 +195,7 @@ fun BillClaimProgressRoute(
     expenseId: String,
     onBack: () -> Unit,
     onAssignItem: (itemId: String) -> Unit,
-    onReview: () -> Unit,
+    onFinish: () -> Unit,
 ) {
     val bills = koinInject<BillRepository>()
     val groups = koinInject<GroupRepository>()
@@ -286,11 +289,45 @@ fun BillClaimProgressRoute(
             lastUpdatedAgoMs = lastUpdatedAt?.let { (nowMs - it).coerceAtLeast(0L) },
         )
 
+    val holder = viewModel { AssignSessionHolder() }
+    val scope = rememberCoroutineScope()
+    var notice by remember { mutableStateOf<String?>(null) }
+    var issues by remember { mutableStateOf<List<app.splitevenly.domain.expense.UnresolvedLine>>(emptyList()) }
+    fun finish(saveLater: Boolean = false) {
+        if (holder.finishing) return
+        holder.finishing = true
+        scope.launch {
+            var exited = false
+            try {
+                val latest = bills.observeBill(eid).first()
+                val repairs = latest?.unresolvedLines()?.let(::finishRepairLines).orEmpty()
+                if (repairs.isNotEmpty() && !saveLater) {
+                    issues = repairs
+                    return@launch
+                }
+                if (me == null || latest == null || bills.markDone(eid, me, true) is AppResult.Err) {
+                    notice = "Couldn't save that you're done. Your picks are safe. Tap to try again."
+                    return@launch
+                }
+                exited = true
+                onFinish()
+            } finally { if (!exited) holder.finishing = false }
+        }
+    }
     BillClaimProgressScreen(
         state = state,
         onBack = onBack,
         onAssignItem = onAssignItem,
-        onReview = onReview,
+        onFinish = { finish() },
+        finishing = holder.finishing,
+        notice = notice,
+        onDismissNotice = { notice = null },
+    )
+    if (issues.isNotEmpty()) FinishRepairSheet(
+        issues,
+        onDismiss = { issues = emptyList() },
+        onFix = { issues = emptyList(); onAssignItem(it) },
+        onSaveAndFixLater = { issues = emptyList(); finish(true) },
     )
 }
 

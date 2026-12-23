@@ -10,7 +10,6 @@
    */
   import { onMount } from 'svelte';
   import ExpenseSheet from './group/ExpenseSheet.svelte';
-  import ViewAs from '../components/ViewAs.svelte';
   import FeatherLoader from '../components/FeatherLoader.svelte';
   import Icon from '../components/Icon.svelte';
   import Gone from './Gone.svelte';
@@ -67,15 +66,13 @@
 {#if store.phase === 'gone'}
   <Gone reason="gone" />
 {:else if expense}
-  <ExpenseSheet {store} {expense} standalone onclose={() => {}} onsaved={saved}>
+  <ExpenseSheet {store} {expense} standalone onchange={() => claim.changeName()} onclose={() => {}} onsaved={saved}>
     {#snippet afterHero()}
       <button type="button" class="btn btn--tonal" style="margin-top:12px" onclick={shareLink}>
         <Icon name="share" size={18} />Share the link
       </button>
     {/snippet}
-    {#snippet topAction()}
-      <ViewAs name={claim.identity?.name ?? 'you'} onclick={() => claim.release()} />
-    {/snippet}
+
   </ExpenseSheet>
   {#if toast}<div class="otb-toast" role="status">{toast}</div>{/if}
 {:else if store.phase === 'failed'}

@@ -1,5 +1,7 @@
 package app.splitevenly.ui.screen.bill
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +37,7 @@ import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvSkeleton
 import app.splitevenly.ui.components.EvTopBar
+import app.splitevenly.ui.components.EvUndoToast
 import app.splitevenly.ui.components.StatusBarScrim
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
@@ -74,11 +77,19 @@ fun BillAssignScreen(
     onBack: () -> Unit = {},
     onOpenItem: (itemId: String?) -> Unit = {},
     onToggleMember: (itemId: String, userId: String) -> Unit = { _, _ -> },
-    onSetServings: (itemId: String, servings: List<List<String>>) -> Unit = { _, _ -> },
+    onSetServings: (item: ClaimItemUi, servings: List<List<String>>) -> Unit = { _, _ -> },
+    onTakeOff: (ClaimItemUi, Int) -> Unit = { _, _ -> },
+    onRestoreQuantity: (ClaimItemUi) -> Unit = {},
+    undoMessage: String? = null,
+    onUndo: () -> Unit = {},
     // The "Add person" sheet's answer for one line: who shares it, including people new to the bill.
     onPickPeople: (itemId: String, pick: PeoplePick) -> Unit = { _, _ -> },
     onReviewEdits: () -> Unit = {},
-    onReview: () -> Unit = {},
+    onFinish: () -> Unit = {},
+    finishing: Boolean = false,
+    finishIssues: List<app.splitevenly.domain.expense.UnresolvedLine> = emptyList(),
+    onDismissFinishIssues: () -> Unit = {},
+    onSaveAndFixLater: () -> Unit = {},
     unseenChangeCount: Int = 0,
     notice: String? = null,
     onDismissNotice: () -> Unit = {},
@@ -87,6 +98,7 @@ fun BillAssignScreen(
     var pickerItemId by remember { mutableStateOf<String?>(null) }
     val byId = state.items.associateBy { it.id }
 
+    val servingsItem = byId[state.activeItemId]?.takeIf { it.opensServings }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(c.page)) {
             StatusBarScrim()
@@ -126,7 +138,7 @@ fun BillAssignScreen(
                     val item = byId[id] ?: return@items
                     AccordionCard(
                         item = item,
-                        open = item.quantity == 1 && id == state.activeItemId,
+                        open = !item.opensServings && id == state.activeItemId,
                         participants = state.participants,
                         currency = state.currency,
                         onHeaderClick = { onOpenItem(if (id == state.activeItemId) null else id) },
@@ -137,17 +149,31 @@ fun BillAssignScreen(
                 }
             }
 
+            if (servingsItem == null && undoMessage != null) EvUndoToast(undoMessage, onUndo, Modifier.padding(16.dp))
             Box(Modifier.fillMaxWidth().topHairline(c.border).padding(16.dp)) {
-                EvButton("Review assignments", onReview)
+                EvButton("Finish", onFinish, loading = finishing)
             }
         }
 
-        byId[state.activeItemId]?.takeIf { it.quantity > 1 }?.let { item ->
+        if (finishIssues.isNotEmpty()) {
+            FinishRepairSheet(
+                finishIssues,
+                onDismissFinishIssues,
+                onFix = { onDismissFinishIssues(); onOpenItem(it) },
+                onSaveAndFixLater,
+            )
+        }
+        servingsItem?.let { item ->
             ServingsSheet(
                 item = item,
                 participants = state.participants,
                 currency = state.currency,
-                onSetServings = { servings -> onSetServings(item.id, servings) },
+                onSetServings = onSetServings,
+                onTakeOff = { index -> onTakeOff(item, index) },
+                onRestoreQuantity = { onRestoreQuantity(item) },
+                undoMessage = undoMessage,
+                onUndo = onUndo,
+                notice = notice,
                 onDismiss = { onOpenItem(null) },
             )
         }
@@ -220,5 +246,33 @@ internal fun BillAssignSkeleton() {
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         EvSkeleton(Modifier.fillMaxWidth(), height = 18.dp)
         repeat(4) { EvSkeleton(Modifier.fillMaxWidth(), height = 52.dp, radius = 13.dp) }
+    }
+}
+
+
+@Composable
+internal fun FinishRepairSheet(
+    issues: List<app.splitevenly.domain.expense.UnresolvedLine>,
+    onDismiss: () -> Unit,
+    onFix: (String) -> Unit,
+    onSaveAndFixLater: () -> Unit,
+) {
+    val c = EvenlyTheme.colors
+    app.splitevenly.ui.components.EvDragSheet(onDismiss) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val first = issues.first()
+            Text(
+                if (issues.size == 1) "${first.label} is assigned too many times"
+                else "${issues.size} items are assigned too many times",
+                color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+            )
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                issues.forEach { line ->
+                    Text("${line.label} has ${line.quantity} ${if (line.quantity == 1) "serving" else "servings"}, but ${line.assignedUnits} are assigned. It isn't in anyone's total yet.", color = c.ink2)
+                }
+            }
+            EvButton("Fix it", { onFix(first.itemId) })
+            EvButton("Save and fix later", onSaveAndFixLater, variant = app.splitevenly.ui.components.ButtonVariant.Secondary)
+        }
     }
 }

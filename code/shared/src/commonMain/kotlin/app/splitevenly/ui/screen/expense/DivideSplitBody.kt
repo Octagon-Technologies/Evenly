@@ -7,7 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -437,7 +438,6 @@ private fun InlineNumberField(
 
 /**
  * The Amount field for Evenly and Percentage (By items hides it; its total adds up under the items).
- * [fromScan] shows a faint ✦ while the value is still the one a receipt filled in.
  */
 @Composable
 internal fun AmountField(
@@ -446,8 +446,8 @@ internal fun AmountField(
     symbol: String,
     currency: String,
     onCurrencyClick: () -> Unit,
-    fromScan: Boolean,
     isError: Boolean,
+    focusRequester: FocusRequester? = null,
 ) {
     val c = EvenlyTheme.colors
     val focusManager = LocalFocusManager.current
@@ -483,7 +483,7 @@ internal fun AmountField(
                 singleLine = true,
                 cursorBrush = SolidColor(c.blue),
                 interactionSource = interaction,
-                modifier = Modifier.weight(1f).bringIntoViewOnFocus(),
+                modifier = Modifier.weight(1f).then(if (focusRequester == null) Modifier else Modifier.focusRequester(focusRequester)).bringIntoViewOnFocus(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                 decorationBox = { inner ->
@@ -493,7 +493,6 @@ internal fun AmountField(
                     }
                 },
             )
-            if (fromScan) EvIcon(EvIcons.Sparkle, size = 14.dp, tint = c.blueText, contentDescription = "Filled from the receipt")
             EvChip(
                 currency,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickableClearingFocus(onClick = onCurrencyClick),

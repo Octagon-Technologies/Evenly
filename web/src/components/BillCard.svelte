@@ -83,10 +83,10 @@
     gap: 6px;
     min-height: 44px;
     padding: 0 14px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--blue);
     border-radius: 22px;
-    background: var(--surface);
-    color: var(--blue);
+    background: var(--blue);
+    color: #fff;
     font: inherit;
     font-size: 15px;
     font-weight: 600;

@@ -80,11 +80,13 @@ internal fun receiptFill(
     suggestedTitle: String?,
     currentTitle: String,
     currentAmountSubunits: Long,
+    currencyPicked: Boolean = false,
+    amountEmpty: Boolean = currentAmountSubunits == 0L,
 ): ReceiptFill {
-    val fillAmount = currentAmountSubunits == 0L && summary.totalSubunits > 0
+    val fillAmount = amountEmpty && summary.totalSubunits > 0
     return ReceiptFill(
         title = suggestedTitle?.takeIf { currentTitle.isBlank() && it.isNotBlank() },
         amountText = if (fillAmount) format2dp(summary.totalSubunits / 100.0) else null,
-        currency = if (fillAmount) summary.currency else null,
+        currency = if (fillAmount && !currencyPicked) summary.currency else null,
     )
 }

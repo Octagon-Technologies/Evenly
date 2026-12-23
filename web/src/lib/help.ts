@@ -59,7 +59,7 @@ export const ARTICLES: HelpArticle[] = [
           'Check the items. Add anything missing with **Add an item by hand**, then tap **Save & continue**.',
           'Tap **Assign on this phone**, or **Share link or QR code** so friends pick their own items.',
           'On **Assign the items**, tap who had each item. Tap several people for a shared dish.',
-          'Tap **Review assignments**, then **Finish splitting**.',
+          'Tap **Finish**.',
         ],
       },
     ],

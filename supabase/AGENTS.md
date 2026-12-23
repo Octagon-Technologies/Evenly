@@ -221,7 +221,21 @@ RPCs, all **service-role only** (`revoke ... from anon, authenticated`), sharing
 - **`undo_web_bill_edit`** — first-undo-wins via a conditional update on `decision = 'APPLIED'`; a
   second call returns `changed: false` rather than raising. Undoing a REMOVE revives the claims that
   removal killed by matching its **exact `deleted_at` stamp** — widen that to a range and an undo
-  resurrects claims people deliberately dropped in the same minute.
+  resurrects claims people deliberately dropped in the same minute. Since Session 07 it answers
+  `CHANGED_SINCE` (nothing written) when a later live log row touched the same line and field, or the line
+  no longer holds what the change left (`private.item_edit_results`, which also catches app-side edits).
+  `private.item_edit_changed_since` is that rule; `web_bill_changes` reports it as `changedSince`/`canUndo`
+  so the page and the server never disagree. Its `_checked` twin must pass the answer through untouched.
+- **`apply_web_bill_edits_once`** (Session 07) — the web bill editor's one Save: details, payer, charges and
+  every line, all or nothing, ONE reprice and so one `split_version` bump. Lines go through
+  `private.web_line_apply` (line total as truth, no reprice), never `apply_web_bill_edit` in a loop, which
+  would bump once per line. Staleness is per field (each money field and each line field sent with its
+  `base`); a mismatch answers `STALE` with `current` and writes nothing. One `web_expense_edits` row per
+  changed field and one `pending_item_edits` row per line change, sharing the request id
+  (`web_expense_edits.request_id`, `private.item_edit_results.request_id`: the synced table keeps its
+  shape). Journal `private.bill_edit_requests`, ok answers only. `add_web_line_once` is
+  `add_web_dish_once` without the claim (same lock, `bill_add_requests` journal, 200-line limit).
+  Proof: `tests/web_bill_edit_once.sql`.
 - **`set_web_bill_payer`** — the same causal rule as `merge_expense`: base matches ⇒ apply and advance;
   base stale ⇒ refuse and return who the payer now is (spec E25).
 
@@ -275,11 +289,13 @@ Same shape as the bill-scoped guest RPCs below: all **service-role only**, all t
 - **Guest receipt scans** log to `receipt_scan_log` with `web_session_id` and a null `user_id` (exactly one
   is set). `extract-receipt` trusts `webGuest` only from a service-role bearer, i.e. from `web-claim`.
 - **`apply_web_expense_edit` / `undo_web_expense_edit`**: title, date and category on any bill; on an
-  ITEMIZED bill also payer, tax and tip (tax/tip re-price via `_reprice_web_bill`), never its shares, and
-  its undo restores each field only if it still holds the edit's value. EVEN/EXACT/PERCENT: Money changes need the
-  `split_version` the page read (STALE otherwise) and always advance it; shares are merged so a person who
+  ITEMIZED bill also payer, tax and tip (tax/tip re-price via `_reprice_web_bill`), never its shares.
+  EVEN/EXACT/PERCENT: Money changes need the `split_version` the page read (STALE otherwise) and always advance it; shares are merged so a person who
   stays keeps their share id and their payments. The log is `web_expense_edits` (RLS on, zero policies, not
-  synced); the app sees an `EDITED` history row. Undo refuses once the money moved again (`CHANGED_SINCE`).
+  synced); the app sees an `EDITED` history row. Undo refuses with `CHANGED_SINCE` by one rule,
+  `private.web_expense_edit_changed_since`: a field it changed holds another value now (Zone-1 fields
+  included, since 2026-12-22; they used to be skipped silently), the money moved again, or a later live edit
+  changed the same field. An itemized undo restores payer and all five charges, never shares.
 - **`web_group_snapshot`** is the page's one read. `remaining` is derived like the client, 0 for the payer.
   It also carries each bill's receipts and comments, and each payment's app, chain id, per-bill `applied`
   amounts and current proof (`payment_proofs`, keyed by chain id).
@@ -345,6 +361,11 @@ rate-limit log, mirroring `receipt_scan_log`), landed with step 3.
   portion `<item>__slotN` per non-empty serving, with the app's own `setServings` row ids so both sides
   converge. Any guest may assign anyone on the bill (owner's decision, matching the app); every member is
   checked against `bill_participants`. Service-role only. Proof: `tests/web_item_servings.sql`.
+  Since 2026-12-22 it takes the `p_expected_servings`/`p_expected_quantity` the sheet showed and answers
+  `STALE` without writing if either moved (compared as a multiset: order and empty slots ignored). A line
+  over its quantity accepts only take-offs, and a write without expectations onto it is STALE, because an
+  older sheet draws only `quantity` servings. `p_undo` may put back one serving. The `*_checked` twins of
+  `apply_web_bill_edit`/`undo_web_bill_edit` carry the same check. Proof: `tests/serving_reconciliation.sql`.
 - **`create_web_bill_link` / `extend_web_bill_link` / `revoke_web_bill_link` / `web_bill_link_status`
   (`expense_id, actor[, now, ttl_ms]`)** — step 6's payer-side link lifecycle. All four share
   `web_bill_link_guard`, which re-derives ACTIVE membership of the expense's group and refuses to act
@@ -755,8 +776,9 @@ above applies now.
 ### Itemized payable shares
 
 Changes to lines, claims, portions, participants and extras derive the payment ceiling in
-`private.refresh_itemized_shares`. Preserve paid IDs when updating a split. Inconsistent headers or
-overclaims withhold the ceiling until corrected. Keep `private.itemized_split` aligned with BillSplit.kt
+`private.refresh_itemized_shares`. Preserve paid IDs when updating a split. Inconsistent headers
+withhold the ceiling until corrected. A line with more servings than its quantity is charged to nobody
+(the payer carries it, like an unassigned line) and the rest of the bill stays payable (20261222). Keep `private.itemized_split` aligned with BillSplit.kt
 and run both itemized SQL suites when changing either implementation. See the read-only review query
 in rollouts before enabling payments for older, untouched bills. The triggers only fire when a bill changes,
 so any change to the split rules needs a backfill too (`20261216_itemized_backfill.sql`): without one, untouched

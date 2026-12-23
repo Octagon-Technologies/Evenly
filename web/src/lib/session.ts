@@ -157,3 +157,13 @@ export function seenLink(token: string): SeenLink | null {
 export function rememberLink(token: string, seen: SeenLink): void {
   safeStorage()?.setItem(`${SEEN_PREFIX}${token}`, JSON.stringify(seen));
 }
+
+/** Rebind every link filed under this exact group-scoped session. */
+export function replaceSessionAliases(previous: string, next: string): void {
+  const s = safeStorage();
+  if (!s || previous === next) return;
+  for (let i = 0; i < s.length; i++) {
+    const key = s.key(i);
+    if (key?.startsWith(PREFIX) && s.getItem(key) === previous) s.setItem(key, next);
+  }
+}

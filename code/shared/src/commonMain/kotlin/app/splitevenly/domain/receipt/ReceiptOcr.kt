@@ -80,15 +80,28 @@ sealed interface ScanOutcome {
 interface ReceiptOcr {
     /** [groupId] rides along in the request so server-side analytics can attribute the scan to a group
      *  (Plan A); harmless if the server ignores it, and omitted from the body when null. */
-    suspend fun extract(files: List<ReceiptOcrFile>, groupId: String? = null): ScanOutcome
+    suspend fun extract(
+        files: List<ReceiptOcrFile>,
+        groupId: String? = null,
+        onTransfer: (ReceiptTransfer) -> Unit = {},
+    ): ScanOutcome
 
-    /**
-     * The quick read for "Split one amount": who was paid, what kind of spend, and the total, from a receipt
-     * or a bank / card screenshot. Null for every failure (offline, unreadable, not an expense, server
-     * error), because the editor's answer is the same in each case: the receipt stays attached and the user
-     * types the details. Never throws.
-     */
-    suspend fun summarize(files: List<ReceiptOcrFile>, groupId: String?): ReceiptSummary? = null
+    /** A quick read of a receipt or transaction, with explicit failure outcomes. */
+    suspend fun summarize(
+        files: List<ReceiptOcrFile>,
+        groupId: String?,
+        onTransfer: (ReceiptTransfer) -> Unit = {},
+    ): SummaryOutcome = SummaryOutcome.Unreadable
+}
+
+enum class ReceiptTransfer { Sending, Reading }
+
+sealed interface SummaryOutcome {
+    data class Read(val summary: ReceiptSummary) : SummaryOutcome
+    data object Unreadable : SummaryOutcome
+    data object NotReceipt : SummaryOutcome
+    data object Offline : SummaryOutcome
+    data object Cooldown : SummaryOutcome
 }
 
 /** Where a quick read's image came from. Only used to label the receipt row ("Card transaction"). */

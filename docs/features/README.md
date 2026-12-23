@@ -43,6 +43,7 @@ Precedence is unchanged: the nearest `AGENTS.md` > root `AGENTS.md` > `design/` 
 | Payment handle ask after you pay (replaces onboarding step) | Built | [payment-handle-ask.md](payment-handle-ask.md) |
 | Overpayments (extra money pays the next bill) | Built, server change not applied | [overpayments.md](overpayments.md) |
 | Netted balances (one amount per person, breakdown on their page) | Design locked, not started | [netted-balances.md](netted-balances.md) |
+| Serving reconciliation after quantity changes | Implemented; server SQL ships with the release PR | [serving-reconciliation.md](serving-reconciliation.md) |
 | Edit expense from the web claim page | DB + web-claim live 2026-12-13; web not deployed | [web-claim-edit-expense.md](web-claim-edit-expense.md) |
 | Group emoji picker | Implemented | [group-emoji-picker.md](group-emoji-picker.md) |
 | Mobile expense editor: participants, categories and prices | Implemented | [mobile-expense-editor-dec-2026.md](mobile-expense-editor-dec-2026.md) |

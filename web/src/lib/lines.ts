@@ -127,7 +127,8 @@ export function buildLines({ bill, myUserId, perItemByUser, itemStatus }: BuildL
       }
     }
     const legacyShares = shares.filter((s) => s.portion_id === null);
-    const soloUnits = claims.reduce((sum, c) => sum + c.quantity, 0);
+    const effectiveClaims = item.quantity === 1 && portionQuantities.size === 0 && legacyShares.length > 0 && claims.reduce((sum, c) => sum + c.quantity, 0) <= 1 ? [] : claims;
+    const soloUnits = effectiveClaims.reduce((sum, c) => sum + c.quantity, 0);
     const portionUnits = [...portionQuantities.values()].reduce((sum, q) => sum + q, 0);
 
     // Mirrors the engine: explicit portions define a line's sharing; the legacy null-portion set only
@@ -136,7 +137,7 @@ export function buildLines({ bill, myUserId, perItemByUser, itemStatus }: BuildL
       portionQuantities.size > 0
         ? soloUnits + portionUnits
         : legacyShares.length > 0
-          ? item.quantity
+          ? Math.max(item.quantity, soloUnits)
           : soloUnits;
 
     const chips: LineChip[] = [
@@ -157,7 +158,7 @@ export function buildLines({ bill, myUserId, perItemByUser, itemStatus }: BuildL
     const myClaim = myUserId ? claims.find((c) => c.user_id === myUserId) : undefined;
     const myShare = myUserId ? shares.find((s) => s.user_id === myUserId) : undefined;
     const mine = Boolean(myClaim || myShare);
-    const left = Math.max(item.quantity - assigned, 0);
+    const left = item.quantity - assigned;
 
     return {
       itemId: item.id,
@@ -173,26 +174,27 @@ export function buildLines({ bill, myUserId, perItemByUser, itemStatus }: BuildL
       status: itemStatus[item.id] ?? 'UNCLAIMED',
       // On it already → nothing to offer. Units left → claim one. None left but someone is on it →
       // join them. An empty line always has units left, so it lands on `claim` too.
-      action: mine ? 'none' : left > 0 ? 'claim' : 'add-me',
+      action: assigned > item.quantity || mine ? 'none' : left > 0 ? 'claim' : 'add-me',
       myShareSubunits: (myUserId && perItemByUser[item.id]?.[myUserId]) || 0,
-      slots: servingSlots(item.quantity, claims, shares, soloUnits, portionUnits),
+      slots: servingSlots(item.quantity, effectiveClaims, shares, soloUnits, portionUnits),
     };
   });
 }
 
 const SLOT_SUFFIX = /__slot(\d+)$/;
 
-function servingSlots(
+export function servingSlots(
   quantity: number,
   claims: Array<{ user_id: string; quantity: number }>,
   shares: Array<{ user_id: string; portion_id: string | null; quantity: number }>,
   soloUnits: number,
   portionUnits: number,
 ): string[][] {
-  const rows: Array<{ members: string[]; quantity: number; order: number }> = claims.map((c) => ({
+  const rows: Array<{ members: string[]; quantity: number; order: number; key: string }> = claims.map((c) => ({
     members: [c.user_id],
     quantity: c.quantity,
     order: Number.MAX_SAFE_INTEGER,
+    key: "0:" + c.user_id,
   }));
   const portions = new Map<string, { members: string[]; quantity: number }>();
   for (const s of shares) {
@@ -203,16 +205,16 @@ function servingSlots(
   }
   for (const [id, p] of portions) {
     const m = SLOT_SUFFIX.exec(id);
-    rows.push({ ...p, order: m ? Number(m[1]) : Number.MAX_SAFE_INTEGER });
+    rows.push({ ...p, order: m ? Number(m[1]) : Number.MAX_SAFE_INTEGER, key: "1:" + id });
   }
   // Legacy all-leftover set: only when there are no portions, and it absorbs what solo claims left.
   const legacy = [...new Set(shares.filter((s) => s.portion_id === null).map((s) => s.user_id))];
   if (portions.size === 0 && legacy.length > 0) {
-    rows.push({ members: legacy, quantity: Math.max(quantity - soloUnits - portionUnits, 0), order: Number.MAX_SAFE_INTEGER });
+    rows.push({ members: legacy, quantity: Math.max(quantity - soloUnits - portionUnits, 0), order: Number.MAX_SAFE_INTEGER, key: "1:legacy" });
   }
-  rows.sort((a, b) => a.order - b.order);
+  rows.sort((a, b) => a.order - b.order || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const slots: string[][] = [];
-  for (const row of rows) for (let i = 0; i < row.quantity && slots.length < quantity; i++) slots.push([...row.members]);
+  for (const row of rows) for (let i = 0; i < row.quantity; i++) slots.push([...row.members].sort());
   while (slots.length < quantity) slots.push([]);
   return slots;
 }
@@ -225,6 +227,7 @@ export function claimProgress(lines: LineView[]): { claimedSubunits: number; tot
   // there is nothing to exclude and the bar measures the bill as it actually stands.
   for (const line of lines) {
     totalSubunits += line.lineTotalSubunits;
+    if (line.status === "OVERCLAIMED") continue;
     if (line.quantity > 0) {
       claimedSubunits += Math.round((line.lineTotalSubunits * Math.min(line.assigned, line.quantity)) / line.quantity);
     } else if (line.assigned > 0) {
@@ -254,4 +257,19 @@ export function withPendingServings(bill: BillResponse, pending: Record<string, 
     });
   }
   return { ...bill, claims: bill.claims.filter((c) => !touched.has(c.item_id)), shares };
+}
+
+
+export type ServingSnapshot = { quantity: number; slots: string[][] };
+
+export function servingSnapshot(line: LineView): ServingSnapshot {
+  return { quantity: line.quantity, slots: line.slots.map(slot => [...slot].sort()) };
+}
+
+export function takeOff(slots: string[][], index: number): string[][] {
+  return slots.filter((_, i) => i !== index);
+}
+
+export function overMessage(line: LineView): string {
+  return `The bill only has ${line.quantity} ${line.quantity === 1 ? 'serving' : 'servings'}. Yet ${line.assigned} ${line.assigned === 1 ? 'serving has' : 'servings have'} been assigned.`;
 }
