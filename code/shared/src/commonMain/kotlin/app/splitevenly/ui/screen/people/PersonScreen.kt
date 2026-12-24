@@ -180,7 +180,10 @@ fun PersonScreen(
                 item(key = "hero") { PersonHero(person, inScope, onSettle, onRecordPayment, onCombine, shown) }
                 if (namesFirst) names()
                 item(key = "tabs") {
-                    EvSegmented(PersonTab.entries.map { it.label }, tab.label, { l -> tab = PersonTab.entries.first { it.label == l } })
+                    // On top of the list's 8dp: the hero ends in an outlined button that otherwise reads as part of the tabs.
+                    Box(Modifier.padding(top = 8.dp)) {
+                        EvSegmented(PersonTab.entries.map { it.label }, tab.label, { l -> tab = PersonTab.entries.first { it.label == l } })
+                    }
                 }
                 when (tab) {
                     PersonTab.Expenses -> {
