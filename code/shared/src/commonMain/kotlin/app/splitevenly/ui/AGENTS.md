@@ -178,12 +178,14 @@ whose exits all go to expense details over group home (`exitBillFlow` in `Evenly
 **"Assign the items" (`BillAssignScreen`) is assignment-first.** The person holding the phone taps who had
 each item, **for anyone — app user or not** (proxy assignment writes claims and portions on their behalf).
 Simple items are inline tap-chips; a line with several servings, or too many assigned, opens `ServingsSheet`.
-That sheet is a draft saved on close, except repairs (take off, make it N again), which save per tap. **Ordering is
+That sheet is a draft saved on close, except repairs (take off, make it N again), which save per tap. One serving
+is open at a time and **picking someone never moves to the next one** (owner call, 2026-12-24): servings are often
+shared, and moving on made the second person impossible to add without reopening it. **Ordering is
 `domain/expense/AssignOrder.kt`, never the screen:** the open card never moves under the user's finger, and
 a completed card joins the bottom of "Assigned" only once focus leaves it. The session lives in a ViewModel
 on the ClaimBill entry, so review/progress push and pop without losing it; "Assign" from those screens pops
 back to that entry with a focus request (`openAssign`) rather than stacking a second accordion.
-A card's "Add person" chip opens `PeoplePickerSheet` (`bill/PeoplePickerSheet.kt`): the whole group plus
+The dashed "Add someone" chip, on a card or inside a serving, opens `PeoplePickerSheet` (`bill/PeoplePickerSheet.kt`): the whole group plus
 anyone on the bill, the line's current people ticked and tagged, and a create row. It writes nothing until
 Done, because the forgotten person is usually already in the group, not new. Reuse it for any other
 "who's in" question rather than adding another picker.
@@ -207,8 +209,8 @@ and are not (`WEB_CLAIM_SPEC.md` §2.7, §2.9, §3.9):
   revoked vs. the whole group (joinable on the web without the app, `web/src/marketing/Join.svelte`).
   Build and parse invite links only through `domain/group/InviteLink`: the shared form must carry
   `https://` (a bare `split-evenly.app/j/…` was searched, not opened, by QR scanners), and incoming links on
-  both platforms go through `PendingInvite`, never a `navDeepLink` (Android-only, and lost on `onNewIntent`). The QR leads; the invite is the tertiary text button. On the expense detail the bill QR is the full-width
-  "Share link and QR Code" button in `BillPickCard`, and the group sheet is titled "Invite to group".
+  both platforms go through `PendingInvite`, never a `navDeepLink` (Android-only, and lost on `onNewIntent`). The QR leads; the invite is the tertiary text button. On the expense detail the bill's link and QR
+  sit behind the share icon in the top bar (itemized bills), never in `BillPickCard`, and the group sheet is titled "Invite to group".
   The share screen shows the link as copyable text under the QR (owner call, 2026-11-22: the "this bill
   only" scope note was removed). The link is shared with its `https://` scheme, same reason as invites.
 - **"Hasn't opened the link" is only said about someone without the app.** An app member who simply
@@ -348,7 +350,8 @@ up-front chooser and no restaurant prompt. The order is fixed in every mode: rec
 (`SplitModeTiles.kt`: Evenly · Percentage · By items), then people and payer (`PeopleAndPayerRows`) and the
 split itself. `AddExpenseScreen.kt` keeps the shell: state, the tile switching, and the sheets.
 `DivideSplitBody.kt` holds `DivideSplitState` and the per-person preview; `bill/ItemizedExpenseBody.kt` holds
-`ItemizedBillState` and the item rows. **By items has no Amount field:** it folds away (animated) and the
+`ItemizedBillState`, and `bill/ReceiptItemRows.kt` the item rows both editors share. **A row shows its name and cost
+once:** as text while closed, only in their fields while open (owner call, 2026-12-24). **By items has no Amount field:** it folds away (animated) and the
 total adds up under the items, because a read-only Amount read as one more box to fill in (owner call, 2026-11-28).
 **By share and Exact are paused, not removed:** `SplitMode` keeps all four wire values, and a saved Share
 or Exact expense opens with a fourth tile in its own mode so it edits without loss. Switching tiles never

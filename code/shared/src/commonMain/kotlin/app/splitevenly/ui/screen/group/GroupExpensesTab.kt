@@ -31,12 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -177,9 +174,6 @@ fun GroupExpensesTab(
     topBanner: @Composable () -> Unit = {},
     /** Until someone else joins (the route decides; see `someoneElseJoined`). */
     showInviteCard: Boolean = false,
-    /** The one-time tip under the share button, right after creating the group. */
-    showShareTip: Boolean = false,
-    onDismissShareTip: () -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
     val rowActions = ExpenseRowActions(onOpenExpense, onEditExpense, onDeleteExpense)
@@ -198,15 +192,7 @@ fun GroupExpensesTab(
             if (active.isEmpty() && settled.isEmpty()) null else VisibleDay(day.label, active, settled)
         }
     val populated = state == ExpensesState.Populated && visibleDays.isNotEmpty()
-    var rootPos by remember { mutableStateOf(Offset.Zero) }
-    var rootWidth by remember { mutableStateOf(0) }
-    var shareAnchor by remember { mutableStateOf<Offset?>(null) }
-    Box(
-        Modifier.fillMaxSize().onGloballyPositioned {
-            rootPos = it.positionInRoot()
-            rootWidth = it.size.width
-        },
-    ) {
+    Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(c.page)) {
             EvTopBar(
                 title = groupName,
@@ -222,17 +208,7 @@ fun GroupExpensesTab(
                     EvIconButton(EvIcons.Search, onSearch)
                     // Straight to the native share sheet: the group link now opens a full web page for anyone
                     // without the app, so sharing it is the action we most want people to take.
-                    EvIconButton(
-                        EvIcons.Share,
-                        {
-                            onDismissShareTip()
-                            onShareInvite()
-                        },
-                        Modifier.onGloballyPositioned {
-                            val p = it.positionInRoot()
-                            shareAnchor = Offset(p.x + it.size.width / 2f, p.y + it.size.height)
-                        },
-                    )
+                    EvIconButton(EvIcons.Share, onShareInvite)
                     EvIconButton(EvIcons.Gear, onOpenSettings)
                 },
             )
@@ -414,8 +390,6 @@ fun GroupExpensesTab(
 
             paidBackText != null -> EvToast(paidBackText, toastModifier)
         }
-        val anchor = shareAnchor
-        if (showShareTip && anchor != null) ShareTipBubble(anchor - rootPos, rootWidth, onDismissShareTip)
         if (showMembers) {
             MembersSheet(
                 members = members,

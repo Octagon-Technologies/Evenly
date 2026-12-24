@@ -163,6 +163,29 @@ fun BillAssignRoute(
         if (result is AppResult.Err) holder.notice = "The servings couldn't be saved. Check the latest picks and try again."
         return result is AppResult.Ok
     }
+    /** Adds each typed name to the group. Returns their ids by the same keys, or null after saying what failed. */
+    suspend fun createPeople(typed: Map<String, String>, who: UserId): Map<String, String>? =
+        buildMap {
+            for ((key, name) in typed) {
+                val added = groups.addPlaceholder(gid, name, createdBy = who)
+                if (added !is AppResult.Ok) {
+                    holder.notice = "Couldn't add $name. Check your connection and try again."
+                    return null
+                }
+                put(key, added.value.userId.value)
+            }
+        }
+    // The roster is the bill's participants, so a group member or a new placeholder only shows up here once
+    // they join the bill. A bill with no participant rows falls back to the whole group, so that roster is
+    // written down first or adding one person would hide everyone else.
+    suspend fun joinBill(latest: BillView, ids: Set<String>) {
+        val onBill = latest.participants.map { it.userId.value }.toSet()
+        val joining = ids - onBill
+        if (joining.isNotEmpty() && latest.participants.isEmpty()) {
+            names.participants.forEach { bills.setParticipant(eid, UserId(it.userId), included = true) }
+        }
+        joining.forEach { bills.setParticipant(eid, UserId(it), included = true) }
+    }
     suspend fun saveQuantity(expected: ServingSnapshot, quantity: Int, who: UserId): Boolean {
         holder.notice = null
         val current = bills.observeBill(eid).first() ?: return false
@@ -234,9 +257,21 @@ fun BillAssignRoute(
             }
         },
         // One atomic teardown + rebuild of the line's servings (BillRepository.setServings, #15).
-        onSetServings = { item, servings ->
+        onSetServings = { item, pick ->
             val who = me ?: return@BillAssignScreen
-            write { saveServings(item.servingSnapshot(), servings.map { it.toSet() }, who) }
+            write {
+                val before = item.servingSnapshot()
+                val latest = bills.observeBill(eid).first() ?: return@write
+                // Checked before anyone is added: a refused save must not leave a new name in the group.
+                if (latest.toClaimItems(names::nameOf).firstOrNull { it.id == item.id }?.servingSnapshot() != before) {
+                    holder.notice = "The servings couldn't be saved. Check the latest picks and try again."
+                    return@write
+                }
+                val created = createPeople(pick.newNames, who) ?: return@write
+                val servings = pick.resolved(created)
+                joinBill(latest, servings.flatten().toSet())
+                saveServings(before, servings, who)
+            }
         },
         onTakeOff = { item, index ->
             val who = me ?: return@BillAssignScreen
@@ -267,9 +302,6 @@ fun BillAssignRoute(
             undo = null
             if (action != null) write { action() }
         },
-        // The roster is the bill's participants, so a group member or a new placeholder only shows up
-        // here once they join the bill. A bill with no participant rows falls back to the whole group, so
-        // that roster is written down first or adding one person would hide everyone else.
         onPickPeople = { itemId, pick ->
             val who = me ?: return@BillAssignScreen
             write {
@@ -278,23 +310,10 @@ fun BillAssignRoute(
                     holder.notice = "This item changed. Open it again to pick people."
                     return@write
                 }
-                val created = mutableListOf<UserId>()
-                for (name in pick.newNames) {
-                    val added = groups.addPlaceholder(gid, name, createdBy = who)
-                    if (added !is AppResult.Ok) {
-                        holder.notice = "Couldn't add $name. Check your connection and try again."
-                        return@write
-                    }
-                    created += added.value.userId
-                }
-                val ids = pick.userIds.map { UserId(it) } + created
-                val onBill = latest.participants.map { it.userId }.toSet()
-                val joining = ids.filter { it !in onBill }
-                if (joining.isNotEmpty() && latest.participants.isEmpty()) {
-                    names.participants.forEach { bills.setParticipant(eid, UserId(it.userId), included = true) }
-                }
-                joining.forEach { bills.setParticipant(eid, it, included = true) }
-                if (bills.setPortion(eid, itemId, "${itemId}__all", ids, 1, who) is AppResult.Err) {
+                val created = createPeople(pick.newNames.associateBy { it }, who) ?: return@write
+                val ids = pick.userIds + created.values
+                joinBill(latest, ids)
+                if (bills.setPortion(eid, itemId, "${itemId}__all", ids.map { UserId(it) }, 1, who) is AppResult.Err) {
                     holder.notice = "Couldn't save that. Check your connection and tap again."
                 }
             }

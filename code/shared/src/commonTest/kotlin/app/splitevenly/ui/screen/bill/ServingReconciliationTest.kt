@@ -37,6 +37,13 @@ class ServingReconciliationTest {
     }
 
     @Test
+    fun typedNamesOnServingsSwapForTheirSavedIds() {
+        val typed = newPersonId("Zoe")
+        val pick = ServingsPick(listOf(setOf("a", typed), emptySet(), setOf(typed)), mapOf(typed to "Zoe"))
+        assertEquals(listOf(setOf("a", "zoe-id"), emptySet(), setOf("zoe-id")), pick.resolved(mapOf(typed to "zoe-id")))
+    }
+
+    @Test
     fun servingsSheetOpensForSeveralServingsOrARepairOnly() {
         fun item(quantity: Int, assigned: Int) =
             ClaimItemUi("i", "Juice", quantity, 1200, List(assigned) { row("i__slot$it", 1, "p$it") }, ItemStatus.UNCLAIMED)

@@ -511,10 +511,10 @@ fun ExpenseDetailRoute(
         }
     // An itemized bill's shares only cover what's been claimed *so far*; the rest of the bill total isn't
     // yet anyone's. Surface that gap as an explicit "Unclaimed" row so the split still sums to the total —
-    // e.g. of 5 diners, if only Andrew + Bob have claimed, the detail shows Andrew, Bob, then Unclaimed.
+    // e.g. of 5 diners, if only Andrew + Bob have claimed, the detail shows Unclaimed, Andrew, then Bob.
     val isItemized = e.splitMode == SPLIT_MODE_ITEMIZED
     val quickSplit = remember(groupId) { groups.observeGroup(GroupId(groupId)) }.collectAsStateWithLifecycle(null).value?.isQuick == true
-    val billPick = rememberBillPick(eid, isItemized, userId, quickSplit, onShareItems)
+    val billPick = rememberBillPick(eid, isItemized, userId)
     val unclaimedSubunits = if (isItemized) (e.amountSubunits - ews.shares.sumOf { it.owedSubunits }).coerceAtLeast(0L) else 0L
     val paymentUi = payments.map { p -> proofs.decorate(paymentUi(p.record, userId, p.appliedHereSubunits, p.billCount) { nameOf(it) }) }
     val rows =

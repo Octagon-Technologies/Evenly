@@ -91,9 +91,6 @@ fun GroupSettingsScreen(
     onCopyInvite: () -> Unit = {},
     onShareInvite: () -> Unit = {},
     onRemoveMember: (MemberRowUi) -> Unit = {},
-    onReconcile: () -> Unit = {},
-    /** Names in this group with no account that the viewer hasn't answered. 0 hides the claim row. */
-    unclaimedNameCount: Int = 0,
     onEditCategories: () -> Unit = {},
     exporting: Boolean = false,
     exportNote: String? = null,
@@ -188,19 +185,8 @@ fun GroupSettingsScreen(
 
             // ── Members ────────────────────────────────────────
             SettingsGroup("Members · ${members.size}") {
-                // First child of the card, above the roster, because it reads as an action ON this list
-                // when it sits inside the list. Hidden entirely when there is nothing to claim, so it
-                // never sends anyone to an empty screen.
-                if (unclaimedNameCount > 0) {
-                    SettingsRow(
-                        icon = EvIcons.Users,
-                        label = "Claim a name as me",
-                        value = "$unclaimedNameCount ${if (unclaimedNameCount == 1) "name" else "names"} here have no account",
-                        onClick = onReconcile,
-                    )
-                }
                 members.forEachIndexed { i, m ->
-                    MemberRow(m, showDivider = i > 0 || unclaimedNameCount > 0, onClick = if (m.isMe) null else ({ removeTarget = m }))
+                    MemberRow(m, showDivider = i > 0, onClick = if (m.isMe) null else ({ removeTarget = m }))
                 }
             }
 

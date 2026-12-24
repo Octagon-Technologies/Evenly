@@ -71,13 +71,11 @@ object AnalyticsEvents {
 
 /**
  * `claim_source` values for [AnalyticsEvents.PLACEHOLDER_CLAIMED]. There is exactly one merge method
- * (`GroupRepositoryImpl.reconcilePlaceholder`) and three call sites: joining with an identity already
- * picked, and the one `ReconcileRoute` screen that both the in-group card's "See all" and the Group
- * settings row open (`Route.Reconcile.source`) — the card and the full-screen list are the same
- * destination, not two, so there is no separate "identity_card" value.
+ * (`GroupRepositoryImpl.reconcilePlaceholder`) and two call sites: joining with an identity already
+ * picked, and the `ReconcileRoute` screen the in-group card's "See all" opens (`Route.Reconcile.source`).
+ * Events before Dec 2026 can also carry "group_settings", from a settings row since removed.
  */
 object PlaceholderClaimSources {
     const val GROUP_JOIN = "group_join"
     const val GROUP_HOME = "group_home"
-    const val GROUP_SETTINGS = "group_settings"
 }

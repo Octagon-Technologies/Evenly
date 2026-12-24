@@ -559,12 +559,14 @@ async function billChanges(sb: SupabaseClient, expenseId: string): Promise<{ pen
 async function buildBill(sb: SupabaseClient, ctx: LinkContext) {
   const version = await activityVersion(sb, ctx.link.group_id);
   const expenseId = ctx.link.expense_id;
-  const [{ data: items }, { data: claims }, { data: shares }, { data: participants }, changes] = await Promise.all([
+  const [{ data: items }, { data: claims }, { data: shares }, { data: participants }, changes, { data: roster }] = await Promise.all([
     sb.from("expense_items").select("id, label, quantity, line_total_subunits, sort_order").eq("expense_id", expenseId).is("deleted_at", null).order("sort_order"),
     sb.from("item_claims").select("id, item_id, user_id, quantity").eq("expense_id", expenseId).is("deleted_at", null),
     sb.from("item_shares").select("id, item_id, user_id, portion_id, quantity, added_by").eq("expense_id", expenseId).is("deleted_at", null),
     sb.from("bill_participants").select("user_id, done_at").eq("expense_id", expenseId).is("deleted_at", null),
     billChanges(sb, expenseId),
+    sb.from("members").select("user_id").eq("group_id", ctx.link.group_id).eq("status", "ACTIVE")
+      .is("placeholder_claim_completed_at", null).order("joined_at", { ascending: true }),
   ]);
   const { pendingEdits, webExpenseEdits, expenseHistory } = changes;
 
@@ -576,7 +578,8 @@ async function buildBill(sb: SupabaseClient, ctx: LinkContext) {
     ...webExpenseEdits.flatMap((e) => [e.actorUserId, e.undoneByUserId]),
     ...expenseHistory.map((e) => e.actorUserId),
   ].filter(Boolean) as string[];
-  const nameIds = Array.from(new Set([...participantIds, ...claimantIds, ...shareUserIds, ...proposerIds]));
+  const rosterIds = (roster ?? []).map((m) => m.user_id as string);
+  const nameIds = Array.from(new Set([...participantIds, ...claimantIds, ...shareUserIds, ...proposerIds, ...rosterIds]));
   const { data: users } = nameIds.length
     ? await sb.from("users").select("id, display_name").in("id", nameIds)
     : { data: [] as Array<{ id: string; display_name: string }> };
@@ -637,6 +640,8 @@ async function buildBill(sb: SupabaseClient, ctx: LinkContext) {
     webExpenseEdits,
     expenseHistory,
     participants: (participants ?? []).map((p) => ({ userId: p.user_id, name: namesByUser[p.user_id as string] ?? "Someone", doneAt: p.done_at })),
+    // Everyone in the group, on this bill or not: who "Add someone" offers.
+    groupMembers: rosterIds.map((id) => ({ userId: id, name: namesByUser[id] ?? "Someone" })),
     namesByUser,
     payer,
   };
@@ -2152,6 +2157,49 @@ async function actionGroupMemberAdd(
   });
 }
 
+/** POST /web-claim/bill-person-add — `{ token, sessionToken, expenseId?, userId | name }`: puts one more person
+ *  on the bill so a serving can name them, since `set_web_item_servings` refuses anyone who is not on it.
+ *  `userId` is someone already in the group; `name` adds a new one. Unlike `name` and `claim-placeholder` it
+ *  opens no session: the guest is adding a friend, not becoming them. Repeating a call changes nothing. */
+async function actionBillPersonAdd(
+  sb: SupabaseClient,
+  body: { token?: string; sessionToken?: string; expenseId?: unknown; userId?: unknown; name?: unknown },
+): Promise<Response> {
+  const scope = await resolveBillScope(sb, body, { itemizedOnly: true });
+  if (scope instanceof Response) return scope;
+  const { group_id: groupId, expense_id: expenseId } = scope.ctx.link;
+  return withTokenWriteGuard(sb, scope.tokenHash, `expense ${expenseId}`, async () => {
+    const session = requireWritableSession(await resolveSession(sb, groupId, body.sessionToken));
+    if (session instanceof Response) return session;
+    const now = Date.now();
+    let userId = typeof body.userId === "string" ? body.userId : "";
+    if (userId) {
+      const { data: member, error } = await sb.from("members").select("user_id")
+        .eq("group_id", groupId).eq("user_id", userId).eq("status", "ACTIVE")
+        .is("placeholder_claim_completed_at", null).maybeSingle();
+      if (error) return err("BACKEND", 500, error.message);
+      if (!member) return json({ ok: false, reason: "NOT_IN_GROUP" });
+    } else {
+      const name = typeof body.name === "string" ? normalizeName(body.name) : "";
+      if (!name) return err("BAD_REQUEST", 400, "userId or name required");
+      const { count } = await sb.from("users").select("id", { count: "exact", head: true })
+        .eq("placeholder_group_id", groupId).eq("is_placeholder", true);
+      if ((count ?? 0) >= MAX_PLACEHOLDERS_PER_GROUP) return json({ ok: false, reason: "TOO_MANY_NAMES" });
+      const { data, error } = await sb.rpc("add_web_group_name", {
+        p_group_id: groupId, p_name: name, p_user_id: newId(), p_member_id: newId(),
+        p_actor: session.user_id, p_now: now,
+      });
+      if (error) return err("BACKEND", 500, error.message);
+      // Taken: hand back who has it, so the page can offer that person instead of a second one.
+      if (!data.created) return json({ ok: false, reason: "NAME_TAKEN", name: data.name, userId: data.user_id });
+      userId = data.user_id;
+    }
+    const participantErr = await ensureParticipant(sb, expenseId, groupId, userId, now);
+    if (participantErr) return err("BACKEND", 500, participantErr);
+    return json({ ok: true, userId, bill: await buildBill(sb, scope.ctx) });
+  });
+}
+
 // deno-lint-ignore no-explicit-any
 const ACTIONS: Record<string, (sb: SupabaseClient, body: any, req: Request) => Promise<Response>> = {
   resolve: actionResolve,
@@ -2163,6 +2211,7 @@ const ACTIONS: Record<string, (sb: SupabaseClient, body: any, req: Request) => P
   join: actionJoin,
   share: actionShare,
   servings: actionServings,
+  "bill-person-add": actionBillPersonAdd,
   leave: actionLeave,
   edit: actionEdit,
   "add-once": actionEdit,

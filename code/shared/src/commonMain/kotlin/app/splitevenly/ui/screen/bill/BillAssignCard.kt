@@ -32,6 +32,12 @@ import app.splitevenly.ui.components.EvAvatar
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.theme.EvenlyTheme
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 
 internal fun ClaimParticipantUi.label() = if (isMe) "You" else capitalizeName(name)
 
@@ -130,12 +136,22 @@ internal fun AssignmentChips(
         }
         if (onAddPerson != null) {
             Row(
-                Modifier.clip(CircleShape).clickable(onClick = onAddPerson).heightIn(min = 40.dp).padding(horizontal = 8.dp),
+                Modifier.clip(CircleShape).clickable(onClick = onAddPerson)
+                    .drawBehind {
+                        val stroke = 1.2.dp.toPx()
+                        drawRoundRect(
+                            color = c.blueText.copy(alpha = 0.55f),
+                            topLeft = Offset(stroke / 2, stroke / 2),
+                            size = Size(size.width - stroke, size.height - stroke),
+                            cornerRadius = CornerRadius(size.height / 2),
+                            style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
+                        )
+                    }.heightIn(min = 40.dp).padding(start = 10.dp, end = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                EvIcon(EvIcons.Plus, size = 14.dp, tint = c.blueText)
-                Text("Add person", color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                EvIcon(EvIcons.Plus, size = 15.dp, tint = c.blueText)
+                Text("Add someone", color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

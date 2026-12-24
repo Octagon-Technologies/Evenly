@@ -10,19 +10,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.runtime.key
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.TextUnit
-import app.splitevenly.ui.components.EvIconButton
-import app.splitevenly.ui.components.EvTextField
-import app.splitevenly.ui.components.topHairline
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
@@ -48,9 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
-import app.splitevenly.ui.components.clickableClearingFocus
-import app.splitevenly.ui.components.icon.EvIcon
-import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.screen.expense.PickedReceiptStrip
 import app.splitevenly.ui.screen.expense.PickedReceiptUi
 import app.splitevenly.ui.screen.expense.UndoRemoval
@@ -248,7 +235,7 @@ private fun ItemPlaceholderRow(showDivider: Boolean) {
 }
 
 @Composable
-private fun ItemsHeader(currency: String) {
+internal fun ItemsHeader(currency: String) {
     val c = EvenlyTheme.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Items", Modifier.weight(1f), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -269,136 +256,4 @@ internal fun ReceiptPriceText(
         text, modifier, color = color, fontFamily = EvenlyTheme.monoFamily, fontWeight = weight,
         maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = size),
     )
-}
-
-/** Only a blank starter row opens automatically. Opening another line never commits a rounded price. */
-@Composable
-internal fun ReceiptItems(
-    items: List<EditBillItemUi>,
-    currency: String,
-    onChange: (List<EditBillItemUi>) -> Unit,
-    showErrors: Boolean,
-    requirePrice: Boolean = false,
-) {
-    val c = EvenlyTheme.colors
-    var open by remember { mutableStateOf(if (items.singleOrNull()?.isUntouched() == true) 0 else -1) }
-    var focusNew by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ItemsHeader(currency)
-        if (items.isNotEmpty()) EvCard(Modifier.fillMaxWidth()) {
-            items.forEachIndexed { index, item ->
-                val hint = when {
-                    item.isUntouched() || item.isComplete() -> null
-                    item.label.isBlank() -> "This item needs a name"
-                    requirePrice -> "Add a price"
-                    else -> null
-                }
-                if (index == open) {
-                    key(index) {
-                        ItemEditorRow(
-                            item, currency, hint, showErrors, focusNew,
-                            onChange = { updated -> onChange(items.toMutableList().also { it[index] = updated }) },
-                            onRemove = {
-                                open = -1
-                                onChange(items.filterIndexed { i, _ -> i != index })
-                            },
-                        )
-                    }
-                } else {
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .then(if (index > 0) Modifier.topHairline(c.border) else Modifier)
-                            .clickableClearingFocus {
-                                focusNew = false
-                                open = index
-                            }.heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 13.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            "${item.quantity}×", Modifier.background(c.surface, RoundedCornerShape(6.dp))
-                                .border(1.dp, c.border, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 3.dp),
-                            color = c.ink2, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                        )
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(item.label.ifBlank { "Item" }, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            if (item.quantity > 1) {
-                                val each = receiptEach(priceToSubunits(item.totalText), item.quantity, currency)
-                                ReceiptPriceText("$each each", size = 13.sp, color = c.ink2, weight = FontWeight.Normal)
-                            }
-                            if (hint != null) Text(hint, color = if (showErrors) c.danger else c.ink2, fontSize = 12.sp)
-                        }
-                        ReceiptPriceText(receiptPrice(priceToSubunits(item.totalText), currency))
-                    }
-                }
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                .clickableClearingFocus {
-                    focusNew = true
-                    open = items.size
-                    onChange(items + editBillItemUi(null, "", 1, 0L))
-                }.heightIn(min = 44.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            EvIcon(EvIcons.Plus, size = 17.dp, tint = c.blueText)
-            Text("Add an item", color = c.blueText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-@Composable
-private fun ItemEditorRow(
-    item: EditBillItemUi,
-    currency: String,
-    hint: String?,
-    showErrors: Boolean,
-    focusNew: Boolean,
-    onChange: (EditBillItemUi) -> Unit,
-    onRemove: () -> Unit,
-) {
-    val c = EvenlyTheme.colors
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (focusNew) focus.requestFocus() }
-    Column(
-        Modifier.fillMaxWidth().border(2.dp, c.blue, RoundedCornerShape(16.dp)).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            EvTextField(
-                item.label, { onChange(item.copy(label = it)) },
-                placeholder = "Item", modifier = Modifier.weight(1f).focusRequester(focus), minHeight = 50.dp,
-            )
-            EvIconButton(EvIcons.Trash, onRemove, tint = c.ink2, size = 18.dp)
-        }
-        if (hint != null) Text(hint, color = if (showErrors) c.danger else c.ink2, fontSize = 12.sp)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Quantity", Modifier.weight(1f), color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            QtyField(item.quantity) { onChange(item.withQuantity(it)) }
-        }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val total = if (item.quantity == 1) "Total" else "Total for ${item.quantity}"
-            val eachField: @Composable (Modifier) -> Unit = { modifier ->
-                val each = receiptEach(priceToSubunits(item.totalText), item.quantity, currency)
-                LabeledPriceField("Each", item.eachText, item.driver == PriceDriver.EACH, currency, modifier,
-                    preview = each, onChange = { onChange(item.withEach(it)) })
-            }
-            val totalField: @Composable (Modifier) -> Unit = { modifier ->
-                LabeledPriceField(total, item.totalText, item.driver == PriceDriver.TOTAL, currency, modifier,
-                    onChange = { onChange(item.withTotal(it)) })
-            }
-            if (maxWidth < 252.dp * LocalDensity.current.fontScale) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    eachField(Modifier.fillMaxWidth())
-                    totalField(Modifier.fillMaxWidth())
-                }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
-                    eachField(Modifier.weight(1f))
-                    totalField(Modifier.weight(1f))
-                }
-            }
-        }
-    }
 }

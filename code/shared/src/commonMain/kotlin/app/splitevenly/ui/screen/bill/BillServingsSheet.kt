@@ -42,6 +42,16 @@ import app.splitevenly.ui.components.EvUndoToast
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.theme.EvenlyTheme
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.ui.draw.rotate
+import app.splitevenly.domain.expense.perUnitSubunits
+import kotlinx.coroutines.delay
 
 /** Retain holes in numbered slots. An empty serving has no stored row. */
 internal fun ClaimItemUi.editableServings(): List<Set<String>> {
@@ -62,22 +72,32 @@ internal fun ClaimItemUi.editableServings(): List<Set<String>> {
 
 internal fun List<Set<String>>.firstEmptyServing(): Int? = indexOfFirst { it.isEmpty() }.takeIf { it >= 0 }
 
+/** A finished draft. A serving may name someone by a [newNames] key, until the route gives them a real id. */
+data class ServingsPick(val servings: List<Set<String>>, val newNames: Map<String, String> = emptyMap()) {
+    /** The servings with every typed name swapped for the id it was saved under. */
+    fun resolved(ids: Map<String, String>): List<Set<String>> =
+        servings.map { slot -> slot.map { ids[it] ?: it }.toSet() }
+}
+
 /**
  * Keep a local draft until the sheet closes. Done, outside taps, swipe and Back share one save path. A line
  * with more servings assigned than the bill has shows repairs instead, and each of those saves at once.
+ * Picking someone never moves to another serving, since a serving is often shared.
  */
 @Composable
 internal fun ServingsSheet(
     item: ClaimItemUi,
     participants: List<ClaimParticipantUi>,
     currency: String,
-    onSetServings: (opened: ClaimItemUi, servings: List<List<String>>) -> Unit,
+    onSetServings: (opened: ClaimItemUi, pick: ServingsPick) -> Unit,
     onDismiss: () -> Unit,
     onTakeOff: (Int) -> Unit,
     onRestoreQuantity: () -> Unit,
     undoMessage: String?,
     onUndo: () -> Unit,
     notice: String?,
+    // Group members not on the bill, offered by "Add someone".
+    groupPeople: List<ClaimParticipantUi> = emptyList(),
 ) {
     val c = EvenlyTheme.colors
     val over = item.leftQty < 0
@@ -85,14 +105,25 @@ internal fun ServingsSheet(
     val opened = remember(item.id, item.quantity, over) { item }
     val initial = remember(opened) { opened.editableServings() }
     var slots by remember(opened) { mutableStateOf(initial) }
-    var expanded by remember(opened) { mutableStateOf(initial.firstEmptyServing()) }
+    var expanded by remember(opened) { mutableStateOf<Int?>(initial.firstEmptyServing() ?: 0) }
+    var addingTo by remember(opened) { mutableStateOf<Int?>(null) }
+    var newNames by remember(opened) { mutableStateOf(emptyMap<String, String>()) }
+    // Anyone brought in here stays offered on every serving, even after being tapped off one.
+    var brought by remember(opened) { mutableStateOf(emptySet<String>()) }
+    val onBill = participants.map { it.userId }.toSet()
+    val newcomers = newNames.map { (id, name) -> ClaimParticipantUi(id, name, false) }
+    val offBill = groupPeople.filter { it.userId !in onBill }
+    val people = participants + offBill.filter { it.userId in brought } + newcomers
     var closing by remember { mutableStateOf(false) }
     EvSheetScaffold(
         dimBackground = true,
         dismissRequested = closing,
         onDismiss = {
             // Repairs save as they are tapped; only the draft is written here.
-            if (!over && slots != initial) onSetServings(opened, slots.map { it.toList() })
+            if (!over && slots != initial) {
+                val used = slots.flatten().toSet()
+                onSetServings(opened, ServingsPick(slots, newNames.filterKeys { it in used }))
+            }
             onDismiss()
         },
     ) {
@@ -120,6 +151,7 @@ internal fun ServingsSheet(
         val list = rememberLazyListState(initialFirstVisibleItemIndex = expanded ?: 0)
         LaunchedEffect(expanded) {
             val index = expanded ?: return@LaunchedEffect
+            delay(SERVING_MS + 40L) // measured once the serving has finished opening
             val info = list.layoutInfo
             val row = info.visibleItemsInfo.firstOrNull { it.index == index }
             if (row == null || row.offset < 0 || row.offset + row.size > info.viewportEndOffset) {
@@ -142,23 +174,35 @@ internal fun ServingsSheet(
                 ServingCard(
                     index = index,
                     members = members,
-                    participants = participants,
+                    participants = people,
                     expanded = expanded == index,
-                    // Someone already has part of this line, so an empty serving is one the bill gained.
-                    isNew = initial[index].isEmpty() && initial.any { it.isNotEmpty() },
                     onOpen = { expanded = if (expanded == index) null else index },
                     onPick = { id ->
-                        val next = slots.toMutableList()
-                        next[index] = if (id in members) members - id else members + id
-                        slots = next
-                        expanded = if (next[index].isEmpty()) index else next.firstEmptyServing()
+                        slots = slots.toMutableList().also { it[index] = if (id in members) members - id else members + id }
                     },
+                    onAddPerson = { addingTo = index },
                 )
             }
         }
         if (notice != null) Text(notice, color = c.warning, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
         if (undoMessage != null) EvUndoToast(undoMessage, onUndo, Modifier.padding(top = 10.dp))
         EvButton("Done", { closing = true }, modifier = Modifier.padding(top = 16.dp))
+    }
+    addingTo?.takeIf { it in slots.indices }?.let { index ->
+        PeoplePickerSheet(
+            title = "Who had serving ${index + 1}?",
+            totalSubunits = perUnitSubunits(item.lineTotalSubunits, item.quantity),
+            currency = currency,
+            people = (participants + offBill + newcomers).map { PickerPersonUi(it.userId, it.name, it.isMe) },
+            initiallySelected = slots[index],
+            onDone = { pick ->
+                val typed = pick.newNames.associateBy { newPersonId(it) }
+                newNames = newNames + typed
+                brought = brought + pick.userIds
+                slots = slots.toMutableList().also { it[index] = pick.userIds + typed.keys }
+            },
+            onDismiss = { addingTo = null },
+        )
     }
 }
 
@@ -168,13 +212,14 @@ private fun ServingCard(
     members: Set<String>,
     participants: List<ClaimParticipantUi>,
     expanded: Boolean,
-    isNew: Boolean,
     onOpen: () -> Unit,
     onPick: (String) -> Unit,
+    onAddPerson: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
     val shape = RoundedCornerShape(14.dp)
     val selected = participants.filter { it.userId in members }
+    val turn by animateFloatAsState(if (expanded) 180f else 0f, tween(SERVING_MS), label = "servingArrow")
     Column(
         Modifier.fillMaxWidth().clip(shape).border(1.dp, if (expanded) c.blueText else c.border, shape),
     ) {
@@ -185,25 +230,35 @@ private fun ServingCard(
         ) {
             Text("Serving ${index + 1}", Modifier.weight(1f), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             if (members.isEmpty()) {
-                if (!expanded) {
-                    if (isNew) Text("New", color = c.blueText, fontSize = 11.sp)
-                    Text("Choose", color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                }
+                Text("Choose", color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             } else {
-                selected.singleOrNull()?.let { EvAvatar(it.label(), me = it.isMe, size = AvatarSize.Xs) }
-                Text(
-                    members.joinToString(", ") { id -> selected.firstOrNull { it.userId == id }?.label() ?: "Someone" },
-                    Modifier.weight(1f, fill = false), color = c.ink, fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End,
-                )
+                Row(
+                    Modifier.weight(2f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    selected.singleOrNull()?.let { EvAvatar(it.label(), me = it.isMe, size = AvatarSize.Xs) }
+                    Text(
+                        members.joinToString(", ") { id -> selected.firstOrNull { it.userId == id }?.label() ?: "Someone" },
+                        Modifier.weight(1f, fill = false), color = c.ink, fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End,
+                    )
+                }
             }
+            EvIcon(EvIcons.ChevD, size = 18.dp, tint = c.ink2, modifier = Modifier.rotate(turn))
         }
-        if (expanded) {
-            AssignmentChips(participants, members, onPick, Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
+        AnimatedVisibility(
+            expanded,
+            enter = expandVertically(tween(SERVING_MS)) + fadeIn(tween(SERVING_MS)),
+            exit = shrinkVertically(tween(SERVING_MS)) + fadeOut(tween(SERVING_MS / 2)),
+        ) {
+            AssignmentChips(
+                participants, members, onPick,
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), onAddPerson,
+            )
         }
     }
 }
-
 
 /** The other way out of too many servings: the bill's quantity was right before it was lowered. */
 @Composable
@@ -286,3 +341,5 @@ internal fun ServingWarning(message: String, onClick: (() -> Unit)? = null, modi
         }
     }
 }
+
+private const val SERVING_MS = 220

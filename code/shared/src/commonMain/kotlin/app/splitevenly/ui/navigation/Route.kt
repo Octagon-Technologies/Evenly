@@ -184,8 +184,7 @@ sealed interface Route {
     // expense-detail error state, which is why it is a route rather than a sheet owned by Settings.
     @Serializable data object Feedback : Route
 
-    // source is one of PlaceholderClaimSources.GROUP_HOME / GROUP_SETTINGS — which door opened this
-    // same screen, for placeholder_claimed's claim_source property.
+    // source is a PlaceholderClaimSources value, for placeholder_claimed's claim_source property.
     @Serializable data class Reconcile(
         val groupId: String,
         val source: String = PlaceholderClaimSources.GROUP_HOME,

@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -178,7 +180,7 @@ fun ExpenseDetailScreen(
     // Itemized only: the top-bar "Edit bill" opens Route.SplitBill; a plain expense gets "Edit expense" → onEdit.
     onEditBill: (() -> Unit)? = null,
     billPick: BillPickUi? = null, // item progress for the "Who ordered what" card beside onClaimItems
-    // Opens the bill's QR / share-link sheet from the "Who ordered what" card.
+    // Opens an itemized bill's QR / share-link sheet from the top bar.
     onShareItems: () -> Unit = {},
     onFocusItem: (String) -> Unit = {},
     onShareSplit: (() -> Unit)? = null, // a quick split's even bill: the link is how friends see their share
@@ -198,9 +200,7 @@ fun ExpenseDetailScreen(
     var viewerIndex by remember { mutableStateOf<Int?>(null) }
     var viewingProof by remember { mutableStateOf<PaymentUi?>(null) }
     val proofPayments = payments.filter { it.hasProof }
-    // Your own row leads the breakdown — it's what you're here to check. `sortedByDescending` is stable,
-    // so everyone else keeps their incoming order behind you.
-    val split = splitRows.sortedByDescending { it.me }
+    val split = orderSplitRows(splitRows)
     // Tapping empty space anywhere on the page drops focus from the comment field (and hides the
     // keyboard). Child clickables consume their own taps, so only taps on blank areas reach this.
     val focusManager = LocalFocusManager.current
@@ -214,6 +214,7 @@ fun ExpenseDetailScreen(
                 // An itemized bill's "Edit bill" (prices, tax, tip) is rare next to picking, so it lives up
                 // here and the summary-card slot goes to the "Who ordered what" card.
                 onEdit = if (state == ExpenseDetailState.Content) onEditBill else null,
+                onShare = if (state == ExpenseDetailState.Content && onClaimItems != null) onShareItems else null,
             )
             when (state) {
                 ExpenseDetailState.Loading -> {
@@ -290,9 +291,6 @@ fun ExpenseDetailScreen(
                                     )
                                 }
                             }
-                            if (billPick?.needsAttention == true && onClaimItems != null) {
-                                BillPickCard(billPick, onClaimItems, onFocusItem, onEditBill ?: onEdit, Modifier.padding(top = 12.dp))
-                            }
                             billPick?.repairs?.takeIf { it.isNotEmpty() }?.let { repairs ->
                                 Text(repairs.joinToString(", ") { it.label } + " not counted yet", color = c.danger, fontSize = 13.sp)
                             }
@@ -335,7 +333,7 @@ fun ExpenseDetailScreen(
                         // Itemized bill: picking is the frequent action here, so it sits right under the money.
                         onClaimItems?.let { open ->
                             if (billPick != null) {
-                                if (!billPick.needsAttention) BillPickCard(billPick, open, onFocusItem, onEditBill ?: onEdit)
+                                BillPickCard(billPick, open, onFocusItem, onEditBill ?: onEdit)
                             } else {
                                 EvButton("Pick your items", open, variant = ButtonVariant.Tonal, leadingIcon = EvIcons.Receipt)
                             }
@@ -809,6 +807,10 @@ private fun PersonalStatusBand(
     }
 }
 
+/** Unclaimed leads, since it is what still needs doing. Then you, the people with a share, and anyone at zero. */
+internal fun orderSplitRows(rows: List<DetailShareUi>): List<DetailShareUi> =
+    rows.sortedWith(compareBy({ !it.unclaimed }, { !it.me }, { it.owedSubunits == 0L }))
+
 internal data class BandState(
     val label: String,
     val amount: String?,
@@ -870,6 +872,7 @@ private fun EvTopBarDetail(
     sub: String?,
     onBack: () -> Unit,
     onEdit: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
 ) {
     val c = EvenlyTheme.colors
     Column(Modifier.fillMaxWidth().background(c.page)) {
@@ -880,9 +883,10 @@ private fun EvTopBarDetail(
         ) {
             EvIconButton(EvIcons.Back, onBack)
             Column(Modifier.weight(1f)) {
-                if (title.isNotEmpty()) Text(title, color = c.ink, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                if (title.isNotEmpty()) Text(title, color = c.ink, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (sub != null) Text(sub, color = c.ink2, fontSize = 12.sp)
             }
+            onShare?.let { EvIconButton(EvIcons.Share, it, Modifier.semantics { contentDescription = "Share the bill" }) }
             // Filled pill rather than a plain text button: as plain blue text it was easy to miss.
             onEdit?.let { EvButton("Edit", it, variant = ButtonVariant.Primary, leadingIcon = EvIcons.Edit, small = true) }
         }

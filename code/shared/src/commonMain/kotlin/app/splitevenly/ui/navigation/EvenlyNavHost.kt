@@ -273,7 +273,7 @@ fun EvenlyNavHost(
                     expenseId = r.expenseId,
                     onBack = { navController.popBackStack() },
                     onEdit = { navController.navigate(Route.EditExpense(r.groupId, r.expenseId)) },
-                    // The card's own Share button covers the QR path, so picking skips the chooser.
+                    // The top bar's share icon covers the QR path, so picking skips the chooser.
                     onOpenClaim = { itemId -> navController.openAssign(r.groupId, r.expenseId, itemId) },
                     onShareItems = { navController.navigate(Route.ShareBillLink(r.groupId, r.expenseId)) },
                     onEditBill = { navController.navigate(Route.SplitBill(r.groupId, r.expenseId)) },
@@ -435,9 +435,6 @@ fun EvenlyNavHost(
                 groupId = sgGroupId,
                 onBack = { navController.popBackStack() },
                 onLeft = { navController.navigate(Route.Home) { popUpTo(Route.Home) { inclusive = true } } },
-                onReconcile = {
-                    navController.navigate(Route.Reconcile(sgGroupId, source = PlaceholderClaimSources.GROUP_SETTINGS))
-                },
                 onEditCategories = { navController.navigate(Route.EditCategories(sgGroupId)) },
             )
         }
