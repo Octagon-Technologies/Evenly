@@ -176,7 +176,7 @@
 </script>
 
 <div class="page" inert={sheetOpen}>
-  <IdentityBar name={store.identity?.name} onchange={() => store.changeName()} />
+  <IdentityBar name={store.identity?.name} onhome={() => store.goHome()} onchange={() => store.changeName()} />
   <div class="scroll">
     {#if store.header}
       <h1 class="ctitle">What did you have, {store.identity?.name ?? 'you'}?</h1>

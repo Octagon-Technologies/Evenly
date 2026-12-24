@@ -23,7 +23,7 @@
   $effect(() => (onclose ? openBackLayer(() => onclose()) : undefined));
 
   // The phone's Back walks the claim flow backwards, one step per press, as the app's back stack does:
-  // summary → claim list → welcome back (if that led in) → "Who are you?". Each step past "Who are you?"
+  // A summary opened from home skips the list. Each step past "Who are you?"
   // owns one history entry (`lib/back.ts`), so Back leaves the site only from there.
   // Typing a name over the list is one layer over it, like the invite page's. Declared
   // first: effects run in order, so its entry is given back before the claim list's is taken, and reused.
@@ -51,10 +51,10 @@
   );
   $effect(() => {
     if (!pastWho) return;
-    // Back to "Who are you?" lets go of the name, as "Viewing as" does: the list only offers unclaimed names.
+    // A summary opened from home uses this same entry as the list.
     return openBackLayer(() => (store.claimEntry === 'welcome_back' ? store.backToWelcome() : void store.release()));
   });
-  const inSummary = $derived(basePhase === 'summary' && !store.sharesOnly);
+  const inSummary = $derived(basePhase === 'summary' && !store.sharesOnly && !store.directSummary);
   $effect(() => (inSummary ? openBackLayer(() => store.backToClaiming()) : undefined));
   $effect(() => (store.switchingFrom ? openBackLayer(() => store.keepName()) : undefined));
   $effect(() => (store.switchingFrom && store.phase === 'name_entry'

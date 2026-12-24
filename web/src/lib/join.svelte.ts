@@ -77,7 +77,7 @@ export class JoinStore {
     if (this.busy || this.phase !== 'pick_name') return;
     try {
       const res = await inviteApi.resolve(this.token, this.switching ? null : this.#sessionToken);
-      if (res.state === 'pick_name' && this.phase === 'pick_name') this.candidates = res.candidates.filter(c => !this.switching || c.userId !== this.initialView?.me.userId);
+      if (res.state === 'pick_name' && this.phase === 'pick_name') this.candidates = res.candidates;
     } catch {
       // A background read; the list already on screen still works.
     }
@@ -235,7 +235,7 @@ export class JoinStore {
       const res = await inviteApi.resolve(this.token, null);
       if (res.state !== 'pick_name' && res.state !== 'name_entry') return;
       this.header = res.header;
-      this.candidates = res.state === 'pick_name' ? res.candidates.filter(c => c.userId !== view?.me.userId) : [];
+      this.candidates = res.state === 'pick_name' ? res.candidates : [];
       this.switching = true;
       this.phase = 'pick_name';
     }, undefined);

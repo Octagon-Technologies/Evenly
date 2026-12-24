@@ -83,16 +83,18 @@ test('Change and Keep preserve the session; a successful new pick releases and r
   await settle();
   const change = store.changeName();
   await settle();
-  calls.filter(c => c.action === 'resolve').at(-1)!.answer({state: 'pick_name', header, candidates: [{userId: 'abel', name: 'Abel', evidence: []}]});
+  calls.filter(c => c.action === 'resolve').at(-1)!.answer({state: 'pick_name', header, candidates: [{userId: 'diego', name: 'Diego', evidence: []}, {userId: 'abel', name: 'Abel', evidence: []}]});
   await change;
   assert.equal(store.sessionToken, 's');
-  store.keepName();
+  assert.deepEqual(store.candidates.map(c => c.userId), ['diego', 'abel']);
+  await store.claimPlaceholder('diego', 'pick_name_list');
+  assert.equal(calls.some(c => c.action === 'claim-placeholder'), false);
   assert.equal(store.phase, 'claiming');
   assert.equal(store.sessionToken, 's');
   assert.equal(calls.filter(c => c.action === 'release').length, 0);
   const again = store.changeName();
   await settle();
-  calls.filter(c => c.action === 'resolve').at(-1)!.answer({state: 'pick_name', header, candidates: [{userId: 'abel', name: 'Abel', evidence: []}]});
+  calls.filter(c => c.action === 'resolve').at(-1)!.answer({state: 'pick_name', header, candidates: [{userId: 'diego', name: 'Diego', evidence: []}, {userId: 'abel', name: 'Abel', evidence: []}]});
   await again;
   const pick = store.claimPlaceholder('abel', 'pick_name_list');
   await settle();
@@ -141,13 +143,17 @@ test('group Change and Keep retain the binding; picking another member rebinds t
     billTokens: { expense: 'bill' },
     members: [], expenses: [], payments: [], edits: [],
   };
-  const candidates = [{userId: 'abel', name: 'Abel', evidence: []}];
+  const candidates = [{userId: 'joy', name: 'Joy', evidence: []}, {userId: 'abel', name: 'Abel', evidence: []}];
   const change = async () => {
     const pending = join.changeName('joy-session', view);
     await settle();
     calls.filter(c => c.action === 'invite-resolve').at(-1)!.answer({state: 'pick_name', header: inviteHeader, candidates});
     await pending;
   };
+  await change();
+  assert.deepEqual(join.candidates.map(c => c.userId), ['joy', 'abel']);
+  await join.claim('joy');
+  assert.equal(calls.filter(c => c.action === 'invite-claim').length, 1);
   await change();
   join.keepName();
   assert.equal(join.phase, 'joined');
@@ -166,4 +172,33 @@ test('group Change and Keep retain the binding; picking another member rebinds t
   assert.equal(sessions.tokenForBill('bill'), 'abel-session');
   assert.equal(sessions.tokenForInvite('invite'), 'abel-session');
   assert.equal(sessions.tokenForGroup('Trip'), 'abel-session');
+});
+
+test('home opens the summary without finishing, and waits for picks before leaving the list', async t => {
+  const { calls, vite, settle } = await fixture(t);
+  const { ClaimStore } = await vite.ssrLoadModule('/src/lib/store.svelte.ts');
+  const store = new ClaimStore();
+  store.sessionToken = 's';
+  const start = store.start('link');
+  calls.find(c => c.action === 'resolve')!.answer({state: 'welcome_back', header, identity: {userId: 'diego', name: 'Diego'}});
+  await start;
+  assert.equal(store.phase, 'welcome_back');
+  calls.find(c => c.action === 'bill')!.answer(bill(1));
+  await settle();
+  await store.openSummary();
+  assert.equal(store.phase, 'summary');
+  assert.equal(store.directSummary, true);
+  assert.equal(store.claimEntry, 'welcome_back');
+  assert.equal(calls.some(c => c.action === 'done'), false);
+  store.backToClaiming();
+  assert.equal(store.directSummary, false);
+  store.setServings('line', [['diego']]);
+  const home = store.goHome();
+  await settle();
+  assert.equal(store.phase, 'claiming');
+  calls.find(c => c.action === 'servings')!.answer({ ok: true, bill: bill(2) });
+  await home;
+  assert.equal(store.phase, 'welcome_back');
+  assert.equal(store.sessionToken, 's');
+  assert.equal(calls.some(c => c.action === 'release'), false);
 });

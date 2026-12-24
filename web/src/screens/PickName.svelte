@@ -6,7 +6,6 @@
    * Everyone in the group is listed, account holders included (§4.4), so Andrew can open his own bill on a
    * laptop. Picking a name opens this group only; it never signs anyone in.
    */
-  import KeepName from '../components/KeepName.svelte';
   import ErrorBanner from '../components/ErrorBanner.svelte';
   import WhoHeader from '../components/WhoHeader.svelte';
   import NamePicker from '../components/NamePicker.svelte';
@@ -23,7 +22,6 @@
 </script>
 
 <div class="page">
-  {#if store.switchingFrom && store.identity}<KeepName name={store.identity.name} onkeep={() => store.keepName()} />{/if}
   <div class="scroll">
     {#if store.header}
       {@const h = store.header}
@@ -47,7 +45,6 @@
     />
 
     <AppBlock
-      benefit="Keep this bill with all your others."
       openHref={store.isQuickSplit ? `splitevenly://s/${store.billToken}` : undefined}
     />
   </div>

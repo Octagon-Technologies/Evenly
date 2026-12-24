@@ -22,7 +22,7 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
 - **The whole web app's type is deliberately larger than the app's** (owner, 2026-12-12, after testing showed
   12-14px grey text unreadable at the table). Anything a guest reads to decide is at least 15px and `--ink`
   or `--ink-2`, never `--ink-3`; item names and prices 17px. The bill card's "Claimed" and "Items total" are one size (19px), each under its own label, never a big claimed beside a small "of total" (owner, 2026-12-18). The claim
-  list, welcome back and "Who are you?" headers use `components/BillCard.svelte` and the "Viewing as" pill
+  list, welcome back and "Who are you?" headers use `components/BillCard.svelte` and the rounded "Viewing as" button
   (mockups `design/web-claim-readability-mockup.html`, `design/web-claim-header-c-variants.html` C3). Do not
   shrink these back toward `Type.kt` for parity. **The group page follows the same floor since 2026-12-16**
   (owner: "I really have to struggle to read"): expense titles 18px, amounts 19px semibold in `--ink`, nothing
@@ -45,7 +45,9 @@ differs: no account screens, no offline, no push. The app-to-web screen map and 
   and `ImageViewer` each own one history entry while mounted, so a new overlay gets this for free only if it
   is built from them. Anything else that acts like a screen (the Balances tab) calls
   `openBackLayer` from an `$effect`. Never `pushState` directly: the stack and the entries must stay paired.
-  Flow steps are layers too (2026-12-13): on `/b/` "Who are you?" is the root, and summary → claim list →
+  The one-time home reads the bill and payments. A summary opened directly from home shares the list's
+  Back entry and skips the done write. The wordmark waits for saves before going home. Picking your own name
+  or pressing Back in the name picker keeps the session. Flow steps are layers too (2026-12-13): on `/b/` "Who are you?" is the root, and summary → claim list →
   welcome back (if that led in) → "Who are you?" (`release()`) each step back one (`App.svelte`,
   `store.claimEntry`); on `/j/` a group joined this visit returns to "Who are you?" via `forget()` (`Join.svelte`).
   The group page opens a bill as a layer over itself (`ClaimLayer`), so Back returns to the group with the name kept (a `release()` there would sign the group page out too, one
@@ -278,12 +280,12 @@ section exists to prevent.
   serial queries then crosses an ocean: from ap-south-1, `group-view` was 2.7s p50 and opening a group link
   about 6s. Never drop the parameter or swap it for the `x-region` header (a preflight). Move it with the DB.
 - **The app prompt is a block on "Who are you?" only** (decided 2026-12-10, superseding §2.8's
-  one-line footnote): `components/AppBlock.svelte`, an app icon, a line, and one button. It opens
+  one-line footnote): `components/AppBlock.svelte`, an app icon, a title and one button. Android uses an intent with a Play
+  fallback, iPhone a scheme with a small store link. It opens
   the app where a deep link exists (`splitevenly://j/<token>` on the invite page, `splitevenly://s/<token>`
   on a quick split), else goes to the store picked
   by user agent (`storeUrl()`, the waitlist while `PRE_LAUNCH`). It sits under the names, never above
-  them, with nothing to dismiss. The one other place is the foot of "Your groups" (owner 2026-12-13: "See your
-  groups on any phone, not just this one."). Nowhere else: the `InstallLine` footnote (summary, gone, expired, dead invite)
+  them, with nothing to dismiss. The one other place is the foot of "Your groups". Nowhere else: the `InstallLine` footnote (summary, gone, expired, dead invite)
   was removed 2026-12-13 as noise that buried the page's real action. Welcome back has no app prompt (removed 2026-12-12). The one-time bill page (`OneTimeBill`)
   has no app prompt at all; its footnote was removed with the same decision.
 

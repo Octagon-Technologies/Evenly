@@ -9,6 +9,7 @@
  * Query flags, so the states that are hard to reach on purpose can still be walked:
  *   `?mock`               → an unknown visitor, group has placeholders → frame 1
  *   `?mock&as=new`        → no placeholders at all                     → frame 2
+ *   `?mock&home=none|some|done|paid|payer` → returning guest, itemized bill
  *   `?mock&as=purity`     → a recognised returning guest               → frame 3
  *   `?mock&state=expired` → legacy expiry or temporary refusal          → frame 9
  *   `?mock&state=gone`    → revoked / deleted
@@ -731,15 +732,29 @@ function sharesFor(mode: string, amount: number, people: Array<{ id: string; exa
 export function installMockTransport(): void {
   const as = flag('as');
   const forced = flag('state');
-  if (as === 'purity') {
+  const home = flag('home');
+  if (as === 'purity' || ['none', 'some', 'done', 'paid', 'payer'].includes(home ?? '')) {
     // A returning guest on the invite page has this browser's session stored, as after a real join.
     const invite = location.pathname.match(/^\/j\/([^/]+)/)?.[1];
     if (invite) saveInviteSession(invite, 'Tulum trip', 'mock-session');
     // And on a bill link, so "Viewing as" and Back can let go of the name as they do for a real guest.
-    const bill = new URLSearchParams(location.search).get('b');
-    if (bill) saveSessionToken(bill, 'Tuk Tuk Kitchen', 'mock-session');
-    state.me = 'u-purity';
-    ensureParticipant('u-purity');
+    const bill = location.pathname.match(/^\/[bs]\/([^/]+)/)?.[1] ?? new URLSearchParams(location.search).get('b');
+    if (bill) saveSessionToken(bill, header().groupName, 'mock-session');
+    state.me = home === 'payer' ? 'u-andrew' : 'u-purity';
+    ensureParticipant(state.me);
+    if (!QUICK && ['some', 'done', 'paid'].includes(home ?? '')) {
+      state.claims.push({ id: 'mine', item_id: 'i-juice', user_id: state.me, quantity: 1 });
+      if (home === 'done') {
+        for (const item of state.items) {
+          const taken = state.claims.filter(c => c.item_id === item.id).reduce((sum, c) => sum + c.quantity, 0);
+          if (taken < item.quantity) state.claims.push({ id: nextId('claim'), item_id: item.id, user_id: 'u-mary', quantity: item.quantity - taken });
+        }
+      }
+      if (home === 'paid') {
+        const amount = splitBill(toSplitInput(billView())).owedByUser[state.me] ?? 0;
+        state.myPayments.push({ id: 'paid', amountSubunits: amount, hereSubunits: amount, app: null, settledAt: Date.now() });
+      }
+    }
   }
   // `&home=many`: "Your groups" with more than this group on it: the mock bill, a one-time split, and a group
   // whose link was since revoked (its name remembered from an earlier visit).

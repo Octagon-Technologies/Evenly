@@ -203,7 +203,7 @@
       </div>
     {/if}
 
-    <AppBlock benefit="See your groups on any phone, not just this one." />
+    <AppBlock />
   </div>
 </div>
 {#if toast}<div class="wh-toast" role="status">{toast}</div>{/if}

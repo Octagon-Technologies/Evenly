@@ -15,7 +15,6 @@
    */
   import BillHeader from '../components/BillHeader.svelte';
   import AppBlock from '../components/AppBlock.svelte';
-  import KeepName from '../components/KeepName.svelte';
   import ErrorBanner from '../components/ErrorBanner.svelte';
   import { money, shortDate } from '../lib/format.ts';
   import type { Candidate } from '../lib/api.ts';
@@ -65,7 +64,6 @@
 </script>
 
 <div class="page">
-  {#if store.switchingFrom && store.identity}<KeepName name={store.identity.name} onkeep={() => store.keepName()} />{/if}
   <div class="scroll">
     {#if store.header}
       <BillHeader header={store.header} title="What should we call you?" />
@@ -148,7 +146,6 @@
     {/if}
 
     <AppBlock
-      benefit="Keep this bill with all your others."
       openHref={store.isQuickSplit ? `splitevenly://s/${store.billToken}` : undefined}
     />
   </div>

@@ -8,7 +8,7 @@
    * are broken out, and the wording mirrors the app exactly: tax is a share of what you ate, tip splits evenly.
    *
    * `I'm done` is a nudge-silencer, not a lock (§3.3, E31), so the back arrow and "Edit claims" both go back
-   * to the list. They go through history, so the phone's Back, the arrow and the button are one entry.
+   * to the list. From home the arrow returns home and "Pick your items" replaces the summary with the list.
    */
   import { onMount } from 'svelte';
   import IdentityBar from '../components/IdentityBar.svelte';
@@ -50,10 +50,10 @@
 </script>
 
 <div class="page sm">
-  <IdentityBar name={store.identity?.name} onchange={() => store.changeName()} />
+  <IdentityBar name={store.identity?.name} onhome={() => store.goHome()} onchange={() => store.changeName()} />
   <div class="sm-top">
     <div class="sm-bar">
-      <button type="button" class="sm-ib" aria-label="Back to your items" onclick={() => history.back()}>
+      <button type="button" class="sm-ib" aria-label={store.directSummary ? "Back to bill home" : "Back to your items"} onclick={() => history.back()}>
         <Icon name="back" size={22} />
       </button>
       <div class="sm-ttl">
@@ -66,7 +66,7 @@
       <div class="sm-k">{hero.label}</div>
       <div class="sm-v mono">{money(hero.amount, store.currency)}</div>
       {#if !store.sharesOnly}
-        <button type="button" class="sm-edit" onclick={() => history.back()}><Icon name="edit" size={16} />Edit claims</button>
+        <button type="button" class="sm-edit" onclick={() => store.directSummary ? store.backToClaiming() : history.back()}><Icon name="edit" size={16} />{store.directSummary ? "Pick your items" : "Edit claims"}</button>
       {/if}
       {#if store.iAmPayer}
         <div class="sm-paid">You paid <b>{money(store.header?.totalSubunits ?? 0, store.currency)}</b></div>
