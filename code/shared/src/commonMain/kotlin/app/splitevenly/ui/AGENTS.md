@@ -302,7 +302,11 @@ testing cannot surface. See `../platform/AGENTS.md`.
 three sources open the camera, photos or files in one tap, with no sheet between. One receipt per expense,
 so a pick replaces. The quick read fills **only empty fields** (`receiptFill`): a typed title or amount is
 never overwritten. Filled fields look typed by hand, without a marker. The centered reading card locks
-the editor until the combined read hands over, and Cancel or manual entry invalidates the read id. A printed restaurant or bar receipt (`ReceiptSummary.looksItemized`) is also
+the editor until the combined read hands over. Clear focus and hide the keyboard before opening a source
+sheet. Cancel invalidates the read and offers Undo for a new attachment. Rejected picks are discarded
+without Undo, preserving earlier pages and fills. Unreadable closes the card and shows an inline notice
+until the next pick. Only Offline and Cooldown offer Skip reading, which keeps the attachment. Back
+takes the quiet action shown on the card. A printed restaurant or bar receipt (`ReceiptSummary.looksItemized`) is also
 read line by line on the same pages (`onItemizeReceipt`, never a re-pick). That read starts with the quick
 read, not after it (`ReceiptQuickRead`): it needs nothing from it, and waiting cost ~1.4s; the price is a Sonnet
 call on receipts that turn out not to be itemized. Two or more named lines switch

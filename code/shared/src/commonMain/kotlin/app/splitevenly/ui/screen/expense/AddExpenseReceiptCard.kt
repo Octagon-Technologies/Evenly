@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,7 +47,6 @@ sealed interface ReceiptReadUi {
     /** [suggestedTitle] is the fixed-table name ("Lunch at Sweetgreen"), worked out by the route. */
     data class Read(val summary: ReceiptSummary, val suggestedTitle: String?) : ReceiptReadUi
 
-    data object Unreadable : ReceiptReadUi
 }
 
 /** What the slim receipt row says once a receipt is attached. */
@@ -58,7 +55,7 @@ internal data class ReceiptRowText(val headline: String, val caption: String?)
 /**
  * The receipt card at the top of Add expense (card 1A, `design/brainstorm/unified-add-expense.html`). Empty,
  * it is an outlined card whose three sources open the camera, photos or files in one tap. Once a receipt is
- * attached it shrinks to a slim row (thumbnail, what was read, Replace, ✕). Removing is instant with an Undo
+ * attached it shrinks to a slim row (thumbnail, what was read, Replace, Remove). Removing is instant with an Undo
  * row. [promise] is false on an edit, where no read runs, so the card must not promise to fill anything in.
  *
  * The centered reading card owns progress and cancellation; this row shows the committed receipt.
@@ -69,6 +66,7 @@ internal fun AddExpenseReceiptCard(
     pageCount: Int,
     text: ReceiptRowText,
     promise: Boolean,
+    unreadable: Boolean,
     onSource: (PickSource) -> Unit,
     onRemove: () -> UndoRemoval,
     onOpen: () -> Unit,
@@ -104,7 +102,7 @@ internal fun AddExpenseReceiptCard(
                 )
             }
 
-        receipt == null -> EmptyReceiptCard(promise, onSource)
+        receipt == null -> EmptyReceiptCard(promise, unreadable, onSource)
 
         else ->
             Row(
@@ -113,7 +111,7 @@ internal fun AddExpenseReceiptCard(
                     .clickable(onClick = onOpen)
                     .padding(start = 9.dp, top = 9.dp, bottom = 9.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 ReceiptRowMark(pageCount)
                 Column(Modifier.weight(1f)) {
@@ -129,39 +127,30 @@ internal fun AddExpenseReceiptCard(
                     if (caption.isNotEmpty()) Text(caption, color = c.ink3, fontSize = 12.sp, lineHeight = 16.sp)
                 }
                 if (onReplace != null) {
-                    Text(
-                        "Replace",
-                        color = c.blueText,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier =
-                            Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onReplace)
-                                .padding(horizontal = 8.dp, vertical = 12.dp),
-                    )
+                    Text("Replace", color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onReplace)
+                            .heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 12.dp))
                 }
                 if (receipt.removable) {
-                    Box(
-                        Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).clickable {
-                            undo = onRemove()
-                        },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        EvIcon(
-                            EvIcons.Close,
-                            size = 16.dp,
-                            tint = c.ink3,
-                            contentDescription = "Remove receipt",
-                        )
-                    }
+                    Text("Remove", color = c.danger, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { undo = onRemove() }
+                            .heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 12.dp))
                 }
             }
     }
+    if (unreadable && receipt != null) ReceiptReadNotice()
+}
+
+@Composable
+internal fun ReceiptReadNotice() {
+    Text("We couldn't read that receipt", color = EvenlyTheme.colors.danger, fontSize = 14.sp)
 }
 
 /** Card 1A: outlined in blue so it stands out from the white fields below without shouting. */
 @Composable
 private fun EmptyReceiptCard(
     promise: Boolean,
+    unreadable: Boolean,
     onSource: (PickSource) -> Unit,
 ) {
     val c = EvenlyTheme.colors
@@ -179,6 +168,7 @@ private fun EmptyReceiptCard(
                 if (promise) FillsInPill()
             }
         }
+        if (unreadable) ReceiptReadNotice()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SourceTile(Modifier.weight(1f), PickSource.Camera, "Camera") { onSource(PickSource.Camera) }
             SourceTile(Modifier.weight(1f), PickSource.Photos, "Photos") { onSource(PickSource.Photos) }
@@ -221,11 +211,7 @@ private fun SourceTile(
     }
 }
 
-/**
- * The slim row's words. A read receipt leads with who was paid and when ("Uber · Nov 24, 11:42 PM"); the
- * caption is the item count in By items and "Receipt read" otherwise. No line says which split was picked:
- * the highlighted tile is the answer.
- */
+/** A successful item scan adds its item count and total below the merchant. */
 internal fun receiptRowText(
     remote: Boolean,
     read: ReceiptReadUi,
@@ -234,16 +220,10 @@ internal fun receiptRowText(
     printedTime: String?,
     itemsLine: String?,
 ): ReceiptRowText {
-    if (remote) return ReceiptRowText("Receipt attached", "Saved with the expense.")
+    if (remote) return ReceiptRowText("Receipt attached", null)
     val when_ = listOfNotNull(printedDate?.let(::expenseDateShortLabel), printedTime?.let(::clockLabel)).joinToString(", ")
     val headline = listOfNotNull(merchant, when_.ifBlank { null }).joinToString(" · ").ifBlank { null }
-    return when {
-        itemsLine != null -> ReceiptRowText(headline ?: "Receipt", itemsLine)
-        read is ReceiptReadUi.Read -> ReceiptRowText(headline ?: read.suggestedTitle ?: "Receipt", "Receipt read")
-        read == ReceiptReadUi.Unreadable -> ReceiptRowText("Receipt attached", "Unable to read receipt. You can fill in the details manually.")
-        headline != null -> ReceiptRowText(headline, "Receipt read")
-        else -> ReceiptRowText("Receipt attached", "Uploads when you save.")
-    }
+    return ReceiptRowText(headline ?: (read as? ReceiptReadUi.Read)?.suggestedTitle ?: "Receipt attached", itemsLine)
 }
 
 /** "23:42" → "11:42 PM". Anything that isn't HH:MM comes back as printed. */
@@ -285,6 +265,7 @@ internal fun EditorReceiptSection(
     text: ReceiptRowText,
     onSource: (PickSource) -> Unit,
     onAddMore: () -> Unit,
+    unreadable: Boolean,
     onRemoveReceipt: (Int) -> UndoRemoval,
     onRemoveAttachedReceipt: (Int) -> UndoRemoval,
     onOpen: (Int) -> Unit,
@@ -294,7 +275,7 @@ internal fun EditorReceiptSection(
         PickedReceiptStrip(
             receipts = receipts,
             label = "Receipt",
-            caption = "Uploads when you save.",
+            caption = null,
             onAddClick = onAddMore,
             onRemoveReceipt = onRemoveReceipt,
             onOpenReceipt = onOpen,
@@ -306,6 +287,7 @@ internal fun EditorReceiptSection(
         pageCount = rowReceipts.size,
         text = text,
         promise = !editing,
+        unreadable = unreadable,
         onSource = onSource,
         onRemove = {
             val undos =

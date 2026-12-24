@@ -72,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.splitevenly.domain.expense.expenseDateShortLabel
 import app.splitevenly.domain.receipt.ReceiptSummary
 import app.splitevenly.platform.PickSource
 import app.splitevenly.platform.isReduceMotionEnabled
@@ -123,7 +124,7 @@ internal fun ReceiptReadingCard(
     onCancel: () -> Unit,
     onManual: () -> Unit,
     onRetry: () -> Unit,
-    onNewPhoto: () -> Unit,
+    onPick: (PickSource) -> Unit,
 ) {
     val c = EvenlyTheme.colors
     val focusManager = LocalFocusManager.current
@@ -139,7 +140,9 @@ internal fun ReceiptReadingCard(
         withFrameNanos { onFirstFrame(state.readId) }
         heading.requestFocus()
     }
-    BackHandler(enabled = state != null, onBack = onCancel)
+    val skip = shown.failure == ReceiptReadFailure.Offline || shown.failure == ReceiptReadFailure.Cooldown
+    val dismissCard = if (skip) onManual else onCancel
+    BackHandler(enabled = state != null, onBack = dismissCard)
     val reduceMotion = remember { isReduceMotionEnabled() }
 
     AnimatedVisibility(
@@ -151,7 +154,7 @@ internal fun ReceiptReadingCard(
             Modifier.pointerInput(Unit) { detectTapGestures { } }
                 .semantics {
                     dialog()
-                    dismiss { onCancel(); true }
+                    dismiss { dismissCard(); true }
                 }
         } else {
             Modifier.semantics { hideFromAccessibility() }
@@ -172,25 +175,11 @@ internal fun ReceiptReadingCard(
                     else -> "Reading your receipt"
                 }
             }
-            val description = when (shown.failure) {
-                ReceiptReadFailure.Unreadable -> "It's still attached. Try again, or type it in."
-                ReceiptReadFailure.NotReceipt -> "Try a clearer photo, or type it in."
-                ReceiptReadFailure.Offline -> "Reading needs a connection. Your receipt stays attached."
-                ReceiptReadFailure.Cooldown -> "Scanning is paused for a moment. Your receipt stays attached."
-                null -> when {
-                    success -> null
-                    shown.waitSeconds >= 30 -> "Taking longer than usual"
-                    shown.waitSeconds >= 10 -> "Still reading. Longer receipts take a bit more time"
-                    shown.phase == ReceiptReadPhase.Preparing -> when {
-                        shown.pages > 1 -> "Preparing ${shown.pages} pages"
-                        shown.isFile -> "Preparing file"
-                        else -> "Preparing photo"
-                    }
-                    shown.phase == ReceiptReadPhase.Sending && shown.slowSending ->
-                        if (shown.pages > 1) "Sending ${shown.pages} pages" else "Sending photo"
-                    shown.itemsOnly || shown.phase == ReceiptReadPhase.Items -> "Items fill in when it's done"
-                    else -> "Title, amount and date fill in when it's done"
-                }
+            val description = when {
+                shown.failure != null || success -> null
+                shown.waitSeconds >= 30 -> "Taking longer than usual"
+                shown.waitSeconds >= 10 -> "Still reading. Longer receipts take a bit more time"
+                else -> null
             }
             Column(
                 Modifier.widthIn(max = 320.dp).fillMaxWidth().animateEnterExit(
@@ -215,7 +204,7 @@ internal fun ReceiptReadingCard(
                         if (success) shown.successAnnouncement?.let { contentDescription = it }
                     },
                 )
-                if (shown.phase == ReceiptReadPhase.Items || success) {
+                if (shown.failure == null && (shown.phase == ReceiptReadPhase.Items || success)) {
                     FoundReceipt(shown)
                 }
                 description?.let {
@@ -223,27 +212,16 @@ internal fun ReceiptReadingCard(
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 }
                 if (!success) {
-                    val manualFirst = shown.failure == ReceiptReadFailure.Offline || shown.failure == ReceiptReadFailure.Cooldown
-                    val failed = shown.failure != null
-                    val manual = @Composable {
-                        EvButton("Type it in myself", onManual, modifier = Modifier.heightIn(min = 48.dp), enabled = state != null,
-                            variant = if (manualFirst || (!failed && shown.waitSeconds >= 30)) ButtonVariant.Primary else ButtonVariant.Secondary)
+                    if (shown.failure == ReceiptReadFailure.NotReceipt) {
+                        EvButton("Take a new photo", { onPick(PickSource.Camera) }, enabled = state != null)
+                        EvButton("Upload a photo", { onPick(PickSource.Photos) }, enabled = state != null,
+                            variant = ButtonVariant.Secondary)
+                    } else if (skip) {
+                        EvButton("Try again", onRetry, enabled = state != null)
                     }
-                    val retry = @Composable {
-                        EvButton(
-                            if (shown.failure == ReceiptReadFailure.NotReceipt) "Take a new photo" else "Try again",
-                            if (shown.failure == ReceiptReadFailure.NotReceipt) onNewPhoto else onRetry,
-                            modifier = Modifier.heightIn(min = 48.dp), enabled = state != null,
-                            variant = if (manualFirst) ButtonVariant.Secondary else ButtonVariant.Primary,
-                        )
-                    }
-                    if (failed && !manualFirst) retry()
-                    manual()
-                    if (manualFirst) retry()
-                    if (!failed) {
-                        Text("Cancel", color = c.blueText, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable(enabled = state != null, onClick = onCancel).heightIn(min = 48.dp).padding(horizontal = 24.dp, vertical = 15.dp))
-                    }
+                    Text(if (skip) "Skip reading" else "Cancel", color = c.blueText, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable(enabled = state != null, onClick = dismissCard)
+                            .heightIn(min = 48.dp).padding(horizontal = 24.dp, vertical = 15.dp))
                 }
             }
         }
@@ -265,7 +243,7 @@ private fun FoundReceipt(state: ReceiptReadingUi) {
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         merchant?.let { Text(it, color = c.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
-        date?.let { Text(it, color = c.ink2, fontSize = 12.sp) }
+        date?.let { Text(expenseDateShortLabel(it), color = c.ink2, fontSize = 12.sp) }
         if (currency != null && total > 0) Text(moneySubunits(total, currency), color = c.ink, fontWeight = FontWeight.Bold)
     }
 }

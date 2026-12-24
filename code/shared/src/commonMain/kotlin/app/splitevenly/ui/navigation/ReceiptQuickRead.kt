@@ -79,6 +79,7 @@ internal class ReceiptQuickRead(
     private val uploadManager: ReceiptUploadManager?,
     private val analytics: EvAnalytics?,
     private val appendPages: Boolean,
+    private val discardFiles: suspend (List<StagedReceipt>) -> Unit = { uploadManager?.discardStaged(it) },
     private val stageFiles: suspend (List<PickedFile>) -> List<StagedReceipt> = { uploadManager?.stage(it).orEmpty() },
 ) : ViewModel() {
     var card by mutableStateOf<ReceiptReadingUi?>(null)
@@ -89,6 +90,8 @@ internal class ReceiptQuickRead(
     var scanned by mutableStateOf<EditBillState?>(null)
         private set
     var handoff by mutableStateOf<ReceiptHandoff?>(null)
+        private set
+    var unreadable by mutableStateOf(false)
         private set
     var undo by mutableStateOf<(() -> Unit)?>(null)
         private set
@@ -172,6 +175,7 @@ internal class ReceiptQuickRead(
         val id = generation.start()
         val current = Attempt(id, pick)
         attempt = current
+        unreadable = false
         handoff = null
         undo = null
         card = ReceiptReadingUi(id, pick.files.size, pick.source == PickSource.Files, pick.itemsOnly)
@@ -298,6 +302,11 @@ internal class ReceiptQuickRead(
         current.failure = failure
         waitJob?.cancel()
         sendJob?.cancel()
+        if (failure == ReceiptReadFailure.Unreadable) {
+            unreadable = true
+            cancel()
+            return
+        }
         if (failure == ReceiptReadFailure.Cooldown) analytics?.capture(AnalyticsEvents.SCAN_BLOCKED, baseProps(current) + ("reason" to "rate_limited"))
         card = card?.copy(failure = failure, found = current.quick?.summary)
     }
@@ -379,6 +388,13 @@ internal class ReceiptQuickRead(
         report(measured, if (measured.failure != null) AnalyticsEvents.SCAN_FAILED else AnalyticsEvents.SCAN_CANCELLED)
         val pick = current.pick
         pick.startStaging.complete(Unit)
+        // A rejected pick has no Undo window. An itemization pass borrows the existing pages.
+        if (current.failure == ReceiptReadFailure.Unreadable || current.failure == ReceiptReadFailure.NotReceipt) {
+            if (!pick.alreadyAttached) {
+                CoroutineScope(Dispatchers.Main.immediate).launch { discardPick(pick) }
+            }
+            return
+        }
         if (pick.alreadyAttached) {
             receipts = emptyList()
             read = ReceiptReadUi.None
@@ -434,7 +450,7 @@ internal class ReceiptQuickRead(
         } catch (_: Exception) {
             return
         }
-        uploadManager?.discardStaged(staged)
+        discardFiles(staged)
     }
 
     private fun stopJobs() {

@@ -34,6 +34,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.snapshots.Snapshot
+import app.splitevenly.ui.screen.expense.ScanSourceSheet
+import app.splitevenly.ui.screen.expense.rememberOpenReceiptSheet
+import app.splitevenly.ui.screen.expense.ReceiptReadNotice
 import app.splitevenly.ui.screen.expense.ReceiptReadingUi
 import app.splitevenly.ui.screen.expense.ReceiptHandoff
 import app.splitevenly.ui.screen.expense.ReceiptItemsSaver
@@ -149,6 +152,7 @@ fun BillEditScreen(
     receiptHandoff: ReceiptHandoff? = null,
     onConsumeHandoff: (Long) -> Boolean = { false },
     onReadFirstFrame: (Long) -> Unit = {},
+    receiptUnreadable: Boolean = false,
     receiptUndo: (() -> Unit)? = null,
     attachedReceipts: List<PickedReceiptUi> = emptyList(),
     // Pages already saved to this bill. Shown ahead of [attachedReceipts] so a re-scan sees what is there.
@@ -185,7 +189,7 @@ fun BillEditScreen(
     val scanning = readingCard != null
     var scanSource by remember { mutableStateOf(false) }
 
-    fun startScan(source: PickSource) = onScanReceipt(source)
+    val openScan = rememberOpenReceiptSheet { scanSource = true }
     // Which scanned page the full-screen viewer is open on; null = closed.
     var viewerIndex by remember { mutableStateOf<Int?>(null) }
     val titleFocus = remember { FocusRequester() }
@@ -423,6 +427,7 @@ fun BillEditScreen(
                 // printed total. Markup lives in UnverifiedReceiptNotice so AddExpenseScreen shows the same
                 // banner from the same state instead of quietly showing none.
                 ReceiptCancellationUndo(receiptUndo)
+                if (receiptUnreadable) ReceiptReadNotice()
                 if (showUnverifiedNotice) {
                     UnverifiedReceiptNotice(onDismiss = { showUnverifiedNotice = false })
                 }
@@ -442,7 +447,7 @@ fun BillEditScreen(
                 // Nothing scanned or typed yet: scanning leads, above Name, because a scan fills the name and the
                 // items in one go. Once there is a receipt or an item it moves above Items.
                 if (notScannedYet) {
-                    ScanReceiptCard(scanning = false, onClick = { scanSource = true })
+                    ScanReceiptCard(scanning = false, onClick = openScan)
                 }
 
                 TitleWithDateRow(expenseDate, today, onDateClick = { showDateSheet = true }, titleLabel = "Name") {
@@ -497,7 +502,7 @@ fun BillEditScreen(
                 // Once there is an item, scanning stays available without crowding the currency label.
                 if (!notScannedYet) {
                     Row(
-                        Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = !scanning) { scanSource = true }
+                        Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = !scanning, onClick = openScan)
                             .padding(vertical = 8.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -604,34 +609,7 @@ fun BillEditScreen(
         }
 
         if (scanSource) {
-            EvModalScaffold(onDismiss = { scanSource = false }) {
-                Text(
-                    "Scan the bill",
-                    color = c.ink,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-                Text(
-                    "A restaurant check or store receipt with line items. We'll pull them out for you, several pages read as one bill.",
-                    color = c.ink2,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-                // Gated here as well as on the top-bar button: the failed-scan sheet's "try a new photo"
-                // reopens this directly, and a group can run out between the failure and the retry.
-                ScanSourceRow(EvIcons.Image, "Photos") {
-                    scanSource = false
-                    startScan(PickSource.Photos)
-                }
-                ScanSourceRow(EvIcons.Archive, "Files (image or PDF)") {
-                    scanSource = false
-                    startScan(PickSource.Files)
-                }
-                ScanSourceRow(EvIcons.Camera, "Take a photo") {
-                    scanSource = false
-                    startScan(PickSource.Camera)
-                }
-            }
+            ScanSourceSheet(onScan = onScanReceipt, onDismiss = { scanSource = false })
         }
 
         if (showAddDialog) {
@@ -676,7 +654,7 @@ fun BillEditScreen(
 
         ReceiptReadingCard(
             readingCard, onReadFirstFrame, onCancelScan, onDismissScan, onRetryScan,
-            onNewPhoto = { onScanReceipt(PickSource.Camera) },
+            onPick = onScanReceipt,
         )
 
         // Covers the editor, so it renders last and outside the scrolling Column.

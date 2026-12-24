@@ -1,9 +1,5 @@
 package app.splitevenly.ui.screen.expense
 
-import app.splitevenly.domain.people.duplicateNameMessage
-import app.splitevenly.domain.people.duplicateNameOf
-import app.splitevenly.ui.components.EvNameMatches
-import app.splitevenly.ui.components.NameMatchUi
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,13 +12,10 @@ import app.splitevenly.ui.screen.bill.PickerPersonUi
 import app.splitevenly.ui.components.EvSheetScaffold
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,28 +31,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.domain.expense.GroupCategory
-import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.platform.PickSource
-import app.splitevenly.ui.components.AvatarSize
-import app.splitevenly.ui.components.ButtonVariant
-import app.splitevenly.ui.components.EvAvatar
-import app.splitevenly.ui.components.EvButton
-import app.splitevenly.ui.components.EvField
 import app.splitevenly.ui.components.EvModalScaffold
-import app.splitevenly.ui.components.EvTextField
 import app.splitevenly.ui.components.currencySymbol
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
-import app.splitevenly.ui.components.topHairline
 import app.splitevenly.ui.screen.bill.ScanSourceRow
-import app.splitevenly.ui.screen.group.CategoryCatalog
 import app.splitevenly.ui.theme.EvenlyTheme
 
 /** The currencies offered in the expense-currency sheet (F2). The group base is seeded separately. */
@@ -116,56 +99,32 @@ internal fun AddParticipantSheet(
     }
 }
 
-/** Source picker for a locally-attached receipt in the divide flow. */
+/** Clear the field before the sheet takes focus, including when the picker is dismissed. */
 @Composable
-internal fun ReceiptSourceSheet(
-    onPick: (PickSource) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val c = EvenlyTheme.colors
-    EvModalScaffold(onDismiss = onDismiss) {
-        Text("Add a receipt", color = c.ink, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
-        Text(
-            "Attach a photo or PDF. It uploads after you save.",
-            color = c.ink2,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
-        ReceiptSourceRow(EvIcons.Image, "Photos") {
-            onDismiss()
-            onPick(PickSource.Photos)
-        }
-        ReceiptSourceRow(EvIcons.Archive, "Files (image or PDF)") {
-            onDismiss()
-            onPick(PickSource.Files)
-        }
-        ReceiptSourceRow(EvIcons.Camera, "Take a photo") {
-            onDismiss()
-            onPick(PickSource.Camera)
-        }
+internal fun rememberOpenReceiptSheet(open: () -> Unit): () -> Unit {
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    return {
+        focus.clearFocus(force = true)
+        keyboard?.hide()
+        open()
     }
 }
 
-/** Source picker for the itemized body's receipt *scan* (the extracted items pre-fill the list). */
 @Composable
 internal fun ScanSourceSheet(
     onScan: (PickSource) -> Unit,
+    title: String = "Scan the bill",
     onDismiss: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
     EvModalScaffold(onDismiss = onDismiss) {
-        Text("Scan the bill", color = c.ink, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
-        Text(
-            "A restaurant check or store receipt with line items. We'll pull them out for you, several pages read as one bill.",
-            color = c.ink2,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
+        Text(title, color = c.ink, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
         ScanSourceRow(EvIcons.Image, "Photos") {
             onDismiss()
             onScan(PickSource.Photos)
         }
-        ScanSourceRow(EvIcons.Archive, "Files (image or PDF)") {
+        ScanSourceRow(EvIcons.Archive, "Files") {
             onDismiss()
             onScan(PickSource.Files)
         }
@@ -267,26 +226,4 @@ internal fun PayerSheet(
         onDismiss = onDismiss,
         payer = true,
     )
-}
-
-/** A tappable source row in the "Add a receipt" sheet (Photos / Files / Camera). */
-@Composable
-private fun ReceiptSourceRow(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-) {
-    val c = EvenlyTheme.colors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        EvIcon(icon, size = 20.dp, tint = c.blueText)
-        Text(label, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-    }
 }

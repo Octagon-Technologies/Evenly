@@ -35,7 +35,7 @@ class SplitTileTest {
                 itemsLine = null,
             )
         assertEquals("Uber · Nov 24, 11:42 PM", row.headline)
-        assertEquals("Receipt read", row.caption)
+        assertEquals(null, row.caption)
     }
 
     @Test
@@ -43,6 +43,15 @@ class SplitTileTest {
         val done = receiptRowText(false, ReceiptReadUi.None, "Round1", null, null, itemsLine = "3 items")
         assertEquals("Round1", done.headline)
         assertEquals("3 items", done.caption)
+    }
+
+    @Test
+    fun plainReceiptsHaveNoCaption() {
+        for (remote in listOf(false, true)) {
+            val row = receiptRowText(remote, ReceiptReadUi.None, null, null, null, null)
+            assertEquals("Receipt attached", row.headline)
+            assertEquals(null, row.caption)
+        }
     }
 
     @Test
