@@ -295,6 +295,7 @@ export class ClaimStore {
     /** The group's version, below which prefetched rows are too old to start from. */
     version: number;
     details: GroupView | null;
+    onhome?: () => void;
     onrelease: () => void;
   }): void {
     this.billToken = from.billToken;
@@ -303,6 +304,7 @@ export class ClaimStore {
     this.header = from.header;
     this.details = from.details;
     this.#onRelease = from.onrelease;
+    this.#closeGroupBill = from.onhome;
     this.#fromGroup = false;
     this.#openedFromGroup = true;
     const bill = peekBill(from.billToken, from.version);
@@ -351,7 +353,6 @@ export class ClaimStore {
   /** Opens a one-time bill over "Your groups" with the session this phone holds on it. The bill is read alongside
    *  `resolve` rather than after it. */
   async openFromHome(billToken: string): Promise<void> {
-    this.#fromGroup = true;
     this.#openedFromGroup = true;
     this.#early = api.bill(billToken);
     // Unhandled until the refresh that uses it.
@@ -416,6 +417,7 @@ export class ClaimStore {
             if (this.phase === 'claiming') break;
           }
           this.phase = 'welcome_back';
+          if (res.header.itemCount) void this.#loadHome();
           break;
         case 'pick_name':
           this.candidates = res.candidates;
@@ -437,6 +439,42 @@ export class ClaimStore {
     }
   }
 
+  directSummary = $state(false);
+
+  async #loadHome(): Promise<void> {
+    await this.refresh();
+    if (this.phase === 'welcome_back' && !this.iAmPayer && this.myTotalSubunits > 0) {
+      await this.loadPayments();
+    }
+  }
+
+  async openSummary(): Promise<void> {
+    if (this.busy || this.phase !== 'welcome_back') return;
+    if (!this.bill) await this.enterClaiming();
+    if (!this.bill || (this.phase !== 'welcome_back' && this.phase !== 'claiming')) return;
+    this.claimEntry = 'welcome_back';
+    this.directSummary = true;
+    this.phase = 'summary';
+    this.startPolling();
+  }
+
+  async goHome(): Promise<void> {
+    const phase = this.phase;
+    await this.whenSaved();
+    if (this.phase !== phase || this.failedSave || this.busy || phase === 'welcome_back') return;
+    if (this.claimEntry === 'group') {
+      if (this.#closeGroupBill) this.#closeGroupBill();
+      else {
+        this.#openedFromGroup = false;
+        this.#toGroupPage();
+      }
+      return;
+    }
+    this.backToWelcome();
+  }
+
+  #closeGroupBill?: () => void;
+
   /** Enters the claim list and starts polling. */
   async enterClaiming(from?: 'group'): Promise<void> {
     // Read the bill before switching screens: switching first rendered the claim list for a frame on a
@@ -444,14 +482,17 @@ export class ClaimStore {
     // A group bill's link opens the group once the guest has a name; only a quick split's stays on the bill.
     if (this.#onRelease && this.phase === 'loading') return;
     if (!from && this.#toGroupPage()) return;
+    if (this.busy || this.switchingFrom) return;
+    const phase = this.phase;
     const entry = from ?? (this.phase === 'welcome_back' ? 'welcome_back' : 'who');
     this.busy = true;
     try {
-      await this.refresh();
+      if (entry !== 'welcome_back' || !this.bill) await this.refresh();
     } finally {
       this.busy = false;
     }
-    if (!this.bill || this.phase === 'expired' || this.phase === 'gone') return;
+    if (!this.bill || this.phase !== phase) return;
+    this.directSummary = false;
     this.claimEntry = entry;
     this.phase = 'claiming';
     this.startPolling();
@@ -481,13 +522,17 @@ export class ClaimStore {
 
   /** The phone's Back on the claim list after welcome back: that screen again, with nothing let go of. */
   backToWelcome(): void {
+    this.directSummary = false;
+    this.claimEntry = null;
     this.stopPolling();
     this.phase = 'welcome_back';
+    if (this.header?.itemCount) void this.#loadHome();
   }
 
   /** The phone's Back on the summary: the claim list again. Local only, like reopening a screen in the app:
    *  the done flag stays until the guest changes something or taps "Change what I claimed". */
   backToClaiming(): void {
+    this.directSummary = false;
     if (this.phase === 'summary') this.phase = 'claiming';
   }
 
@@ -496,7 +541,10 @@ export class ClaimStore {
     // owe" frozen after the payer records a payment or edits the bill in the app. Once the pay row
     // has loaded them, every poll re-reads them alongside the bill.
     if (this.phase === 'summary' && this.iAmPayer) void this.loadPayerDetails();
-    if (this.myPayments || (this.phase === 'summary' && !this.iAmPayer)) void this.loadPayments();
+    if (this.phase !== 'welcome_back' && (this.myPayments || (this.phase === 'summary' && !this.iAmPayer))) {
+      void this.loadPayments();
+    }
+    const session = this.sessionToken;
     try {
       // A save that lands while this read is out carries newer rows than it; read again rather than
       // put the older ones back (one retry, then the next check picks it up).
@@ -505,6 +553,7 @@ export class ClaimStore {
         const early = this.#early;
         this.#early = null;
         const bill = await (early?.catch(() => this.readBill()) ?? this.readBill());
+        if (session !== this.sessionToken) return;
         if (seq !== this.#writeSeq) continue;
         this.#applyBill(bill);
         // A refused save's message stays until the guest acts on it; this read is what put the line back.
@@ -512,7 +561,7 @@ export class ClaimStore {
         return;
       }
     } catch (e) {
-      this.#handle(e);
+      if (this.sessionToken === session) this.#handle(e);
     }
   }
 
@@ -557,7 +606,7 @@ export class ClaimStore {
       if (this.phase !== phase) return;
       if (result.state !== 'pick_name' && result.state !== 'name_entry') return;
       this.switchingFrom = phase;
-      this.candidates = result.state === 'pick_name' ? result.candidates.filter(c => c.userId !== this.identity?.userId) : [];
+      this.candidates = result.state === 'pick_name' ? result.candidates : [];
       this.error = null;
       this.stopPolling();
       this.phase = 'pick_name';
@@ -582,6 +631,8 @@ export class ClaimStore {
     if (previous && previous !== sessionToken) {
       try { await api.release(this.billToken, previous); } catch { /* Old token is no longer used by this browser. */ }
       ++this.#paymentsSeq;
+      this.#serverBill = null;
+      this.directSummary = false;
       this.myPayments = null;
       this.checkingPayments = false;
       this.details = null;
@@ -675,6 +726,8 @@ export class ClaimStore {
     this.sessionToken = null;
     this.identity = null;
     this.#serverBill = null;
+    this.directSummary = false;
+    this.claimEntry = null;
     this.changesOpen = false;
     this.editNotice = null;
     this.#changedUndo = [];

@@ -186,6 +186,7 @@ export const ARTICLES: HelpArticle[] = [
       {
         steps: [
           'Open the link. Under **Who are you?**, tap your name. Not there? Tap **Not on the list** and type it.',
+          'If you see **Welcome back**, tap **Pick your items** to get started. You can also check your total with **See what you owe**.',
           'Tap each item you had. For a shared dish, tap everyone under **Who shared this?**.',
           'Tap **I\'m done** to see **What you had** and your total.',
           'Tap **Pay** with the payer\'s name, choose **All of it** or **Part of it**, and pay in your app. Come back and tap **Yes, I paid**.',
