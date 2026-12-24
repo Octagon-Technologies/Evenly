@@ -1,7 +1,8 @@
 #!/bin/bash
 #
 # Xcode Cloud runs this after cloning, before xcodebuild. It supplies what the "Compile Kotlin
-# Framework" build phase needs and a fresh cloud machine lacks: a JDK and local.properties.
+# Framework" build phase needs and a fresh cloud machine lacks: a JDK and local.properties. It also
+# supplies the gitignored GoogleService-Info.plist.
 # Xcode Cloud finds it by name and location (ci_scripts/ beside the .xcodeproj, executable bit set).
 #
 set -euo pipefail
@@ -15,6 +16,24 @@ case "$(uname -m)" in
 esac
 
 CODE_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+
+# Without this file the archive fails minutes later, in the Crashlytics upload phase, with an error that
+# does not name it. Checked before the JDK download so a bad setting stops the build at once. The
+# messages never print the value.
+PLIST="$CODE_DIR/iosApp/iosApp/GoogleService-Info.plist"
+if [ ! -f "$PLIST" ]; then
+  if [ -z "${GOOGLE_SERVICE_INFO_PLIST_BASE64:-}" ]; then
+    echo "error: GOOGLE_SERVICE_INFO_PLIST_BASE64 is not set in the Xcode Cloud workflow (see iosApp/AGENTS.md)" >&2
+    exit 1
+  fi
+  if ! printf '%s' "$GOOGLE_SERVICE_INFO_PLIST_BASE64" | base64 --decode > "$PLIST" 2>/dev/null \
+    || [ "$(plutil -extract BUNDLE_ID raw "$PLIST" 2>/dev/null)" != "app.splitevenly" ] \
+    || ! plutil -extract GOOGLE_APP_ID raw "$PLIST" >/dev/null 2>&1; then
+    rm -f "$PLIST"
+    echo "error: GOOGLE_SERVICE_INFO_PLIST_BASE64 is not Evenly's GoogleService-Info.plist in base64" >&2
+    exit 1
+  fi
+fi
 
 # Variables exported here do not reach the build phases, so JAVA_HOME would be lost. macOS's
 # /usr/bin/java searches this folder by itself, which needs no variable and no sudo.
