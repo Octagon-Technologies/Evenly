@@ -214,7 +214,7 @@ private fun ItemNameField(item: EditBillItemUi, focusName: Boolean, onChange: (E
     LaunchedEffect(Unit) { if (focusName) focus.requestFocus() }
     EvTextField(
         item.label, { onChange(item.copy(label = it)) },
-        placeholder = "Item", modifier = Modifier.padding(top = 12.dp).focusRequester(focus), minHeight = 48.dp,
+        placeholder = "Item", modifier = Modifier.padding(vertical = 12.dp).focusRequester(focus), minHeight = 48.dp,
     )
 }
 
@@ -228,7 +228,7 @@ private fun ItemFields(
     onRemove: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
-    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp)) {
         if (hint != null) {
             Text(hint, Modifier.padding(bottom = 10.dp), color = if (showErrors) c.danger else c.ink2, fontSize = 12.sp)
         }
