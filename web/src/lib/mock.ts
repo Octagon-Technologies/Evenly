@@ -363,6 +363,7 @@ function billView(): BillResponse {
       return { ...edit, changedSince, canUndo: edit.decision === 'APPLIED' && !changedSince };
     }),
     webExpenseEdits: expenseEditsView(), expenseHistory: state.expenseHistory,
+    groupMembers: Object.entries(NAMES).map(([userId, name]) => ({ userId, name })),
     participants: state.participants.map(userId => ({ userId, name: NAMES[userId] ?? 'Someone', doneAt: userId === state.me ? state.doneAt : null })),
     namesByUser: NAMES,
     payer: { userId: state.payerUserId, name: NAMES[state.payerUserId] ?? null,
@@ -938,6 +939,22 @@ export function installMockTransport(): void {
         return { ok: true, portionId: pid, members: ids };
       }
 
+      case 'bill-person-add': {
+        requireBillWriter(body);
+        let userId = String(body.userId ?? '');
+        if (userId) {
+          if (!Object.hasOwn(NAMES, userId)) return { ok: false, reason: 'NOT_IN_GROUP' };
+        } else {
+          const name = String(body.name ?? '').trim().replace(/\s+/g, ' ');
+          if (!name) fail('BAD_REQUEST', 400);
+          const match = Object.entries(NAMES).find(([, n]) => n.toLowerCase() === name.toLowerCase());
+          if (match) return { ok: false, reason: 'NAME_TAKEN', userId: match[0], name: match[1] };
+          userId = nextId('u');
+          NAMES[userId] = name;
+        }
+        ensureParticipant(userId);
+        return { ok: true, userId, bill: billView() };
+      }
       case 'servings': {
         requireBillWriter(body);
         if (body.expected && !matchesServings(String(body.itemId), body.expected as ServingSnapshot)) {

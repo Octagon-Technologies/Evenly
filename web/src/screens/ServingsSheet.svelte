@@ -6,6 +6,8 @@
    * redraws at once and saves behind it (store.svelte.ts `setServings`).
    * Leads with servings, cost each and the line total, so opening an item is also how you inspect it.
    */
+  import AddSomeoneSheet from './AddSomeoneSheet.svelte';
+  import Icon from '../components/Icon.svelte';
   import Sheet from '../components/Sheet.svelte';
   import Avatar from '../components/Avatar.svelte';
   import ErrorBanner from '../components/ErrorBanner.svelte';
@@ -26,7 +28,16 @@
   const line = $derived(store.lines.find((l) => l.itemId === itemId) as LineView | undefined);
   const people = $derived(store.peopleOnBill);
   const meId = $derived(store.identity?.userId ?? '');
+  let picking = $state<{ line: LineView; index: number } | null>(null);
   let expanded = $state<number | null>(null);
+  let initialized = false;
+  $effect(() => {
+    if (!initialized && line) {
+      initialized = true;
+      const empty = line.slots.findIndex(slot => !slot.length);
+      expanded = empty < 0 ? 0 : empty;
+    }
+  });
 
   const perUnit = $derived(line && line.quantity > 0 ? Math.round(line.lineTotalSubunits / line.quantity) : 0);
   const assignedCount = $derived(line ? line.slots.filter((s) => s.length > 0).length : 0);
@@ -51,7 +62,8 @@
 
 {#if line}
   {@const over = line.status === "OVERCLAIMED"}
-  <Sheet title={line.label} {onclose}>
+  <Sheet title={line.label} onclose={() => { if (!picking) onclose(); }}>
+    <div inert={!!picking}>
     <div class="stats">
       <div class="stat"><b>{line.quantity}</b><span>{line.quantity === 1 ? 'serving' : 'servings'}</span></div>
       <div class="stat"><b class="mono">{money(perUnit, store.currency)}</b><span>each</span></div>
@@ -88,7 +100,7 @@
           <button type="button" class="shead" aria-expanded={open} onclick={() => (expanded = open ? null : i)}>
             <span class="sl">Serving {i + 1}</span>
             {#if members.length === 0}
-              <span class="new">New</span><span class="sn sn--empty">Choose</span>
+              <span class="sn sn--empty">Choose</span>
             {:else}
               <span class="sn">{members.map(nameOf).join(', ')}</span>
             {/if}
@@ -107,6 +119,9 @@
                   <Avatar name={p.name} me={p.userId === meId} />{p.userId === meId ? 'You' : p.name}
                 </button>
               {/each}
+              <button type="button" class="chip chip--pick add" onclick={() => (picking = { line: line!, index: i })}>
+                <Icon name="plus" size={16} />Add someone
+              </button>
             </div>
           {/if}
         </div>
@@ -129,7 +144,12 @@
       <div class="repair-toast" role="status">{store.repairUndo.message}<button onclick={() => store.undoRepair()}>Undo</button></div>
     {/if}
     <button type="button" class="btn" onclick={onclose}>Done</button>
+    </div>
   </Sheet>
+{/if}
+
+{#if picking}
+  <AddSomeoneSheet {store} line={picking.line} index={picking.index} onclose={() => (picking = null)} />
 {/if}
 
 <style>
@@ -142,7 +162,8 @@
   .restore { text-align:left; border:1px solid var(--border); border-radius:12px; padding:12px; background:var(--page); color:var(--blue); font:inherit; font-weight:600; cursor:pointer; }
   .restore small { display:block; color:var(--ink-3); font-weight:400; }
   .or { color:var(--ink-2); font-size:13px; font-weight:600; }
-  .new { font-size:11px; color:var(--blue); background:var(--blue-tint-2); border-radius:6px; padding:2px 5px; }
+  .chips .chip { min-height: 44px; font-size: 16px; }
+  .chips .add { border: 1px dashed var(--blue); color: var(--ink); background: var(--surface); gap: 6px; }
   .repair-toast { display:flex; align-items:center; justify-content:space-between; gap:8px; background:var(--ink); color:var(--page); padding:10px 14px; border-radius:12px; margin-bottom:10px; }
   .repair-toast button { background:none; border:0; color:inherit; font:inherit; font-weight:700; cursor:pointer; padding:6px; }
 

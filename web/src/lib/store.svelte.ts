@@ -833,18 +833,22 @@ export class ClaimStore {
     while (this.#inflight.size > 0) await Promise.all(this.#inflight.values());
   }
 
-  /**
-   * Put someone new on the bill by name, for the "Add person" chip. Same §2.4 uniqueness rules as the
-   * share sheet had: a near-match takes the existing person rather than minting a second "Purty".
-   * Returns their user id, or `'blocked'` when the name is already taken exactly.
-   */
-  async addPerson(raw: string): Promise<string | 'blocked' | null> {
+  get pickerPeople() {
+    const people = new Map(this.peopleOnBill.map(p => [p.userId, p]));
+    for (const p of this.bill?.groupMembers ?? []) {
+      if (!people.has(p.userId)) people.set(p.userId, p);
+    }
+    return [...people.values()];
+  }
+
+  async addPerson(person: { userId: string } | { name: string }) {
     return this.#write(async () => {
-      const res = await api.name(this.billToken, raw.trim().replace(/\s+/g, ' '));
-      if ('blocked' in res) return 'blocked' as const;
-      const id = 'suggestion' in res ? res.suggestion.userId : res.userId;
-      await this.refresh();
-      return id;
+      const result = await api.addBillPerson(this.billToken, this.sessionToken!, person, this.expenseScope);
+      if (result.ok) {
+        this.#writeSeq++;
+        this.#applyBill(result.bill);
+      }
+      return result;
     }, null);
   }
 
