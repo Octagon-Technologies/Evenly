@@ -47,8 +47,9 @@ State per task: `.claude/handoffs/<slug>/` (gitignored): brief, prompt, `events-
    two rounds without convergence, finish it here and tell the owner why.
 
 5. **Verify here.** Codex's sandbox cannot reach the simulator, and its compile claims are not proof.
-   From the worktree's `code/`, run the `AGENTS.md` §5 compiles and tests, then launch on the iOS
-   simulator from that worktree, and run `ux-firsttimer` for UI changes.
+   From the worktree's `code/`, run the `AGENTS.md` §5 compiles and tests with `--no-daemon` (a daemon
+   Codex started inside its sandbox gets reused and can't reach xcrun/simctl or write `~/.android`), then
+   launch on the iOS simulator from that worktree, and run `ux-firsttimer` for UI changes.
 
 6. **Commit** in the worktree per `AGENTS.md` §6 (branch `codex/<slug>`, conventional message,
    Claude trailer). The safety hooks (`block-risky-git`, `secret-scan`) apply here, which is why Codex
@@ -59,20 +60,22 @@ State per task: `.claude/handoffs/<slug>/` (gitignored): brief, prompt, `events-
 
 ## Choosing the model
 
-Decide from the task, never from habit or the owner's Codex config. The script refuses a brief without a
-model, effort and reason, and checks both against `~/.codex/models_cache.json`.
+Decide the effort from the task, never from habit or the owner's Codex config. The script refuses a brief
+without a model, effort and reason, and checks both against `~/.codex/models_cache.json`.
 
-| Tier | Pick when the task... | model / effort |
+The owner is on a ChatGPT plan with limited Codex usage, so Codex is capped at `gpt-6.2-sol` / `high`.
+Claude's review and the simulator check catch what a stronger setting would. There are two settings:
+
+| Task | Pick when the task... | model / effort |
 | --- | --- | --- |
-| Contained | stays in one layer and a few files with an obvious shape: copy or layout tweaks, a new composable that mirrors an existing one, tests for code that already exists | `gpt-6.2-sol` / `medium` |
-| Standard | is a normal feature across several files (screen + view model + repository call), new navigation, a new non-synced table read | `gpt-6.2-sol` / `high` |
-| High-stakes | touches money math, split, allocation or balances (`domain/`); sync, merge, outbox or Room migrations (`data/`); `expect`/`actual` or iOS interop; concurrency; or a refactor across layers | `gpt-6.3-astra` / `xhigh` |
+| Easier | stays in one layer with an obvious shape, or is a normal feature across a few files: copy or layout tweaks, a composable that mirrors an existing one, tests for existing code, screen + view model + repository call, new navigation | `gpt-6.2-sol` / `medium` |
+| Hard | touches money math, split, allocation or balances (`domain/`); sync, merge, outbox or Room migrations (`data/`); auth or sign-in flow; `expect`/`actual` or iOS interop; concurrency; or a refactor across layers | `gpt-6.2-sol` / `high` |
 
-- When a task has parts in two tiers, take the higher one. Write the deciding property in `why:`.
-- Escalation on resume: Contained -> Standard -> High-stakes -> `gpt-6.3-astra` / `max`. Use `max` only
-  after a High-stakes run missed on reasoning, and say so in the reason.
-- Never `ultra` or `persistent`: they cost far more and are slow, and Claude does the final review anyway.
-- Don't use the Luna or Terra models: they are for easy or visual tasks, and KMP work isn't easy enough.
+- When a task is partly hard, it is hard. Write the deciding property in `why:`.
+- Escalation on resume: medium -> high. If a `high` run still misses on reasoning, finish or fix it here.
+- Anything above the cap (`xhigh` or more, or a model other than Sol) only with the owner's explicit yes
+  for that task, asked in chat with the reason. Never on your own judgment of risk. After a yes, run with
+  `OWNER_APPROVED_MODEL=<model>` set; the script refuses anything over `gpt-6.2-sol` / `high` without it.
 - If the cache lists newer models than this table, tell the owner and propose an update rather than
   silently switching.
 

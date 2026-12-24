@@ -1,0 +1,91 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Currency picker: three options</title>
+<style>
+:root{--blue:#2563EB;--tint:#EFF4FF;--tint2:#DBE6FF;--surface:#F6F8FB;--line:#E6EAF0;--line2:#D6DCE6;--ink:#0B1220;--ink2:#5B6577;--ink3:#9AA3B2;--green:#16A34A}
+*{box-sizing:border-box}
+body{margin:0;background:#E9EDF3;color:var(--ink);font:15px/1.45 -apple-system,system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding:28px 24px 48px}
+h1{font-size:21px;margin:0 0 4px}
+.lede{color:var(--ink2);margin:0 0 22px;max-width:860px}
+.row{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
+.col{width:330px}
+.cap{font-weight:800;font-size:14px;margin:0 0 2px}
+.sub{color:var(--ink2);font-size:12.5px;margin:0 0 10px;min-height:54px}
+.card{background:#fff;border-radius:24px;padding:16px;box-shadow:0 8px 24px rgba(11,18,32,.10)}
+.hero{border:1px solid var(--line);border-radius:18px;padding:14px 16px}
+.lbl{color:var(--ink3);font-weight:600;font-size:13px}
+.big{font-size:30px;font-weight:800;color:var(--blue);letter-spacing:-.5px;margin:2px 0 8px}
+.line{display:flex;justify-content:space-between;font-size:14px;color:var(--ink2);padding:2px 0}
+.line b{color:var(--blue)}.line b.gr{color:var(--green)}
+.rate{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line2);font-size:11.5px;color:var(--ink3);display:flex;justify-content:space-between}
+.rate .lnk{color:var(--blue);font-weight:700}
+.btn{height:42px;border-radius:21px;background:var(--blue);color:#fff;font-weight:700;display:grid;place-items:center;margin-top:10px}
+/* A */
+.seg{display:flex;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:3px;margin:2px 0 10px}
+.seg div{flex:1;text-align:center;padding:6px 0;font-weight:700;font-size:13.5px;color:var(--ink2);border-radius:9px}
+.seg .on{background:#fff;color:var(--blue);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.seg .more{flex:0 0 40px;color:var(--ink3)}
+/* B */
+.swap{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2);margin:-4px 0 10px}
+.swap a{color:var(--blue);font-weight:700;text-decoration:none}
+.swap .dot{color:var(--ink3)}
+/* C */
+.field{display:flex;align-items:center;gap:10px;border:1px solid var(--line2);border-radius:12px;padding:9px 12px;margin:0 0 12px;background:#fff}
+.field .k{font-size:12px;color:var(--ink3);font-weight:600}
+.field .v{font-weight:700;font-size:14px;flex:1}
+.field .v span{color:var(--ink2);font-weight:500}
+.field .ch{color:var(--blue);font-weight:800}
+.pros{margin-top:12px;font-size:12.5px;color:var(--ink2);background:#fff;border-radius:14px;padding:10px 12px;border:1px solid var(--line)}
+.pros b{color:var(--ink)}
+.now{margin-top:22px;font-size:12.5px;color:var(--ink2);max-width:860px}
+.chip{display:inline-flex;background:var(--tint);color:var(--blue);font-weight:700;font-size:12px;border-radius:999px;padding:2px 9px}
+</style></head><body>
+<h1>Currency picker: three ways</h1>
+<p class="lede">The same Purity balance in each option (you owe KSh 193,833, she owes you $39.20). Each one replaces the <span class="chip">USD ⌄</span> chip from the main mockup. The rate line and "Rates ›" stay the same in all three.</p>
+
+<div class="row">
+
+<div class="col">
+<p class="cap">A · Toggle between the currencies you use</p>
+<p class="sub">Every currency used with this person is a button, so you can see what's on offer without tapping anything. "+" opens the full list. Best for 2 to 3 currencies.</p>
+<div class="card"><div class="hero">
+  <div class="lbl">You owe Purity in Winter in Diani</div>
+  <div class="big">$1,461.06</div>
+  <div class="seg"><div class="on">USD</div><div>KES</div><div class="more">+</div></div>
+  <div class="line"><span>You owe Purity</span><b>$1,500.26</b></div>
+  <div class="line"><span>Purity owes you</span><b class="gr">− $39.20</b></div>
+  <div class="rate"><span>Converted at 1 USD = 129.20 KES</span><span class="lnk">Rates ›</span></div>
+</div><div class="btn">Settle up</div></div>
+<div class="pros"><b>+</b> Clearest; one tap to switch. <b>−</b> Gets crowded past 3 currencies (the 4th and later go behind "+"). Adds a row to the card.</div>
+</div>
+
+<div class="col">
+<p class="cap">B · Say it in words, with a swap link</p>
+<p class="sub">A sentence under the total says which currency it's in, and offers the other one by name. "Change" opens the full list.</p>
+<div class="card"><div class="hero">
+  <div class="lbl">You owe Purity in Winter in Diani</div>
+  <div class="big">$1,461.06</div>
+  <div class="swap">In US dollars <span class="dot">·</span> <a>Show in KES</a> <span class="dot">·</span> <a>Change</a></div>
+  <div class="line"><span>You owe Purity</span><b>$1,500.26</b></div>
+  <div class="line"><span>Purity owes you</span><b class="gr">− $39.20</b></div>
+  <div class="rate"><span>Converted at 1 USD = 129.20 KES</span><span class="lnk">Rates ›</span></div>
+</div><div class="btn">Settle up</div></div>
+<div class="pros"><b>+</b> Plain language, says what will happen. Light on space. <b>−</b> Small text links are easier to miss; with 3+ currencies it offers only the most likely one by name.</div>
+</div>
+
+<div class="col">
+<p class="cap">C · A labelled "Show in" field</p>
+<p class="sub">A familiar form-style dropdown at the top of the card, with a label and the full currency name. Tapping it opens the same picker sheet.</p>
+<div class="card"><div class="hero">
+  <div class="field"><span class="k">Show in</span><span class="v">USD<span>: US dollar</span></span><span class="ch">⌄</span></div>
+  <div class="lbl">You owe Purity in Winter in Diani</div>
+  <div class="big">$1,461.06</div>
+  <div class="line"><span>You owe Purity</span><b>$1,500.26</b></div>
+  <div class="line"><span>Purity owes you</span><b class="gr">− $39.20</b></div>
+  <div class="rate"><span>Converted at 1 USD = 129.20 KES</span><span class="lnk">Rates ›</span></div>
+</div><div class="btn">Settle up</div></div>
+<div class="pros"><b>+</b> Everyone knows what a labelled dropdown does. Works for any number of currencies. <b>−</b> Two taps to switch. Looks like settings, and sits above the number that matters.</div>
+</div>
+
+</div>
+<p class="now"><b>The rest of the app:</b> whichever you pick, the People list, Home and group Balances show the same remembered currency per person, with no control on each row; you change it on the person's page.</p>
+</body></html>

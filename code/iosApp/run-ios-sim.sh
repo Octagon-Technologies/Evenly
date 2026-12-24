@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 #
-# Build the Evenly iOS app and run it on this checkout's own iOS Simulator.
+# Build the Evenly iOS app and run it on an iOS Simulator from a small shared pool.
 #
 # This drives `xcodebuild`, whose "Run Script" build phase invokes Gradle to compile the shared
 # Kotlin/Native framework first — so this single command builds BOTH the shared module and the
 # Swift host, then installs + launches the app.
 #
 # Used by the Android Studio "iOS App (Simulator)" run configuration, and runnable on its own:
-#     ./run-ios-sim.sh                       # build + run on this checkout's simulator
+#     ./run-ios-sim.sh                       # build + run on a simulator from the shared pool
 #     ./run-ios-sim.sh shutdown              # shut this checkout's simulator down (frees ~1-2 GB)
 #     SIM_UDID=<udid> ./run-ios-sim.sh       # use a specific existing simulator instead
-#     SIM_NAME="iPhone 16" ./run-ios-sim.sh  # device model used when this checkout's sim is first created
+#     SIM_NAME="iPhone 16" ./run-ios-sim.sh  # device model used when a pool simulator is first created
+#     EVENLY_SIM_POOL_MAX=4 ./run-ios-sim.sh # most pool simulators that may exist (default 6)
 #     CONFIG=Release ./run-ios-sim.sh        # Release build instead of Debug
 #     EVENLY_BUILD_SLOTS=1 ./run-ios-sim.sh  # how many of these builds may run at once machine-wide
 #     SIGNED_OUT=1 ./run-ios-sim.sh          # launch without the debug auto sign-in
@@ -20,10 +21,19 @@
 # platform/DebugLaunchLogin.kt), so no session ever taps through the sign-in screen. It only applies to a
 # signed-out launch: a session already on the simulator is kept, whatever account it is.
 #
-# One simulator per checkout: several agent sessions run in separate git worktrees, and when they all
-# used "whichever simulator is booted" they installed over each other's app, and a launch from one tore
-# the Metal surface out from under another mid-draw (a fake SurfaceMetalRedrawer crash). Each checkout
-# now gets a simulator named "Evenly-<checkout folder>", created on first use and reused after.
+# One simulator per active checkout, drawn from a fixed pool: several agent sessions run in separate git
+# worktrees, and when they all used "whichever simulator is booted" they installed over each other's app,
+# and a launch from one tore the Metal surface out from under another mid-draw (a fake
+# SurfaceMetalRedrawer crash). So a checkout never shares a simulator with another live one. The pool
+# (Evenly-sim-1 … Evenly-sim-$EVENLY_SIM_POOL_MAX) replaced one simulator per checkout because the Claude
+# app asks for access per simulator: a new simulator for every worktree meant a new prompt for every
+# session, while a fixed pool is approved once ("Always allow") per simulator.
+#
+# Leases live in $POOL_DIR/<n> and hold the checkout path. A checkout keeps its slot across runs. A slot
+# is free for another checkout once its simulator is shut down or its checkout folder is gone; a booted
+# simulator counts as in use, since sessions leave the app running for the owner to check.
+#
+# Simulators left from the old scheme ("Evenly-<checkout folder>") are deleted once they are shut down.
 #
 # Build slots: each build runs the Kotlin/Native compiler in a multi-GB Gradle daemon. On a 16 GB Mac,
 # more than two at once pushes the machine into swap and every build slows down, so builds beyond
@@ -42,39 +52,11 @@ SLOTS_DIR="$HOME/Library/Caches/app.splitevenly/build-slots"
 
 cd "$(dirname "$0")"
 
-CHECKOUT="$(basename "$(git rev-parse --show-toplevel 2>/dev/null || (cd .. && pwd))")"
-SIM_LABEL="Evenly-$CHECKOUT"
-
-# Prints the UDID of the available simulator whose name is exactly $1, or nothing.
-udid_for_name() {
-  xcrun simctl list devices available | awk -v n="$1 (" '
-    { line = $0; sub(/^ +/, "", line)
-      if (index(line, n) == 1) { match(line, /[0-9A-Fa-f-]{36}/); print substr(line, RSTART, RLENGTH); exit } }'
-}
-
-if [ "${1:-}" = "shutdown" ]; then
-  UDID="$(udid_for_name "$SIM_LABEL")"
-  [ -n "$UDID" ] || { echo "No simulator named $SIM_LABEL."; exit 0; }
-  xcrun simctl shutdown "$UDID" 2>/dev/null || true
-  echo "✓ Shut down $SIM_LABEL ($UDID)"
-  exit 0
-fi
-
-echo "▸ Selecting simulator…"
-if [ -n "${SIM_UDID:-}" ]; then
-  UDID="$SIM_UDID"
-else
-  UDID="$(udid_for_name "$SIM_LABEL")"
-  if [ -z "$UDID" ]; then
-    echo "  Creating $SIM_LABEL ($SIM_NAME, newest installed iOS runtime)"
-    UDID="$(xcrun simctl create "$SIM_LABEL" "$SIM_NAME")" \
-      || { echo "✗ Could not create a '$SIM_NAME' simulator. Set SIM_NAME to a model from 'xcrun simctl list devicetypes'."; exit 1; }
-  fi
-fi
-echo "  Using $SIM_LABEL ($UDID)"
-
-xcrun simctl boot "$UDID" 2>/dev/null || true   # no-op if already booted
-open -a Simulator || true   # headless hosts have no Simulator.app on the path
+CHECKOUT_PATH="$(git rev-parse --show-toplevel 2>/dev/null || (cd .. && pwd))"
+CHECKOUT="$(basename "$CHECKOUT_PATH")"
+POOL_PREFIX="Evenly-sim-"
+POOL_MAX="${EVENLY_SIM_POOL_MAX:-6}"
+POOL_DIR="$HOME/Library/Caches/app.splitevenly/sim-pool"
 
 HELD=""
 release_locks() { for d in $HELD; do rm -rf "$d"; done; HELD=""; }
@@ -107,6 +89,103 @@ wait_for_lock() {
     sleep 5
   done
 }
+
+# Prints "name|udid|state" for every available simulator whose name starts with "Evenly-".
+evenly_sims() {
+  xcrun simctl list devices available | awk '
+    { line = $0; sub(/^ +/, "", line)
+      if (index(line, "Evenly-") != 1) next
+      if (!match(line, / \([0-9A-Fa-f-]{36}\) \(/)) next
+      name = substr(line, 1, RSTART - 1); udid = substr(line, RSTART + 2, 36)
+      state = substr(line, RSTART + RLENGTH); sub(/\).*/, "", state)
+      print name "|" udid "|" state }'
+}
+
+# Prints the $SIMS row for the simulator named exactly $1, or nothing.
+sim_row() { printf '%s\n' "$SIMS" | awk -F'|' -v n="$1" '$1 == n { print; exit }'; }
+
+# Prints the pool slot number this checkout holds, or nothing.
+held_slot() {
+  local f
+  for f in "$POOL_DIR"/[0-9]*; do
+    if [ -f "$f" ] && [ "$(cat "$f")" = "$CHECKOUT_PATH" ]; then basename "$f"; return 0; fi
+  done
+  return 0
+}
+
+# Sets SLOT, SIM_LABEL and UDID, creating the slot's simulator if needed. Caller holds the pool lock.
+pick_pool_sim() {
+  local n row owner
+  SIMS="$(evenly_sims)"
+  SLOT="$(held_slot)"
+  if [ -z "$SLOT" ]; then   # an existing slot that no live checkout is using
+    for n in $(seq 1 "$POOL_MAX"); do
+      row="$(sim_row "$POOL_PREFIX$n")"; [ -n "$row" ] || continue
+      owner="$(cat "$POOL_DIR/$n" 2>/dev/null || true)"
+      if [ "${row##*|}" = "Shutdown" ] || [ -z "$owner" ] || [ ! -d "$owner" ]; then SLOT=$n; break; fi
+    done
+  fi
+  if [ -z "$SLOT" ]; then   # otherwise the lowest slot that has no simulator yet
+    for n in $(seq 1 "$POOL_MAX"); do
+      if [ -z "$(sim_row "$POOL_PREFIX$n")" ]; then SLOT=$n; break; fi
+    done
+  fi
+  if [ -z "$SLOT" ]; then
+    echo "✗ All $POOL_MAX pool simulators are booted by other checkouts:"
+    for n in $(seq 1 "$POOL_MAX"); do echo "    $POOL_PREFIX$n: $(cat "$POOL_DIR/$n" 2>/dev/null || echo '?')"; done
+    echo "  Run ./run-ios-sim.sh shutdown in a checkout that is done with its simulator, or raise EVENLY_SIM_POOL_MAX."
+    exit 1
+  fi
+  SIM_LABEL="$POOL_PREFIX$SLOT"
+  row="$(sim_row "$SIM_LABEL")"
+  if [ -n "$row" ]; then
+    UDID="$(printf '%s' "$row" | cut -d'|' -f2)"
+  else
+    echo "  Creating $SIM_LABEL ($SIM_NAME, newest installed iOS runtime)"
+    UDID="$(xcrun simctl create "$SIM_LABEL" "$SIM_NAME")" \
+      || { echo "✗ Could not create a '$SIM_NAME' simulator. Set SIM_NAME to a model from 'xcrun simctl list devicetypes'."; exit 1; }
+    echo "  First use of $SIM_LABEL: the Claude app asks once for access; choose Always allow."
+  fi
+  echo "$CHECKOUT_PATH" > "$POOL_DIR/$SLOT"
+}
+
+# Deletes shut-down simulators left from the per-checkout scheme ("Evenly-<folder>"). Booted ones are
+# still in use by a session and are left until a later run finds them shut down.
+delete_legacy_sims() {
+  printf '%s\n' "$SIMS" | while IFS='|' read -r name udid state; do
+    [ -n "$name" ] && [ "$state" = "Shutdown" ] || continue
+    [[ "$name" =~ ^Evenly-sim-[0-9]+$ ]] && continue
+    if xcrun simctl delete "$udid" 2>/dev/null; then echo "  Deleted old per-checkout simulator $name"; fi
+  done || true
+}
+
+mkdir -p "$POOL_DIR"
+
+if [ "${1:-}" = "shutdown" ]; then
+  SLOT="$(held_slot)"
+  [ -n "$SLOT" ] || { echo "This checkout holds no pool simulator."; exit 0; }
+  SIMS="$(evenly_sims)"; ROW="$(sim_row "$POOL_PREFIX$SLOT")"
+  [ -n "$ROW" ] || { echo "No simulator named $POOL_PREFIX$SLOT."; exit 0; }
+  xcrun simctl shutdown "$(printf '%s' "$ROW" | cut -d'|' -f2)" 2>/dev/null || true
+  echo "✓ Shut down $POOL_PREFIX$SLOT; other checkouts may now use it"
+  exit 0
+fi
+
+echo "▸ Selecting simulator…"
+if [ -n "${SIM_UDID:-}" ]; then
+  UDID="$SIM_UDID"; SIM_LABEL="SIM_UDID"
+else
+  wait_for_lock "Another run is choosing a simulator" "$POOL_DIR/.lock"
+  pick_pool_sim
+  # Boot before releasing the lock: until it is booted, a slot looks free to the next run.
+  xcrun simctl boot "$UDID" 2>/dev/null || true   # no-op if already booted
+  delete_legacy_sims
+  release_locks
+fi
+echo "  Using $SIM_LABEL ($UDID)"
+
+xcrun simctl boot "$UDID" 2>/dev/null || true   # no-op if already booted (it is, unless SIM_UDID)
+open -a Simulator || true   # headless hosts have no Simulator.app on the path
 
 # Two builds in one checkout share build/dd and fail on Xcode's build.db lock, so serialize those first,
 # then take one of the machine-wide slots.

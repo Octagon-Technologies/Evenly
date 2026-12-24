@@ -1,0 +1,188 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Person page: view balances in one currency</title>
+<style>
+:root{--blue:#2563EB;--tint:#EFF4FF;--tint2:#DBE6FF;--surface:#F6F8FB;--line:#E6EAF0;--line2:#D6DCE6;--ink:#0B1220;--ink2:#5B6577;--ink3:#9AA3B2;--green:#16A34A;--greenT:#E7F4EC;--amber:#B45309;--amberT:#FEF3E2;--sans:-apple-system,system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:#E9EDF3;color:var(--ink);font:15px/1.45 var(--sans);-webkit-font-smoothing:antialiased;padding:32px 24px 64px}
+h1{font-size:22px;margin:0 0 6px}
+.lede{color:var(--ink2);max-width:900px;margin:0 0 28px}
+.row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.col{width:340px}
+.cap{font-weight:700;font-size:13px;margin:0 0 4px}
+.capsub{color:var(--ink2);font-size:12.5px;margin:0 0 10px;min-height:36px}
+.phone{width:340px;height:720px;background:#fff;border-radius:36px;box-shadow:0 10px 30px rgba(11,18,32,.12);overflow:hidden;position:relative;padding:18px 16px}
+.top{display:flex;align-items:center;gap:14px;font-weight:700;font-size:20px;margin:8px 0 14px}
+.grp{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--surface);border-radius:16px;padding:10px 12px;font-weight:600;font-size:15px;margin-bottom:10px}
+.grp .chev{margin-left:auto;width:26px;height:26px;border-radius:50%;background:var(--tint);display:grid;place-items:center;color:var(--blue);font-size:12px}
+.hero{border:1px solid var(--line);border-radius:18px;padding:14px 16px 12px}
+.hero .lbl{color:var(--ink3);font-weight:600;font-size:13px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ccy{display:inline-flex;align-items:center;gap:4px;background:var(--tint);color:var(--blue);font-weight:700;font-size:12.5px;border-radius:999px;padding:4px 10px;white-space:nowrap}
+.big{font-size:30px;font-weight:800;color:var(--blue);letter-spacing:-.5px;margin:2px 0 8px}
+.line{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--ink2);padding:2px 0}
+.line b{font-weight:700}
+.line .o{display:block;font-size:11.5px;color:var(--ink3);font-weight:500;text-align:right}
+.bl{color:var(--blue)}.gr{color:var(--green)}
+.rate{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line2);font-size:11.5px;color:var(--ink3);display:flex;justify-content:space-between}
+.rate .lnk{color:var(--blue);font-weight:700}
+.and{display:flex;align-items:center;gap:8px;margin:6px 0 0;flex-wrap:wrap}
+.and .w{font-size:13px;color:var(--ink2);font-weight:600;width:30px}
+.cchip{display:inline-flex;align-items:center;border:1px solid var(--tint2);background:var(--tint);color:var(--blue);border-radius:999px;padding:5px 12px;font-weight:700;font-size:14px}
+.why{font-size:12px;color:var(--ink2);margin-top:10px;padding-top:8px;border-top:1px dashed var(--line2)}
+.rt{display:flex;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px solid var(--line)}
+.rt .code{font-weight:700;width:44px}.rt .nm{flex:1;color:var(--ink2);font-size:13.5px}.rt .v{font-weight:700;font-size:14px;text-align:right}.rt .v small{display:block;font-weight:500;color:var(--ink3);font-size:11.5px}
+.btn{height:44px;border-radius:22px;background:var(--blue);color:#fff;font-weight:700;display:grid;place-items:center;margin:10px 0 8px;font-size:15px}
+.seg{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:3px;margin:10px 0}
+.seg div{flex:1;text-align:center;padding:7px;font-weight:600;font-size:14px;color:var(--ink2);border-radius:11px}
+.seg .on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.sec{display:flex;justify-content:space-between;font-weight:700;font-size:15px;margin:10px 2px 6px}
+.card{border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.date{width:30px;text-align:center;font-weight:700;font-size:16px;line-height:1.05}
+.date small{display:block;font-weight:500;font-size:11px;color:var(--ink3)}
+.card .t{font-weight:600;font-size:14.5px;flex:1}
+.card .a{text-align:right;font-weight:700;font-size:14.5px}
+.card .a small{display:block;font-weight:500;font-size:11.5px;color:var(--ink3)}
+.dim{position:absolute;inset:0;background:rgba(11,18,32,.38)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:22px 22px 0 0;padding:10px 18px 22px}
+.grab{width:38px;height:5px;border-radius:3px;background:var(--line2);margin:0 auto 12px}
+.sheet h3{margin:0 0 2px;font-size:18px}
+.sheet p{margin:0 0 12px;color:var(--ink2);font-size:13px}
+.opt{display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid var(--line)}
+.opt .code{font-weight:700;width:42px}
+.opt .nm{flex:1;color:var(--ink2);font-size:14px}
+.opt .tick{color:var(--blue);font-weight:800}
+.opt .tag{font-size:11px;font-weight:700;color:var(--ink3);background:var(--surface);border-radius:6px;padding:2px 6px}
+.small{font-size:11.5px;color:var(--ink3);margin:6px 0 10px;font-weight:700;letter-spacing:.3px;text-transform:uppercase}
+.note{background:#fff;border-radius:14px;padding:14px 16px;font-size:13px;color:var(--ink2);margin-top:12px;border:1px solid var(--line)}
+.note b{color:var(--ink)}
+.pill{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px;margin-right:6px}
+.pill.a{background:var(--amberT);color:var(--amber)}.pill.g{background:var(--greenT);color:var(--green)}
+.mini{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.mini .lbl{color:var(--ink3);font-weight:600;font-size:12.5px;display:flex;justify-content:space-between}
+.mini .big{font-size:24px;margin:2px 0 4px}
+.chip2{display:inline-block;border:1px solid var(--line2);border-radius:999px;padding:3px 9px;font-size:12px;font-weight:600;color:var(--ink2);margin:2px 4px 2px 0}
+</style></head><body>
+
+<h1>Person page: see everything in one currency</h1>
+<p class="lede">Purity, Winter in Diani. One expense is in KES (money lent by Purity), one is in USD (Airbnb). Today the app subtracts them as if they were the same currency. Proposal: every amount stays stored in its own currency; the page <b>shows</b> the total in a currency you pick, with the original amount next to each converted figure and the rate it used. Rate below: 1 USD = 129.20 KES (illustrative).</p>
+
+<div class="row">
+
+<!-- 1. Default -->
+<div class="col">
+<p class="cap">1 · Default: shown in the group's currency</p>
+<p class="capsub">One headline number. Each side shows its original amount underneath, so nothing is hidden.</p>
+<div class="phone">
+  <div class="top">←&nbsp;&nbsp;Purity</div>
+  <div class="grp">🏖️ Winter in Diani <span class="chev">⌄</span></div>
+  <div class="hero">
+    <div class="lbl">You owe Purity in Winter in Diani <span class="ccy">USD ⌄</span></div>
+    <div class="big">$1,461.06</div>
+    <div class="line"><span>You owe Purity</span><b class="bl">$1,500.26<span class="o">KSh 193,833.00</span></b></div>
+    <div class="line"><span>Purity owes you</span><b class="gr">− $39.20</b></div>
+    <div class="rate"><span>Converted at 1 USD = 129.20 KES</span><span class="lnk">Rates ›</span></div>
+  </div>
+  <div class="btn">Settle up</div>
+  <div class="seg"><div class="on">Expenses</div><div>Payments</div></div>
+  <div class="sec"><span>Purity owes you</span><span class="gr">$39.20</span></div>
+  <div class="card"><div class="date">17<small>Dec</small></div><div class="t">Airbnb stay in Diani</div><div class="a gr">$39.20</div></div>
+  <div class="sec"><span>You owe Purity</span><span class="bl">$1,500.26</span></div>
+  <div class="card"><div class="date">22<small>Dec</small></div><div class="t">Money lent by Purity</div><div class="a bl">KSh 193,833<small>≈ $1,500.26</small></div></div>
+</div>
+</div>
+
+<!-- 2. Picker -->
+<div class="col">
+<p class="cap">2 · Tap the currency chip</p>
+<p class="capsub">Currencies used with this person come first. The choice is remembered on this phone only.</p>
+<div class="phone">
+  <div class="top">←&nbsp;&nbsp;Purity</div>
+  <div class="grp">🏖️ Winter in Diani <span class="chev">⌄</span></div>
+  <div class="hero"><div class="lbl">You owe Purity in Winter in Diani <span class="ccy">USD ⌄</span></div><div class="big">$1,461.06</div></div>
+  <div class="dim"></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <h3>Show amounts in</h3>
+    <p>Only changes what you see. Each expense keeps the currency it was added in.</p>
+    <div class="small">Used with Purity</div>
+    <div class="opt"><span class="code">USD</span><span class="nm">US dollar</span><span class="tag">Group</span><span class="tick">✓</span></div>
+    <div class="opt"><span class="code">KES</span><span class="nm">Kenyan shilling</span></div>
+    <div class="small" style="margin-top:14px">Other currencies</div>
+    <div class="opt"><span class="code">EUR</span><span class="nm">Euro</span></div>
+    <div class="opt"><span class="code">TZS</span><span class="nm">Tanzanian shilling</span></div>
+    <div class="opt" style="border:0;color:var(--blue);font-weight:600">Search all currencies</div>
+  </div>
+</div>
+</div>
+
+<!-- 3. KES -->
+<div class="col">
+<p class="cap">3 · Same page, shown in KES</p>
+<p class="capsub">Now the USD expense is the converted one. The headline and Settle up follow the chosen currency.</p>
+<div class="phone">
+  <div class="top">←&nbsp;&nbsp;Purity</div>
+  <div class="grp">🏖️ Winter in Diani <span class="chev">⌄</span></div>
+  <div class="hero">
+    <div class="lbl">You owe Purity in Winter in Diani <span class="ccy">KES ⌄</span></div>
+    <div class="big">KSh 188,768.36</div>
+    <div class="line"><span>You owe Purity</span><b class="bl">KSh 193,833.00</b></div>
+    <div class="line"><span>Purity owes you</span><b class="gr">− KSh 5,064.64<span class="o">$39.20</span></b></div>
+    <div class="rate"><span>Converted at 1 USD = 129.20 KES</span><span class="lnk">Rates ›</span></div>
+  </div>
+  <div class="btn">Settle up</div>
+  <div class="seg"><div class="on">Expenses</div><div>Payments</div></div>
+  <div class="sec"><span>Purity owes you</span><span class="gr">KSh 5,064.64</span></div>
+  <div class="card"><div class="date">17<small>Dec</small></div><div class="t">Airbnb stay in Diani</div><div class="a gr">$39.20<small>≈ KSh 5,064.64</small></div></div>
+  <div class="sec"><span>You owe Purity</span><span class="bl">KSh 193,833.00</span></div>
+  <div class="card"><div class="date">22<small>Dec</small></div><div class="t">Money lent by Purity</div><div class="a bl">KSh 193,833</div></div>
+</div>
+</div>
+
+<!-- 4. Missing rate -->
+<div class="col">
+<p class="cap">4 · A currency we have no rate for</p>
+<p class="capsub">The total covers what we can convert. Each currency we can't convert sits on its own "and" line, in a chip.</p>
+<div class="phone">
+  <div class="top">←&nbsp;&nbsp;Purity</div>
+  <div class="grp">🏖️ Winter in Diani <span class="chev">⌄</span></div>
+  <div class="hero">
+    <div class="lbl">You owe Purity in Winter in Diani <span class="ccy">USD ⌄</span></div>
+    <div class="big" style="margin-bottom:2px">$1,461.06</div>
+    <div class="and"><span class="w">and</span><span class="cchip">MGA 40,000</span></div>
+    <div class="and"><span class="w">and</span><span class="cchip">XOF 12,500</span></div>
+    <div class="why">We don't have a rate for MGA or XOF yet, so those amounts aren't in the $1,461.06.</div>
+    <div class="rate"><span>Converted at 1 USD = 129.20 KES</span><span class="lnk">Rates ›</span></div>
+  </div>
+  <div class="btn">Settle up</div>
+  <div class="small" style="margin-top:22px">People list row, same case</div>
+  <div class="card"><div class="date" style="width:34px;height:34px;border-radius:50%;background:var(--tint);display:grid;place-items:center;font-size:14px;color:var(--blue)">P</div><div class="t">Purity</div><div class="a bl">$1,461.06<small>and MGA 40,000 · XOF 12,500</small></div></div>
+  <div class="small" style="margin-top:14px">People list row, all converted</div>
+  <div class="card"><div class="date" style="width:34px;height:34px;border-radius:50%;background:var(--tint);display:grid;place-items:center;font-size:14px;color:var(--blue)">P</div><div class="t">Purity</div><div class="a bl">$1,461.06<small>you owe · from USD + KES</small></div></div>
+</div>
+</div>
+
+<!-- 5. Rates sheet -->
+<div class="col">
+<p class="cap">5 · Tap "Rates": every rate this total used</p>
+<p class="capsub">A multi-country trip, shown in USD. One row per currency: the rate, and what that currency adds up to.</p>
+<div class="phone">
+  <div class="top">←&nbsp;&nbsp;Purity</div>
+  <div class="grp">🌍 East Africa loop <span class="chev">⌄</span></div>
+  <div class="hero"><div class="lbl">You owe Purity in East Africa loop <span class="ccy">USD ⌄</span></div><div class="big">$214.80</div></div>
+  <div class="dim"></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <h3>Rates used</h3>
+    <p>Each currency is converted to USD at today's rate, then added up.</p>
+    <div class="rt"><span class="code">KES</span><span class="nm">1 USD = 129.20 KES</span><span class="v">$120.00<small>KSh 15,504</small></span></div>
+    <div class="rt"><span class="code">TZS</span><span class="nm">1 USD = 2,415.00 TZS</span><span class="v">$62.11<small>TSh 150,000</small></span></div>
+    <div class="rt"><span class="code">UGX</span><span class="nm">1 USD = 3,670.00 UGX</span><span class="v">−$27.25<small>USh 100,000 she owes you</small></span></div>
+    <div class="rt"><span class="code">USD</span><span class="nm">No conversion</span><span class="v">$59.94</span></div>
+    <div class="rt" style="border:0;font-weight:800"><span class="code"></span><span class="nm" style="color:var(--ink);font-weight:700">You owe Purity</span><span class="v">$214.80</span></div>
+  </div>
+</div>
+</div>
+
+</div>
+
+<div class="note" style="max-width:1444px"><b>Settle up (decided: option A).</b> Settle asks for the converted total in the chosen currency, e.g. KSh 188,768.36 in screen 3, using today's rate. The payment records that rate, so a payment never changes after it is made, even when rates move. Shown totals use today's rate and may shift slightly from day to day; there is no warning for old rates.</div>
+</body></html>
