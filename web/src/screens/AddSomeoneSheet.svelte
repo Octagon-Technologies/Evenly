@@ -108,7 +108,7 @@
   </form>
   {#if error}<p role="alert">{error}</p>{/if}
   {#if match || already}
-    <p role="status">{match?.name ?? already} is already here. Done selects them. For someone else, add a last initial.</p>
+    <p role="status">{match?.userId === store.identity?.userId && match ? 'That is you.' : `${match?.name ?? already} is already in this group. For someone else, add a last initial.`}</p>
   {/if}
   <div class="roster">
     {#each names.filter(n => key(n).startsWith(query)) as name (name)}
@@ -141,7 +141,7 @@
 </Sheet>
 
 <style>
-  header { position:sticky; top:0; background:var(--surface); z-index:1; }
+  header { position:sticky; top:0; background:var(--page); z-index:1; }
   header, form, .roster button { display:flex; align-items:center; gap:10px; }
   h2 { flex:1; margin:0; font-size:18px; }
   .btn { width:auto; min-height:44px; padding:0 20px; margin:0; }

@@ -34,8 +34,8 @@ expenses." The link shared was `split-evenly.app/j/01a0f581-…`.
   + "Open in Evenly" (`splitevenly://j/<token>`) + store links. Reuse the marketing shell. No group
   data is shown without a server lookup that RLS permits; if that lookup isn't available, show the
   generic invite copy only.
-- On the expense detail of an item-split bill, the **bill QR** is reachable from an obvious control
-  labelled "Let friends pick their items" (not only via the "Who ordered what" card, L181), and the
+- On the expense detail of an item-split bill, the **bill QR** is reachable from the share icon
+  beside Edit in the top bar (Dec 2026; it used to be a button in the "Who ordered what" card), and the
   sheet title says it's for *this bill*, distinct from the group invite.
 - The group invite sheet's copy says "Invite to group" so the two QRs can't be confused.
 - Universal links / app links (AASA + assetlinks with the real team ID / SHA-256) are **out of

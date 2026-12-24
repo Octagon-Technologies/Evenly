@@ -129,7 +129,7 @@ export const ARTICLES: HelpArticle[] = [
     notes: [
       {
         heading: 'Wrong receipt?',
-        body: ['Tap **Replace** on the card and pick another one. Evenly reads it again.'],
+        body: ['Tap **Replace** on the card and pick another one. Evenly reads it again. To take it off, tap **Remove**.'],
       },
       {
         heading: 'Long receipt?',
@@ -159,7 +159,7 @@ export const ARTICLES: HelpArticle[] = [
         heading: 'Share one bill',
         steps: [
           'Open the expense.',
-          'Tap **Share link and QR Code** for a bill split by item, or **Share the link** for a one-time split.',
+          'For a bill split by item, tap the share icon at the top, beside **Edit**. For an even one-time split, tap **Share the link**.',
           'Tap **Share the link** and send it, or let friends scan the QR code.',
         ],
       },
