@@ -232,6 +232,7 @@ fun BillEditRoute(
         onConsumeHandoff = receiptReader::consumeHandoff,
         onReadFirstFrame = receiptReader::firstFrame,
         receiptUndo = receiptReader.undo,
+        receiptUnreadable = receiptReader.unreadable,
         attachedReceipts = displayAttached.map { it.toUi() },
         // Hidden at once and deleted only after the strip's Undo window. A page already queued for upload
         // is cancelled and soft-deleted by id, which covers it whether or not it finished uploading.

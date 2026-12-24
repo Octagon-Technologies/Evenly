@@ -171,6 +171,7 @@ fun AddExpenseRoute(
         onConsumeHandoff = quickRead::consumeHandoff,
         onReadFirstFrame = quickRead::firstFrame,
         receiptUndo = quickRead.undo,
+        receiptUnreadable = quickRead.unreadable,
         scanned = scanned,
         notice = notice,
         onDismissNotice = { notice = null },
@@ -181,7 +182,6 @@ fun AddExpenseRoute(
         onCancelScan = quickRead::cancel,
         onRetryScan = quickRead::retry,
         onDismissScan = quickRead::manual,
-        onReadNewPhoto = { pickReceipt(PickSource.Camera) },
         onSplitApproachChosen = { approach ->
             analytics?.capture(
                 AnalyticsEvents.SPLIT_APPROACH_CHOSEN,

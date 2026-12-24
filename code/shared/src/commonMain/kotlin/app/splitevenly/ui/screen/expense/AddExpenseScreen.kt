@@ -120,6 +120,7 @@ fun AddExpenseScreen(
     receiptHandoff: ReceiptHandoff? = null,
     onConsumeHandoff: (Long) -> Boolean = { false },
     onReadFirstFrame: (Long) -> Unit = {},
+    receiptUnreadable: Boolean = false,
     receiptUndo: (() -> Unit)? = null,
     scanned: EditBillState? = null,
     // The pages that were scanned. They are a receipt in their own right, kept whatever the OCR made of
@@ -136,7 +137,6 @@ fun AddExpenseScreen(
     onCancelScan: () -> Unit = {},
     onRetryScan: () -> Unit = {},
     onDismissScan: () -> Unit = {},
-    onReadNewPhoto: () -> Unit = {},
     onAddPlaceholder: suspend (String) -> String? = { null },
     onPickReceipt: (PickSource) -> Unit = {},
     onRemoveReceipt: (Int) -> UndoRemoval = { {} },
@@ -193,7 +193,8 @@ fun AddExpenseScreen(
     var showPayerDialog by remember { mutableStateOf(false) }
     var showScanSource by remember { mutableStateOf(false) }
 
-    fun startScan(source: PickSource) = onScanReceipt(source)
+    val openReceipt = rememberOpenReceiptSheet { showReceiptSource = true }
+    val openScan = rememberOpenReceiptSheet { showScanSource = true }
 
     // On edit, the divide body seeds every field from the saved expense so it re-renders the exact split.
     val divide = rememberSaveable(saver = ReceiptDivideSaver) { DivideSplitState(prefill, rememberedSplit.takeIf { prefill == null }) }
@@ -459,19 +460,20 @@ fun AddExpenseScreen(
                         // In By items a receipt is read line by line straight away; otherwise the quick read decides.
                         onSource = { source ->
                             if (isItemized) {
-                                startScan(source)
+                                onScanReceipt(source)
                             } else {
                                 onPickReceipt(source)
                             }
                         },
-                        onAddMore = { showReceiptSource = true },
+                        onAddMore = openReceipt,
+                        unreadable = receiptUnreadable,
                         onRemoveReceipt = onRemoveReceipt,
                         onRemoveAttachedReceipt = onRemoveAttachedReceipt,
                         onOpen = { viewerIndex = it },
                         // Same source choice as attaching; a pick swaps the receipt and reads it again, and a
                         // cancelled picker leaves the old one exactly as it was.
                         onReplace = {
-                            if (isItemized) showScanSource = true else showReceiptSource = true
+                            if (isItemized) openScan() else openReceipt()
                         },
                     )
                 }
@@ -589,7 +591,7 @@ fun AddExpenseScreen(
             }
         }
         ReceiptReadingCard(announced, onReadFirstFrame, onCancelScan, onDismissScan, onRetryScan,
-            onNewPhoto = if (isItemized) ({ onScanReceipt(PickSource.Camera) }) else onReadNewPhoto)
+            onPick = if (isItemized) onScanReceipt else onPickReceipt)
         if (pendingItems != null && !locked) {
             val incoming = pendingItems!!
             EvModalScaffold(onDismiss = { mergeItems(incoming, ScanMergeMode.ADD) }) {
@@ -627,7 +629,7 @@ fun AddExpenseScreen(
     }
 
     if (showReceiptSource) {
-        ReceiptSourceSheet(onPick = onPickReceipt, onDismiss = { showReceiptSource = false })
+        ScanSourceSheet(title = "Add a receipt", onScan = onPickReceipt, onDismiss = { showReceiptSource = false })
     }
 
     if (showCurrencyDialog) {
@@ -681,9 +683,7 @@ fun AddExpenseScreen(
     // ── itemized scan sheets: source picker + progress/error, driven by the route's scan state ──
     if (showScanSource) {
         ScanSourceSheet(
-            onScan = { source ->
-                startScan(source)
-            },
+            onScan = onScanReceipt,
             onDismiss = { showScanSource = false },
         )
     }
