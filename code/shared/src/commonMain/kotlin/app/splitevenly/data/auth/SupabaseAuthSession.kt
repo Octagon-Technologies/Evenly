@@ -57,8 +57,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -69,6 +74,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlin.time.TimeSource
@@ -108,6 +114,9 @@ class SupabaseAuthSession(
     // decision at the navigation gate, rather than reading those same columns a second time.
     private var initialAccountStatus: Pair<String, AppResult<AccountStatus>>? = null
     private var mirroredEmail: String? = null
+    // The account this launch opened from the device, before the server vouched for its session.
+    @Volatile
+    private var savedUserId: String? = null
     private val _currentUserId = MutableStateFlow<UserId?>(null)
     override val currentUserId: StateFlow<UserId?> = _currentUserId.asStateFlow()
     private val _suggestedProfileName = MutableStateFlow<String?>(null)
@@ -117,6 +126,18 @@ class SupabaseAuthSession(
     private val _cacheIssue = MutableStateFlow<CacheIssue?>(null)
     override val cacheIssue = _cacheIssue.asStateFlow()
 
+    // Before the status collector below, so a launch never publishes "signed out" while a saved login is
+    // still being refreshed.
+    private val savedAdmission = scope.launch { accountLock.withLock { admitSavedAccount() } }
+
+    // Who the server currently vouches for. Network loops follow this rather than [currentUserId], which
+    // outlives an expired token: without a session PostgREST answers as anon, and starting the loops when
+    // the session lands is also what sends offline edits up straight away.
+    private val sessionUserId: StateFlow<UserId?> =
+        combine(_currentUserId, client.auth.sessionStatus) { owner, status ->
+            owner?.takeIf { (status as? SessionStatus.Authenticated)?.session?.user?.id == it.value }
+        }.stateIn(scope, SharingStarted.Eagerly, null)
+
     init {
         // A token can change while an old sync is queued. Check both identities under
         // the sync lock, including background delivery and startup.
@@ -124,15 +145,27 @@ class SupabaseAuthSession(
             _currentUserId.value?.value == id && client.auth.currentUserOrNull()?.id == id
         }
         scope.launch {
+            savedAdmission.join()
             client.auth.sessionStatus.collect { accountLock.withLock { mirrorCurrentUser() } }
+        }
+        // No loop runs without a session, so nothing else would tell an empty list to stop loading.
+        scope.launch {
+            savedAdmission.join()
+            client.auth.sessionStatus.collectLatest { status ->
+                if (status is SessionStatus.Authenticated || status is SessionStatus.NotAuthenticated) return@collectLatest
+                if (status is SessionStatus.Initializing) delay(SESSION_WAIT_MS)
+                _currentUserId.value?.let {
+                    syncEngine?.hydration?.pullFinished(it.value, AppError.Network(AppError.Network.Kind.Offline).asErr())
+                }
+            }
         }
         // Live sync (F7): prompt push-on-write + Realtime doorbell pull + a periodic safety net,
         // replacing the old fixed 15s heartbeat. Gated on the app being visible so a backgrounded
         // device holds no socket and runs no loops; with no AppForeground wired (tests) it runs
         // ungated, as before. Falls back to nothing extra when no SyncManager is wired (tests).
-        syncManager?.bind(scope, currentUserId, appForeground?.state ?: flowOf(true))
+        syncManager?.bind(scope, sessionUserId, appForeground?.state ?: flowOf(true))
         // Push (F7): register the FCM token for the signed-in user + pull on delivered messages.
-        pushController?.bind(scope, currentUserId)
+        pushController?.bind(scope, sessionUserId)
     }
 
     // supabase-kt loads the stored session asynchronously (sessionStatus starts at Initializing), and
@@ -140,6 +173,8 @@ class SupabaseAuthSession(
     // sign-in, whose own currentUserId watcher still forwards to Home if the session lands later.
     override suspend fun awaitRestoredSession(): UserId? =
         withTimeoutOrNull(RESTORE_TIMEOUT_MS) {
+            savedAdmission.join()
+            currentUserId.value?.let { return@withTimeoutOrNull it }
             client.auth.sessionStatus.first { it !is SessionStatus.Initializing }
             if (client.auth.currentUserOrNull() == null) null else currentUserId.first { it != null }
         } ?: currentUserId.value
@@ -327,7 +362,16 @@ class SupabaseAuthSession(
         (result as? AppResult.Ok)?.value?.needsOnboarding == false
     }
 
-    override suspend fun accountStatus(): AppResult<AccountStatus> = accountLock.withLock { accountStatusLocked() }
+    override suspend fun accountStatus(): AppResult<AccountStatus> {
+        // Outside the lock: the refresh this waits for is published through it.
+        if (savedAccountStatus() != null) {
+            client.auth.sessionStatus.first { it is SessionStatus.Authenticated || it is SessionStatus.NotAuthenticated }
+        }
+        return accountLock.withLock { accountStatusLocked() }
+    }
+
+    override fun savedAccountStatus(): AccountStatus? =
+        savedUserId?.takeIf { it == _currentUserId.value?.value }?.let { AccountStatus(needsOnboarding = false) }
 
     private suspend fun accountStatusLocked(): AppResult<AccountStatus> {
         val uid = _currentUserId.value?.value ?: return AppError.SessionExpired.asErr()
@@ -432,6 +476,7 @@ class SupabaseAuthSession(
         _currentUserId.value = null
         _suggestedProfileName.value = null
         initialAccountStatus = null
+        savedUserId = null
         mirroredEmail = null
         if (userId != null) runCatching { pushController?.unregisterCurrentToken(userId) }
         runCatching { secureStorage?.clear() }
@@ -502,7 +547,11 @@ class SupabaseAuthSession(
      */
     private suspend fun mirrorCurrentUser(fallbackName: String? = null, seedName: String? = null): String? {
         // All callers hold accountLock. Read the current session here, not a queued collector event.
-        val status = client.auth.sessionStatus.value as? SessionStatus.Authenticated
+        val current = client.auth.sessionStatus.value
+        // Loading or failing to refresh is not a sign-out: only NotAuthenticated is. Treating them alike
+        // sent anyone offline past their token's expiry to a sign-in screen they could not use.
+        if (current is SessionStatus.Initializing || current is SessionStatus.RefreshFailure) return _currentUserId.value?.value
+        val status = current as? SessionStatus.Authenticated
         val user = status?.session?.user
         if (user != null && _currentUserId.value?.value == user.id) {
             // The exchange and collector can both arrive. Never repeat admission, retry a failed
@@ -523,6 +572,7 @@ class SupabaseAuthSession(
         _currentUserId.value = null
         _suggestedProfileName.value = null
         initialAccountStatus = null
+        savedUserId = null
         if (user == null) return null
 
         _admittingAccount.value = true
@@ -530,6 +580,31 @@ class SupabaseAuthSession(
             return admitAccount(status, user, fallbackName, seedName)
         } finally {
             _admittingAccount.value = false
+        }
+    }
+
+    /**
+     * Opens the account saved on this device without waiting for its session to be refreshed.
+     *
+     * Only for a finished profile whose rows this cache already belongs to, so it can never claim or wipe
+     * another account's data; everything else goes through [admitAccount] once the session is live.
+     */
+    private suspend fun admitSavedAccount() {
+        val started = TimeSource.Monotonic.markNow()
+        try {
+            val engine = syncEngine ?: return
+            val user = client.auth.sessionManager.loadSessionOrNull()?.user ?: return
+            if (!engine.ownsCache(user.id) || !hasCompletedProfile(userDao.getById(user.id)?.displayName)) return
+            engine.reopenSync(user.id)
+            savedUserId = user.id
+            _currentUserId.value = UserId(user.id)
+            analytics?.identify(user.id)
+            analytics?.capture(AnalyticsEvents.USER_SIGNED_IN)
+            Log.d("Auth saved account: ${started.elapsedNow().inWholeMilliseconds}ms")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            Log.w("Could not open the saved account; waiting for the session")
         }
     }
 
@@ -645,6 +720,9 @@ class SupabaseAuthSession(
         /** Seeded for a brand-new account that hasn't set a real name yet (also the onboarding sentinel). */
         const val PLACEHOLDER_NAME = "You"
         const val RESTORE_TIMEOUT_MS = 3_000L
+
+        /** How long a session may keep loading before an empty list stops waiting for it. */
+        const val SESSION_WAIT_MS = 5_000L
 
         /** Mirrors the grace period baked into `request_account_deletion`/`purge_deleted_accounts`. */
         const val GRACE_PERIOD_MS = 30L * 24 * 60 * 60 * 1000

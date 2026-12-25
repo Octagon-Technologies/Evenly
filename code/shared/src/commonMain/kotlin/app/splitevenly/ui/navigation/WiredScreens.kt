@@ -651,7 +651,15 @@ internal fun rememberAccountEntry(auth: AuthSession): AccountEntry {
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
     val account = remember(userId) { AccountEntry(userId) }
     LaunchedEffect(account, account.result == null) {
-        if (userId != null && account.result == null) account.result = auth.accountStatus()
+        if (userId != null && account.result == null) {
+            account.result = auth.savedAccountStatus()?.let { AppResult.Ok(it) } ?: auth.accountStatus()
+        }
+    }
+    // A saved account is already on Home. Only a pending deletion found on the server takes it away.
+    LaunchedEffect(account) {
+        if (userId != null && auth.savedAccountStatus() != null) {
+            (auth.accountStatus() as? AppResult.Ok)?.let { if (it.value.pendingDeletionAt != null) account.result = it }
+        }
     }
     return account
 }

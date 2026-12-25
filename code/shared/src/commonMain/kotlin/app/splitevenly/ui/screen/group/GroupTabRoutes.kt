@@ -53,6 +53,8 @@ import app.splitevenly.ui.navigation.PersonPaymentSheet
 import app.splitevenly.ui.navigation.rememberInviteCheck
 import app.splitevenly.ui.navigation.rememberKnownPeople
 import app.splitevenly.ui.navigation.rememberPeople
+import app.splitevenly.platform.ConnectivityObserver
+import app.splitevenly.platform.NetworkStatus
 import app.splitevenly.ui.navigation.toNetLine
 import app.splitevenly.ui.screen.expense.paymentMethodLabel
 import kotlinx.coroutines.delay
@@ -167,6 +169,8 @@ fun GroupExpensesRoute(
     val filtered = applyFilter(expenseList.orEmpty(), filter, today)
     val sharesById = remember(withShares) { withShares.associate { it.expense.id.value to it.shares } }
     val hydration = koinInject<HydrationTracker>()
+    val connectivity = koinInject<ConnectivityObserver>()
+    val network by connectivity.status.collectAsStateWithLifecycle(NetworkStatus.Online)
     val readiness by remember(userId, groupId) {
         userId?.let { hydration.observeGroupReadiness(it.value, groupId) } ?: flowOf(ListReadiness.Waiting)
     }.collectAsStateWithLifecycle(ListReadiness.Waiting)
@@ -293,6 +297,7 @@ fun GroupExpensesRoute(
         onRetry = { userId?.let { me -> scope.launch { hydration.retry(me.value) } } },
         days = ui.days,
         drafts = 0,
+        offline = network == NetworkStatus.Offline,
         filterActive = filter.isActive,
         inviteLink = inviteLink,
         onBack = onBack,

@@ -1,0 +1,72 @@
+id,priority,area,network,steps,expected
+L1,P0,Launch,online,"On A run ./evt kill then ./evt reopen, 3 times. Time from tap to a usable Home.",Home shows your groups right after the splash. 'Checking your account' never appears. Record seconds with --slow.
+L2,P0,Launch,offline,"./evt offline, ./evt kill, ./evt reopen.","Home opens with your groups. No sign-in screen, no 'Couldn't load your profile'."
+L3,P1,Launch,offline,"Offline on A, visit every bottom tab, one group and each tab inside it, one expense, Settings. ./evt online at the end.",Every page opens with its data and Back works. The group shows 'Offline. Your changes will sync.' and it clears once online.
+L4,P1,Speed,online,On A open Home > group > expense > back > Balances > People > Settings > back to Home. Time each move.,Each page is usable within 1 second with no blank flash. Note any slower one by name.
+G1,P0,Groups,online,A creates group 'SKY Trip' with an emoji and USD.,Lands inside the new empty group with a clear next step.
+G2,P0,Groups,online,"A shares the invite. Copy the link, open Join on B, paste it and join as yourself.",B joins once and sees the group. A sees B in the members within 30 seconds.
+G3,P1,Groups,online,A adds 'Dana' and 'Cam' by name only. Then try to add 'Dana' again.,"Both are added. The second Dana is refused, or it is obvious there are two different people."
+G4,P1,Groups,online,Paste a made-up invite link such as https://split-evenly.app/j/not-real into Join.,"A friendly message. No crash, blank page or endless spinner."
+G5,P2,Groups,online,"A creates a group with no name, then one with a 60-character name containing emoji.",The empty name explains what is missing. The long name is not cut in a way that hides buttons.
+G6,P2,Groups,online,"In settings: rename the group, change its emoji, export the CSV.",Changes show on B. Export opens the share sheet.
+G7,P2,Groups,online,"A archives SKY Trip, finds it again and unarchives it.","It leaves Home on A only, B still has it, and it comes back complete."
+G8,P1,Groups,online,"A creates 'SKY Delete me' with one $10.00 expense, deletes the group, then restores it from Recently deleted.",Deleting explains it affects everyone. Restoring brings back the group and its expense.
+E1,P0,Expenses,online,"A adds Hotel $120.00, paid by A, split evenly among A, B, Cam and Dana.",$30.00 each. After saving you land somewhere sensible with the expense visible. B sees it.
+E2,P0,Expenses,online,"A adds Groceries $100.00, evenly among A, B and Cam.","Shares are 33.33, 33.33 and 33.34. The same person has 33.34 on A and B."
+E3,P0,Expenses,online,"B adds Gas $60.00, paid by B, by percentage: A 70, B 30.","A owes $42.00, B's part is $18.00."
+E4,P1,Expenses,online,"A adds Tickets $50.00 by percentage: B 60, Cam 40. First try saving with 60 and 30.",60/30 is refused with what is missing. 60/40 saves as $30.00 and $20.00.
+E5,P0,Expenses,online,"A adds Taxi $47.10 by percentage: A 50, B 50.",$23.55 each on both phones.
+E6,P1,Expenses,online,"Try to save with no amount, then no title, then nobody in the split.","Each tap says what is missing. Nothing silent, no crash."
+E7,P1,Expenses,online,"Add $0.01 split 3 ways, and $999,999.99 split 3 ways. Delete both after.",Shares add up to the total exactly. Large numbers fit on screen.
+E8,P0,Expenses,online,A edits Hotel from $120.00 to $160.00.,$40.00 each. B shows it within 30 seconds. History names who changed it.
+E9,P0,Expenses,online,A deletes Tickets.,The confirmation says it can't be undone. It disappears on both phones and balances go back to what they were before Tickets.
+E10,P1,Expenses,online,"Start an expense, fill it in, press Back.","You are asked before losing work, or it is kept."
+E11,P2,Expenses,online,"Add an expense in EUR to the USD group, and one dated last week.",The conversion is shown. The old one sits under the right day.
+E12,P1,Expenses,online,Tap Save twice very quickly on a new $10.00 'Double tap' expense.,Exactly one expense exists on A and on B.
+E13,P2,Expenses,online,"Search 'taxi'. Then filter SKY Trip by a member. Then switch Active, All and Settled.","Each shows the right rows, and clearing it brings everything back."
+R1,P0,Receipts,online,On A add an expense from the receipt r1-simple.png (Downloads). Compare every line to receipts/answers.json. Time the reading.,"4 items, tax 6.00, tip 12.00, total 78.00. Record seconds with --slow."
+R2,P0,Receipts,online,On A add an expense from the receipt r2-quantities.png (Downloads). Compare every line to receipts/answers.json. Time the reading.,"Quantities 3, 2, 1. Total 29.16. Record seconds with --slow."
+R3,P1,Receipts,online,On A add an expense from the receipt r3-discount.png (Downloads). Compare every line to receipts/answers.json. Time the reading.,The 5.00 discount is applied. Total 24.20. Record seconds with --slow.
+R4,P1,Receipts,online,On A add an expense from the receipt r4-no-cents-yen.png (Downloads). Compare every line to receipts/answers.json. Time the reading.,"Total is 4,070 yen, not 40.70. Record seconds with --slow."
+R5,P0,Receipts,online,On A add an expense from the receipt r5-wrong-total.png (Downloads). Compare every line to receipts/answers.json. Time the reading.,Items and tax add to 26.00 but the receipt says 31.00. The app points out the gap. Record seconds with --slow.
+R6,P1,Receipts,online,On A add an expense from the receipt r6-tilted.png (Downloads). Compare every line to receipts/answers.json. Time the reading.,Items read correctly. Total 57.30. Record seconds with --slow.
+R7,P1,Receipts,online,On A add an expense from the receipt r7-blurry.png (Downloads). Compare every line to receipts/answers.json. Time the reading.,Says it cannot read it or is unsure. Never a confident wrong bill. Record seconds with --slow.
+R8,P1,Receipts,online,On A add an expense from the receipt r8-long.png (Downloads). Compare every line to receipts/answers.json. Time the reading.,"All 32 items, none missing or doubled. See receipts/answers.json. Record seconds with --slow."
+R9,P1,Receipts,online,On A add an expense from the receipt r9-not-a-receipt.png (Downloads). Compare every line to receipts/answers.json. Time the reading.,Says it is not a receipt and offers another way on. Record seconds with --slow.
+R10,P1,Receipts,online,On A add an expense from the receipt r10-simple.pdf (Downloads). Compare every line to receipts/answers.json. Time the reading.,Same result as r1: total 78.00. Record seconds with --slow.
+R11,P1,Receipts,online,"Start reading r8-long, then press Back while it is reading. Reopen the group.","No crash, no half-made bill you cannot open or delete."
+R12,P0,Receipts,offline,"Offline on A, attach r1-simple to a new $78.00 expense and save. Then ./evt online.",It says you are offline and still lets you save by hand. The photo uploads by itself and appears on B.
+I1,P0,Items,online,"Use the bill from R1 in SKY Trip. A assigns: A Margherita, B Pepperoni, Cam Salad, Drinks shared by A and B.","Items, tax and tip add up to 78.00. A 29.90, B 32.50, Cam 15.60."
+I2,P0,Items,online,"Use the bill from R2. Everyone picks their own: A takes 1 taco, B takes 2 tacos on phone B.",Both phones agree on who has what. Nothing is counted twice.
+I3,P1,Items,online,Leave one item unassigned and back out of the group. Come back.,The bill is marked unfinished with an obvious way to finish it.
+I4,P0,Items,online,"After people have picked items, A changes Salad from 12.00 to 14.00.","Picks are kept, only the right totals change, both phones agree."
+I5,P1,Items,online,A and B tap the same single item at the same moment.,"One clear outcome on both phones, or it is shared. Never over 100% assigned without a warning."
+I6,P1,Items,online,"A makes a web link for a bill. Open it in Chrome on this Mac, pick a name and an item. Then A turns the link off and you reload.",The pick shows on A. After turning it off the page says so clearly.
+P1,P0,Payments,online,B pays A back for only the Groceries expense. Record it as paid; do not send money.,Only that expense is cleared. The balance drops by exactly that amount on both phones.
+P2,P0,Payments,online,B records a partial payment of $10.00 on Hotel.,Remaining is exactly 10.00 less on both.
+P3,P1,Payments,online,"A records that Dana paid $30.00. Then edit it to $25.00, then delete it.",Balances follow each change exactly.
+P4,P1,Payments,online,"Try to record $0, then more than is owed.",$0 is refused with a reason. Paying too much is pointed out before it is recorded (the button may become 'Record anyway').
+P5,P0,Balances,online,"Write down every balance in SKY Trip on A and on B, and on the People tab.","The same pair shows the same amount everywhere, and the Settle screen asks for exactly that amount."
+Q1,P1,One-time bill,online,A splits a one-time bill: Coffee $45.00 with Sam and Lee.,"$15.00 each, with a card on Home."
+Q2,P1,One-time bill,online,"Make a second one, Lunch $30.00 with Sam, then turn both into a group.",The group holds both bills and the amounts owed are unchanged.
+O1,P0,Offline,offline,Offline on A add 'Offline snack' $12.00 split with B. ./evt online.,Saves instantly offline. Appears once on B within 60 seconds. Never twice.
+O2,P0,Offline,offline,"Offline on A add 'Kill test' $9.00, ./evt kill, ./evt reopen, check it, ./evt online.","Still there after reopening, then appears once on B."
+O3,P0,Offline,offline,"Offline on A: edit Taxi's title, delete Gas, record a $5.00 payment. ./evt online.","All three show at once on A, then reach B with balances equal on both."
+O4,P1,Offline,offline,"Offline on A create group 'SKY Offline', add 'Omar' and one $20.00 expense. ./evt online, then invite B.",Everything survives. B can join and sees the expense.
+O5,P1,Offline,offline,"Offline on A try: join by link, read a receipt, make a web link, export, pull to refresh.","Each says it needs a connection in plain words. No endless spinner, no false success."
+O6,P0,Offline,offline,"Offline on A add an expense, then try to sign out. Choose to stay.",You are warned about unsaved changes. Staying keeps the expense and it syncs later.
+O7,P1,Offline,flaky,"On A save an expense and run ./evt offline within a second. Wait 10 seconds, ./evt online.",Exactly one copy on both phones.
+O8,P0,Offline,offline,"LAST: ./evt offline, wait 70 minutes with A closed, ./evt reopen. Then ./evt online.","Still signed in with all data, and it syncs by itself. This used to show the sign-in screen."
+C1,P0,Two people,both,A offline changes Hotel's title. B changes Hotel's amount to 200.00. ./evt online.,Both changes survive on both phones: new title and 200.00.
+C2,P0,Two people,both,A offline changes Taxi to 50.00 while B changes it to 55.00. ./evt online.,Both phones end on the same amount and the app says something was replaced. Shares still add up.
+C3,P0,Two people,both,A offline edits 'Offline snack' while B deletes it. ./evt online.,"Both phones agree on the result. No ghost copy, no crash."
+C4,P1,Two people,online,A has Hotel open in the editor. B changes it. A then saves.,A's save does not silently wipe B's change.
+C5,P1,Two people,online,"A and B each add a different expense at the same moment, 3 times.","All 6 appear on both phones, balances equal."
+C6,P1,Two people,both,A offline and B both record the same $10.00 payment for the same expense. ./evt online.,It is clear two payments exist or the app flags it. Balances match on both.
+C7,P1,Two people,online,A has an expense open while B deletes it.,"A gets a clear message, not a crash or a frozen page."
+X1,P1,Robustness,online,"On A, half way through adding an expense, switch to another app for 20 seconds and come back.",The form is as you left it.
+X2,P1,Robustness,online,On A set the largest font size in Android settings. Repeat E1 and open Balances. Restore the size.,"Save stays reachable, nothing important is cut off."
+X3,P2,Robustness,online,"Tap quickly around tabs, back buttons and sheets for 2 minutes.","No crash, no stuck page, no doubled sheet."
+X4,P2,Settings,online,"On A change your display name and add a Venmo name, reopen the app, check B.","Saved, still there after reopening, and B sees the new name."
+X5,P2,Settings,online,"Send feedback with the text 'SKY test, ignore'.",A clear confirmation.
+X6,P1,Group exit,online,LAST BUT ONE: B leaves SKY Trip while still owing money.,The effect is explained first. A's balances stay correct.

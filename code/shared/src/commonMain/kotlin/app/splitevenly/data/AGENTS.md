@@ -35,7 +35,7 @@ message *per row per connected client* which — combined with the old blind ful
 covered by the same-transaction `expenses` bump) and real-account `users` (no single group scope). Placeholder-user writes ring the same doorbell for their group.
 
 **The sync driver is lifecycle-gated.** The whole `SyncManager` driver — realtime socket, push-on-write, the
-60s `syncNow` tick — is gated by `gatedUser(currentUserId, foreground)` on **signed-in ∧ app-visible**.
+60s `syncNow` tick — is gated by `gatedUser(sessionUserId, foreground)` on **live session ∧ app-visible**.
 Backgrounding tears the channel down after a ~5s grace (which absorbs Android activity recreation);
 foregrounding restarts with a catch-up sync. `App.kt` feeds visibility into the `AppForeground` Koin single
 (in the always-loaded `appModule`, default `false` so an FCM-woken headless process never loops).
@@ -48,6 +48,12 @@ restored session may inherit an unattributed legacy ledger with unsent edits. On
 refuse admission while writes remain. Otherwise clear old credentials and the rehydratable cache
 before mirroring the new profile. Count and transfer under the sync mutex and Room writer transaction.
 `SyncTransportTest` exercises both paths. Keep the single startup sync after that check.
+
+**Signed in and "has a live session" are different facts.** `currentUserId` opens from the saved account at
+launch and survives a failed token refresh; only `NotAuthenticated` clears it. Network loops bind to
+`SupabaseAuthSession.sessionUserId` instead, because PostgREST answers a request without a session as anon and
+an empty anon result looks like an empty account. Never treat `Initializing` or `RefreshFailure` as signed
+out, and never make a returning user wait on the server to see Home. `SavedAccountLaunchTest` pins this.
 
 **The gate is not the fence.** Background delivery and queued writes can outlive foreground loops.
 `SyncEngine.push`/`pull` run inside `gate.withSync(userId)`, which checks both the admitted identity
