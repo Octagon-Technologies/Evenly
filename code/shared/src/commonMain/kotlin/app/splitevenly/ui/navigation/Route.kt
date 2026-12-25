@@ -20,8 +20,9 @@ import kotlinx.serialization.Serializable
  */
 sealed interface Route {
     // ── Auth & onboarding ──────────────────────────────────────────────
-    // First-launch product intro carousel — shown once before sign-in (device-local flag), distinct
-    // from [Onboarding] below which is the post-auth profile-capture flow for new accounts.
+    // First-launch product intro carousel — shown once before sign-in, currently hidden
+    // (WELCOME_CAROUSEL_ENABLED). Distinct from [Onboarding] below, the post-auth profile-capture
+    // flow for new accounts.
     @Serializable data object Welcome : Route
 
     @Serializable data object SignIn : Route

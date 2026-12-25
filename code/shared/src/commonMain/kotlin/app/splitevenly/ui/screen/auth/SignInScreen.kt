@@ -6,12 +6,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -34,10 +38,10 @@ import app.splitevenly.domain.auth.OAuthProvider
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvOAuthButton
-import app.splitevenly.ui.components.EvWordmark
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.theme.EvenlyTheme
+import app.splitevenly.ui.theme.StatusBarIcons
 
 @Composable
 fun SignInScreen(
@@ -47,26 +51,15 @@ fun SignInScreen(
     error: String? = null,
 ) {
     val c = EvenlyTheme.colors
-    Column(
-        Modifier.fillMaxSize().background(c.page).systemBarsPadding().padding(horizontal = 24.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
+    StatusBarIcons(light = true)
+    Column(Modifier.fillMaxSize().background(c.page).verticalScroll(rememberScrollState())) {
+        SignInHero(Modifier.weight(1f).fillMaxWidth())
         Column(
-            Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            Modifier
+                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            EvWordmark(size = 38.dp)
-            Text(
-                "Track shared expenses.\nPay through your own app.",
-                color = c.ink2,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Medium,
-                lineHeight = 28.sp,
-                modifier = Modifier.widthIn(max = 280.dp),
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             EvOAuthButton("Continue with email", EvIcons.Mail, onEmail)
             EvOAuthButton("Continue with Google", EvIcons.GoogleColored, { onProvider(OAuthProvider.GOOGLE) }, iconTint = Color.Unspecified)
             val appleInk = if (c.isDark) Color.Black else Color.White

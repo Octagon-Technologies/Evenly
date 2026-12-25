@@ -171,7 +171,11 @@ internal fun MagicLinkRoute(
         LaunchedEffect(success) { if (success) onSuccess() }
         return
     }
+    var copiedCode by remember { mutableStateOf<String?>(null) }
+    CopiedCodeEffect(active = state.isCodeStep && !success) { copiedCode = it }
     MagicLinkScreen(
+        copiedCode = copiedCode,
+        onCopiedCodeUsed = { copiedCode = null },
         state = when {
             success -> MagicLinkState.Success
             checkingAccount -> MagicLinkState.Verifying
@@ -264,6 +268,12 @@ fun WelcomeRoute(onFinished: () -> Unit) {
         }
     })
 }
+
+/**
+ * Off since December 2026: people skipped the intro slides unread, so a first launch opens on sign-in.
+ * Set to true to bring the carousel back; its screen, route and analytics are still wired.
+ */
+const val WELCOME_CAROUSEL_ENABLED = false
 
 /** Device-local flag: set once the welcome carousel has been dismissed. */
 const val WELCOME_SEEN_KEY = "welcome_seen"

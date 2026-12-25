@@ -31,6 +31,7 @@ import app.splitevenly.platform.imageCacheDir
 import app.splitevenly.ui.navigation.CombineToastHost
 import app.splitevenly.ui.navigation.EvenlyNavHost
 import app.splitevenly.ui.navigation.Route
+import app.splitevenly.ui.navigation.WELCOME_CAROUSEL_ENABLED
 import app.splitevenly.ui.navigation.WELCOME_SEEN_KEY
 import app.splitevenly.ui.screen.SplashScreen
 import app.splitevenly.ui.theme.DARK_MODE_ENABLED
@@ -83,10 +84,10 @@ fun App() {
                 ThemeMode.Light -> false
                 ThemeMode.Dark -> true
             }
-    // A session restored from the last launch opens on Home; otherwise first launch (no "welcome_seen"
-    // flag) opens on the intro carousel and every launch after on sign-in. Resolved before the NavHost
-    // composes, since startDestination is locked in on first composition. null means "still resolving"
-    // and the brand splash holds, so a signed-in user never sees sign-in flash before Home.
+    // A session restored from the last launch opens on Home; otherwise on sign-in, or on the intro
+    // carousel for a first launch when WELCOME_CAROUSEL_ENABLED is on. Resolved before the
+    // NavHost composes, since startDestination is locked in on first composition. null means "still
+    // resolving" and the brand splash holds, so a signed-in user never sees sign-in flash before Home.
     val storage = koinInject<SecureStorage>()
     val auth = koinInject<AuthSession>()
     val startDestination by produceState<Route?>(initialValue = null) {
@@ -98,7 +99,7 @@ fun App() {
 
                 else -> {
                     signInFromLaunchArgs(auth, storage) ?: when {
-                        storage.contains(WELCOME_SEEN_KEY) -> Route.SignIn
+                        !WELCOME_CAROUSEL_ENABLED || storage.contains(WELCOME_SEEN_KEY) -> Route.SignIn
                         else -> Route.Welcome
                     }
                 }

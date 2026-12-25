@@ -6,6 +6,7 @@ import app.splitevenly.data.remote.installEvenlyDefaults
 import app.splitevenly.platform.AnalyticsConsent
 import app.splitevenly.platform.AppleSignIn
 import app.splitevenly.platform.CameraPermission
+import app.splitevenly.platform.CodeClipboard
 import app.splitevenly.platform.ConnectivityObserver
 import app.splitevenly.platform.CurrentActivity
 import app.splitevenly.platform.EvAnalytics
@@ -37,6 +38,7 @@ actual fun platformModule(): Module =
         single { SecureStorage(androidContext()) }
         single { ConnectivityObserver(androidContext()) }
         single { UrlOpener(androidContext()) }
+        single { CodeClipboard(androidContext()) }
         single { PlatformShare(androidContext()) }
         single { PushService() }
         single { FilePicker { CurrentActivity.get() } }

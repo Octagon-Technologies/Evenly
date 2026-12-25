@@ -13,3 +13,10 @@ import androidx.compose.runtime.Composable
  */
 @Composable
 expect fun SystemBarsAppearance(darkTheme: Boolean)
+
+/**
+ * White status-bar icons while a screen with dark art behind the status bar is showing ([light] = true).
+ * The theme's own contrast returns when the caller leaves composition.
+ */
+@Composable
+expect fun StatusBarIcons(light: Boolean)

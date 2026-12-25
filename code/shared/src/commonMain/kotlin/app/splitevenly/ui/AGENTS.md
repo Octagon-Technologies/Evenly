@@ -82,7 +82,8 @@ through.
 `EvBottomNav(navBarInset = true)` paints `page` behind the nav bar. **Each chrome owns its own inset** — do
 not wrap a whole screen in `systemBarsPadding()` when it uses the scrim, or you double-pad. Status-bar *icon*
 contrast is driven from the active theme (light/dark), never from the OS setting and never with
-per-platform color code.
+per-platform color code. A screen with dark art behind the status bar (sign-in) calls `StatusBarIcons(light = true)`,
+which gives the theme's contrast back when the screen leaves.
 
 ## Brand assets have exactly one source
 
@@ -105,6 +106,7 @@ ShareCost-era and is fully retired; do not reintroduce it.
 
 - **Section titles and the bottom nav are ink, never grey** (owner, 2026-12-18: grey was hard to read). The
   `sectionLabel` style is ink; an unselected nav tab is ink and a selected one blue. Don't copy them back to `ink3`.
+  A field's label (`EvFieldLabel`, inside `EvField`) is ink 15sp, the same as "Items" (owner, 2026-12-25); never a grey 13sp one.
 - **Use `c.blueText` for foreground blue text and icons.** `c.blue` is fill-only — it blends into the page in
   dark mode and the text disappears.
 - **Owe/owed colors are deliberate, not a bug:** amber for "you owe", green for "you're owed / settled". The

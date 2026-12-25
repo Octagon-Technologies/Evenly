@@ -20,8 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +35,7 @@ import app.splitevenly.ui.components.EvAvatarStack
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.EvCheck
+import app.splitevenly.ui.components.EvFieldLabel
 import app.splitevenly.ui.components.EvModalScaffold
 import app.splitevenly.ui.components.EvSheetScaffold
 import app.splitevenly.ui.components.EvTextField
@@ -163,7 +162,7 @@ private fun ParticipantChips(
     val c = EvenlyTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Who's on this bill", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            EvFieldLabel("Who's on this bill", Modifier.weight(1f))
             val allOn = selected.size >= allIds.size
             Text(
                 if (allOn) "Deselect all" else "Select all",
@@ -230,7 +229,7 @@ private fun ParticipantSummary(
     val chosen = participants.filter { it.userId in selected }
     val count = chosen.size
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Who's on this bill", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        EvFieldLabel("Who's on this bill")
         EvCard {
             Row(
                 Modifier.fillMaxWidth().clickable(onClick = onEdit).padding(12.dp),
