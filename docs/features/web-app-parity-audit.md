@@ -78,7 +78,7 @@ branch is the reference wherever the Compose code forks on `isIOS()` (buttons, s
 | # | Gap | Web today | App | Severity |
 | --- | --- | --- | --- | --- |
 | C1 | Claim list | — | — | ✓ the app's assign cards and servings sheet (2026-12-10) |
-| C2 | "Who had it" sheet | Small 34px chips, ✕ to remove a typed name | Participant chips 38px + "Add person"; summary line under them | P1 |
+| C2 | "Who had it" sheet | Small 34px chips, ✕ to remove a typed name | Participant chips 38px + a dashed "Add someone" that opens a people picker (Dec 2026); summary line under them | P1 |
 | C3 | "Add me" sheet | Prose + chips | Same sheet pattern as C2 | P1 |
 | C4 | Add item sheet | Stacked fields | App item editor: name, quantity stepper, price | P2 |
 | C5 | Pick your name | Rows with "That's me" pills | Identity cards: avatar, name, evidence, full-width button | P2 |

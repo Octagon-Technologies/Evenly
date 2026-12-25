@@ -50,13 +50,12 @@ fun GroupSettingsRoute(
     groupId: String,
     onBack: () -> Unit,
     onLeft: () -> Unit,
-    onReconcile: () -> Unit,
     onEditCategories: () -> Unit = {},
 ) {
     val groups = koinInject<GroupRepository>()
     val auth = koinInject<AuthSession>()
     val gid = remember(groupId) { GroupId(groupId) }
-    // Settings also exposes member counts, claim, removal and delete impact. They need the full roster.
+    // Settings also exposes member counts, removal and delete impact. They need the full roster.
     val hydration = koinInject<HydrationTracker>()
     val readiness by remember(gid) {
         hydration.observePendingGroup(groupId).map { it ?: ListReadiness.Ready }
@@ -105,12 +104,6 @@ fun GroupSettingsRoute(
                 unsettledCount = impact.unsettledCount,
             )
     }
-
-    // Drives the claim row inside the Members card: hidden when there is nothing left to answer, so it
-    // never sends anyone to an empty screen.
-    val unclaimed by remember(gid, userId) {
-        userId?.let { groups.observeUnclaimedNames(gid, it) } ?: flowOf(emptyList())
-    }.collectAsStateWithLifecycle(emptyList())
 
     // Export is free for every group; the server still enforces membership authorization.
     val exporter = koinInject<GroupExporter>()
@@ -187,8 +180,6 @@ fun GroupSettingsRoute(
             }
         },
         onRemoveMember = { row -> scope.launch { groups.removeMember(gid, UserId(row.userId)) } },
-        onReconcile = onReconcile,
-        unclaimedNameCount = unclaimed.size,
         onEditCategories = onEditCategories,
         onArchive = {
             userId?.let { me -> scope.launch { if (groups.setArchived(gid, me, archived = true) is AppResult.Ok) onLeft() } }

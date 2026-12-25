@@ -86,7 +86,7 @@
     {#key groupStore}
       <div class="group-underlay" inert={store.switching}>
         {#if store.error && !store.switching}<ErrorBanner message={store.error} />{/if}
-        <GroupPage store={groupStore} onNotMe={() => { if (groupStore.phase === 'gone') void store.forget(); else void store.changeName(groupStore.sessionToken, groupStore.view); }} onIdentityChanged={() => { void store.load(); }} />
+        <GroupPage store={groupStore} onhome={() => { store.returning = true; showHome = true; }} onNotMe={() => { if (groupStore.phase === 'gone') void store.forget(); else void store.changeName(groupStore.sessionToken, groupStore.view); }} onIdentityChanged={() => { void store.load(); }} />
       </div>
     {/key}
     {#if store.switching}

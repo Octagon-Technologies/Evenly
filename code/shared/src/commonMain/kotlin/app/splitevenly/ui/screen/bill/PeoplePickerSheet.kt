@@ -276,6 +276,9 @@ internal fun NameActionRow(label: String, onClick: () -> Unit) {
     }
 }
 
+/** Stands in for someone typed but not saved yet. */
+internal fun newPersonId(name: String) = "new:$name"
+
 /** Assignment edits, including new names, remain local until Done. */
 data class PeoplePick(val userIds: Set<String>, val newNames: List<String>)
 
@@ -314,7 +317,7 @@ internal fun PeoplePickerSheet(
                 entry.error = null
             },
             onCreate = { name ->
-                val id = "new:$name"
+                val id = newPersonId(name)
                 selected = selected + id
                 entry.picked(id, name)
             },

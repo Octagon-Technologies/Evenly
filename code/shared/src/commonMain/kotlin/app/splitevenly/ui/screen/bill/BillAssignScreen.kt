@@ -59,7 +59,7 @@ data class AssignScreenState(
     val activeItemId: String?,
     val participants: List<ClaimParticipantUi>,
     val resolvedCount: Int,
-    // Group members not on the bill yet: the "Add person" sheet offers them alongside the bill's people.
+    // Group members not on the bill yet: the "Add someone" sheet offers them alongside the bill's people.
     val groupPeople: List<ClaimParticipantUi> = emptyList(),
 ) {
     val remainingCount: Int get() = items.size - resolvedCount
@@ -77,12 +77,12 @@ fun BillAssignScreen(
     onBack: () -> Unit = {},
     onOpenItem: (itemId: String?) -> Unit = {},
     onToggleMember: (itemId: String, userId: String) -> Unit = { _, _ -> },
-    onSetServings: (item: ClaimItemUi, servings: List<List<String>>) -> Unit = { _, _ -> },
+    onSetServings: (item: ClaimItemUi, pick: ServingsPick) -> Unit = { _, _ -> },
     onTakeOff: (ClaimItemUi, Int) -> Unit = { _, _ -> },
     onRestoreQuantity: (ClaimItemUi) -> Unit = {},
     undoMessage: String? = null,
     onUndo: () -> Unit = {},
-    // The "Add person" sheet's answer for one line: who shares it, including people new to the bill.
+    // The "Add someone" sheet's answer for one line: who shares it, including people new to the bill.
     onPickPeople: (itemId: String, pick: PeoplePick) -> Unit = { _, _ -> },
     onReviewEdits: () -> Unit = {},
     onFinish: () -> Unit = {},
@@ -174,6 +174,7 @@ fun BillAssignScreen(
                 undoMessage = undoMessage,
                 onUndo = onUndo,
                 notice = notice,
+                groupPeople = state.groupPeople,
                 onDismiss = { onOpenItem(null) },
             )
         }

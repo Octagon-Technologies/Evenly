@@ -407,3 +407,33 @@ test('lowering a quantity and making it N servings again leaves the line total a
   const line = (await api.bill(token)).items.find(i => i.id === itemId);
   assert.deepEqual([line?.quantity, line?.line_total_subunits], [2, 3600]);
 });
+
+test('adding a group member and a typed name keeps the guest and leaves assignments for Done', async t => {
+  const vite = await createServer({ server: { middlewareMode: true, ws: false, watch: null } });
+  t.after(() => vite.close());
+  t.mock.method(globalThis, 'fetch', () => { throw new Error('No network in fixture'); });
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: { search: '?mock&latency=0' } });
+  t.after(() => Reflect.deleteProperty(globalThis, 'location'));
+  const { api } = await vite.ssrLoadModule('/src/lib/api.ts') as typeof import('../src/lib/api.ts');
+  const { installMockTransport } = await vite.ssrLoadModule('/src/lib/mock.ts') as typeof import('../src/lib/mock.ts');
+  installMockTransport();
+  const token = 'mockmockmockmock', session = 'mock-session';
+  await api.claimPlaceholder(token, 'u-purity');
+  const before = await api.bill(token);
+  const member = before.groupMembers?.find(m => !before.participants.some(p => p.userId === m.userId));
+  assert.ok(member);
+  const added = await api.addBillPerson(token, session, { userId: member.userId });
+  assert.ok(added.ok);
+  assert.ok(added.bill.participants.some(p => p.userId === member.userId));
+  const named = await api.addBillPerson(token, session, { name: 'Sam R' });
+  assert.ok(named.ok);
+  assert.deepEqual(named.bill.claims, before.claims);
+  assert.deepEqual(named.bill.shares, before.shares);
+  const duplicate = await api.addBillPerson(token, session, { name: 'sam   r' });
+  assert.ok(!duplicate.ok && duplicate.reason === 'NAME_TAKEN');
+  assert.equal(duplicate.userId, named.userId);
+  const saved = await api.servings(token, session, 'i-chicken-2', [['u-bob'], ['u-steve', member.userId, named.userId]],
+    { quantity: 2, slots: [['u-bob'], ['u-steve']] });
+  assert.ok(saved.ok);
+  assert.equal((await api.bill(token)).shares.find(s => s.user_id === named.userId)?.portion_id, 'i-chicken-2__slot1');
+});

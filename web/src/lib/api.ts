@@ -160,6 +160,7 @@ export interface BillResponse extends BillPayload {
   pendingEdits: BillChange[];
   webExpenseEdits?: GroupEdit[];
   expenseHistory?: AppBillEdit[];
+  groupMembers?: Array<{ userId: string; name: string }>;
   participants: Array<{ userId: string; name: string; doneAt: number | null }>;
   namesByUser: Record<string, string>;
   payer: { userId: string | null; name: string | null; app: string | null; handle: string | null };
@@ -416,6 +417,11 @@ export const api = {
       memberUserIds,
       overClaimAck,
     }),
+
+  addBillPerson: (token: string, sessionToken: string, person: { userId: string } | { name: string }, expenseId?: string) =>
+    post<{ ok: true; userId: string; bill: BillResponse } |
+      { ok: false; reason: 'NAME_TAKEN' | 'NOT_IN_GROUP' | 'TOO_MANY_NAMES'; name?: string; userId?: string }>(
+      'bill-person-add', { token, sessionToken, expenseId, ...person }),
 
   /** Who had each serving of a line (the app's servings sheet). Rebuilds the whole line; anyone on the bill. */
   servings: (token: string, sessionToken: string, itemId: string, servings: string[][], expected?: { quantity: number; slots: string[][] }, undo = false, expenseId?: string) =>

@@ -245,7 +245,7 @@
   {@const cat = category(expense.categoryId)}
   <Screen title={expense.title} onback={onclose} nav={standalone ? 'none' : 'back'} action={topAction}>
     {#snippet header()}
-      {#if onchange}<IdentityBar name={store.view?.me.name} {onchange} />{/if}
+      {#if onchange}<IdentityBar name={store.view?.me.name} onhome={onclose} {onchange} />{/if}
     {/snippet}
     <div class="evcard evcard--pad">
       <div class="hero-top">

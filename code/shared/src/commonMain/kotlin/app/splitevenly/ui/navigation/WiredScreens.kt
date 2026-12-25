@@ -596,7 +596,6 @@ fun NewGroupRoute(
                         // Preferences must never turn a committed group into a failed Create.
                         try {
                             storage.recordRecentEmojis(emojiDraft)
-                            storage.queueShareTip(id)
                         } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {

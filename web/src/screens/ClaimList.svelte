@@ -21,6 +21,7 @@
   import PeopleLine from '../components/PeopleLine.svelte';
   import Icon from '../components/Icon.svelte';
   import AddItemSheet from './AddItemSheet.svelte';
+  import AddSomeoneSheet from './AddSomeoneSheet.svelte';
   import ServingsSheet from './ServingsSheet.svelte';
   import EditBill from './EditBill.svelte';
   import BillChanges from '../components/BillChanges.svelte';
@@ -36,10 +37,7 @@
   /** The bill's Edit expense screen, over the claim list. */
   let editingBill = $state(false);
   let hint = $state<string | null>(null);
-  // "Add person" on an open card: the name being typed, and a hint for a taken name.
-  let typingFor = $state<string | null>(null);
-  let draftName = $state('');
-  let nameHint = $state<string | null>(null);
+  let picking = $state<LineView | null>(null);
   // One card open at a time, like the app. Opens on the first line nobody holds yet.
   let openId = $state<string | null>(null);
   let opened = false;
@@ -104,7 +102,6 @@
   function toggle(line: LineView) {
     if (line.status === "OVERCLAIMED") { servingsId = line.itemId; return; }
     openId = openId === line.itemId ? null : line.itemId;
-    typingFor = null;
   }
 
   function setMembers(line: LineView, ids: string[]) {
@@ -115,24 +112,6 @@
   function toggleMember(line: LineView, userId: string) {
     const now = membersOf(line);
     setMembers(line, now.includes(userId) ? now.filter((u) => u !== userId) : [...now, userId]);
-  }
-
-  async function addPerson(line: LineView) {
-    const name = draftName.trim();
-    if (!name) {
-      nameHint = 'Type their name first.';
-      return;
-    }
-    const id = await store.addPerson(name);
-    if (id === 'blocked') {
-      nameHint = 'Someone here already has that name. Add a surname or an initial so plates can be told apart.';
-      return;
-    }
-    if (id === null) return;
-    nameHint = null;
-    draftName = '';
-    typingFor = null;
-    if (!membersOf(line).includes(id)) setMembers(line, [...membersOf(line), id]);
   }
 
   /** A sheet is a real modal: the page behind it must not be tabbable or readable underneath. */
@@ -151,7 +130,7 @@
     return { destroy() { observer.disconnect(); mutations.disconnect(); } };
   }
 
-  const sheetOpen = $derived(servingsId !== null || adding || editingBill);
+  const sheetOpen = $derived(picking !== null || servingsId !== null || adding || editingBill);
 
   /**
    * People who have actually put themselves on something — not people who tapped "I'm done". The
@@ -176,7 +155,7 @@
 </script>
 
 <div class="page" inert={sheetOpen}>
-  <IdentityBar name={store.identity?.name} onchange={() => store.changeName()} />
+  <IdentityBar name={store.identity?.name} onhome={() => store.goHome()} onchange={() => store.changeName()} />
   <div class="scroll">
     {#if store.header}
       <h1 class="ctitle">What did you have, {store.identity?.name ?? 'you'}?</h1>
@@ -275,31 +254,10 @@
                       <Avatar name={p.name} me={p.userId === meId} />{p.userId === meId ? 'You' : p.name}
                     </button>
                   {/each}
-                  {#if typingFor !== line.itemId}
-                    <button type="button" class="chip chip--pick chip--addp" onclick={() => ((typingFor = line.itemId), (nameHint = null))}>
-                      <Icon name="plus" size={14} />Add person
-                    </button>
-                  {/if}
+                  <button type="button" class="chip chip--pick chip--addp" onclick={() => (picking = line)}>
+                    <Icon name="plus" size={16} />Add someone
+                  </button>
                 </div>
-                {#if typingFor === line.itemId}
-                  <div class="field">
-                    <label class="flbl" for="add-person-{line.itemId}">Their name</label>
-                    <input
-                      id="add-person-{line.itemId}"
-                      class="inp"
-                      type="text"
-                      maxlength="40"
-                      enterkeyhint="done"
-                      bind:value={draftName}
-                      onkeydown={(e) => e.key === 'Enter' && addPerson(line)}
-                    />
-                    <div class="chips">
-                      <button type="button" class="chip chip--pick" aria-busy={store.busy} onclick={() => addPerson(line)}>Add them</button>
-                      <button type="button" class="chip chip--pick" onclick={() => ((typingFor = null), (draftName = ''), (nameHint = null))}>Cancel</button>
-                    </div>
-                    {#if nameHint}<div class="note note--amber" role="alert">{nameHint}</div>{/if}
-                  </div>
-                {/if}
                 <div class="arow">
                   <span class="res">{resultLine(line)}</span>
                   {#if members.length < people.length}
@@ -348,6 +306,9 @@
   {/if}
 </div>
 
+{#if picking}
+  <AddSomeoneSheet {store} line={picking} index={0} onclose={() => (picking = null)} />
+{/if}
 {#if servingsId}
   <ServingsSheet {store} itemId={servingsId} onclose={() => (servingsId = null)} />
 {/if}
@@ -532,9 +493,7 @@
     font-size: 16px;
     gap: 7px;
   }
-  .abody .field {
-    margin: 0;
-  }
+
   /* "2 of 4 servings assigned ›": the entry into the servings sheet. */
   .srow {
     display: flex;
@@ -561,6 +520,7 @@
     color: var(--amber);
   }
   .abody .chip--addp {
+    border: 1px dashed var(--blue);
     background: var(--surface);
     color: var(--ink);
     font-weight: 500;

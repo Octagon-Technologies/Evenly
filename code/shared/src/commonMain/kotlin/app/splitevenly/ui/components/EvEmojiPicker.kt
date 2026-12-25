@@ -9,6 +9,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -84,40 +87,49 @@ internal fun EvGroupNameAndEmoji(
     val c = EvenlyTheme.colors
     val shape = RoundedCornerShape(16.dp)
     val focus = LocalFocusManager.current
+    val press = remember { MutableInteractionSource() }
     EvField("Name and emoji") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // The badge is a sibling of the bordered tile, not its child: a border paints over its content, so a
+            // badge inside it had the tile's line drawn across it.
             Box(
                 Modifier.size(64.dp)
-                    .background(c.surface, shape)
-                    .border(1.dp, c.border, shape)
-                    .clickable(role = Role.Button) {
+                    .clickable(interactionSource = press, indication = null, role = Role.Button) {
                         focus.clearFocus()
                         onEmojiClick()
                     }
                     .semantics { contentDescription = "Change group emoji" },
-                contentAlignment = Alignment.Center,
             ) {
-                AnimatedContent(
-                    targetState = emoji,
-                    transitionSpec = {
-                        (scaleIn(initialScale = 0.6f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.6f) + fadeOut())
-                    },
-                    label = "groupEmoji",
-                ) { displayedEmoji ->
-                    Text(
-                        groupIconLabel(displayedEmoji, name).ifEmpty { "Aa" },
-                        fontSize = if (displayedEmoji.isBlank()) 24.sp else 32.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (displayedEmoji.isBlank()) c.ink2 else c.ink,
-                    )
-                }
                 Box(
-                    Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp).size(24.dp)
-                        .background(c.blue, CircleShape)
-                        .border(2.dp, c.page, CircleShape),
+                    Modifier.matchParentSize().clip(shape).background(c.surface).border(1.dp, c.border, shape)
+                        .indication(press, LocalIndication.current)
+                        // Wide emoji lean away from the badge corner instead of running under it.
+                        .padding(end = 6.dp, bottom = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    EvIcon(EvIcons.Edit, size = 12.dp, tint = Color.White)
+                    AnimatedContent(
+                        targetState = emoji,
+                        transitionSpec = {
+                            (scaleIn(initialScale = 0.6f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.6f) + fadeOut())
+                        },
+                        label = "groupEmoji",
+                    ) { displayedEmoji ->
+                        Text(
+                            groupIconLabel(displayedEmoji, name).ifEmpty { "Aa" },
+                            fontSize = if (displayedEmoji.isBlank()) 22.sp else 29.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (displayedEmoji.isBlank()) c.ink2 else c.ink,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+                Box(
+                    Modifier.align(Alignment.BottomEnd).offset(x = 7.dp, y = 7.dp).size(31.dp)
+                        .background(c.page, CircleShape).padding(1.5.dp).background(c.blue, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EvIcon(EvIcons.Edit, size = 16.dp, tint = Color.White)
                 }
             }
             EvTextField(name, onNameChange, modifier = Modifier.weight(1f), placeholder = placeholder, minHeight = 64.dp)

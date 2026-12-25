@@ -17,6 +17,12 @@ class PersonalBandTest {
     ) = DetailShareUi("Bea", owedSubunits = owed, paidSubunits = paid, remainingSubunits = owed - paid)
 
     @Test
+    fun unclaimedLeadsThenYouThenPeopleWithAShare() {
+        val none = friend(0, 0).copy(name = "Nia")
+        assertEquals(listOf(unclaimed, me, friend(600, 0), none), orderSplitRows(listOf(none, friend(600, 0), me, unclaimed)))
+    }
+
+    @Test
     fun unclaimedItemsAreNotOwedToThePayer() {
         val band = assertNotNull(personalBand(listOf(me, friend(600, 0), friend(600, 0), unclaimed), "USD"))
         assertEquals("You're owed back", band.label)

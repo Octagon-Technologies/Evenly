@@ -35,11 +35,12 @@ class ReceiptReadGenerationTest {
     /** A transport whose reply can arrive even after its coroutine has been cancelled. */
     private class DelayedOcr : ReceiptOcr {
         var reply: Continuation<SummaryOutcome>? = null
+        var extraction: ScanOutcome = ScanOutcome.NoReceiptFound
         override suspend fun extract(
             files: List<ReceiptOcrFile>,
             groupId: String?,
             onTransfer: (ReceiptTransfer) -> Unit,
-        ): ScanOutcome = ScanOutcome.NoReceiptFound
+        ): ScanOutcome = extraction
 
         override suspend fun summarize(
             files: List<ReceiptOcrFile>,
@@ -50,13 +51,23 @@ class ReceiptReadGenerationTest {
         fun answer(merchant: String) {
             val summary = ReceiptSummary(ReceiptSource.RECEIPT, merchant, null, null, null,
                 totalSubunits = 1200, currency = "USD", shortTitle = merchant)
+            respond(SummaryOutcome.Read(summary))
+        }
+
+        fun respond(outcome: SummaryOutcome) {
             val callback = checkNotNull(reply)
             reply = null
-            callback.resume(SummaryOutcome.Read(summary))
+            callback.resume(outcome)
         }
     }
 
-    private fun reader(ocr: ReceiptOcr) = ReceiptQuickRead(ocr, "group", null, null, false) { files ->
+    private fun reader(
+        ocr: ReceiptOcr,
+        discarded: MutableList<String> = mutableListOf(),
+        appendPages: Boolean = false,
+    ) = ReceiptQuickRead(ocr, "group", null, null, appendPages, discardFiles = { pages ->
+        discarded.addAll(pages.map { it.id })
+    }) { files ->
         files.map { StagedReceipt(it.name, it.name, it.mimeType, "jpg", 1, it.name) }
     }
 
@@ -133,6 +144,117 @@ class ReceiptReadGenerationTest {
             assertEquals(original, reader.read)
         } finally {
             advanceUntilIdle()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun unreadablePickClosesAndDiscardsOnceThenNextPickClearsNotice() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val ocr = DelayedOcr()
+            val discarded = mutableListOf<String>()
+            val reader = reader(ocr, discarded)
+            pick(reader, "bad")
+            runCurrent()
+            ocr.respond(SummaryOutcome.Unreadable)
+            advanceUntilIdle()
+            assertTrue(reader.unreadable)
+            assertNull(reader.card)
+            assertNull(reader.handoff)
+            assertNull(reader.undo)
+            assertTrue(reader.receipts.isEmpty())
+            reader.cancel()
+            pick(reader, "next")
+            assertFalse(reader.unreadable)
+            runCurrent()
+            ocr.respond(SummaryOutcome.NotReceipt)
+            runCurrent()
+            reader.cancel()
+            advanceUntilIdle()
+            assertNull(reader.undo)
+            assertEquals(listOf("bad", "next"), discarded)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun unreadableReplacementOrExtraPageKeepsOriginal() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            for (append in listOf(false, true)) {
+                val ocr = DelayedOcr()
+                val discarded = mutableListOf<String>()
+                val reader = reader(ocr, discarded, append)
+                pick(reader, "original")
+                runCurrent()
+                ocr.answer("Cafe")
+                advanceUntilIdle()
+                assertTrue(reader.consumeHandoff(assertNotNull(reader.handoff).readId))
+                val original = reader.read
+                if (append) {
+                    ocr.extraction = ScanOutcome.Failed()
+                    reader.start(listOf(PickedFile("bad", "image/jpeg", byteArrayOf(1))), PickSource.Photos, itemsOnly = true)
+                    reader.firstFrame(assertNotNull(reader.card).readId)
+                } else {
+                    pick(reader, "bad")
+                    runCurrent()
+                    ocr.respond(SummaryOutcome.Unreadable)
+                }
+                advanceUntilIdle()
+                assertTrue(reader.unreadable)
+                assertNull(reader.handoff)
+                assertEquals(original, reader.read)
+                assertEquals(listOf("original"), reader.receipts.map { it.id })
+                assertEquals(listOf("bad"), discarded)
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun lateUnreadableAfterCancelCannotPreventUndo() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val ocr = DelayedOcr()
+            val discarded = mutableListOf<String>()
+            val reader = reader(ocr, discarded)
+            pick(reader, "first")
+            runCurrent()
+            reader.cancel()
+            assertTrue(reader.receipts.isEmpty())
+            ocr.respond(SummaryOutcome.Unreadable)
+            runCurrent()
+            assertFalse(reader.unreadable)
+            assertNotNull(reader.undo).invoke()
+            advanceUntilIdle()
+            assertEquals(listOf("first"), reader.receipts.map { it.id })
+            assertTrue(discarded.isEmpty())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun skipReadingWhenOfflineCommitsTheStagedReceipt() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val ocr = DelayedOcr()
+            val reader = reader(ocr)
+            pick(reader, "first")
+            runCurrent()
+            ocr.respond(SummaryOutcome.Offline)
+            runCurrent()
+            reader.manual()
+            advanceUntilIdle()
+            val result = assertNotNull(reader.handoff)
+            assertTrue(result.manual)
+            assertTrue(reader.consumeHandoff(result.readId))
+            assertEquals(listOf("first"), reader.receipts.map { it.id })
+            assertNull(reader.card)
+        } finally {
             Dispatchers.resetMain()
         }
     }

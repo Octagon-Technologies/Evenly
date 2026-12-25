@@ -1,27 +1,12 @@
 package app.splitevenly.ui.screen.bill
 
 import app.splitevenly.ui.screen.expense.AddParticipantSheet
-import app.splitevenly.domain.people.duplicateNameOf
-import app.splitevenly.ui.components.EvNameMatches
-import app.splitevenly.ui.components.NameMatchUi
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,17 +15,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +34,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.snapshots.Snapshot
+import app.splitevenly.ui.screen.expense.ScanSourceSheet
+import app.splitevenly.ui.screen.expense.rememberOpenReceiptSheet
+import app.splitevenly.ui.screen.expense.ReceiptReadNotice
 import app.splitevenly.ui.screen.expense.ReceiptReadingUi
 import app.splitevenly.ui.screen.expense.ReceiptHandoff
 import app.splitevenly.ui.screen.expense.ReceiptItemsSaver
@@ -65,50 +47,36 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.core.time.localToday
-import app.splitevenly.domain.expense.perUnitSubunits
 import app.splitevenly.platform.PickSource
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvButton
-import app.splitevenly.ui.components.EvCard
-import app.splitevenly.ui.components.EvField
 import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvKeyboardDoneBar
 import app.splitevenly.ui.components.EvModalScaffold
-import app.splitevenly.ui.components.EvSheetScaffold
 import app.splitevenly.ui.components.EvTextField
 import app.splitevenly.ui.components.EvTopBar
 import app.splitevenly.ui.components.StatusBarScrim
-import app.splitevenly.ui.components.bringIntoViewOnFocus
-import app.splitevenly.ui.components.currencySymbol
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.imeAndDoneBarPadding
-import app.splitevenly.ui.components.moneySubunits
-import app.splitevenly.ui.components.topHairline
 import app.splitevenly.ui.screen.expense.ExpenseDateSheet
 import app.splitevenly.ui.screen.expense.PickedReceiptStrip
 import app.splitevenly.ui.screen.expense.PickedReceiptUi
 import app.splitevenly.ui.screen.expense.StagedReceiptViewer
 import app.splitevenly.ui.screen.expense.TitleWithDateRow
 import app.splitevenly.ui.screen.expense.UndoRemoval
-import app.splitevenly.ui.screen.expense.format2dp
 import app.splitevenly.ui.theme.EvenlyTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.math.roundToLong
 import kotlin.time.Clock
 
 /** Initial contents of the editor (null builds a blank new bill). Tip always splits evenly. */
@@ -184,6 +152,7 @@ fun BillEditScreen(
     receiptHandoff: ReceiptHandoff? = null,
     onConsumeHandoff: (Long) -> Boolean = { false },
     onReadFirstFrame: (Long) -> Unit = {},
+    receiptUnreadable: Boolean = false,
     receiptUndo: (() -> Unit)? = null,
     attachedReceipts: List<PickedReceiptUi> = emptyList(),
     // Pages already saved to this bill. Shown ahead of [attachedReceipts] so a re-scan sees what is there.
@@ -220,7 +189,7 @@ fun BillEditScreen(
     val scanning = readingCard != null
     var scanSource by remember { mutableStateOf(false) }
 
-    fun startScan(source: PickSource) = onScanReceipt(source)
+    val openScan = rememberOpenReceiptSheet { scanSource = true }
     // Which scanned page the full-screen viewer is open on; null = closed.
     var viewerIndex by remember { mutableStateOf<Int?>(null) }
     val titleFocus = remember { FocusRequester() }
@@ -458,6 +427,7 @@ fun BillEditScreen(
                 // printed total. Markup lives in UnverifiedReceiptNotice so AddExpenseScreen shows the same
                 // banner from the same state instead of quietly showing none.
                 ReceiptCancellationUndo(receiptUndo)
+                if (receiptUnreadable) ReceiptReadNotice()
                 if (showUnverifiedNotice) {
                     UnverifiedReceiptNotice(onDismiss = { showUnverifiedNotice = false })
                 }
@@ -477,7 +447,7 @@ fun BillEditScreen(
                 // Nothing scanned or typed yet: scanning leads, above Name, because a scan fills the name and the
                 // items in one go. Once there is a receipt or an item it moves above Items.
                 if (notScannedYet) {
-                    ScanReceiptCard(scanning = false, onClick = { scanSource = true })
+                    ScanReceiptCard(scanning = false, onClick = openScan)
                 }
 
                 TitleWithDateRow(expenseDate, today, onDateClick = { showDateSheet = true }, titleLabel = "Name") {
@@ -532,7 +502,7 @@ fun BillEditScreen(
                 // Once there is an item, scanning stays available without crowding the currency label.
                 if (!notScannedYet) {
                     Row(
-                        Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = !scanning) { scanSource = true }
+                        Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = !scanning, onClick = openScan)
                             .padding(vertical = 8.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -639,34 +609,7 @@ fun BillEditScreen(
         }
 
         if (scanSource) {
-            EvModalScaffold(onDismiss = { scanSource = false }) {
-                Text(
-                    "Scan the bill",
-                    color = c.ink,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-                Text(
-                    "A restaurant check or store receipt with line items. We'll pull them out for you, several pages read as one bill.",
-                    color = c.ink2,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-                // Gated here as well as on the top-bar button: the failed-scan sheet's "try a new photo"
-                // reopens this directly, and a group can run out between the failure and the retry.
-                ScanSourceRow(EvIcons.Image, "Photos") {
-                    scanSource = false
-                    startScan(PickSource.Photos)
-                }
-                ScanSourceRow(EvIcons.Archive, "Files (image or PDF)") {
-                    scanSource = false
-                    startScan(PickSource.Files)
-                }
-                ScanSourceRow(EvIcons.Camera, "Take a photo") {
-                    scanSource = false
-                    startScan(PickSource.Camera)
-                }
-            }
+            ScanSourceSheet(onScan = onScanReceipt, onDismiss = { scanSource = false })
         }
 
         if (showAddDialog) {
@@ -711,7 +654,7 @@ fun BillEditScreen(
 
         ReceiptReadingCard(
             readingCard, onReadFirstFrame, onCancelScan, onDismissScan, onRetryScan,
-            onNewPhoto = { onScanReceipt(PickSource.Camera) },
+            onPick = onScanReceipt,
         )
 
         // Covers the editor, so it renders last and outside the scrolling Column.
@@ -728,122 +671,6 @@ fun BillEditScreen(
             )
         }
     }
-}
-
-@Composable
-internal fun QtyField(value: Int, onChange: (Int) -> Unit) {
-    val c = EvenlyTheme.colors
-    var text by remember(value) { mutableStateOf(value.toString()) }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        StepBtn(EvIcons.Minus, enabled = value > 1, tint = if (value > 1) c.blueText else c.ink3) { onChange(value - 1) }
-        BasicTextField(
-            value = text,
-            onValueChange = { raw ->
-                val digits = raw.filter { it.isDigit() }.take(3)
-                text = digits
-                digits.toIntOrNull()?.takeIf { it > 0 }?.let(onChange)
-            },
-            singleLine = true,
-            textStyle = TextStyle(color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
-            cursorBrush = SolidColor(c.blue),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.width(46.dp).semantics { contentDescription = "Quantity" }
-                .onFocusChanged { if (!it.isFocused) text = value.toString() },
-        )
-        StepBtn(EvIcons.Plus, enabled = true, tint = c.blueText) { onChange(value + 1) }
-    }
-}
-
-@Composable
-internal fun LabeledPriceField(
-    label: String,
-    text: String,
-    active: Boolean,
-    currency: String,
-    modifier: Modifier,
-    preview: String? = null,
-    onChange: (String) -> Unit,
-) {
-    val c = EvenlyTheme.colors
-    Column(modifier.bringIntoViewOnFocus(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, color = if (active) c.ink else c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        PriceField(text, onChange, currency, label, active = active, preview = preview)
-    }
-}
-
-/** Raw digits while typing, grouped receipt figures at rest. Focus alone never switches the driver. */
-@Composable
-internal fun PriceField(
-    text: String,
-    onChange: (String) -> Unit,
-    currency: String,
-    label: String,
-    modifier: Modifier = Modifier,
-    active: Boolean = false,
-    preview: String? = null,
-    deduction: Boolean = false,
-) {
-    val c = EvenlyTheme.colors
-    val shape = RoundedCornerShape(12.dp)
-    var focused by remember { mutableStateOf(false) }
-    val amount = priceToSubunits(text)
-    val formatted = preview ?: receiptPrice(amount, currency)
-    val whole = wholeCurrency(currency) && '.' !in formatted
-    val raw = if (whole && text.isNotEmpty()) formatted.replace(",", "") else text
-    val value = if (focused || text.isEmpty()) raw else formatted
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val sign = if (deduction && amount > 0) "−" else ""
-        val maxSp = (maxWidth.value - 24f) / (0.63f * (value.length + sign.length).coerceAtLeast(4) * LocalDensity.current.fontScale)
-        val size = maxSp.coerceIn(9f, 17f).sp
-        BasicTextField(
-            value = value,
-            onValueChange = { incoming -> priceInput(incoming, whole)?.let(onChange) },
-            singleLine = true,
-            textStyle = TextStyle(
-                color = c.ink, fontSize = size, textAlign = TextAlign.End, fontFamily = EvenlyTheme.monoFamily,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-            ),
-            cursorBrush = SolidColor(c.blue),
-            keyboardOptions = KeyboardOptions(keyboardType = if (whole) KeyboardType.Number else KeyboardType.Decimal),
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$label in $currency" }
-                .onFocusChanged { focused = it.isFocused },
-            decorationBox = { inner ->
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(shape)
-                        .background(if (active) c.blueTint else c.page)
-                        .border(if (active) 2.dp else 1.dp, if (active) c.blue else c.borderStrong, shape)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (sign.isNotEmpty()) Text(sign, color = c.ink, fontSize = size)
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                        if (value.isEmpty()) ReceiptPriceText(receiptPrice(0, currency), color = c.ink3, size = 16.sp)
-                        inner()
-                    }
-                }
-            },
-        )
-    }
-}
-
-@Composable
-private fun StepBtn(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    enabled: Boolean,
-    tint: androidx.compose.ui.graphics.Color,
-    onClick: () -> Unit,
-) {
-    val c = EvenlyTheme.colors
-    val shape = RoundedCornerShape(8.dp)
-    Box(
-        Modifier
-            .size(44.dp)
-            .semantics { contentDescription = if (icon == EvIcons.Plus) "More" else "Fewer" }
-            .clip(shape)
-            .border(1.dp, c.borderStrong, shape)
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
-        contentAlignment = Alignment.Center,
-    ) { EvIcon(icon, size = 15.dp, tint = tint) }
 }
 
 private const val AUTO_SAVE_DEBOUNCE_MS = 700L

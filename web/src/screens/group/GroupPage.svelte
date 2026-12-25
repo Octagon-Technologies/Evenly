@@ -34,11 +34,12 @@
 
   interface Props {
     store: GroupStore;
+    onhome: () => void;
     onNotMe: () => void;
     onIdentityChanged: () => void;
   }
 
-  const { store, onNotMe, onIdentityChanged }: Props = $props();
+  const { store, onhome, onNotMe, onIdentityChanged }: Props = $props();
 
   let tab = $state<'expenses' | 'balances'>('expenses');
   let sub = $state<'Active' | 'All' | 'Settled'>('Active');
@@ -110,6 +111,7 @@
     const expense = view.expenses.find((e) => store.billToken(e) === billToken) ?? null;
     const claim = new ClaimStore();
     claim.openFromGroup({
+      onhome: closePick,
       billToken,
       sessionToken: store.sessionToken,
       identity: { ...view.me },
@@ -130,6 +132,7 @@
         onIdentityChanged();
       },
     });
+    openId = null;
     picking = claim;
     // Its question is answered; Back from the items goes to the group, not to asking it again.
     finishing = null;
@@ -247,7 +250,7 @@
   </div>
 {:else}
   <div class="page">
-    <IdentityBar name={view.me.name} onchange={onNotMe} />
+    <IdentityBar name={view.me.name} {onhome} onchange={onNotMe} />
     <header class="topbar gtop">
       <span class="gemoji" aria-hidden="true">{view.header.emoji}</span>
       <div class="tb-titles">

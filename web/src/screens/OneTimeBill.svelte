@@ -66,7 +66,7 @@
 {#if store.phase === 'gone'}
   <Gone reason="gone" />
 {:else if expense}
-  <ExpenseSheet {store} {expense} standalone onchange={() => claim.changeName()} onclose={() => {}} onsaved={saved}>
+  <ExpenseSheet {store} {expense} standalone onchange={() => claim.changeName()} onclose={() => claim.goHome()} onsaved={saved}>
     {#snippet afterHero()}
       <button type="button" class="btn btn--tonal" style="margin-top:12px" onclick={shareLink}>
         <Icon name="share" size={18} />Share the link

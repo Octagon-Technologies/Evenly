@@ -11,7 +11,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -51,18 +50,12 @@ import app.splitevenly.platform.SecureStorage
 import app.splitevenly.ui.components.moneySubunits
 import app.splitevenly.ui.navigation.GroupPeopleRoute
 import app.splitevenly.ui.navigation.PersonPaymentSheet
-import app.splitevenly.ui.navigation.paymentPreview
-import app.splitevenly.ui.navigation.paymentUi
 import app.splitevenly.ui.navigation.rememberInviteCheck
 import app.splitevenly.ui.navigation.rememberKnownPeople
-import app.splitevenly.ui.navigation.rememberPaymentProofs
 import app.splitevenly.ui.navigation.rememberPeople
-import app.splitevenly.ui.navigation.savePaymentEdit
-import app.splitevenly.ui.navigation.takeShareTip
 import app.splitevenly.ui.navigation.toNetLine
 import app.splitevenly.ui.screen.expense.paymentMethodLabel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -227,9 +220,6 @@ fun GroupExpensesRoute(
     // never flashes the card while members load.
     val rosterKnown = readiness == ListReadiness.Ready || members.size > 1
     val showInviteCard = rosterKnown && userId != null && members.isNotEmpty() && !members.someoneElseJoined(userId)
-    val storage = koinInject<SecureStorage>()
-    var showShareTip by remember(groupId) { mutableStateOf(false) }
-    LaunchedEffect(groupId) { showShareTip = storage.takeShareTip(groupId) }
 
     // ── "Is this you?" ───────────────────────────────────────────────────────────────────────────
     val claims = koinInject<PlaceholderClaimCoordinator>()
@@ -367,8 +357,6 @@ fun GroupExpensesRoute(
         claimNoticeText = claimNotice,
         onDismissClaimNotice = { claims.acknowledge() },
         showInviteCard = showInviteCard,
-        showShareTip = showShareTip,
-        onDismissShareTip = { showShareTip = false },
         topBanner = {
             if (joinedText != null) {
                 JoinedNotice(
