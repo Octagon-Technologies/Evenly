@@ -48,5 +48,5 @@ Precedence is unchanged: the nearest `AGENTS.md` > root `AGENTS.md` > `design/` 
 | Group emoji picker | Implemented | [group-emoji-picker.md](group-emoji-picker.md) |
 | Mobile expense editor: participants, categories and prices | Implemented | [mobile-expense-editor-dec-2026.md](mobile-expense-editor-dec-2026.md) |
 | Sign-in account decision, code entry and loading states | Implemented | [dec21-auth-loading.md](dec21-auth-loading.md) |
-| Changing who paid after people have paid | Built; server change not applied | [payer-change-payments.md](payer-change-payments.md) |
+| Changing who paid after people have paid | Server and web live 2026-12-26; app not released | [payer-change-payments.md](payer-change-payments.md) |
 | Display currency + converted payments | Built; server change live 2026-12-22 | [display-currency.md](display-currency.md) |

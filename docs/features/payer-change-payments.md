@@ -1,6 +1,6 @@
 # Changing who paid after people have paid
 
-**Status:** built (`feat/payer-change-and-readability`); server change not applied, web and app not released
+**Status:** built (`feat/payer-change-and-readability`); database, `web-claim` (v44) and web live 2026-12-26; app not released. Until this branch is on `main`, the next push to `main` replaces the site with one that lacks the sheet
 **Mockup:** `design/brainstorm/payer-change-payments-sheet.html`
 
 ## 1. Behavior brief
