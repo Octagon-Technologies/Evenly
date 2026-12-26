@@ -48,6 +48,19 @@ one-off; wire the CLI path only when there is CI to run it.
 → New App**, bundle id `app.splitevenly`. Creating it is a one-time manual step and cannot be done from
 this repo.
 
+## App Review sign-in
+
+Reviewers cannot read an emailed code, so `REVIEW_DEMO_EMAIL` (`trial@split-evenly.app`) signs in with a
+password. It is the only address the form shows a password field for, on every build. In App Store Connect →
+the version → **App Review Information**, tick **Sign-in required**, enter that email and its password, and
+paste this into **Notes**:
+
+> Tap Continue with email and type the demo email. A Password field appears under it. Enter the password and
+> tap Sign in. No email code is needed. The account already has sample groups and expenses.
+
+Before each submission, sign in with it on a release build and check its groups still have expenses. The
+password is not in this repo; reset it in Supabase → Authentication → Users.
+
 ## Things that block a TestFlight build, in the order they bite
 
 1. **Unsigned / wrong team** — automatic signing with team `3VC8F74G23`; the Apple ID running Xcode must

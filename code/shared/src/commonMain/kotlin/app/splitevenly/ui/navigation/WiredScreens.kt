@@ -47,7 +47,6 @@ import app.splitevenly.platform.PlatformShare
 import app.splitevenly.platform.SecureStorage
 import app.splitevenly.platform.UrlOpener
 import app.splitevenly.platform.deviceCurrencyCode
-import app.splitevenly.platform.isDebugBuild
 import app.splitevenly.platform.isIOS
 import app.splitevenly.ui.screen.auth.AccountProgressScreen
 import app.splitevenly.ui.screen.auth.MagicLinkScreen
@@ -165,7 +164,7 @@ internal fun MagicLinkRoute(
             }
         }
     }
-    // A redirect can also arrive while the address form (or the test password path) is up.
+    // A redirect can also arrive while the address form (or the review password path) is up.
     if (checkingAccount && (state == MagicLinkState.Input || state == MagicLinkState.SigningIn || state == MagicLinkState.Sending)) {
         AccountProgressScreen()
         LaunchedEffect(success) { if (success) onSuccess() }
@@ -182,7 +181,6 @@ internal fun MagicLinkRoute(
             else -> state
         },
         error = issue.message() ?: error,
-        allowPassword = isDebugBuild(),
         onBack = {
             if (state == MagicLinkState.Input) onBack() else {
                 error = null

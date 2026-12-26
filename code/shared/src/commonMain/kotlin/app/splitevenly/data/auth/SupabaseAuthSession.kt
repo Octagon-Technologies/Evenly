@@ -18,7 +18,7 @@ import app.splitevenly.domain.auth.AccountStatus
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.auth.CacheIssue
 import app.splitevenly.domain.auth.OAuthProvider
-import app.splitevenly.domain.auth.PLAY_REVIEW_DEMO_EMAIL
+import app.splitevenly.domain.auth.REVIEW_DEMO_EMAIL
 import app.splitevenly.domain.auth.SaveBlocker
 import app.splitevenly.domain.auth.SignOutOutcome
 import app.splitevenly.platform.AnalyticsEvents
@@ -333,8 +333,8 @@ class SupabaseAuthSession(
         email: String,
         password: String,
     ): AppResult<UserId> {
-        val isPlayReviewDemo = email.trim().equals(PLAY_REVIEW_DEMO_EMAIL, ignoreCase = true)
-        if (!isDebugBuild() && !isPlayReviewDemo) return AppError.NotAuthorized.asErr()
+        val isReviewDemo = email.trim().equals(REVIEW_DEMO_EMAIL, ignoreCase = true)
+        if (!isDebugBuild() && !isReviewDemo) return AppError.NotAuthorized.asErr()
         return signInWithPasswordUnguarded(email, password)
     }
 

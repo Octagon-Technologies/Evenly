@@ -14,11 +14,11 @@ import kotlinx.coroutines.flow.StateFlow
  */
 
 /**
- * The Google Play review demo account — the one email allowed to sign in with a password in
- * release builds (see [AuthSession.signInWithPassword]), since a real reviewer can't complete an
- * email-OTP round-trip against an inbox that doesn't exist.
+ * The App Store and Google Play review account: the only email the sign-in form shows a password field
+ * for, and the only one release builds accept a password from (see [AuthSession.signInWithPassword]).
+ * Reviewers have no inbox to read an email code from.
  */
-const val PLAY_REVIEW_DEMO_EMAIL = "trial@split-evenly.app"
+const val REVIEW_DEMO_EMAIL = "trial@split-evenly.app"
 
 /** Why a newly authenticated session could not take ownership of this installation. */
 enum class CacheIssue { PreviousAccount, UnattributedChanges, Unavailable }
@@ -80,9 +80,9 @@ interface AuthSession {
     /**
      * Email + password sign-in. Used for seeded test accounts (no email round-trip), so QA can switch
      * between users without burning the OTP rate limit. On success [currentUserId] becomes non-null.
-     * **Debug builds, plus [PLAY_REVIEW_DEMO_EMAIL] in release** — a release binary can otherwise only
+     * **Debug builds, plus [REVIEW_DEMO_EMAIL] in release** — a release binary can otherwise only
      * prove email ownership via OTP/magic-link, never a password for an email it doesn't own; the one
-     * exception exists because Play Store reviewers can't complete an OTP round-trip against a demo
+     * exception exists because store reviewers can't complete an OTP round-trip against a demo
      * inbox that doesn't exist. [app.splitevenly.data.auth.SupabaseAuthSession] fails closed with
      * [app.splitevenly.core.error.AppError.NotAuthorized] for every other email in release.
      */
