@@ -114,6 +114,8 @@ ShareCost-era and is fully retired; do not reintroduce it.
   A field's label (`EvFieldLabel`, inside `EvField`) is ink 15sp, the same as "Items" (owner, 2026-12-25); never a grey 13sp one.
 - **Text that carries information is never under 12.5sp** (owner, 2026-12-25: 11-13sp was too small in the hand on both
   OSes). Labels 12.5, captions 13.5, support text 14.5. Smaller is only for avatar initials, count badges and thumbnails.
+- **A box around text sets a minimum height, never a fixed one** (`heightIn(min = …)`): the phone's largest text size
+  doubles the text, and a fixed chip cuts it in half. Text inside a shape that can't grow (avatar initials) is sized in dp.
 - **Use `c.blueText` for foreground blue text and icons.** `c.blue` is fill-only — it blends into the page in
   dark mode and the text disappears.
 - **Owe/owed colors are deliberate, not a bug:** amber for "you owe", green for "you're owed / settled". The
@@ -132,6 +134,8 @@ ShareCost-era and is fully retired; do not reintroduce it.
   The keyboard "Done" bar (`EvKeyboardDoneBar`) shows only for a keyboard with no return key (number pad,
   multi-line). A single-line `EvTextField` hides it (`claimsReturnKey`), and its return key does the action. A centered pop-up that is a confirm or a small form ends with a "Cancel"
   (`ButtonVariant.Dismiss`); a picker that applies on tap needs none. Don't add a per-screen ✕.
+  **Overlays go after the screen they cover.** One emitted first is painted underneath: the tap looks dead and
+  the unseen dialog takes the next Back. `SaveIssue` lifts itself with a zIndex, so a route may call it anywhere.
 
 - **Buttons never cast a shadow** (`design/brainstorm/button-states-v2.html`). Primary is filled blue,
   Secondary a hairline outline, on both OSes; size, label and pressed feedback follow M3 on Android and the

@@ -3,7 +3,7 @@ package app.splitevenly.ui.screen.people
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,7 +89,7 @@ private fun Pill(pill: GroupPill) {
     val shape = RoundedCornerShape(13.dp)
     Row(
         Modifier
-            .height(26.dp)
+            .heightIn(min = 26.dp)
             .widthIn(min = 26.dp)
             .background(c.surface, shape)
             .border(1.dp, c.border, shape)
