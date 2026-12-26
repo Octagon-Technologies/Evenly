@@ -32,6 +32,9 @@ interface ExpenseDao {
     @Query("SELECT * FROM expenses WHERE id = :id AND deleted_at IS NULL")
     fun observeById(id: String): Flow<ExpenseEntity?>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM expenses WHERE id = :id AND deleted_at IS NOT NULL)")
+    fun observeIsDeleted(id: String): Flow<Boolean>
+
     /**
      * Group home feed (U-3): non-deleted expenses newest-first. `id DESC` is the stable tiebreaker
      * within a day — and because IDs are UUIDv7 (time-sortable), it orders same-day rows by creation

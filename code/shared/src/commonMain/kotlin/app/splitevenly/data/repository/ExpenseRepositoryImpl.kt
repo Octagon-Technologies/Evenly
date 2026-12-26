@@ -113,6 +113,9 @@ class ExpenseRepositoryImpl(
         }
     }
 
+    override fun observeExpenseDeleted(expenseId: ExpenseId): Flow<Boolean> =
+        expenseDao.observeIsDeleted(expenseId.value).distinctUntilChanged()
+
     override fun observeExpensesWithShares(groupId: GroupId): Flow<List<ExpenseWithShares>> =
         combine(
             expenseDao.observeByGroup(groupId.value),

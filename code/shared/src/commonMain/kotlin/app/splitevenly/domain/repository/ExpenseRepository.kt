@@ -27,6 +27,9 @@ interface ExpenseRepository {
     /** A single expense with its shares, or null once deleted (the detail screen). */
     fun observeExpense(expenseId: ExpenseId): Flow<ExpenseWithShares?>
 
+    /** True once the expense is deleted. False while it has simply not synced yet, which [observeExpense] can't tell apart. */
+    fun observeExpenseDeleted(expenseId: ExpenseId): Flow<Boolean>
+
     /**
      * The group feed with each expense's shares attached, newest first — the input to the spending
      * tracker (per-participant "what you spent" needs each share's owed amount, F2).
