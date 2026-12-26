@@ -69,6 +69,8 @@ fun PutAwayScreen(
     /** Fires whenever the Recently deleted card is showing; the route marks deletions as seen. */
     onDeletedShown: () -> Unit = {},
     message: String? = null,
+    /** Still reading the lists, so an empty one does not mean there is nothing put away. */
+    loading: Boolean = false,
 ) {
     val c = EvenlyTheme.colors
     val archivedRows = archived.filter { filter.matches(it) }
@@ -99,7 +101,7 @@ fun PutAwayScreen(
         )
         Box(Modifier.fillMaxSize()) {
             if (!hasArchived && !hasDeleted) {
-                EvEmptyState(
+                if (!loading) EvEmptyState(
                     title = "Nothing put away",
                     text = "Swipe left on anything on Home to archive or delete it.",
                     icon = EvIcons.Archive,

@@ -45,14 +45,16 @@ fun PutAwayRoute(
     val scope = rememberCoroutineScope()
     val state by vm.state.collectAsStateWithLifecycle()
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
-    val deleted by remember(userId) {
+    val deletedRead by remember(userId) {
         userId?.let { groups.observeDeletedGroups(it) } ?: flowOf(emptyList())
-    }.collectAsStateWithLifecycle(emptyList())
+    }.collectAsStateWithLifecycle(null)
+    val deleted = deletedRead.orEmpty()
     var message by remember { mutableStateOf<String?>(null) }
     val content = state as? HomeUiState.Content
     val now = Clock.System.nowEpochMillis()
 
     PutAwayScreen(
+        loading = state is HomeUiState.Loading || deletedRead == null,
         filter = filter,
         archived = content?.archived.orEmpty(),
         history = content?.history.orEmpty(),

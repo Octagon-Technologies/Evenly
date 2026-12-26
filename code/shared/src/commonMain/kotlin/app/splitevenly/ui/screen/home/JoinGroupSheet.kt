@@ -88,12 +88,12 @@ internal fun JoinGroupSheet(
             ) {
                 InviteTile { EvIcon(EvIcons.Link, size = 32.dp, tint = c.ink3) }
                 Text(
-                    if (state.expired) "This link has expired" else "Join a group",
+                    if (state.expired) "This link doesn't work" else "Join a group",
                     Modifier.padding(top = 18.dp), color = c.ink, fontSize = 25.sp, fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    if (state.expired) "Ask someone in the group to send you the new one." else state.error.orEmpty(),
+                    if (state.expired) "It may be old or not fully copied. Ask someone in the group for a new one." else state.error.orEmpty(),
                     Modifier.widthIn(max = 250.dp).padding(top = 8.dp),
                     color = if (state.expired) c.ink2 else c.danger,
                     fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center,
