@@ -5,6 +5,9 @@ import android.content.Intent
 import androidx.core.content.FileProvider
 import java.io.File
 
+/** Must match the `FileProvider` authority in the app manifest, or `getUriForFile` throws and the app closes. */
+internal fun fileProviderAuthority(packageName: String): String = "$packageName.fileprovider"
+
 /**
  * Android [PlatformShare]. Launched from the application `Context`, so both the send intent and the
  * chooser it wraps need `FLAG_ACTIVITY_NEW_TASK` (there is no Activity task to inherit — same reason as
@@ -31,7 +34,7 @@ actual class PlatformShare(context: Context) {
         // cacheDir, because that is what the manifest's FileProvider `<cache-path>` already exposes.
         // Anywhere else needs a new path entry and silently throws IllegalArgumentException at share time.
         val file = File(appContext.cacheDir, fileName).apply { writeText(content) }
-        val uri = FileProvider.getUriForFile(appContext, "${'$'}{appContext.packageName}.fileprovider", file)
+        val uri = FileProvider.getUriForFile(appContext, fileProviderAuthority(appContext.packageName), file)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
