@@ -125,7 +125,8 @@ ShareCost-era and is fully retired; do not reintroduce it.
   gets the Material 3 drag handle and a left title. **Neither draws a ✕**, and neither does
   `EvModalScaffold` (owner call, 2026-11-24, `design/brainstorm/close-button-audit.html`). Every bottom
   sheet closes on Back, a tap outside, and a swipe down **anywhere on it** (`rememberSheetSwipe`: a
-  scrolling body hands over its pull once at the top). A hand-rolled sheet (`CameraPermissionSheet`) must
+  scrolling body hands over its pull once at the top, and only under a finger, because Compose reports its
+  own scroll of a focused field into view as user input). A hand-rolled sheet (`CameraPermissionSheet`) must
   use the same helper. With the keyboard up, a sheet sits right on it: `imeAndDoneBarPadding` pads only
   the part of the keyboard that overlaps the container (a group-page sheet already ends above the tab bar).
   The keyboard "Done" bar (`EvKeyboardDoneBar`) shows only for a keyboard with no return key (number pad,
