@@ -75,7 +75,12 @@ fun EvenlyNavHost(
         // The root path with `?b=` is not an app-link path, so the browser keeps it.
         OpenPendingQuickSplit(navController, onFallbackToWeb = { uriHandler.openUri("https://split-evenly.app/?b=$it") })
     }
-    NavHost(navController = navController, startDestination = startDestination, modifier = modifier) {
+    // Screens cross-fade, so mid-fade whatever is behind them shows. Without this it is the window's launch blue.
+    NavHost(
+        navController = navController,
+        startDestination = startDestination,
+        modifier = modifier.background(EvenlyTheme.colors.page),
+    ) {
         composable<Route.Welcome> {
             if (admitting || account.userId != null) AccountProgressScreen() else WelcomeRoute(onFinished = {
                 navController.navigate(Route.SignIn) { popUpTo(Route.Welcome) { inclusive = true } }

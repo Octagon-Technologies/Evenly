@@ -597,7 +597,7 @@ fun NewGroupRoute(
                 return@NewGroupSheet
             }
             scope.launch {
-                val input = NewGroup(name = name.ifBlank { "New group" }, baseCurrency = baseCurrency, creatorUserId = uid, emoji = emoji)
+                val input = NewGroup(name = name, baseCurrency = baseCurrency, creatorUserId = uid, emoji = emoji)
                 when (val result = creation.submit { groups.createGroup(input) }) {
                     null -> Unit
                     is AppResult.Err -> creationFailed = true

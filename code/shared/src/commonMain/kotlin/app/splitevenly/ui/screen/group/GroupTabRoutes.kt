@@ -159,15 +159,17 @@ fun GroupExpensesRoute(
     var showFilter by remember { mutableStateOf(false) }
     val gid = remember(groupId) { GroupId(groupId) }
     val group by remember(gid) { groups.observeGroup(gid) }.collectAsStateWithLifecycle(null)
-    val expenseList by remember(gid) { expenses.observeExpenses(gid) }.collectAsStateWithLifecycle(null)
-    val withShares by remember(gid) { expenses.observeExpensesWithShares(gid) }.collectAsStateWithLifecycle(emptyList())
+    // One read for the expenses and their shares: an expense drawn before its shares looks unsettled, so
+    // settled ones flashed under Active each time the group opened.
+    val withShares by remember(gid) { expenses.observeExpensesWithShares(gid) }.collectAsStateWithLifecycle(null)
+    val expenseList = remember(withShares) { withShares?.map { it.expense } }
     val members by remember(gid) { groups.observeMembers(gid) }.collectAsStateWithLifecycle(emptyList())
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
     val store = koinInject<GroupFilterStore>()
     val filter by remember(groupId) { store.filterFor(groupId) }.collectAsStateWithLifecycle()
     val today = remember { Clock.System.localToday() }
     val filtered = applyFilter(expenseList.orEmpty(), filter, today)
-    val sharesById = remember(withShares) { withShares.associate { it.expense.id.value to it.shares } }
+    val sharesById = remember(withShares) { withShares.orEmpty().associate { it.expense.id.value to it.shares } }
     val hydration = koinInject<HydrationTracker>()
     val connectivity = koinInject<ConnectivityObserver>()
     val network by connectivity.status.collectAsStateWithLifecycle(NetworkStatus.Online)

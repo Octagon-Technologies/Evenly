@@ -83,6 +83,8 @@ internal fun EvGroupNameAndEmoji(
     emoji: String,
     onEmojiClick: () -> Unit,
     placeholder: String = "Group name",
+    /** What is wrong with the name, shown under the field. */
+    error: String? = null,
 ) {
     val c = EvenlyTheme.colors
     val shape = RoundedCornerShape(16.dp)
@@ -132,8 +134,9 @@ internal fun EvGroupNameAndEmoji(
                     EvIcon(EvIcons.Edit, size = 16.dp, tint = Color.White)
                 }
             }
-            EvTextField(name, onNameChange, modifier = Modifier.weight(1f), placeholder = placeholder, minHeight = 64.dp)
+            EvTextField(name, onNameChange, modifier = Modifier.weight(1f), placeholder = placeholder, minHeight = 64.dp, isError = error != null)
         }
+        error?.let { Text(it, color = c.danger, fontSize = 12.sp) }
     }
 }
 

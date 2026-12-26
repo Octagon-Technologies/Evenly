@@ -414,7 +414,10 @@ fun ExpenseDetailScreen(
                                         } else {
                                             Modifier
                                         }
-                                    if (s.payer) {
+                                    // A cent split three ways leaves someone at zero. "Paid $0.00 of $0.00" with a tick
+                                    // would claim a payment nobody made, so they get a plain share line too.
+                                    val owesNothing = s.owedSubunits == 0L && s.paidSubunits == 0L
+                                    if (s.payer || owesNothing) {
                                         // The bill-fronter can't owe themselves, so the debt/progress/"settled"
                                         // machinery is just noise here — drop it. Show only who paid and their share.
                                         Row(
@@ -437,9 +440,9 @@ fun ExpenseDetailScreen(
                                                     color = c.ink,
                                                     fontSize = 15.sp,
                                                 )
-                                                Text("Paid the bill", color = c.ink3, fontSize = 12.sp)
+                                                if (s.payer) Text("Paid the bill", color = c.ink3, fontSize = 12.sp)
                                             }
-                                            if (s.owedSubunits > 0) {
+                                            if (s.owedSubunits > 0 || !s.payer) {
                                                 Column(horizontalAlignment = Alignment.End) {
                                                     Text(
                                                         moneySubunits(s.owedSubunits, currencyCode),

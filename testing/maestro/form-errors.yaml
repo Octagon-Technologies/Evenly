@@ -1,0 +1,29 @@
+appId: app.splitevenly
+name: A group with no name says what is missing
+# Skydive G5, and the "All settled" message for a group whose only expenses are settled. Saves nothing.
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "SKY Offline check"
+    timeout: 20000
+- tapOn: "New"
+- tapOn: "Start a trip group"
+- tapOn: "Create group"
+- extendedWaitUntil:
+    visible: "Give it a name"
+    timeout: 3000
+- back
+- tapOn: "SKY Offline check"
+- extendedWaitUntil:
+    visible: "All settled"
+    timeout: 5000
+- tapOn: "See expenses"
+- assertVisible: "Snack"
+- tapOn: "Snack"
+- assertVisible: "History"
+- back
+# Back keeps the tab the expense was opened from (Skydive L4).
+- extendedWaitUntil:
+    visible: "Snack"
+    timeout: 5000
