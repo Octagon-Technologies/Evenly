@@ -103,7 +103,7 @@ Violating any of these is a defect regardless of what the task asked for.
 ```bash
 ./gradlew :shared:compileAndroidMain            # shared, Android target (commonMain + androidMain + Room KSP)
 ./gradlew :shared:compileKotlinIosSimulatorArm64 # shared, Kotlin/Native — catches Native-only breakage
-./gradlew :shared:linkReleaseFrameworkIosArm64   # device+opt link — the ONLY check an App Store archive runs
+./gradlew -Dorg.gradle.jvmargs=-Xmx6g :shared:linkReleaseFrameworkIosArm64 # device+opt link — what an App Store archive runs
 ./gradlew :androidApp:assembleDebug              # Android APK (manifest merge, Firebase)
 ./gradlew :shared:testAndroidHostTest            # JVM unit tests (commonTest + androidHostTest)
 ./gradlew :shared:iosSimulatorArm64Test          # Native unit tests (commonTest + iosTest)
