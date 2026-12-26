@@ -4,6 +4,7 @@ import app.splitevenly.core.id.UserId
 import app.splitevenly.data.db.EvenlyDatabase
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
@@ -12,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.mapLatest
@@ -83,40 +86,9 @@ class SyncManager(
                                 .collect { syncEngine.push(userId) }
                         }
                     }
-                    // 2. Realtime doorbell → debounced pull. Wrapped so a realtime failure (e.g. the
-                    //    publication isn't enabled) doesn't kill the loop — the fallback tick still
-                    //    keeps data fresh.
-                    launch {
-                        while (true) {
-                            val channel = client.channel(REALTIME_CHANNEL)
-                            try {
-                                val changes = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
-                                    table = DOORBELL_TABLE
-                                }
-                                val subscribed = withTimeoutOrNull(REALTIME_SUBSCRIBE_TIMEOUT_MS) {
-                                    channel.subscribe(blockUntilSubscribed = true)
-                                    true
-                                } ?: false
-                                if (subscribed) {
-                                    // Pull on every (re-)subscription as well as on activity. The socket
-                                    // may have missed a member addition while it was connecting.
-                                    val reconnects = channel.status.filter { it == RealtimeChannel.Status.SUBSCRIBED }.map { Unit }
-                                    merge(changes.map { Unit }, reconnects)
-                                        .debounce(PULL_DEBOUNCE_MS)
-                                        .collect { syncEngine.pull(userId) }
-                                }
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                // A failed subscribe will retry without waiting for a new foreground event.
-                            } finally {
-                                withContext(NonCancellable) {
-                                    runCatching { client.realtime.removeChannel(channel) }
-                                }
-                            }
-                            delay(REALTIME_RETRY_MS)
-                        }
-                    }
+                    // 2. Realtime doorbell → debounced pull. The fallback tick still keeps data fresh when
+                    //    realtime can't connect at all.
+                    launch { followDoorbell(client.realtime) { syncEngine.pull(userId) } }
                     // 3. Periodic full-sync safety net (also drains offline edits once connectivity returns).
                     launch {
                         while (true) {
@@ -132,6 +104,59 @@ class SyncManager(
     }
 
     internal companion object {
+        /**
+         * Calls [onRing] on every doorbell and on every (re-)subscription, since a ring may have been missed
+         * while the socket was connecting. Never returns: each time the channel is lost it opens a new one.
+         *
+         * supabase-kt rejoins after a dropped socket, but not after the server closes the channel or after
+         * it runs out of rejoin attempts. The app then looked connected and heard nothing until it was
+         * restarted, with only the fallback tick keeping it fresh.
+         */
+        internal suspend fun followDoorbell(realtime: Realtime, onRing: suspend () -> Unit) {
+            while (true) {
+                val channel = realtime.channel(REALTIME_CHANNEL)
+                try {
+                    val changes = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                        table = DOORBELL_TABLE
+                    }
+                    val subscribed = withTimeoutOrNull(REALTIME_SUBSCRIBE_TIMEOUT_MS) {
+                        channel.subscribe(blockUntilSubscribed = true)
+                        true
+                    } ?: false
+                    if (subscribed) {
+                        coroutineScope {
+                            val rings = launch {
+                                val reconnects = channel.status.filter { it == RealtimeChannel.Status.SUBSCRIBED }
+                                merge(changes.map { }, reconnects.map { })
+                                    .debounce(PULL_DEBOUNCE_MS)
+                                    .collect { onRing() }
+                            }
+                            awaitChannelLoss(channel.status)
+                            rings.cancel()
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Retried below, without waiting for a new foreground event.
+                } finally {
+                    withContext(NonCancellable) {
+                        runCatching { realtime.removeChannel(channel) }
+                    }
+                }
+                delay(REALTIME_RETRY_MS)
+            }
+        }
+
+        /** Returns once the channel has gone [REALTIME_REJOIN_GRACE_MS] without being subscribed. */
+        private suspend fun awaitChannelLoss(status: Flow<RealtimeChannel.Status>) {
+            status
+                .mapLatest {
+                    if (it != RealtimeChannel.Status.SUBSCRIBED) delay(REALTIME_REJOIN_GRACE_MS)
+                    it
+                }.first { it != RealtimeChannel.Status.SUBSCRIBED }
+        }
+
         const val REALTIME_CHANNEL = "evenly-sync"
 
         /** The only table in the `supabase_realtime` publication — see the doorbell note above. */
@@ -141,6 +166,9 @@ class SyncManager(
         const val FALLBACK_INTERVAL_MS = 60_000L
         const val REALTIME_SUBSCRIBE_TIMEOUT_MS = 15_000L
         const val REALTIME_RETRY_MS = 5_000L
+
+        /** Longer than supabase-kt's own 7s reconnect, so the two don't both join the same topic. */
+        const val REALTIME_REJOIN_GRACE_MS = 15_000L
 
         /**
          * How long the app must stay backgrounded before we tear the loops down. Absorbs Android

@@ -26,13 +26,17 @@ real instances; unit tests pass nothing and get legacy behaviour with no test ch
 The client **ignores every realtime payload**: an event only means "something changed, pull now". The server
 publishes exactly ONE table, `group_activity` (one row per group, bumped once per writing transaction by
 statement-level `AFTER INSERT/UPDATE` triggers). Its own membership RLS scopes delivery to that group's
-members. `SyncManager` subscribes to that one table (`DOORBELL_TABLE`, `SyncManager.kt:124`) and treats it as
+members. `SyncManager` subscribes to that one table (`DOORBELL_TABLE` in `SyncManager.kt`) and treats it as
 the pull signal.
 
 **NEVER re-add app tables to the `supabase_realtime` publication.** Publishing all tables fanned out one
 message *per row per connected client* which — combined with the old blind full-table re-push, since fixed by
 `pushDirty` hash-gating — burned 13.9M messages against a 5M quota. Triggers skip `shares` (no `group_id`;
 covered by the same-transaction `expenses` bump) and real-account `users` (no single group scope). Placeholder-user writes ring the same doorbell for their group.
+
+**A subscribed channel can die for good.** supabase-kt rejoins after a dropped socket, not after the server
+closes the channel or its rejoin attempts run out. `followDoorbell` watches the channel's status and opens a
+new one. Never collect the doorbell without that watch. `DoorbellTest` pins it with a fake socket.
 
 **The sync driver is lifecycle-gated.** The whole `SyncManager` driver — realtime socket, push-on-write, the
 60s `syncNow` tick — is gated by `gatedUser(sessionUserId, foreground)` on **live session ∧ app-visible**.
