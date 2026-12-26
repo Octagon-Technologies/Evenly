@@ -42,6 +42,10 @@ that belongs in the repository layer.
 
 ## Navigation
 
+**Tap callbacks in the graph go through `ScreenTaps.kt`** (`goBack(entry)`, `open(entry, route)`), never a bare
+`popBackStack()` or `navigate()`. A screen stays tappable while it fades out: a second fast Back closed Home
+and left a blank window, and a second fast tap opened the same screen twice.
+
 **Tabs are screen *state*, not routes.** Both the app-root nav (`ui/navigation/MainShell.kt`, rendered at
 `Route.Home`) and the in-group nav (`GroupHomeScreen`) keep their tabs as a `remember`ed enum inside a single
 destination. Two reasons, both load-bearing: Back leaves the section instead of cycling tabs, and there is no

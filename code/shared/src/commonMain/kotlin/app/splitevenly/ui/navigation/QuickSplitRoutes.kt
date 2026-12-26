@@ -181,6 +181,7 @@ fun QuickSplitRoute(
     groupId: String,
     justCreated: Boolean,
     navController: NavHostController,
+    onBack: () -> Unit,
 ) {
     val groups = koinInject<GroupRepository>()
     val expenses = koinInject<ExpenseRepository>()
@@ -222,7 +223,7 @@ fun QuickSplitRoute(
                 failed = false
                 request++
             },
-            dismiss = { navController.popBackStack() },
+            dismiss = onBack,
         )
     }
 }
