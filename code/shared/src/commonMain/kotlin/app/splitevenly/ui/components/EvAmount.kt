@@ -64,5 +64,19 @@ fun currencySymbol(code: String): String = when (code.uppercase()) {
     else -> "$code "
 }
 
-/** Format an amount stored in minor units (e.g. cents) for a currency code. */
-fun moneySubunits(subunits: Long, currency: String): String = currencySymbol(currency) + formatAmount(subunits / 100.0)
+/**
+ * Format an amount stored in minor units (e.g. cents) for a currency code. Yen and the like drop a redundant
+ * ".00", as the web does; an uneven split can leave a fraction, and that stays visible.
+ */
+fun moneySubunits(subunits: Long, currency: String): String {
+    val amount = formatAmount(subunits / 100.0)
+    return currencySymbol(currency) + if (wholeCurrency(currency.uppercase())) amount.removeSuffix(".00") else amount
+}
+
+/** Currencies with no cents in everyday use. */
+internal fun wholeCurrency(currency: String) = currency in wholeCurrencies
+
+private val wholeCurrencies = setOf(
+    "BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF",
+)
+

@@ -42,6 +42,7 @@ import app.splitevenly.ui.components.EvFieldLabel
 import app.splitevenly.ui.components.bringIntoViewOnFocus
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
+import app.splitevenly.ui.components.wholeCurrency
 import app.splitevenly.ui.theme.EvenlyTheme
 
 @Composable
