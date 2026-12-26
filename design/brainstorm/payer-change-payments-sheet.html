@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evenly: changing who paid after payments</title>
+<style>
+:root{--blue:#3762E3;--page:#fff;--surface:#f6f8fb;--border:#e6eaf0;--ink:#0b1220;--ink2:#5b6577;--ink3:#7b8596;--red:#d2443f}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'IBM Plex Sans',-apple-system,sans-serif;background:#eef1f6;color:var(--ink);padding:32px}
+h1{font-size:26px;margin-bottom:24px}
+.frames{display:flex;flex-wrap:wrap;gap:32px}
+.f{width:375px}.f h2{font-size:16px;margin-bottom:10px}
+.phone{height:700px;border-radius:36px;overflow:hidden;background:var(--page);border:1px solid #d6dce6;position:relative;display:flex;flex-direction:column}
+.bar{padding:44px 16px 12px;display:flex;justify-content:space-between;font-size:18px;font-weight:600}
+.bar span{color:var(--blue);font-size:16px}
+.form{padding:8px 16px}.lab{font-size:15px;font-weight:600;margin:14px 0 6px}
+.field{border:1px solid var(--border);border-radius:12px;padding:12px;font-size:16px;display:flex;gap:10px;align-items:center}
+.av{width:30px;height:30px;border-radius:50%;background:#e4ebfd;color:var(--blue);font-size:12px;font-weight:600;display:grid;place-items:center;flex:none}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--page);border-radius:24px 24px 0 0;box-shadow:0 -6px 30px rgba(11,18,32,.16);padding:10px 18px 30px}
+.grab{width:36px;height:5px;border-radius:9px;background:#cfd5df;margin:0 auto 14px}
+.sheet h3{font-size:20px;text-align:center;margin-bottom:10px}
+.sheet p{font-size:15px;color:var(--ink2);line-height:21px;margin-bottom:14px}
+.card{background:var(--surface);border-radius:14px;margin-bottom:14px}
+.row{display:flex;gap:11px;padding:13px 14px;align-items:flex-start}.row+.row{border-top:1px solid var(--border)}
+.row div.t{flex:1}.t b{font-size:15px;font-weight:600;display:block}.t small{font-size:13.5px;color:var(--ink3);display:block;margin-top:2px}
+.t small.w{color:var(--ink2);margin-top:5px;line-height:18px}
+.amt{font-family:'IBM Plex Mono',Menlo,monospace;font-size:15px;font-weight:600}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:15px;font-size:17px;font-weight:600;font-family:inherit;text-align:center}
+.red{background:var(--red);color:#fff}.txt{background:none;color:var(--blue);padding-bottom:4px}
+.li{padding:14px 0;border-bottom:1px solid var(--border);display:flex;gap:11px;align-items:center}
+.li .t{flex:1}.big{font:600 38px 'IBM Plex Mono',Menlo,monospace;text-align:center;padding:14px 0 4px}.sub{text-align:center;color:var(--ink2);font-size:15px;margin-bottom:12px}
+</style></head><body>
+<h1>Changing who paid, after people have paid</h1>
+<div class="frames">
+
+<div class="f"><h2>1. One payment</h2><div class="phone">
+<div class="bar"><div>Edit expense</div><span>Save</span></div>
+<div class="form"><div class="lab">Title</div><div class="field">Dinner at La Negra</div><div class="lab">Paid by</div><div class="field"><div class="av">SA</div>Sam</div></div>
+<div class="sheet"><div class="grab"></div><h3>Change who paid to Sam?</h3>
+<p>Kevin already paid Andrew for this. Remove that payment, and Kevin will owe Sam instead.</p>
+<div class="card"><div class="row"><div class="av">KE</div><div class="t"><b>Kevin paid Andrew</b><small>Dec 20 · Venmo</small></div><div class="amt">$14.00</div></div></div>
+<button class="btn red">Remove payment and save</button><button class="btn txt">Cancel</button></div></div></div>
+
+<div class="f"><h2>2. Several, one covering other expenses</h2><div class="phone">
+<div class="bar"><div>Edit expense</div><span>Save</span></div>
+<div class="form"><div class="lab">Title</div><div class="field">Dinner at La Negra</div></div>
+<div class="sheet"><div class="grab"></div><h3>Change who paid to Sam?</h3>
+<p>2 people already paid Andrew for this. Remove their payments, and they'll owe Sam instead.</p>
+<div class="card">
+<div class="row"><div class="av">KE</div><div class="t"><b>Kevin paid Andrew</b><small>Dec 20 · Venmo</small></div><div class="amt">$14.00</div></div>
+<div class="row"><div class="av">MI</div><div class="t"><b>Mia paid Andrew</b><small>Dec 22 · Cash</small><small class="w">Also paid for Uber and Groceries. Those will be unpaid again.</small></div><div class="amt">$41.50</div></div></div>
+<button class="btn red">Remove 2 payments and save</button><button class="btn txt">Cancel</button></div></div></div>
+
+<div class="f"><h2>3. After saving</h2><div class="phone">
+<div class="bar"><div>Dinner at La Negra</div><span>Edit</span></div>
+<div class="form"><div class="big">$42.00</div><div class="sub">Sam paid</div>
+<div class="li"><div class="av">SA</div><div class="t"><b>Sam</b><small>Paid the bill</small></div><div class="amt">$14.00</div></div>
+<div class="li"><div class="av">KE</div><div class="t"><b>Kevin</b><small>Paid $0.00 of $14.00</small></div><div class="amt">$14.00</div></div>
+<div class="li"><div class="av">MI</div><div class="t"><b>Mia</b><small>Paid $0.00 of $14.00</small></div><div class="amt">$14.00</div></div>
+<div class="lab" style="margin-top:24px">History</div>
+<div class="li"><div class="t"><b>Andrew changed who paid to Sam</b><small>Just now</small></div></div>
+<div class="li"><div class="t"><b>Andrew removed Kevin's $14.00 payment</b><small>Just now</small></div></div>
+<div class="li"><div class="t"><b>Andrew removed Mia's $41.50 payment</b><small>Just now</small></div></div>
+</div></div></div>
+</div></body></html>
