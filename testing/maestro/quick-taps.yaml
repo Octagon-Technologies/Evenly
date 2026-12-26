@@ -1,0 +1,33 @@
+appId: app.splitevenly
+name: Quick double taps never close Home or open a screen twice
+# Two fast Backs used to close Home too, leaving a blank window until the app was killed. Saves nothing.
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "SKY Offline check"
+    timeout: 20000
+# Two fast taps on a group open it once, so one Back is enough to leave.
+- doubleTapOn:
+    text: "SKY Offline check"
+    delay: 120
+- extendedWaitUntil:
+    visible: "Overview"
+    timeout: 5000
+- waitForAnimationToEnd
+- tapOn:
+    point: "7%,8%"
+- extendedWaitUntil:
+    visible: "People"
+    timeout: 3000
+# Two fast Backs land on Home, not on nothing.
+- tapOn: "SKY Offline check"
+- extendedWaitUntil:
+    visible: "Overview"
+    timeout: 5000
+- waitForAnimationToEnd
+- doubleTapOn:
+    point: "7%,8%"
+    delay: 120
+- waitForAnimationToEnd
+- assertVisible: "People"

@@ -194,6 +194,9 @@ fun GroupExpensesTab(
         }
     val populated = state == ExpensesState.Populated && visibleDays.isNotEmpty()
     val allSettled = nothingLeftActive(state, sub, days, filterActive)
+    // The identity card pushes the empty state's own button under the nav bar, so the floating one stands in.
+    val emptyUnderIdentity = state == ExpensesState.Empty && !filterActive && identityNames.isNotEmpty()
+    val showFab = populated || allSettled || emptyUnderIdentity
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(c.page)) {
             EvTopBar(
@@ -289,7 +292,7 @@ fun GroupExpensesTab(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         EvIcon(EvIcons.Edit, size = 16.dp, tint = c.blueText)
-                                        Text("Drafts ($drafts)", color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("Drafts ($drafts)", color = c.blueText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                     EvIcon(EvIcons.ChevR, size = 16.dp, tint = c.blueText)
                                 }
@@ -327,7 +330,7 @@ fun GroupExpensesTab(
                                     icon = EvIcons.Receipt,
                                     title = "No expenses yet",
                                     text = "Add the first expense and Evenly tracks who owes whom.",
-                                    ctaText = "Add expense",
+                                    ctaText = "Add expense".takeUnless { emptyUnderIdentity },
                                     onCta = onAdd,
                                 )
                             }
@@ -384,16 +387,16 @@ fun GroupExpensesTab(
                     }
                     item(key = "tail") { Spacer(Modifier.height(150.dp)) }
                 }
-                // Hidden behind an empty state, which carries its own "Add expense" button: two primary
+                // Hidden when the empty state shows its own "Add expense" button: two primary
                 // add affordances on one screen read as two different actions.
-                if (populated || allSettled) EvFab(onAdd, Modifier.align(Alignment.BottomEnd).padding(16.dp))
+                if (showFab) EvFab(onAdd, Modifier.align(Alignment.BottomEnd).padding(16.dp))
             }
         }
         // Sits above the FAB when it's showing; the FAB is hidden behind the empty state (see `populated`
         // above), so the 92dp FAB clearance would otherwise leave a large, unexplained gap above the nav bar.
         // Swiping the toast away is deliberately not a cancel: only the Undo button is, so a stray gesture
         // can't quietly decide who someone is.
-        val toastBottomPadding = if (populated || allSettled) 92.dp else 8.dp
+        val toastBottomPadding = if (showFab) 92.dp else 8.dp
         val toastModifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).padding(bottom = toastBottomPadding)
         when {
             undoToastText != null -> EvUndoToast(undoToastText, onUndoClaim, toastModifier)
@@ -452,9 +455,9 @@ private fun FilterChipRow(onClear: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             EvIcon(EvIcons.Filter, size = 14.dp, tint = c.blueText)
-            Text("Filtered", color = c.ink2, fontSize = 13.sp)
+            Text("Filtered", color = c.ink2, fontSize = 14.5.sp)
         }
-        Text("Clear", color = c.blueText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onClear() })
+        Text("Clear", color = c.blueText, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onClear() })
     }
 }
 
@@ -575,7 +578,7 @@ private fun ExpenseRowCard(
                         // the "you owe" amount sank into the dark page; a neutral ink amount reads clearly and
                         // still lets the amber "you're owed" stand out as the one colour that matters.
                         val stakeColor = if (it.stakeOwedToYou) c.settled else c.ink
-                        Text(it.stakeLabel, color = stakeColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(it.stakeLabel, color = stakeColor, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             it.stakeAmount,
                             color = stakeColor,
@@ -587,7 +590,7 @@ private fun ExpenseRowCard(
                 }
 
                 it.amountLabel.isNotBlank() -> {
-                    Text(it.amountLabel, color = c.ink2, fontFamily = EvenlyTheme.monoFamily, fontSize = 14.sp)
+                    Text(it.amountLabel, color = c.ink2, fontFamily = EvenlyTheme.monoFamily, fontSize = 15.sp)
                 }
             }
             if (it.unread) EvDot()
@@ -603,7 +606,7 @@ private fun EvDayHeader(label: String) {
         label,
         Modifier.fillMaxWidth().background(c.surface).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
         color = c.ink2,
-        fontSize = 13.sp,
+        fontSize = 14.5.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.2.sp,
     )

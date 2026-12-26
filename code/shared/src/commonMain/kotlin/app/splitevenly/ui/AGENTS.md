@@ -42,10 +42,15 @@ that belongs in the repository layer.
 
 ## Navigation
 
+**Tap callbacks in the graph go through `ScreenTaps.kt`** (`goBack(entry)`, `open(entry, route)`), never a bare
+`popBackStack()` or `navigate()`. A screen stays tappable while it fades out: a second fast Back closed Home
+and left a blank window, and a second fast tap opened the same screen twice.
+
 **Tabs are screen *state*, not routes.** Both the app-root nav (`ui/navigation/MainShell.kt`, rendered at
 `Route.Home`) and the in-group nav (`GroupHomeScreen`) keep their tabs as a `remember`ed enum inside a single
-destination. Two reasons, both load-bearing: Back leaves the section instead of cycling tabs, and there is no
-enum nav-arg to crash the Native NavHost.
+destination. Two reasons, both load-bearing: Back never cycles through visited tabs, and there is no
+enum nav-arg to crash the Native NavHost. In a group, Expenses is the home and the other tabs are its children:
+Back (system or the top arrow) from any of them goes to Expenses, and from Expenses leaves the group.
 
 **A type-safe nav `Route` arg that is an enum crashes the NavHost on Kotlin/Native.** Use `String` — the tab
 arg does. This is the single most repeated iOS-only crash in this repo.
@@ -107,6 +112,8 @@ ShareCost-era and is fully retired; do not reintroduce it.
 - **Section titles and the bottom nav are ink, never grey** (owner, 2026-12-18: grey was hard to read). The
   `sectionLabel` style is ink; an unselected nav tab is ink and a selected one blue. Don't copy them back to `ink3`.
   A field's label (`EvFieldLabel`, inside `EvField`) is ink 15sp, the same as "Items" (owner, 2026-12-25); never a grey 13sp one.
+- **Text that carries information is never under 12.5sp** (owner, 2026-12-25: 11-13sp was too small in the hand on both
+  OSes). Labels 12.5, captions 13.5, support text 14.5. Smaller is only for avatar initials, count badges and thumbnails.
 - **Use `c.blueText` for foreground blue text and icons.** `c.blue` is fill-only — it blends into the page in
   dark mode and the text disappears.
 - **Owe/owed colors are deliberate, not a bug:** amber for "you owe", green for "you're owed / settled". The
@@ -118,7 +125,8 @@ ShareCost-era and is fully retired; do not reintroduce it.
   gets the Material 3 drag handle and a left title. **Neither draws a ✕**, and neither does
   `EvModalScaffold` (owner call, 2026-11-24, `design/brainstorm/close-button-audit.html`). Every bottom
   sheet closes on Back, a tap outside, and a swipe down **anywhere on it** (`rememberSheetSwipe`: a
-  scrolling body hands over its pull once at the top). A hand-rolled sheet (`CameraPermissionSheet`) must
+  scrolling body hands over its pull once at the top, and only under a finger, because Compose reports its
+  own scroll of a focused field into view as user input). A hand-rolled sheet (`CameraPermissionSheet`) must
   use the same helper. With the keyboard up, a sheet sits right on it: `imeAndDoneBarPadding` pads only
   the part of the keyboard that overlaps the container (a group-page sheet already ends above the tab bar).
   The keyboard "Done" bar (`EvKeyboardDoneBar`) shows only for a keyboard with no return key (number pad,

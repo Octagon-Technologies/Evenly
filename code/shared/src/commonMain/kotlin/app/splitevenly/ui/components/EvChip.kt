@@ -133,7 +133,7 @@ fun EvChip(
         Text(
             text = text,
             color = cc.fg,
-            fontSize = if (large) 14.sp else 13.sp,
+            fontSize = if (large) 15.sp else 14.5.sp,
             fontWeight = FontWeight.SemiBold,
             fontFamily = if (mono) EvenlyTheme.monoFamily else null,
         )
@@ -169,7 +169,7 @@ fun EvParticipantChip(
     ) {
         CompositionLocalProvider(LocalContentColor provides fg) {
             leading?.invoke()
-            Text(text = text, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = text, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             trailing?.invoke()
         }
     }

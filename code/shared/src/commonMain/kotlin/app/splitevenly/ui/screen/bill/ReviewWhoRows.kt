@@ -60,27 +60,27 @@ internal fun ReviewWhoRows(
                         "${people.size} people"
                     },
                     color = if (missing) c.ink2 else c.ink,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 if (!missing) {
                     Text(
                         people.joinToString { if (it.isMe) "You" else capitalizeName(it.name) },
                         color = c.ink2,
-                        fontSize = 12.sp,
+                        fontSize = 13.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         }
-        if (showErrors && missing) Text("Pick who is splitting this", color = c.danger, fontSize = 12.sp)
+        if (showErrors && missing) Text("Pick who is splitting this", color = c.danger, fontSize = 13.5.sp)
     }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Label("Paid by")
         WhoRow(error = false, action = "Change", onClick = onChangePayer) {
             EvAvatar(payerName, me = payerIsMe, size = AvatarSize.Sm)
-            Text(payerName, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(payerName, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -111,6 +111,6 @@ private fun WhoRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         content()
-        Text(action, color = c.blueText, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+        Text(action, color = c.blueText, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }

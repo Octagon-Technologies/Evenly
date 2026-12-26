@@ -14,6 +14,7 @@ import app.splitevenly.data.db.dao.ExpenseDao
 import app.splitevenly.data.db.dao.ExpenseEditConflictDao
 import app.splitevenly.data.db.dao.GroupDao
 import app.splitevenly.data.db.dao.HistoryEventDao
+import app.splitevenly.data.db.dao.PaymentRemoval
 import app.splitevenly.data.db.dao.SettlementDao
 import app.splitevenly.data.db.dao.ShareDao
 import app.splitevenly.data.db.dao.SupersededNoticeDao
@@ -111,6 +112,9 @@ class ExpenseRepositoryImpl(
             e?.let { ExpenseWithShares(it.toDomain(), shares.map { s -> s.toDomain(l?.coveredByShare?.get(s.id) ?: 0L) }) }
         }
     }
+
+    override fun observeExpenseDeleted(expenseId: ExpenseId): Flow<Boolean> =
+        expenseDao.observeIsDeleted(expenseId.value).distinctUntilChanged()
 
     override fun observeExpensesWithShares(groupId: GroupId): Flow<List<ExpenseWithShares>> =
         combine(
@@ -289,15 +293,17 @@ class ExpenseRepositoryImpl(
         // a EUR 25,00 debt, the line would drop out of every `remaining > 0` filter, and the debtor could
         // not even pay the difference because no outstanding row in the new currency exists.
         //
-        // Refusing is the conservative half of the choice: making the change *possible* means either
-        // re-denominating the allocations at some rate or voiding them, and both are product decisions
-        // about somebody else's recorded payment rather than repository ones.
+        // So those payments go with the change, and only the ones the editor was shown and agreed to remove
+        // (docs/features/payer-change-payments.md). Anything else on the bill refuses the edit.
         val currencyChanged = !input.currency.equals(existing.currency, ignoreCase = true)
         val payerChanged = input.payerUserId?.value != existing.payerUserId
-        if ((currencyChanged || payerChanged) && shareDao.appliedAllocationCount(expenseId.value) > 0) {
-            return validationErr(if (currencyChanged) "currency" else "payer", AppError.Validation.Reason.OutOfRange)
-        }
         val now = clock.nowEpochMillis()
+        var removal: PaymentRemoval? = null
+        if ((currencyChanged || payerChanged) && shareDao.appliedAllocationCount(expenseId.value) > 0) {
+            removal = settlementDao?.planRemoval(
+                expenseId.value, input.removePayments.mapTo(HashSet()) { it.value }, input.editedBy?.value, now,
+            ) ?: return validationErr(if (currencyChanged) "currency" else "payer", AppError.Validation.Reason.OutOfRange)
+        }
         // Identity-preserving merge: a participant who stays keeps their share id, so settlement
         // allocations stay linked and `remaining` re-derives (editing a split no longer wipes payments).
         // Participants the edit dropped are tombstoned. status stays ACTIVE — "settled" is derived.
@@ -344,10 +350,11 @@ class ExpenseRepositoryImpl(
                 splitVersion = if (splitChanged) existing.splitVersion + 1 else existing.splitVersion,
                 splitUpdatedBy = if (splitChanged) input.editedBy?.value else existing.splitUpdatedBy,
             )
-        if (!expenseDao.replaceWithShares(updated, shares, removedShareIds, now, existing, existingShares)) {
+        if (!expenseDao.replaceWithShares(updated, shares, removedShareIds, now, existing, existingShares, removal)) {
             return validationErr("stale", AppError.Validation.Reason.OutOfRange)
         }
-        recordHistory(expenseId.value, existing.groupId, HistoryEventType.EDITED, input.editedBy?.value, now)
+        val detail = if (payerChanged) input.payerUserId?.let { "payer:${it.value}" } else null
+        recordHistory(expenseId.value, existing.groupId, HistoryEventType.EDITED, input.editedBy?.value, now, detail)
         analytics?.capture(AnalyticsEvents.EXPENSE_EDITED, mapOf("group_id" to existing.groupId))
         return updated.toDomain().asOk()
     }
@@ -493,6 +500,7 @@ class ExpenseRepositoryImpl(
         type: HistoryEventType,
         actorUserId: String?,
         now: Long,
+        detail: String? = null,
     ) {
         val dao = historyEventDao ?: return
         dao.upsert(
@@ -502,7 +510,7 @@ class ExpenseRepositoryImpl(
                 groupId = groupId,
                 actorUserId = actorUserId,
                 type = type.name,
-                detail = null,
+                detail = detail,
                 createdAt = now,
             ),
         )

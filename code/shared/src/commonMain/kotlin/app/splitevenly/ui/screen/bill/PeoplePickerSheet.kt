@@ -206,7 +206,7 @@ internal fun PeopleList(
             imeAction = ImeAction.Done,
             onDone = ::submit,
         )
-        (entry.error ?: error)?.let { Text(it, color = c.danger, fontSize = 13.sp) }
+        (entry.error ?: error)?.let { Text(it, color = c.danger, fontSize = 14.5.sp) }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
             if (exact != null) {
                 Text(
@@ -217,7 +217,7 @@ internal fun PeopleList(
                     },
                     Modifier.padding(bottom = 8.dp),
                     color = c.ink2,
-                    fontSize = 13.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -240,7 +240,7 @@ internal fun PeopleList(
                         Text(person.label, Modifier.weight(1f), color = c.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         if (entry.added.any { it.userId == id }) {
                             Text("New", Modifier.background(c.blueTint, CircleShape).padding(horizontal = 8.dp, vertical = 3.dp),
-                                color = c.blueText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                color = c.blueText, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                         if (!payer) EvCheck(checked = on)
                         else if (on) EvIcon(EvIcons.Check, size = 20.dp, tint = c.blueText)

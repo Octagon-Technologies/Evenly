@@ -69,13 +69,13 @@ fun UnresolvedBillsSection(
                 Text(
                     if (bills.any { it.needsFix }) "Unfinished bills" else "Needs your pick",
                     color = c.blueText,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
                 Box(
                     Modifier.clip(RoundedCornerShape(6.dp)).background(c.borderStrong).padding(horizontal = 7.dp, vertical = 2.dp),
-                ) { Text("${bills.size}", color = c.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text("${bills.size}", color = c.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
                 EvIcon(if (expanded) EvIcons.ChevU else EvIcons.ChevD, size = 18.dp, tint = c.blueText)
             }
             if (expanded) {
@@ -92,17 +92,17 @@ fun UnresolvedBillsSection(
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             b.progressLabel?.let {
-                                Text(it.uppercase(), color = c.blueText, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                Text(it.uppercase(), color = c.blueText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                             Text(b.title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text(b.subtitle, color = c.ink2, fontSize = 12.sp)
+                            Text(b.subtitle, color = c.ink2, fontSize = 13.5.sp)
                         }
                         Row(
                             Modifier.clip(RoundedCornerShape(999.dp)).background(c.blue).padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            Text(if (b.needsFix) "Fix it" else "Pick your items", color = c.onAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(if (b.needsFix) "Fix it" else "Pick your items", color = c.onAccent, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                             EvIcon(EvIcons.ChevR, size = 13.dp, tint = c.onAccent)
                         }
                     }

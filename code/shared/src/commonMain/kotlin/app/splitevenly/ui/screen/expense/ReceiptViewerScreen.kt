@@ -132,7 +132,7 @@ fun ReceiptViewerScreen(
             Text(
                 title ?: "${pagerState.currentPage + 1} of ${receipts.size}",
                 color = Color.White,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
             )
             if (onDeleteReceipt != null) {
@@ -174,7 +174,7 @@ fun ReceiptViewerScreen(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(caption, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    captionDetail?.let { Text(it, color = Color(0xFFA7AFC2), fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp)) }
+                    captionDetail?.let { Text(it, color = Color(0xFFA7AFC2), fontSize = 14.5.sp, modifier = Modifier.padding(top = 3.dp)) }
                 }
                 if (onReplace != null) {
                     Box(
@@ -185,7 +185,7 @@ fun ReceiptViewerScreen(
                             .clickable(role = Role.Button, onClick = onReplace)
                             .padding(horizontal = 18.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text("Replace", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                    ) { Text("Replace", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                 }
             }
         }
@@ -234,7 +234,7 @@ fun ReceiptViewerScreen(
                             "This removes the $noun for everyone."
                         },
                         color = c.ink2,
-                        fontSize = 13.sp,
+                        fontSize = 14.5.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = 5.dp),
                     )
@@ -326,7 +326,7 @@ private fun PdfPage(
             }
 
             current.isEmpty() -> {
-                Text("Couldn't open this PDF.", color = Color.White, fontSize = 14.sp)
+                Text("Couldn't open this PDF.", color = Color.White, fontSize = 15.sp)
             }
 
             else -> {

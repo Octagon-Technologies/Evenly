@@ -173,13 +173,13 @@ fun PaymentActionSheet(
                     payment.app?.let { EvChip(it) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (payment.dateTimeLabel.isNotBlank()) Text(payment.dateTimeLabel, color = c.ink2, fontSize = 13.sp)
-                    if (payment.recordedBy.isNotBlank()) Text("recorded by ${payment.recordedBy}", color = c.ink3, fontSize = 13.sp)
+                    if (payment.dateTimeLabel.isNotBlank()) Text(payment.dateTimeLabel, color = c.ink2, fontSize = 14.5.sp)
+                    if (payment.recordedBy.isNotBlank()) Text("recorded by ${payment.recordedBy}", color = c.ink3, fontSize = 14.5.sp)
                 }
-                payment.cancelNote?.let { Text(it, color = c.ink2, fontSize = 13.sp) }
-                payment.extraNote(currencyCode)?.let { Text(it, color = c.ink2, fontSize = 13.sp) }
+                payment.cancelNote?.let { Text(it, color = c.ink2, fontSize = 14.5.sp) }
+                payment.extraNote(currencyCode)?.let { Text(it, color = c.ink2, fontSize = 14.5.sp) }
             }
-            if (payment.proofFailed) Text("Screenshot did not upload", color = c.danger, fontSize = 13.sp)
+            if (payment.proofFailed) Text("Screenshot did not upload", color = c.danger, fontSize = 14.5.sp)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // The sheet closes first, so a fresh pick shows on the row instead of behind a stale sheet.
                 EvButton(
@@ -250,13 +250,13 @@ fun PaymentEditSheet(
         Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val meta = listOfNotNull(payment.app, payment.dateTimeLabel.ifBlank { null }).joinToString("  ")
-                Text(meta, color = c.ink2, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text(meta, color = c.ink2, fontSize = 14.5.sp, modifier = Modifier.weight(1f))
                 // On a bill screen a settle-up shows only this bill's portion; say so, or "Was $9.00" reads as the whole payment.
                 val onThisBill = payment.billCount > 1 && payment.amountSubunits != payment.totalSubunits
                 Text(
                     "Was ${moneySubunits(payment.amountSubunits, currencyCode)}${if (onThisBill) " on this bill" else ""}",
                     color = c.ink3,
-                    fontSize = 13.sp,
+                    fontSize = 14.5.sp,
                 )
             }
             EvAmountInput(
@@ -271,7 +271,7 @@ fun PaymentEditSheet(
                 Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     // Cash plus the cancel-out, so without this a $10.00 payment "covers" $60.00.
                     val covers = "Now covers" + payment.cancelNote?.let { " (including $it)" }.orEmpty()
-                    Text(covers, color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(covers, color = c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
                     EvCard(Modifier.weight(1f, fill = false)) {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
                             result.lines.forEachIndexed { i, line ->
@@ -286,14 +286,14 @@ fun PaymentEditSheet(
                                     Text(
                                         listOf(line.title, line.dateLabel).filter { it.isNotBlank() }.joinToString(" · "),
                                         color = c.ink,
-                                        fontSize = 14.sp,
+                                        fontSize = 15.sp,
                                         modifier = Modifier.weight(1f),
                                     )
                                     if (line.beforeSubunits != line.afterSubunits) {
                                         Text(
                                             moneySubunits(line.beforeSubunits, currencyCode),
                                             color = c.ink3,
-                                            fontSize = 13.sp,
+                                            fontSize = 14.5.sp,
                                             fontFamily = EvenlyTheme.monoFamily,
                                             textDecoration = TextDecoration.LineThrough,
                                         )
@@ -301,7 +301,7 @@ fun PaymentEditSheet(
                                     Text(
                                         moneySubunits(line.afterSubunits, currencyCode),
                                         color = c.ink,
-                                        fontSize = 14.sp,
+                                        fontSize = 15.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         fontFamily = EvenlyTheme.monoFamily,
                                     )
@@ -383,7 +383,7 @@ fun PaymentListSection(
     val folds = collapsedCount != null && payments.size > collapsedCount
     val shown = if (folds && !expanded) payments.take(collapsedCount ?: 0) else payments
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, color = c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
         EvCard {
             shown.forEachIndexed { i, p ->
                 PaymentRow(p, currencyCode, divided = i > 0, onOpen = { onOpen(p.whole ?: p) }, onOpenProof = { onOpenProof(p.whole ?: p) })
@@ -402,7 +402,7 @@ fun PaymentListSection(
                     Text(
                         if (expanded) "Show less" else "Show all ${payments.size}",
                         color = c.blueText,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     EvIcon(EvIcons.ChevD, size = 16.dp, tint = c.blueText, modifier = Modifier.rotate(if (expanded) 180f else 0f))
@@ -431,7 +431,7 @@ private fun PaymentRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(p.title, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(p.title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             val sub =
                 listOfNotNull(
                     p.app,
@@ -439,9 +439,9 @@ private fun PaymentRow(
                     if (p.billCount > 1) "${p.billCount} bills" else null,
                     p.extraNote(p.currency.ifBlank { currencyCode }),
                 ).joinToString(" · ")
-            if (sub.isNotEmpty()) Text(sub, color = c.ink2, fontSize = 12.sp)
-            p.cancelNote?.let { Text(it, color = c.ink2, fontSize = 12.sp) }
-            if (p.proofFailed) Text("Screenshot did not upload", color = c.danger, fontSize = 12.sp)
+            if (sub.isNotEmpty()) Text(sub, color = c.ink2, fontSize = 13.5.sp)
+            p.cancelNote?.let { Text(it, color = c.ink2, fontSize = 13.5.sp) }
+            if (p.proofFailed) Text("Screenshot did not upload", color = c.danger, fontSize = 13.5.sp)
         }
         if (p.hasProof) {
             PaymentProofThumb(p.proofUrl, p.proofUploadingModel, onOpen = onOpenProof, onAdd = null, width = 28.dp, height = 36.dp)

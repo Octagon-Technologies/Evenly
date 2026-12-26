@@ -84,9 +84,9 @@ fun PickedReceiptStrip(
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(label, color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(label, color = c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
             if (onAddClick != null && receipts.isEmpty() && removed == null) {
-                Text("optional", color = c.ink3, fontSize = 12.sp)
+                Text("optional", color = c.ink3, fontSize = 13.5.sp)
             }
         }
         val rows: List<PickedReceiptUi?> = receipts.toMutableList<PickedReceiptUi?>().also { list ->
@@ -124,7 +124,7 @@ fun PickedReceiptStrip(
                 Text(
                     if (receipts.isEmpty()) " Add a receipt" else " Add another",
                     color = c.blueText,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -158,7 +158,7 @@ fun ReceiptAttachedTile(
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-            Text("Tap to compare with the items", color = c.ink3, fontSize = 13.sp)
+            Text("Tap to compare with the items", color = c.ink3, fontSize = 14.5.sp)
         }
         EvIcon(EvIcons.ChevR, size = 18.dp, tint = c.ink)
     }
@@ -210,8 +210,8 @@ private fun ReceiptRow(
     ) {
         ReceiptThumbnail(receipt)
         Column(Modifier.weight(1f)) {
-            Text(title, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            if (caption != null) Text(caption, color = c.ink3, fontSize = 12.sp)
+            Text(title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            if (caption != null) Text(caption, color = c.ink3, fontSize = 13.5.sp)
         }
         if (onRemove != null) {
             val btn = RoundedCornerShape(10.dp)
@@ -232,11 +232,11 @@ private fun UndoRow(onUndo: () -> Unit) {
             .heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Receipt removed", color = c.ink2, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Text("Receipt removed", color = c.ink2, fontSize = 15.sp, modifier = Modifier.weight(1f))
         Text(
             "Undo",
             color = c.blueText,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onUndo)
                 .padding(horizontal = 12.dp, vertical = 10.dp),

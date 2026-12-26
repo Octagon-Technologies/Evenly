@@ -2,6 +2,7 @@ package app.splitevenly.data.repository
 
 import app.splitevenly.core.error.AppError
 import app.splitevenly.core.error.AppResult
+import app.splitevenly.core.id.ExpenseId
 import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.SettlementId
 import app.splitevenly.core.id.UserId
@@ -23,6 +24,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -345,6 +347,59 @@ class ExpenseRepositoryTest {
         assertEquals(before, db.settlementDao().allocationsForSettlement(payment.id))
     }
 
+    private fun withPayments() =
+        ExpenseRepositoryImpl(
+            db.expenseDao(),
+            db.shareDao(),
+            clockAt("2026-06-13"),
+            historyEventDao = db.historyEventDao(),
+            settlementDao = db.settlementDao(),
+        )
+
+    @Test
+    fun agreedPaymentsGoWithThePayerChangeAndBothAreLogged() = runTest {
+        val created = add()
+        payOffU2(created)
+        val blocking = settlements().blockingPayments(created.id).single()
+        assertEquals(1000L, blocking.amountSubunits)
+        assertEquals(UserId("u2") to UserId("u1"), blocking.from to blocking.to)
+        assertTrue(blocking.alsoFor.isEmpty())
+
+        val edit = editTo("USD").copy(payerUserId = UserId("u3"), removePayments = blocking.ids, editedBy = UserId("u3"))
+        assertTrue(withPayments().editExpense(created.id, edit) is AppResult.Ok)
+
+        assertEquals("u3", db.expenseDao().getById(created.id.value)!!.payerUserId)
+        assertTrue(db.settlementDao().allForSync().single().deletedAt != null)
+        assertTrue(settlements().blockingPayments(created.id).isEmpty())
+        val u2 = repo.observeExpense(created.id).first()!!.shares.single { it.userId == UserId("u2") }
+        assertEquals(1000L, u2.remainingSubunits)
+        val log = db.historyEventDao().allForSync().mapNotNull { it.detail }.toSet()
+        assertTrue("payer:u3" in log, "$log")
+        assertTrue(log.any { it.startsWith("removed:1000:u2:payer:${created.id.value}:") }, "$log")
+    }
+
+    /** The list on screen can be out of date by the time it is agreed to. */
+    @Test
+    fun aPaymentTheEditorNeverSawKeepsEveryPaymentAndThePayer() = runTest {
+        val created = add()
+        payOffU2(created)
+        val stale = editTo("USD").copy(payerUserId = UserId("u3"), removePayments = setOf(SettlementId("another")))
+        val result = withPayments().editExpense(created.id, stale)
+        assertTrue((result as AppResult.Err).error.let { it as AppError.Validation }.fieldErrors.containsKey("payer"))
+        assertEquals("u1", db.expenseDao().getById(created.id.value)!!.payerUserId)
+        assertEquals(null, db.settlementDao().allForSync().single().deletedAt)
+        assertTrue(db.historyEventDao().allForSync().none { it.type == "SETTLEMENT_REMOVED" })
+    }
+
+    @Test
+    fun agreedPaymentsStayWhenThePayerDoesNotChange() = runTest {
+        val created = add()
+        payOffU2(created)
+        val ids = settlements().blockingPayments(created.id).single().ids
+        assertTrue(withPayments().editExpense(created.id, editTo("USD").copy(title = "Lunch", removePayments = ids)) is AppResult.Ok)
+        assertEquals(null, db.settlementDao().allForSync().single().deletedAt)
+    }
+
     /** Metadata stays editable after a payment. */
     @Test
     fun editExpense_withAPaymentApplied_stillAcceptsMetadataChanges() =
@@ -472,5 +527,17 @@ class ExpenseRepositoryTest {
             assertNull(repo.observeExpense(created.id).first())
             assertTrue(repo.observeExpenses(GroupId("g1")).first().isEmpty())
             assertEquals(ExpenseStatus.DELETED, db.expenseDao().getById(created.id.value)?.status)
+        }
+
+    /** A page open on a bill must tell "deleted" from "not synced yet"; both read as a null expense. */
+    @Test
+    fun observeExpenseDeleted_isTrueOnlyForADeletedExpense() =
+        runTest {
+            val created = add()
+            assertFalse(repo.observeExpenseDeleted(created.id).first())
+            assertFalse(repo.observeExpenseDeleted(ExpenseId("not-synced-yet")).first())
+
+            repo.deleteExpense(created.id)
+            assertTrue(repo.observeExpenseDeleted(created.id).first())
         }
 }

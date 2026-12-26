@@ -114,14 +114,14 @@ fun EvAmountInput(
                         inner()
                     }
                     if (ofLabel != null) {
-                        Text(ofLabel, color = c.ink2, fontSize = 14.sp, fontFamily = EvenlyTheme.monoFamily, maxLines = 1)
+                        Text(ofLabel, color = c.ink2, fontSize = 15.sp, fontFamily = EvenlyTheme.monoFamily, maxLines = 1)
                     } else {
                         EvIcon(EvIcons.Edit, size = 18.dp, tint = if (focused) c.blue else c.ink3)
                     }
                 }
             },
         )
-        helper?.let { Text(it, color = helperColor, fontSize = 12.sp) }
+        helper?.let { Text(it, color = helperColor, fontSize = 13.5.sp) }
     }
 }
 

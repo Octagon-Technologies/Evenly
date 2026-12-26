@@ -116,7 +116,11 @@ fun RecordPaymentSheet(
 
     val title = if (person.isMe) "You paid $payeeName" else "${capitalizeName(person.name)} paid you"
     EvSheetScaffold(onDismiss = onDismiss, title = title, dismissRequested = closing) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Only the body scrolls, so a keyboard or a long history never squeezes the button.
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             if (left > 0) {
                 val after = left - entered
                 EvPayAmountPicker(
@@ -133,36 +137,36 @@ fun RecordPaymentSheet(
                 Text(
                     if (person.isMe) "You've paid your share." else "${capitalizeName(person.name)} has paid their share.",
                     color = c.ink2,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                 )
             }
             if (history.isNotEmpty()) PaymentHistoryCard(history, currencyCode, onEditPayment, onOpenProof, onAddProof)
-            if (left > 0) {
-                EvButton("Record payment", {
-                    when {
-                        saving -> {
-                            Unit
-                        }
+        }
+        if (left > 0) {
+            EvButton("Record payment", {
+                when {
+                    saving -> {
+                        Unit
+                    }
 
-                        entered <= 0L -> {
-                            problem = "Enter how much was paid."
-                        }
+                    entered <= 0L -> {
+                        problem = "Enter how much was paid."
+                    }
 
-                        entered > left -> {
-                            problem = "That's more than the ${moneySubunits(left, currencyCode)} left."
-                        }
+                    entered > left -> {
+                        problem = "That's more than the ${moneySubunits(left, currencyCode)} left."
+                    }
 
-                        else -> {
-                            saving = true
-                            scope.launch {
-                                val refused = onRecord(PaymentEntry(entered, method, date))
-                                saving = false
-                                if (refused == null) closing = true else problem = refused
-                            }
+                    else -> {
+                        saving = true
+                        scope.launch {
+                            val refused = onRecord(PaymentEntry(entered, method, date))
+                            saving = false
+                            if (refused == null) closing = true else problem = refused
                         }
                     }
-                }, variant = ButtonVariant.Primary, loading = saving)
-            }
+                }
+            }, modifier = Modifier.padding(top = 14.dp), variant = ButtonVariant.Primary, loading = saving)
         }
     }
     if (showMethods) MethodSheet(method, onPick = { method = it }, onDismiss = { showMethods = false })
@@ -180,9 +184,9 @@ private fun MethodAndDateRow(
 ) {
     val c = EvenlyTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Via", color = c.ink3, fontSize = 13.sp)
+        Text("Via", color = c.ink3, fontSize = 14.5.sp)
         DropChip(paymentMethodLabel(method) ?: "Pick one", onMethod)
-        Text("On", color = c.ink3, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp))
+        Text("On", color = c.ink3, fontSize = 14.5.sp, modifier = Modifier.padding(start = 6.dp))
         DropChip(expenseDateChipLabel(date, today), onDate)
     }
 }
@@ -202,7 +206,7 @@ private fun DropChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(label, color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
         EvIcon(EvIcons.ChevD, size = 14.dp, tint = c.ink3)
     }
 }
@@ -237,11 +241,11 @@ private fun PaymentHistoryCard(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("History", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("History", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             if (!open) {
                 val total = history.sumOf { it.amountSubunits }
                 val count = if (history.size == 1) "1 payment" else "${history.size} payments"
-                Text("$count · ${moneySubunits(total, currencyCode)}", color = c.ink3, fontSize = 12.sp)
+                Text("$count · ${moneySubunits(total, currencyCode)}", color = c.ink3, fontSize = 13.5.sp)
             }
             EvIcon(if (open) EvIcons.ChevU else EvIcons.ChevD, size = 16.dp, tint = c.ink3, modifier = Modifier.padding(start = 6.dp))
         }
@@ -298,7 +302,7 @@ private fun HistoryLine(
                 Text(
                     moneySubunits(p.amountSubunits, currencyCode),
                     color = c.ink,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = EvenlyTheme.monoFamily,
                 )
@@ -308,7 +312,7 @@ private fun HistoryLine(
             Text(
                 listOfNotNull(p.dateLabel.ifBlank { null }, by, if (p.linked) "settled together" else null).joinToString(" · "),
                 color = c.ink3,
-                fontSize = 12.sp,
+                fontSize = 13.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -317,7 +321,7 @@ private fun HistoryLine(
             Text(
                 "Change",
                 color = c.blueText,
-                fontSize = 13.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickableClearingFocus { onEdit(p) }.padding(6.dp),
             )
@@ -329,7 +333,7 @@ private fun HistoryLine(
 private fun MethodTag(label: String) {
     val c = EvenlyTheme.colors
     Box(Modifier.clip(RoundedCornerShape(99.dp)).background(c.settledTint).padding(horizontal = 8.dp, vertical = 2.dp)) {
-        Text(label, color = c.settled, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = c.settled, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -455,14 +459,14 @@ fun EditBillPaymentSheet(
                     Text(
                         "This undoes the whole payment, including what it cancelled out, and every bill it settled is owed again.",
                         color = c.danger,
-                        fontSize = 13.sp,
+                        fontSize = 14.5.sp,
                     )
                 } else if (payment.billCount > 1) {
                     Text(
                         "This removes the full ${moneySubunits(payment.totalSubunits, currencyCode)} payment " +
                             "and puts the money back as owed on all ${payment.billCount} bills.",
                         color = c.danger,
-                        fontSize = 13.sp,
+                        fontSize = 14.5.sp,
                     )
                 }
                 EvButton("Tap again to cancel this payment", {
@@ -498,8 +502,8 @@ private fun ShareLine(
 ) {
     val c = EvenlyTheme.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = c.ink2, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        Text(value, color = valueColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = EvenlyTheme.monoFamily)
+        Text(label, color = c.ink2, fontSize = 14.5.sp, modifier = Modifier.weight(1f))
+        Text(value, color = valueColor, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = EvenlyTheme.monoFamily)
     }
 }
 
@@ -527,7 +531,7 @@ internal fun BalanceChip(
         Text(
             if (cleared) "✓ Paid" else label,
             color = fg,
-            fontSize = 13.sp,
+            fontSize = 14.5.sp,
             fontWeight = FontWeight.SemiBold,
             fontFamily = if (cleared) null else EvenlyTheme.monoFamily,
         )

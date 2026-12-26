@@ -49,11 +49,11 @@ internal fun DuplicateExpenseCard(
             .padding(start = 12.dp, end = 4.dp, top = 11.dp, bottom = 2.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text("This expense seems like a duplicate", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text("This expense seems like a duplicate", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         Text(
             "\"${match.title}\" · ${moneySubunits(match.amountSubunits, match.currency)}",
             color = c.ink2,
-            fontSize = 13.sp,
+            fontSize = 14.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(end = 8.dp),
@@ -82,7 +82,7 @@ private fun InfoChip(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         icon?.let { EvIcon(it, size = 13.dp, tint = c.ink2) }
-        Text(label, color = c.ink, fontSize = 12.5.sp, maxLines = 1)
+        Text(label, color = c.ink, fontSize = 14.sp, maxLines = 1)
     }
 }
 
@@ -95,7 +95,7 @@ private fun CardAction(
     Text(
         label,
         color = color,
-        fontSize = 14.sp,
+        fontSize = 15.sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickableClearingFocus(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 10.dp),

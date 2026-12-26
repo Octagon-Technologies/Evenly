@@ -90,6 +90,16 @@ private fun paymentEditText(
             "$actor removed ${whose(parts[2])} ${moneySubunits(amount, currency)} payment"
         }
 
+        // A payer change that lost to someone else's edit: the payment it would have removed still counts.
+        ev.type == HistoryEventType.SETTLEMENT_REMOVED && parts.size >= 3 && parts[0] == "kept" -> {
+            val amount = parts[1].toLongOrNull() ?: return null
+            "$actor tried to remove ${whose(parts[2])} ${moneySubunits(amount, currency)} payment, but it still counts"
+        }
+
+        ev.type == HistoryEventType.EDITED && parts.size == 2 && parts[0] == "payer" -> {
+            "$actor changed who paid to ${if (viewer?.value == parts[1]) "you" else nameOf(UserId(parts[1]))}"
+        }
+
         else -> {
             null
         }

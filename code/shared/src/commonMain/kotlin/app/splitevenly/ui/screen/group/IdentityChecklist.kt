@@ -131,7 +131,7 @@ internal fun IdentityOption(
         EvCheck(checked = selected)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            if (evidence != null) Text(evidence, color = c.ink2, fontSize = 13.sp)
+            if (evidence != null) Text(evidence, color = c.ink2, fontSize = 14.5.sp)
         }
     }
 }
@@ -219,7 +219,7 @@ private fun ClaimHistory(card: ClaimCard) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     EvAvatar(person.name, size = AvatarSize.Xs)
-                    Text(person.name, color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(person.name, color = c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             val preview = person.preview

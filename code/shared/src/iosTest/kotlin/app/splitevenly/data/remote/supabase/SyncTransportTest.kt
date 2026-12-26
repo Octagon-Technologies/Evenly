@@ -22,6 +22,7 @@ import app.splitevenly.data.db.entity.ExpenseEntity
 import app.splitevenly.data.db.entity.ExpenseItemEntity
 import app.splitevenly.data.db.entity.ExpenseSyncStateEntity
 import app.splitevenly.data.db.entity.GroupEntity
+import app.splitevenly.data.db.entity.HistoryEventEntity
 import app.splitevenly.data.db.entity.MemberEntity
 import app.splitevenly.data.db.entity.UserEntity
 import app.splitevenly.data.db.entity.rowFingerprint
@@ -267,6 +268,55 @@ class SyncTransportTest {
         assertTrue(engine.pull("a") is AppResult.Ok)
         assertEquals(mapOf("paid" to 9L, "local" to 9L), db.settlementDao().allForSync().associate { it.id to it.deletedAt })
         assertEquals(listOf("paid"), db.rowSyncStateDao().forTable("settlements").map { it.rowId })
+    }
+
+    private fun removal(status: String, kept: (SettlementEntity) -> List<SettlementEntity>?, check: suspend (EvenlyDatabase, SyncEngine, Fixture) -> Unit) =
+        withDb { db, engine, fake ->
+            val live = SettlementEntity(id = "paid", groupId = "g", fromUserId = "b", toUserId = "a",
+                paymentCurrency = "USD", paymentAmountSubunits = 500, settledAt = 1,
+                createdBy = "b", createdAt = 1, updatedAt = 1)
+            val gone = live.copy(deletedAt = 9, updatedAt = 9, rowVersion = 2)
+            // Removed on purpose, with no payer change behind it: must never ride along or come back.
+            val other = gone.copy(id = "mine")
+            db.settlementDao().upsert(gone)
+            db.settlementDao().upsert(other)
+            db.historyEventDao().upsert(HistoryEventEntity(id = "h", expenseId = "e", groupId = "g", actorUserId = "a",
+                type = "SETTLEMENT_REMOVED", detail = "removed:500:b:payer:e:paid", createdAt = 9))
+            db.historyEventDao().upsert(HistoryEventEntity(id = "h2", expenseId = "e", groupId = "g", actorUserId = "a",
+                type = "SETTLEMENT_REMOVED", detail = "removed:500:b", createdAt = 9))
+            db.expenseDao().upsert(expense("e"))
+            db.expenseSyncStateDao().upsert(ExpenseSyncStateEntity("e", 1, 1))
+            val keptJson = kept(live)?.let { ""","kept_payments":${json.encodeToString(it)}""" }.orEmpty()
+            fake.respond = { table, _, _ ->
+                if (table == "merge_expense") """{"status":"$status","expense":${json.encodeToString(expense("e"))}$keptJson}""" else "[]"
+            }
+            assertTrue(engine.push("a") is AppResult.Ok)
+            val sent = fake.writes.first { it.first == "merge_expense" }.second
+            assertTrue(sent.contains(""""void_payment_ids":["paid"]"""), sent)
+            assertTrue(sent.contains(""""payer_user_id":"p""""), sent)
+            check(db, engine, fake)
+        }
+
+    private suspend fun live(db: EvenlyDatabase) = db.settlementDao().allForSync().filter { it.deletedAt == null }.map { it.id }
+
+    @Test
+    fun aPayerChangeSendsThePaymentsItRemoves() = removal("merged", { emptyList() }) { db, engine, _ ->
+        assertTrue(live(db).isEmpty())
+        assertEquals(0, engine.countPendingLocalWrites())
+    }
+
+    @Test
+    fun aLostPayerChangePutsItsPaymentsBackAndNoOthers() = removal("superseded", { listOf(it) }) { db, engine, fake ->
+        assertEquals(listOf("paid"), live(db))
+        assertTrue(fake.writes.filter { it.first == "settlements" || it.first == "save_payment" }.none { it.second.contains(""""id":"paid"""") })
+        assertEquals("kept:500:b", db.historyEventDao().allForSync().single { it.id == "h" }.detail)
+        assertEquals("removed:500:b", db.historyEventDao().allForSync().single { it.id == "h2" }.detail)
+        assertEquals(0, engine.countPendingLocalWrites())
+    }
+
+    @Test
+    fun aServerWithoutTheRuleLeavesThePaymentsCounting() = removal("superseded", { null }) { db, _, _ ->
+        assertEquals(listOf("paid"), live(db))
     }
 
     @Test

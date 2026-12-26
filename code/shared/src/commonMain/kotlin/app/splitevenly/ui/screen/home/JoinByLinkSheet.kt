@@ -55,7 +55,7 @@ fun JoinByLinkSheet(
             Text(
                 "Paste the invite link or code someone shared with you.",
                 color = c.ink2,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 lineHeight = 21.sp,
             )
             EvField("Invite link") { EvTextField(link, { link = it }, placeholder = "split-evenly.app/j/…") }

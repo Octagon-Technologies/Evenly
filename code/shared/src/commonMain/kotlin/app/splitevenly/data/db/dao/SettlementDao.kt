@@ -220,6 +220,32 @@ interface SettlementDao {
         settlementIds.forEach { softDelete(it, ts) }
     }
 
+    /** Live payments with any money on [expenseId], oldest first. */
+    @Query(
+        """
+        SELECT * FROM settlements WHERE deleted_at IS NULL AND id IN (
+          SELECT sa.settlement_id FROM settlement_allocations sa
+          INNER JOIN shares sh ON sh.id = sa.share_id WHERE sh.expense_id = :expenseId)
+        ORDER BY settled_at ASC, id ASC
+        """,
+    )
+    suspend fun liveOnExpense(expenseId: String): List<SettlementEntity>
+
+    /** Titles of the live bills [settlementIds] paid toward, other than [expenseId]. */
+    @Query(
+        """
+        SELECT DISTINCT e.title FROM settlement_allocations sa
+        INNER JOIN shares sh ON sh.id = sa.share_id
+        INNER JOIN expenses e ON e.id = sh.expense_id
+        WHERE sa.settlement_id IN (:settlementIds) AND e.id <> :expenseId AND e.deleted_at IS NULL
+        ORDER BY e.title ASC
+        """,
+    )
+    suspend fun otherBillTitles(
+        settlementIds: List<String>,
+        expenseId: String,
+    ): List<String>
+
     /** The live rows of one netted payment. */
     @Query("SELECT * FROM settlements WHERE link_id = :linkId AND deleted_at IS NULL")
     suspend fun liveByLink(linkId: String): List<SettlementEntity>

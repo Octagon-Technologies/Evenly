@@ -61,7 +61,7 @@ fun EvCurrencyPickerModal(
         )
         if (results.isEmpty()) {
             Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
-                Text("No currencies match “$q”", color = c.ink2, fontSize = 14.sp, textAlign = TextAlign.Center)
+                Text("No currencies match “$q”", color = c.ink2, fontSize = 15.sp, textAlign = TextAlign.Center)
             }
         } else {
             LazyColumn(Modifier.fillMaxWidth().height(300.dp).padding(top = 8.dp)) {
@@ -77,7 +77,7 @@ fun EvCurrencyPickerModal(
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = EvenlyTheme.monoFamily,
                         )
-                        Text(info.name, color = c.ink2, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text(info.name, color = c.ink2, fontSize = 14.5.sp, modifier = Modifier.weight(1f))
                         if (info.code == selected) EvIcon(EvIcons.Check, size = 20.dp, tint = c.blueText)
                     }
                 }

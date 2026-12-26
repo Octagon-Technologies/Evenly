@@ -38,6 +38,13 @@ merges Zone-1 metadata per-field by newest `*_updated_at`, and guards the Zone-2
 append-only `superseded_split_edits` audit. It returns the merged canonical `{expense, shares}` and
 soft-deletes removed shares server-side.
 
+**A payer or currency change with payments on the bill needs `void_payment_ids` in `p_expense`**
+(`docs/features/payer-change-payments.md`), itemized bills included. `private.remove_payments_for_payer_change`
+voids them in the same transaction, or removes nothing when the list misses a live payment. The answer's
+`kept_payments` tells the device which to put back. That function is the only setter of the transaction-local
+`evenly.payer_change`, which lets a pure void past `settlement_party_guard` for an editor outside the payment.
+The web editors answer `PAYMENTS` with the list until it comes back as `voidPaymentIds`. Proof: `tests/payer_change.sql`.
+
 Never replace this with a blind upsert or a whole-expense compare-and-swap. The full model and its rationale
 are in the client-side `data/AGENTS.md`.
 
@@ -562,7 +569,8 @@ Five tables are deliberately *not* plain membership scoping, and each arm is loa
 member can edit or soft-delete any expense or comment in their groups. Settlements are the exception
 (one-time-splits Part B): `settlement_party_guard` refuses a change to `payment_amount_subunits`,
 `payment_currency`, or live/voided state unless `auth.uid()` is `from_user_id` or `to_user_id`, and an
-edit's replacement row (one carrying `original_settlement_id`) must come from a party too. It is a
+edit's replacement row (one carrying `original_settlement_id`) must come from a party too. The one exception
+is the payer-change void above. The guard is a
 **trigger, not a policy**, because the push is a full-row upsert: a policy would also refuse the unchanged
 rows a third member's device re-sends, and a placeholder claim's from/to reassignment. A refused row stays
 dirty on that device, so the app checks party-ness itself before writing (`isPaymentParty`).

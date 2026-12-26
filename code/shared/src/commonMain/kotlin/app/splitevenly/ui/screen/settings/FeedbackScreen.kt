@@ -142,7 +142,7 @@ fun FeedbackScreen(
                     Text(
                         "No connection. This sends when you're back online.",
                         color = c.bannerOfflineInk,
-                        fontSize = 13.sp,
+                        fontSize = 14.5.sp,
                     )
                 }
             }
@@ -204,7 +204,7 @@ fun FeedbackScreen(
                             Text(
                                 "${FEEDBACK_WORD_CAP - words} words left",
                                 color = c.ink2,
-                                fontSize = 12.5.sp,
+                                fontSize = 14.sp,
                                 modifier = Modifier.fillMaxWidth(),
                                 textAlign = TextAlign.End,
                             )
@@ -237,7 +237,7 @@ fun FeedbackScreen(
                 Text(
                     "Your app version is sent with this.",
                     color = c.ink3,
-                    fontSize = 12.sp,
+                    fontSize = 13.5.sp,
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                 )
@@ -266,7 +266,7 @@ private fun GapHint(
     text: String,
 ) {
     if (!show) return
-    Text(text, color = EvenlyTheme.colors.danger, fontSize = 12.5.sp)
+    Text(text, color = EvenlyTheme.colors.danger, fontSize = 14.sp)
 }
 
 /** The three outcomes that leave the person on the form with their words intact. */
@@ -290,7 +290,7 @@ private fun ErrorNote(outcome: FeedbackOutcome) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         EvIcon(EvIcons.Alert, size = 16.dp, tint = c.danger)
-        Text(text, color = c.danger, fontSize = 13.sp, lineHeight = 18.sp)
+        Text(text, color = c.danger, fontSize = 14.5.sp, lineHeight = 20.sp)
     }
 }
 
@@ -322,7 +322,7 @@ private fun FeedbackThankYou(
             // four bars to get back online reads as the app being broken twice over.
             subtitleFor(type, queued, offline),
             color = c.ink2,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             lineHeight = 21.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(max = 260.dp),

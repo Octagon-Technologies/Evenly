@@ -79,7 +79,7 @@ fun EvNameMatches(
     val key = normalizeName(typed)
     val exact = matches.any { normalizeName(it.name) == key }
     Column(modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Text(caption, color = c.ink3, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 2.dp))
+        Text(caption, color = c.ink3, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 2.dp))
         matches.forEach { m ->
             Row(
                 Modifier
@@ -96,7 +96,7 @@ fun EvNameMatches(
                             .take(1)
                             .uppercase(),
                         color = c.blueText,
-                        fontSize = 12.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -112,7 +112,7 @@ fun EvNameMatches(
                 Text(
                     pickLabel,
                     color = c.blueText,
-                    fontSize = 13.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.Bold,
                     modifier =
                         Modifier
@@ -129,7 +129,7 @@ fun EvNameMatches(
                     typed.trim(),
                 )} ${capitalizeName(typed.trim()).take(1)}.",
                 color = c.owe,
-                fontSize = 13.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 6.dp),
             )
@@ -152,7 +152,7 @@ fun EvNameMatches(
                 Text(
                     "Someone else named $name",
                     color = c.blueText,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

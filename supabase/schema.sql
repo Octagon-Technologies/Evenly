@@ -1622,9 +1622,14 @@ begin
   else v_date := v_cur.expense_date; v_date_at := v_cur.date_updated_at; end if;
 
   v_client_changed := v_client_split_ver > p_base_split_version;
-  -- A payment reaching the ledger after the form opened also supersedes a prohibited edit.
-  v_server_advanced := v_cur.split_version > p_base_split_version or
-    private.paid_split_change(v_cur,v_exp->>'currency',v_exp->>'payer_user_id',v_exp->>'split_mode');
+  v_server_advanced := v_cur.split_version > p_base_split_version;
+  -- `void_payment_ids` rides in the expense payload: the payments the editor agreed to remove so the payer or
+  -- currency can change. A payment the list does not cover (it arrived after the form opened) supersedes the
+  -- edit and removes nothing.
+  if v_client_changed and not v_server_advanced and
+    private.paid_split_change(v_cur,v_exp->>'currency',v_exp->>'payer_user_id',v_exp->>'split_mode') then
+    v_server_advanced := private.remove_payments_for_payer_change(v_id, v_exp->'void_payment_ids', v_now) is null;
+  end if;
 
   if v_client_changed and not v_server_advanced then
     v_status := 'merged';
@@ -1696,6 +1701,10 @@ begin
 
   return jsonb_build_object(
     'status', v_status,
+    -- The listed payments still counting. The device removed its copies with the edit and puts these back.
+    'kept_payments', (select coalesce(jsonb_agg(to_jsonb(st)), '[]'::jsonb) from public.settlements st
+       where st.deleted_at is null and coalesce(v_exp->'void_payment_ids' ? st.id, false)
+         and st.group_id = v_cur.group_id),
     'split_version', (select split_version from public.expenses where id = v_id),
     'expense', (select to_jsonb(e) from public.expenses e where e.id = v_id),
     'shares',  (select coalesce(jsonb_agg(to_jsonb(s)), '[]'::jsonb) from public.shares s where s.expense_id = v_id and s.deleted_at is null));
@@ -3669,7 +3678,9 @@ begin
     raise exception 'set_web_bill_payer: not a participant of this bill';
   end if;
 
-  if v_e.split_version > p_base_split_version then
+  -- Older pages call this and cannot list payments, so a bill with payments keeps its payer and says who it is.
+  if v_e.split_version > p_base_split_version
+     or private.paid_split_change(v_e, v_e.currency, p_user_id, v_e.split_mode) then
     select display_name into v_name from public.users where id = v_e.payer_user_id;
     return jsonb_build_object(
       'ok', false, 'stale', true,
@@ -4490,6 +4501,16 @@ begin
   -- Making a group from one-time bills (or undoing it) re-points a payment's people when it folds two
   -- hand-typed names; it never changes an amount, and its own checks stand in for this one.
   if v_uid is null or current_setting('evenly.regroup', true) = '1' then
+    return new;
+  end if;
+  -- Changing who paid removes the payments made to the old payer, whoever makes the change. Only
+  -- private.remove_payments_for_payer_change sets this, and only a void passes: no amount or person moves.
+  if tg_op = 'UPDATE' and current_setting('evenly.payer_change', true) = '1'
+     and old.deleted_at is null and new.deleted_at is not null
+     and new.payment_amount_subunits is not distinct from old.payment_amount_subunits
+     and new.payment_currency is not distinct from old.payment_currency
+     and new.from_user_id is not distinct from old.from_user_id
+     and new.to_user_id is not distinct from old.to_user_id then
     return new;
   end if;
   if tg_op = 'INSERT' then
@@ -5673,9 +5694,10 @@ revoke all on function public._web_write_shares(text, jsonb, bigint) from public
 --
 -- An ITEMIZED bill takes title, date, category, payer, tax and tip (docs/features/web-claim-edit-expense.md);
 -- its lines are edited on the claim page and its shares are re-derived by the app from claims, so this
--- never writes them. Tax/tip go through `_reprice_web_bill`, like an item edit. A payer change on an
--- itemized bill is accepted even after payments are recorded (owner, 2026-12-13), as `set_web_bill_payer`
--- always allowed; the even-split path keeps its guard. [p_more] is `{date, category, tax, tip}`, all optional.
+-- never writes them. Tax/tip go through `_reprice_web_bill`, like an item edit. Changing the payer of a bill
+-- with payments answers PAYMENTS and lists them, until `p_more.void_payment_ids` covers every one; then they are
+-- removed with the change (`private.web_payer_change`). [p_more] is `{date, category, tax, tip,
+-- void_payment_ids}`, all optional.
 drop function if exists public.apply_web_expense_edit(text, text, text, bigint, text, bigint, text, text, jsonb, bigint);
 create or replace function public.apply_web_expense_edit(
   p_expense_id text,
@@ -5709,6 +5731,7 @@ declare
   v_edit_id text := gen_random_uuid()::text;
   v_actor_name text;
   v_payer text;
+  v_refusal jsonb;
 begin
   if not public._web_active_member(p_group_id, p_actor) then
     return jsonb_build_object('ok', false, 'reason', 'NOT_A_MEMBER');
@@ -5749,14 +5772,9 @@ begin
   end if;
 
   -- Existing allocations are for the original recipient. Changing the payer cannot move that credit.
-  if not v_itemized and p_payer is not null and p_payer is distinct from v_e.payer_user_id and exists (
-    select 1 from public.shares s
-      join public.settlement_allocations a on a.share_id = s.id
-      join public.settlements st on st.id = a.settlement_id
-    where s.expense_id = p_expense_id and st.deleted_at is null
-  ) then
-    return jsonb_build_object('ok', false, 'reason', 'INVALID',
-      'detail', 'Remove or resolve recorded payments before changing who paid');
+  if p_payer is not null and private.paid_split_change(v_e, v_e.currency, p_payer, v_e.split_mode) then
+    v_refusal := private.web_payer_change(p_expense_id, p_more->'void_payment_ids', p_actor, p_now);
+    if v_refusal is not null then return v_refusal; end if;
   end if;
 
   v_before := public._web_expense_state(p_expense_id);
@@ -5910,6 +5928,24 @@ $$;
 revoke all on function public.write_web_expense_with_people(jsonb, boolean) from public, anon, authenticated;
 grant execute on function public.write_web_expense_with_people(jsonb, boolean) to service_role;
 
+-- The recipient and denomination of an ordinary payment are part of its meaning.
+-- A claimed name is the same person. Every split mode follows this rule (owner, 2026-12-25; itemized bills
+-- were exempt until then): the payments to the old payer go first, in the same step as the change.
+create or replace function private.paid_split_change(b public.expenses, currency_code text, payer text, mode text)
+returns boolean language sql stable set search_path=pg_catalog,public as $$
+  select (b.currency is distinct from currency_code or (
+    b.payer_user_id is distinct from payer
+    and not exists (select from public.members m where m.group_id=b.group_id
+      and m.user_id=b.payer_user_id and m.placeholder_claimed_by=payer
+      and m.placeholder_claim_completed_at is not null)))
+    and exists (
+      select from public.shares s join public.settlement_allocations a on a.share_id=s.id
+        join public.settlements st on st.id=a.settlement_id
+        where s.expense_id=b.id and st.deleted_at is null)
+$$;
+revoke all on function private.paid_split_change(public.expenses,text,text,text) from public,anon;
+grant execute on function private.paid_split_change(public.expenses,text,text,text) to authenticated,service_role;
+
 -- True when undoing this web expense edit would overwrite a later change to one of the fields it changed
 -- (the web's Changes card shows "Changed again since" by the same rule):
 --  1. a field it changed no longer holds the edit's value (itemized: every field; even/exact/percent: the
@@ -5917,6 +5953,7 @@ grant execute on function public.write_web_expense_with_people(jsonb, boolean) t
 --  2. on an even/exact/percent bill, the money moved again (split_version past split_version_after);
 --  3. a later live (not undone) web edit changed one of the same fields. An undone later edit does not
 --     count: undoing it put the field back to what this edit left.
+--  4. it changed who paid and the bill has payments now: they went to today's payer.
 create or replace function private.web_expense_edit_changed_since(p_edit public.web_expense_edits)
 returns boolean
 language sql
@@ -5948,6 +5985,10 @@ as $$
      where l.expense_id = p_edit.expense_id and l.id <> p_edit.id and l.undone_at is null
        and l.created_at > p_edit.created_at
        and l.before ? f.k and l.after ? f.k and (l.before -> f.k) is distinct from (l.after -> f.k)
+  ) or exists (
+    select 1 from public.expenses x
+     where x.id = p_edit.expense_id and (p_edit.before ->> 'payer') is distinct from (p_edit.after ->> 'payer')
+       and private.paid_split_change(x, x.currency, p_edit.before ->> 'payer', x.split_mode)
   );
 $$;
 revoke all on function private.web_expense_edit_changed_since(public.web_expense_edits) from public, anon, authenticated;
@@ -6141,7 +6182,9 @@ $$;
 revoke all on function private.web_bill_current(text) from public, anon, authenticated;
 
 -- The bill editor's Save: details, payer, charges and every line in ONE transaction, all or nothing.
---   p_details  `{ title?, date?, categoryId?, payerId? }`, each `{ value, base }`
+--   p_details  `{ title?, date?, categoryId?, payerId? }`, each `{ value, base }`; payerId also takes
+--              `voidPaymentIds`, the payments the guest agreed to remove. Without them a bill with payments
+--              answers PAYMENTS and lists them, nothing written.
 --   p_charges  `{ tax?, gratuity?, other?, tip?, discount? }`, each `{ value, base }` in subunits
 --   p_lines    `[{ op: add|edit|remove, itemId?, label?, quantity?, unitSubunits? | lineTotalSubunits?,
 --                 base?: { label?, quantity?, lineTotalSubunits? } }]`
@@ -6215,6 +6258,7 @@ declare
   v_actor_name text;
   v_push_to text;
   v_old_payer text;
+  v_refusal jsonb;
 begin
   select * into v_e from public.expenses
     where id = p_expense_id and group_id = p_group_id and deleted_at is null for update;
@@ -6374,6 +6418,12 @@ begin
          + (select count(*) from jsonb_array_elements(v_lines) l where l.value->>'op' = 'add')
          - (select count(*) from jsonb_array_elements(v_lines) l where l.value->>'op' = 'remove') > 200 then
     return jsonb_build_object('ok', false, 'reason', 'INVALID', 'detail', 'This bill has the most items it can hold');
+  end if;
+
+  -- Last refusal before anything is written: payments to the old payer need the editor's agreement.
+  if v_details ? 'payerId' and private.paid_split_change(v_e, v_e.currency, v_payer, v_e.split_mode) then
+    v_refusal := private.web_payer_change(p_expense_id, v_details->'payerId'->'voidPaymentIds', p_actor, p_now);
+    if v_refusal is not null then return v_refusal; end if;
   end if;
 
   -- ── Details and charges: one web_expense_edits row per field that actually changes. ──
@@ -8250,22 +8300,92 @@ $$;
 revoke all on function public.web_bill_payments(text,text) from public, anon, authenticated;
 grant execute on function public.web_bill_payments(text,text) to service_role;
 
--- The recipient and denomination of an ordinary payment are part of its meaning.
--- A claimed name is the same person. Itemized bills explicitly support payer changes.
-create or replace function private.paid_split_change(b public.expenses, currency_code text, payer text, mode text)
-returns boolean language sql stable set search_path=pg_catalog,public as $$
-  select (b.currency is distinct from currency_code or (
-    b.payer_user_id is distinct from payer and (b.split_mode <> 'ITEMIZED' or mode <> 'ITEMIZED')
-    and not exists (select from public.members m where m.group_id=b.group_id
-      and m.user_id=b.payer_user_id and m.placeholder_claimed_by=payer
-      and m.placeholder_claim_completed_at is not null)))
-    and exists (
-      select from public.shares s join public.settlement_allocations a on a.share_id=s.id
-        join public.settlements st on st.id=a.settlement_id
-        where s.expense_id=b.id and st.deleted_at is null)
+-- The live payments counted on a bill, every row of a netted payment included (`link_id` rows are one payment).
+create or replace function private.bill_payment_ids(p_expense_id text)
+returns setof text language sql stable security definer set search_path=pg_catalog,public as $$
+  with direct as (
+    select distinct st.id, st.link_id from public.shares s
+      join public.settlement_allocations a on a.share_id=s.id
+      join public.settlements st on st.id=a.settlement_id
+      where s.expense_id=p_expense_id and st.deleted_at is null)
+  select id from direct
+  union
+  select l.id from public.settlements l where l.deleted_at is null
+    and l.link_id in (select d.link_id from direct d where d.link_id is not null)
 $$;
-revoke all on function private.paid_split_change(public.expenses,text,text,text) from public,anon;
-grant execute on function private.paid_split_change(public.expenses,text,text,text) to authenticated,service_role;
+revoke all on function private.bill_payment_ids(text) from public,anon,authenticated;
+
+-- Removes the payments on a bill whose payer or currency is about to change, for whoever is making that
+-- change, not only the two people in each payment (owner, 2026-12-25). All or nothing: when [p_ids] misses a
+-- live payment on the bill, nothing is removed and the answer is NULL, so a payment the editor never saw is
+-- never taken. Ids that are not live payments on this bill are ignored. Callers check paid_split_change first.
+create or replace function private.remove_payments_for_payer_change(p_expense_id text, p_ids jsonb, p_now bigint)
+returns text[] language plpgsql security definer set search_path=pg_catalog,public as $$
+declare
+  v_ids text[];
+  v_now bigint := greatest(p_now, (extract(epoch from clock_timestamp())*1000)::bigint);
+begin
+  if auth.uid() is not null and not public.can_access_expense(p_expense_id) then
+    raise exception 'not a member of this group' using errcode='42501';
+  end if;
+  perform 1 from public.settlements where id in (select private.bill_payment_ids(p_expense_id)) order by id for update;
+  select coalesce(array_agg(i),'{}') into v_ids from private.bill_payment_ids(p_expense_id) i;
+  if exists (select from public.shares s join public.settlement_allocations a on a.share_id=s.id
+      join public.settlements st on st.id=a.settlement_id
+      where s.expense_id=p_expense_id and st.deleted_at is null
+        and not coalesce(p_ids ? st.id, false)) then
+    return null;
+  end if;
+  perform set_config('evenly.payer_change','1',true);
+  update public.settlements set deleted_at=v_now, updated_at=greatest(updated_at+1,v_now), row_version=row_version+1
+    where id=any(v_ids) and deleted_at is null;
+  perform set_config('evenly.payer_change','',true);
+  return v_ids;
+end $$;
+revoke all on function private.remove_payments_for_payer_change(text,jsonb,bigint) from public,anon;
+grant execute on function private.remove_payments_for_payer_change(text,jsonb,bigint) to authenticated,service_role;
+
+-- The web editors' half: removes the agreed payments and logs each on every bill it touched, or answers
+-- PAYMENTS with what is in the way so the page can show it. NULL means the change may go ahead. One entry per
+-- payment: a netted payment's rows are one entry carrying the difference, from whoever paid it. `alsoFor`
+-- names the other bills that become unpaid again.
+create or replace function private.web_payer_change(p_expense_id text, p_ids jsonb, p_actor text, p_now bigint)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare
+  v_ids text[] := private.remove_payments_for_payer_change(p_expense_id, p_ids, p_now);
+begin
+  if v_ids is null then
+    return jsonb_build_object('ok',false,'reason','PAYMENTS','payments',(
+      with live as (
+        select st.*, coalesce(st.link_id,st.id) as pay_key,
+               exists (select from public.settlement_allocations a join public.shares s on s.id=a.share_id
+                        where a.settlement_id=st.id and s.expense_id=p_expense_id) as here
+          from public.settlements st where st.id in (select private.bill_payment_ids(p_expense_id))),
+      lead as (select distinct on (pay_key) * from live where here order by pay_key, id),
+      net as (
+        select l.pay_key, jsonb_agg(l.id order by l.id) as ids,
+               sum(case when l.from_user_id=h.from_user_id then l.payment_amount_subunits else -l.payment_amount_subunits end)::bigint as total
+          from live l join lead h using (pay_key) group by l.pay_key)
+      select jsonb_agg(jsonb_build_object('ids',n.ids,
+          'fromUserId',case when n.total<0 then h.to_user_id else h.from_user_id end,
+          'toUserId',case when n.total<0 then h.from_user_id else h.to_user_id end,
+          'amountSubunits',abs(n.total),'currency',h.payment_currency,'app',h.payment_app,'settledAt',h.settled_at,
+          'alsoFor',(select coalesce(jsonb_agg(distinct e.title),'[]'::jsonb) from public.settlement_allocations a
+              join public.shares s on s.id=a.share_id join public.expenses e on e.id=s.expense_id
+              where n.ids ? a.settlement_id and e.id<>p_expense_id and e.deleted_at is null))
+        order by h.settled_at,h.id)
+      from net n join lead h using (pay_key)));
+  end if;
+  insert into public.expense_history(id,expense_id,group_id,actor_user_id,type,detail,created_at)
+    select gen_random_uuid()::text,b.expense_id,st.group_id,p_actor,'SETTLEMENT_REMOVED',
+           'removed:'||st.payment_amount_subunits||':'||st.from_user_id,p_now
+      from public.settlements st cross join lateral (
+        select distinct s.expense_id from public.settlement_allocations a join public.shares s on s.id=a.share_id
+          where a.settlement_id=st.id) b
+      where st.id=any(v_ids);
+  return null;
+end $$;
+revoke all on function private.web_payer_change(text,jsonb,text,bigint) from public,anon,authenticated;
 
 create or replace function private.guard_paid_split()
 returns trigger language plpgsql set search_path=pg_catalog,public as $$

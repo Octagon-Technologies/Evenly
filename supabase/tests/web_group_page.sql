@@ -122,7 +122,7 @@ begin
   if v <> 134 then raise exception 'received: e2 remaining % not 134', v; end if;
 
   res := public.apply_web_expense_edit(e1, g, bob, 1, null, null, bob, null, null, now_ms + 1);
-  if res->>'reason' is distinct from 'INVALID' or
+  if res->>'reason' is distinct from 'PAYMENTS' or
     (select payer_user_id from public.expenses where id = e1) is distinct from joe then
     raise exception 'an edit transferred a recorded payment to another payer: %', res;
   end if;
@@ -269,8 +269,8 @@ begin
   if (select amount_subunits from public.expenses where id = e3) <> 3851 then raise exception 'itemized reprice'; end if;
   if (select split_version from public.expenses where id = e3) <> v_sv + 1 then raise exception 'itemized tax: no split bump'; end if;
 
-  -- The payer must be on the bill. With a payment recorded the change is still accepted (owner,
-  -- 2026-12-13), and the payment is left as it was. Shares stand in for the app's re-derived ones.
+  -- The payer must be on the bill. With a payment recorded the change waits for the editor to agree to
+  -- remove it (owner, 2026-12-25). Shares stand in for the app's re-derived ones.
   res := public.apply_web_expense_edit(e3, g, bob, v_sv + 1, null, null, bob, null, null, now_ms + 34);
   if res->>'reason' is distinct from 'NOT_A_MEMBER' then raise exception 'payer off the bill: %', res; end if;
   insert into public.shares (id, expense_id, user_id, share_owed_subunits, remaining_subunits, created_at, updated_at) values
@@ -279,11 +279,16 @@ begin
   if not (res->>'ok')::boolean then raise exception 'itemized payment: %', res; end if;
   payment_id := res->>'settlement_id';
   res := public.apply_web_expense_edit(e3, g, bob, v_sv + 1, null, null, alice, null, null, now_ms + 35);
+  if res->>'reason' is distinct from 'PAYMENTS' or res->'payments'->0->'ids' is distinct from jsonb_build_array(payment_id) then
+    raise exception 'itemized payer change did not list the payment: %', res;
+  end if;
+  res := public.apply_web_expense_edit(e3, g, bob, v_sv + 1, null, null, alice, null, null, now_ms + 35,
+    jsonb_build_object('void_payment_ids', jsonb_build_array(payment_id)));
   if not (res->>'ok')::boolean or (select payer_user_id from public.expenses where id = e3) <> alice then
     raise exception 'itemized payer after a payment: %', res;
   end if;
   v_edit3 := res->>'edit_id';
-  if (select deleted_at from public.settlements where id = payment_id) is not null then raise exception 'payer change touched the payment'; end if;
+  if (select deleted_at from public.settlements where id = payment_id) is null then raise exception 'payer change left the payment live'; end if;
 
   -- Undo restores the payer but never the shares: Alice's share moved after the edit (a claim, re-derived by
   -- the app) and must survive.

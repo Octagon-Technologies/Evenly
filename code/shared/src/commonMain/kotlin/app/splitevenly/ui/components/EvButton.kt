@@ -218,7 +218,7 @@ fun EvButton(
             (if (small) t.buttonSmall else t.button).copy(
                 // iOS: 17pt Semibold (15pt for a small control), Regular for a plain button.
                 // Android: M3 Label Large, 14sp Medium.
-                fontSize = if (ios) (if (small) 15.sp else 17.sp) else 14.sp,
+                fontSize = if (ios) (if (small) 15.sp else 17.sp) else 15.sp,
                 fontWeight =
                     when {
                         plainOnIos -> FontWeight.Normal

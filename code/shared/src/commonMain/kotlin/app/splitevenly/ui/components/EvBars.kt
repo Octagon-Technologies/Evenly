@@ -206,7 +206,7 @@ private fun MaterialBottomNav(
                         EvIcon(item.icon, size = 23.dp, tint = tint)
                         item.badge?.let { NavBadge(it) }
                     }
-                    Text(item.label, color = tint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(item.label, color = tint, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -275,7 +275,7 @@ private fun IosFloatingNav(
                             EvIcon(item.icon, size = 23.dp, tint = tint)
                             item.badge?.let { NavBadge(it) }
                         }
-                        Text(item.label, color = tint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(item.label, color = tint, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -336,7 +336,7 @@ fun EvSubTabs(
                                 },
                             ).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp),
                     color = tint,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -398,7 +398,7 @@ fun EvSegmented(
                 Text(
                     opt,
                     color = if (on && c.isDark) Color.Black else if (on) c.ink else c.ink2,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                 )

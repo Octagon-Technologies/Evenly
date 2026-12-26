@@ -163,7 +163,7 @@ internal fun CurrencySheet(
                     fontFamily = EvenlyTheme.monoFamily,
                     modifier = Modifier.width(48.dp),
                 )
-                Text(currencySymbol(code), color = c.ink2, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Text(currencySymbol(code), color = c.ink2, fontSize = 15.sp, modifier = Modifier.weight(1f))
                 if (code == currency) EvIcon(EvIcons.Check, size = 18.dp, tint = c.blueText)
             }
         }

@@ -105,7 +105,7 @@ internal fun IdentityChecklistPage(
                     Text(
                         error,
                         Modifier.fillMaxWidth().padding(bottom = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                        color = c.danger, fontSize = 13.sp, textAlign = TextAlign.Center,
+                        color = c.danger, fontSize = 14.5.sp, textAlign = TextAlign.Center,
                     )
                 }
                 action()

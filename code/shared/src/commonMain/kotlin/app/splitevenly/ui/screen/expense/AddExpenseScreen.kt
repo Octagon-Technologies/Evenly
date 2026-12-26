@@ -498,7 +498,7 @@ fun AddExpenseScreen(
                         modifier = Modifier.focusRequester(titleFocus),
                     )
                 }
-                if (showErrors && title.isBlank()) Text("Give it a title", color = c.danger, fontSize = 12.sp)
+                if (showErrors && title.isBlank()) Text("Give it a title", color = c.danger, fontSize = 13.5.sp)
 
                 // By items has no Amount to type: the total adds up under the items. The field folds away
                 // rather than sitting there read-only, which read as one more thing to fill in.
@@ -517,7 +517,7 @@ fun AddExpenseScreen(
                             isError = showErrors && divide.amountSubunits <= 0,
                             focusRequester = amountFocus,
                         )
-                        if (showErrors && divide.amountSubunits <= 0) Text("Enter an amount", color = c.danger, fontSize = 12.sp)
+                        if (showErrors && divide.amountSubunits <= 0) Text("Enter an amount", color = c.danger, fontSize = 13.5.sp)
                     }
                 }
 

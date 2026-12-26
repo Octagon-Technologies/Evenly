@@ -17,6 +17,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
@@ -61,38 +63,66 @@ internal fun rememberSheetSwipe(onDismiss: () -> Unit): Modifier {
         }
     }
 
-    val connection =
-        remember {
-            object : NestedScrollConnection {
-                // The sheet is pulled down and the finger reverses: raise the sheet before the list scrolls.
-                override fun onPreScroll(
-                    available: Offset,
-                    source: NestedScrollSource,
-                ): Offset = if (offsetY > 0f && available.y < 0f) Offset(0f, dragBy(available.y)) else Offset.Zero
-
-                // The list is at its top and the finger keeps pulling down: that pull moves the sheet.
-                override fun onPostScroll(
-                    consumed: Offset,
-                    available: Offset,
-                    source: NestedScrollSource,
-                ): Offset =
-                    if (source == NestedScrollSource.UserInput && available.y > 0f) Offset(0f, dragBy(available.y)) else Offset.Zero
-
-                override suspend fun onPreFling(available: Velocity): Velocity {
-                    if (offsetY <= 0f) return Velocity.Zero
-                    settle(available.y)
-                    return available
-                }
-            }
-        }
+    // Read by the scroll handoff only, so a plain holder: no redraw when a finger lands.
+    val finger = remember { FingerDown() }
+    val connection = remember { SheetScrollHandoff({ finger.down }, { offsetY }, ::dragBy, ::settle) }
     val draggableState = rememberDraggableState { delta -> dragBy(delta) }
 
     return Modifier
         .offset { IntOffset(0, offsetY.roundToInt()) }
-        .nestedScroll(connection)
+        .pointerInput(finger) {
+            awaitPointerEventScope {
+                while (true) finger.down = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+            }
+        }.nestedScroll(connection)
         .draggable(
             state = draggableState,
             orientation = Orientation.Vertical,
             onDragStopped = { velocity -> settle(velocity) },
         )
+}
+
+private class FingerDown {
+    var down = false
+}
+
+/**
+ * Hands a scrolling body's leftover pull to the sheet around it.
+ *
+ * Compose reports its own scroll of a focused field into view as [NestedScrollSource.UserInput], the same as a
+ * finger. Opening the keyboard therefore dragged the sheet down, in one case right off the screen, so the
+ * sheet only follows while [fingerDown] says someone is touching it.
+ */
+internal class SheetScrollHandoff(
+    private val fingerDown: () -> Boolean,
+    private val offsetY: () -> Float,
+    private val dragBy: (Float) -> Float,
+    private val settle: (Float) -> Unit,
+) : NestedScrollConnection {
+    // The sheet is pulled down and the finger reverses: raise the sheet before the list scrolls.
+    override fun onPreScroll(
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset = if (offsetY() > 0f && available.y < 0f) Offset(0f, dragBy(available.y)) else Offset.Zero
+
+    // The list is at its top and the finger keeps pulling down: that pull moves the sheet.
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset =
+        when {
+            source != NestedScrollSource.UserInput || available.y <= 0f -> Offset.Zero
+
+            fingerDown() -> Offset(0f, dragBy(available.y))
+
+            // Taken but not acted on, or a pull-to-refresh behind the sheet would react to it instead.
+            else -> Offset(0f, available.y)
+        }
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if (offsetY() <= 0f) return Velocity.Zero
+        settle(available.y)
+        return available
+    }
 }

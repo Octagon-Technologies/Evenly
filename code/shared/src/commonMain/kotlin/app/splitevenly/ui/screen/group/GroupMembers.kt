@@ -125,8 +125,8 @@ internal fun MembersStrip(
             }
         }
         Column(Modifier.weight(1f)) {
-            Text(membersStripLabel(members.size), color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            if (solo) Text("Invite friends to split with", color = c.ink2, fontSize = 12.sp)
+            Text(membersStripLabel(members.size), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            if (solo) Text("Invite friends to split with", color = c.ink2, fontSize = 13.5.sp)
         }
         Row(
             Modifier
@@ -138,7 +138,7 @@ internal fun MembersStrip(
         ) {
             val fg = if (solo) c.onAccent else c.blueText
             EvIcon(EvIcons.Plus, size = 14.dp, tint = fg)
-            Text(if (solo) "Add people" else "Add", color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (solo) "Add people" else "Add", color = fg, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -154,7 +154,7 @@ private fun RosterTag(text: String) {
             .clip(RoundedCornerShape(50))
             .background(c.blueTint.copy(alpha = 0.5f))
             .padding(horizontal = 8.dp, vertical = 2.dp),
-        style = t.caption.copy(color = c.ink2, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+        style = t.caption.copy(color = c.ink2, fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
     )
 }
 
@@ -185,8 +185,8 @@ internal fun MemberRow(
         }
         // Status is plain trailing text, not a pill: a pill on every row turned the roster into a wall of badges.
         when (m.role) {
-            "No account" -> Text("Not joined", style = t.caption.copy(color = c.ink3, fontSize = 13.sp))
-            "Left" -> Text("Left", style = t.caption.copy(color = c.danger, fontSize = 13.sp))
+            "No account" -> Text("Not joined", style = t.caption.copy(color = c.ink3, fontSize = 14.5.sp))
+            "Left" -> Text("Left", style = t.caption.copy(color = c.danger, fontSize = 14.5.sp))
         }
         if (onClick != null) EvIcon(EvIcons.ChevR, size = 15.dp, tint = c.ink3)
     }

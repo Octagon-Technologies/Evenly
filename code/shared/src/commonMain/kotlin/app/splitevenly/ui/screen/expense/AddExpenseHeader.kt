@@ -115,7 +115,7 @@ internal fun TopBarSaveButton(
         Text(
             if (saving) "Saving…" else "Save",
             color = if (active) c.onAccent else c.disabledInk,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
         )
     }
@@ -159,7 +159,7 @@ internal fun PeopleAndPayerRows(
         onAddClick = onAddClick,
     )
     if (showErrors && selected.isEmpty()) {
-        Text("Pick who is splitting this", color = EvenlyTheme.colors.danger, fontSize = 12.sp)
+        Text("Pick who is splitting this", color = EvenlyTheme.colors.danger, fontSize = 13.5.sp)
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stack = showCategory && (maxWidth < 315.dp * LocalDensity.current.fontScale ||

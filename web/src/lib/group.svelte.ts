@@ -10,6 +10,7 @@
 import {
   ApiError,
   groupApi,
+  type BlockingPayment,
   type ExpenseEdit,
   type GroupExpense,
   type GroupPayment,
@@ -237,13 +238,20 @@ export class GroupStore {
     return { problem, billToken };
   }
 
-  async edit(edit: ExpenseEdit): Promise<string | null> {
-    return this.#write(async () => {
+  /** [payments] is set, with no problem, when the payer can only change by removing them. */
+  async edit(edit: ExpenseEdit): Promise<{ problem: string | null; payments: BlockingPayment[] | null }> {
+    let payments: BlockingPayment[] | null = null;
+    const problem = await this.#write(async () => {
       const res = await groupApi.edit(this.token, this.sessionToken, edit);
+      if (res.reason === 'PAYMENTS' && res.payments?.length) {
+        payments = res.payments;
+        return null;
+      }
       if (!res.ok) return refusal(res);
       capture('group_web_expense_edited', {});
       return null;
     });
+    return { problem, payments };
   }
 
   /** The members bar's "+ Add": someone by name, as a placeholder the app can later link to an account. */

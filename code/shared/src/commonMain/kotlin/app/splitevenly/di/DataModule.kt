@@ -143,6 +143,7 @@ val dataModule: Module =
                 historyEventDao = get(),
                 analytics = getOrNull<EvAnalytics>(),
                 joinItemGateway = getOrNull<JoinItemPortionGateway>(),
+                settlementDao = get(),
                 pendingItemEditDao = get(),
             )
         }

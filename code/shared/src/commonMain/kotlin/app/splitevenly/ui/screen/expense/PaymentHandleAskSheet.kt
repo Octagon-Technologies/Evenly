@@ -98,7 +98,7 @@ fun PaymentHandleAskSheet(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(handleAskSummary(ask, money), color = c.ink2, fontSize = 13.sp, lineHeight = 18.sp)
+                Text(handleAskSummary(ask, money), color = c.ink2, fontSize = 14.5.sp, lineHeight = 20.sp)
             }
         }
 
@@ -141,7 +141,7 @@ fun PaymentHandleAskSheet(
             Text(
                 "Add your ${paymentAppName(app)} ${if (app == PaymentApp.ZELLE) "email or number" else "username"} first.",
                 color = c.danger,
-                fontSize = 12.sp,
+                fontSize = 13.5.sp,
                 modifier = Modifier.padding(top = 6.dp, start = 2.dp),
             )
         }
@@ -167,7 +167,7 @@ fun PaymentHandleAskSheet(
             Text(
                 "Couldn't save your ${paymentAppName(app)}. Try again.",
                 color = c.danger,
-                fontSize = 12.sp,
+                fontSize = 13.5.sp,
                 modifier = Modifier.padding(top = 8.dp, start = 2.dp),
             )
         }
@@ -200,7 +200,7 @@ private fun LandingPreview(
                 "$friend taps Pay and lands here:"
             },
             color = c.ink2,
-            fontSize = 12.5.sp,
+            fontSize = 14.sp,
             modifier = Modifier.fillMaxWidth().background(c.surface).padding(horizontal = 12.dp, vertical = 8.dp),
         )
         Row(
@@ -215,19 +215,19 @@ private fun LandingPreview(
                 EvIcon(if (zelle) EvIcons.Copy else EvIcons.Wallet, size = 18.dp, tint = c.blueText)
             }
             Column(Modifier.weight(1f)) {
-                Text(if (zelle) "Send to" else "Paying", color = c.ink3, fontSize = 11.sp)
+                Text(if (zelle) "Send to" else "Paying", color = c.ink3, fontSize = 12.5.sp)
                 if (canonical.isBlank()) {
                     Text(
                         if (zelle) "your email or number" else "your username",
                         color = c.ink3,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontStyle = FontStyle.Italic,
                     )
                 } else {
                     Text(
                         canonical,
                         color = c.ink,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

@@ -60,6 +60,8 @@ import app.splitevenly.ui.screen.expense.DetailShareUi
 import app.splitevenly.ui.screen.expense.ExpenseDetailScreen
 import app.splitevenly.ui.screen.expense.ExpenseDetailState
 import app.splitevenly.ui.screen.expense.HistoryUi
+import app.splitevenly.ui.screen.expense.PaymentsInTheWaySheet
+import app.splitevenly.ui.screen.expense.PaymentsInTheWayUi
 import app.splitevenly.ui.screen.expense.ReceiptUi
 import app.splitevenly.ui.screen.expense.ReceiptUploadUi
 import app.splitevenly.ui.screen.expense.SplitApproach
@@ -70,14 +72,14 @@ import app.splitevenly.ui.screen.expense.rememberedSplitOf
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.readRawBytes
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.koin.compose.getKoin
 import org.koin.compose.koinInject
-import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 /**
  * Add expense, wired. One screen, two split approaches: "Divide the total" persists a normal expense with
@@ -329,6 +331,9 @@ fun EditExpenseRoute(
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
+    val settlements = koinInject<SettlementRepository>()
+    // An edit that needs payments removed first, held while its sheet is open.
+    var held by remember { mutableStateOf<Pair<EditExpense, PaymentsInTheWayUi>?>(null) }
     val cameraGate = rememberCameraPermissionGate()
     val receipts = rememberEditExpenseReceipts(eid, gid)
 
@@ -366,6 +371,43 @@ fun EditExpenseRoute(
                 expenseDate = e.expenseDate,
             )
         }
+
+    suspend fun save(input: EditExpense) {
+        when (val saved = expenses.editExpense(eid, input)) {
+            is AppResult.Ok -> {
+                receipts.attachOnSave()
+                onSaved()
+            }
+
+            is AppResult.Err -> {
+                val fields = (saved.error as? AppError.Validation)?.fieldErrors.orEmpty()
+                val blocked =
+                    if ("currency" !in fields && "payer" !in fields) {
+                        null
+                    } else {
+                        paymentsInTheWay(
+                            settlements,
+                            eid,
+                            newPayer = input.payerUserId?.takeIf { it != e.payerUserId },
+                            newCurrency = input.currency,
+                            viewer = userId,
+                            nameOf = { id -> participants.firstOrNull { it.userId == id.value }?.name ?: "Someone" },
+                        )
+                    }
+                saving = false
+                if (blocked != null) {
+                    held = input to blocked
+                } else {
+                    notice =
+                        if ("stale" in fields) {
+                            "This expense changed. Reopen it to review the latest split."
+                        } else {
+                            "Couldn't save this expense. Check the amounts and try again."
+                        }
+                }
+            }
+        }
+    }
 
     AddExpenseScreen(
         editing = true,
@@ -412,27 +454,22 @@ fun EditExpenseRoute(
                             categoryId = submit.categoryId,
                             editedBy = userId,
                         )
-                    when (val saved = expenses.editExpense(eid, input)) {
-                        is AppResult.Ok -> {
-                            receipts.attachOnSave()
-                            onSaved()
-                        }
-
-                        is AppResult.Err -> {
-                            saving = false
-                            val fields = (saved.error as? AppError.Validation)?.fieldErrors.orEmpty()
-                            notice = when {
-                                "currency" in fields -> "A payment is recorded. Remove it before changing the currency."
-                                "payer" in fields -> "A payment is recorded. Remove it before changing who paid."
-                                "stale" in fields -> "This expense changed. Reopen it to review the latest split."
-                                else -> "Couldn't save this expense. Check the amounts and try again."
-                            }
-                        }
-                    }
+                    save(input)
                 }
             }
         },
     )
+    held?.let { (input, blocked) ->
+        PaymentsInTheWaySheet(
+            blocked,
+            onConfirm = {
+                held = null
+                saving = true
+                scope.launch { save(input.copy(removePayments = blocked.ids.mapTo(HashSet()) { SettlementId(it) })) }
+            },
+            onDismiss = { held = null },
+        )
+    }
     CameraPermissionGateHost(cameraGate)
 }
 
@@ -453,6 +490,7 @@ fun ExpenseDetailRoute(
     onShareItems: () -> Unit = {},
     // The itemized bill's menu/items/extras editor (Route.SplitBill), surfaced as the top-bar "Edit".
     onEditBill: () -> Unit = {},
+    onDeleting: () -> Unit = {},
     onDeleted: () -> Unit = {},
 ) {
     val expenses = koinInject<ExpenseRepository>()
@@ -649,6 +687,7 @@ fun ExpenseDetailRoute(
         // A one-time split goes as a whole, as it does from Home: deleting only its bill would leave the
         // hidden group behind as an empty "Not finished yet" card, with nothing in Recently deleted.
         onDelete = {
+            onDeleting()
             scope.launch {
                 val deleted =
                     if (quickSplit) {

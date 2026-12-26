@@ -50,10 +50,10 @@ fun EvenlyNavHost(
     // sign-out and the next sign-in, never the one captured when the graph was built.
     val account by rememberUpdatedState(rememberAccountEntry(auth))
     val admitting by auth.admittingAccount.collectAsStateWithLifecycle(initialValue = false)
-    val entry by navController.currentBackStackEntryAsState()
+    val topEntry by navController.currentBackStackEntryAsState()
     val destination = account.destination
-    LaunchedEffect(entry, account, destination, account.successShown) {
-        val current = entry?.destination ?: return@LaunchedEffect
+    LaunchedEffect(topEntry, account, destination, account.successShown) {
+        val current = topEntry?.destination ?: return@LaunchedEffect
         val atEmail = current.hasRoute<Route.MagicLink>()
         val signingIn = current.hasRoute<Route.SignIn>() || current.hasRoute<Route.Welcome>() || atEmail
         val target = when {
@@ -92,12 +92,12 @@ fun EvenlyNavHost(
                 onEmail = { navController.navigate(Route.MagicLink) { launchSingleTop = true } },
             )
         }
-        composable<Route.MagicLink> {
+        composable<Route.MagicLink> { entry ->
             MagicLinkRoute(
                 checkingAccount = admitting || account.userId != null,
                 success = account.destination == AccountDestination.Home || account.destination == AccountDestination.Setup,
                 onSuccess = { account.successShown = true },
-                onBack = { navController.popBackStack() },
+                onBack = { navController.goBack(entry) },
             )
         }
         composable<Route.Onboarding> {
@@ -110,29 +110,29 @@ fun EvenlyNavHost(
 
         // Home is also the cold-start destination. Never compose the shell behind an unresolved
         // account, even if a restored session or debug login picked Home before the graph existed.
-        composable<Route.Home> {
+        composable<Route.Home> { entry ->
             if (account.destination != AccountDestination.Home) {
                 AccountGateRoute(account, onSignedOut = { navController.returnToSignIn() })
                 return@composable
             }
             MainShell(
-                onOpenGroup = { navController.navigate(Route.GroupHome(it)) },
-                onOpenQuickSplit = { groupId, expenseId -> navController.openQuickSplit(groupId, expenseId) },
-                onNewGroup = { navController.navigate(Route.NewGroup) },
-                onJoin = { navController.navigate(Route.JoinByLink) },
-                onSplitBill = { navController.navigate(Route.QuickSplitNew) },
-                onOpenPutAway = { filter, showDeleted -> navController.navigate(Route.PutAway(filter.key, showDeleted)) },
+                onOpenGroup = { navController.open(entry, Route.GroupHome(it)) },
+                onOpenQuickSplit = { groupId, expenseId -> if (navController.isOn(entry)) navController.openQuickSplit(groupId, expenseId) },
+                onNewGroup = { navController.open(entry, Route.NewGroup) },
+                onJoin = { navController.open(entry, Route.JoinByLink) },
+                onSplitBill = { navController.open(entry, Route.QuickSplitNew) },
+                onOpenPutAway = { filter, showDeleted -> navController.open(entry, Route.PutAway(filter.key, showDeleted)) },
                 onSignedOut = { navController.returnToSignIn() },
-                onSignIn = { navController.navigate(Route.SignIn) },
-                onEditPaymentApps = { navController.navigate(Route.PaymentHandles) },
-                onSendFeedback = { navController.navigate(Route.Feedback) },
+                onSignIn = { navController.open(entry, Route.SignIn) },
+                onEditPaymentApps = { navController.open(entry, Route.PaymentHandles) },
+                onSendFeedback = { navController.open(entry, Route.Feedback) },
                 onEditExpense = { gid, eid, itemized ->
-                    navController.navigate(if (itemized) Route.SplitBill(gid, eid) else Route.EditExpense(gid, eid))
+                    navController.open(entry, if (itemized) Route.SplitBill(gid, eid) else Route.EditExpense(gid, eid))
                 },
-                onOpenPerson = { key, scope -> navController.navigate(Route.Person(key, scope)) },
-                onOpenPayments = { scope -> navController.navigate(Route.Payments(scope)) },
-                onShareQuickSplit = { gid, eid -> navController.navigate(Route.ShareBillLink(gid, eid)) },
-                onMakeGroup = { anchor, preselect -> navController.navigate(Route.MakeGroup(anchor, preselect)) },
+                onOpenPerson = { key, scope -> navController.open(entry, Route.Person(key, scope)) },
+                onOpenPayments = { scope -> navController.open(entry, Route.Payments(scope)) },
+                onShareQuickSplit = { gid, eid -> navController.open(entry, Route.ShareBillLink(gid, eid)) },
+                onMakeGroup = { anchor, preselect -> navController.open(entry, Route.MakeGroup(anchor, preselect)) },
             )
             AnalyticsConsentPrompt()
         }
@@ -141,10 +141,11 @@ fun EvenlyNavHost(
             PersonRoute(
                 personKey = r.personKey,
                 initialScope = r.scope,
-                onSettle = { key, scope, currency -> navController.navigate(Route.SettlePerson(key, scope, currency)) },
-                onBack = { navController.popBackStack() },
-                onCombine = { navController.navigate(Route.CombinePerson(r.personKey)) },
+                onSettle = { key, scope, currency -> navController.open(entry, Route.SettlePerson(key, scope, currency)) },
+                onBack = { navController.goBack(entry) },
+                onCombine = { navController.open(entry, Route.CombinePerson(r.personKey)) },
                 onOpenExpense = { e ->
+                    if (!navController.isOn(entry)) return@PersonRoute
                     if (e.isQuick) {
                         navController.openQuickSplit(
                             e.groupId,
@@ -157,18 +158,18 @@ fun EvenlyNavHost(
             )
         }
         composable<Route.Payments> { entry ->
-            PaymentsRoute(initialScope = entry.toRoute<Route.Payments>().scope, onBack = { navController.popBackStack() })
+            PaymentsRoute(initialScope = entry.toRoute<Route.Payments>().scope, onBack = { navController.goBack(entry) })
         }
         composable<Route.CombinePerson> { entry ->
             CombineRoute(
                 personKey = entry.toRoute<Route.CombinePerson>().personKey,
-                onBack = { navController.popBackStack() },
+                onBack = { navController.goBack(entry) },
                 onDone = { navController.popBackStack<Route.Person>(inclusive = true) },
             )
         }
-        composable<Route.NewGroup> {
+        composable<Route.NewGroup> { entry ->
             NewGroupRoute(
-                onDismiss = { navController.popBackStack() },
+                onDismiss = { navController.goBack(entry) },
                 onCreated = { id -> navController.navigate(Route.GroupHome(id)) { popUpTo(Route.Home) } },
             )
         }
@@ -177,43 +178,43 @@ fun EvenlyNavHost(
             MakeGroupRoute(
                 anchorGroupId = r.anchorGroupId,
                 preselect = r.preselect,
-                onBack = { navController.popBackStack() },
+                onBack = { navController.goBack(entry) },
                 // Into the new group, with Home underneath: Back from it should not land on the picker again.
                 onOpenGroup = { id -> navController.navigate(Route.GroupHome(id)) { popUpTo<Route.Home>() } },
             )
         }
-        composable<Route.QuickSplitNew> {
+        composable<Route.QuickSplitNew> { entry ->
             QuickSplitNewRoute(
-                onBack = { navController.popBackStack() },
+                onBack = { navController.goBack(entry) },
                 // The names step stays underneath: Back from the bill step returns to it to fix the list.
                 onCreated = { id -> navController.navigate(Route.AddExpense(id)) { launchSingleTop = true } },
             )
         }
         composable<Route.QuickSplit> { entry ->
             val r = entry.toRoute<Route.QuickSplit>()
-            QuickSplitRoute(groupId = r.groupId, justCreated = r.justCreated, navController = navController)
+            QuickSplitRoute(r.groupId, r.justCreated, navController, onBack = { navController.goBack(entry) })
         }
         composable<Route.PutAway> { entry ->
             val r = entry.toRoute<Route.PutAway>()
             PutAwayRoute(
                 filter = HomeFilter.fromKey(r.filter),
                 startOnDeleted = r.showDeleted,
-                onBack = { navController.popBackStack() },
-                onOpenGroup = { navController.navigate(Route.GroupHome(it)) },
-                onOpenQuickSplit = { groupId, expenseId -> navController.openQuickSplit(groupId, expenseId) },
+                onBack = { navController.goBack(entry) },
+                onOpenGroup = { navController.open(entry, Route.GroupHome(it)) },
+                onOpenQuickSplit = { groupId, expenseId -> if (navController.isOn(entry)) navController.openQuickSplit(groupId, expenseId) },
             )
         }
-        composable<Route.JoinByLink> {
+        composable<Route.JoinByLink> { entry ->
             JoinByLinkRoute(
-                onDismiss = { navController.popBackStack() },
-                onResolved = { token -> navController.navigate(Route.Join(token)) },
+                onDismiss = { navController.goBack(entry) },
+                onResolved = { token -> navController.open(entry, Route.Join(token)) },
             )
         }
         composable<Route.Join> { entry ->
             val r = entry.toRoute<Route.Join>()
             JoinRoute(
                 token = r.token,
-                onDismiss = { navController.popBackStack() },
+                onDismiss = { navController.goBack(entry) },
                 onMyGroups = { navController.navigate(Route.Home) { popUpTo(Route.Home) { inclusive = true } } },
                 onOpenGroup = { receipt ->
                     navController.navigate(Route.GroupHome(receipt.groupId.value)) { popUpTo(Route.Home) }
@@ -236,24 +237,24 @@ fun EvenlyNavHost(
                     GroupHomeScreen(
                         groupId = r.groupId,
                         initialTab = GroupTab.entries.firstOrNull { it.name == r.tab } ?: GroupTab.Expenses,
-                        onBack = { navController.popBackStack() },
-                        onAdd = { navController.navigate(Route.AddExpense(r.groupId)) },
-                        onOpenExpense = { navController.navigate(Route.ExpenseDetail(r.groupId, it)) },
+                        onBack = { navController.goBack(entry) },
+                        onAdd = { navController.open(entry, Route.AddExpense(r.groupId)) },
+                        onOpenExpense = { navController.open(entry, Route.ExpenseDetail(r.groupId, it)) },
                         onEditExpense = { id, itemized ->
-                            navController.navigate(if (itemized) Route.SplitBill(r.groupId, id) else Route.EditExpense(r.groupId, id))
+                            navController.open(entry, if (itemized) Route.SplitBill(r.groupId, id) else Route.EditExpense(r.groupId, id))
                         },
-                        onOpenBill = { navController.openAssign(r.groupId, it, null) },
-                        onSearch = { navController.navigate(Route.Search(r.groupId)) },
-                        onOpenSettings = { navController.navigate(Route.GroupSettings(r.groupId)) },
+                        onOpenBill = { if (navController.isOn(entry)) navController.openAssign(r.groupId, it, null) },
+                        onSearch = { navController.open(entry, Route.Search(r.groupId)) },
+                        onOpenSettings = { navController.open(entry, Route.GroupSettings(r.groupId)) },
                         onClaimNames = {
-                            navController.navigate(Route.Reconcile(r.groupId, source = PlaceholderClaimSources.GROUP_HOME))
+                            navController.open(entry, Route.Reconcile(r.groupId, source = PlaceholderClaimSources.GROUP_HOME))
                         },
                         onSeeAllGroups = {
                             RootTabRequest.pending.value = RootTab.People
                             navController.popBackStack(Route.Home, inclusive = false)
                         },
-                        onOpenPerson = { key, scope -> navController.navigate(Route.Person(key, scope)) },
-                        onOpenPayments = { scope -> navController.navigate(Route.Payments(scope)) },
+                        onOpenPerson = { key, scope -> navController.open(entry, Route.Person(key, scope)) },
+                        onOpenPayments = { scope -> navController.open(entry, Route.Payments(scope)) },
                     )
                     PaymentHandleAskHost()
                 }
@@ -263,27 +264,30 @@ fun EvenlyNavHost(
             val r = entry.toRoute<Route.Search>()
             SearchRoute(
                 groupId = r.groupId,
-                onBack = { navController.popBackStack() },
-                onOpenExpense = { navController.navigate(Route.ExpenseDetail(r.groupId, it)) },
+                onBack = { navController.goBack(entry) },
+                onOpenExpense = { navController.open(entry, Route.ExpenseDetail(r.groupId, it)) },
             )
         }
 
         // ── Expense ─────────────────────────────────────────────────────
         composable<Route.ExpenseDetail> { entry ->
             val r = entry.toRoute<Route.ExpenseDetail>()
-            // Pull down to fetch the latest. The detail screen draws under the status bar.
-            SyncRefresh(underStatusBar = true) {
-                ExpenseDetailRoute(
-                    groupId = r.groupId,
-                    expenseId = r.expenseId,
-                    onBack = { navController.popBackStack() },
-                    onEdit = { navController.navigate(Route.EditExpense(r.groupId, r.expenseId)) },
-                    // The top bar's share icon covers the QR path, so picking skips the chooser.
-                    onOpenClaim = { itemId -> navController.openAssign(r.groupId, r.expenseId, itemId) },
-                    onShareItems = { navController.navigate(Route.ShareBillLink(r.groupId, r.expenseId)) },
-                    onEditBill = { navController.navigate(Route.SplitBill(r.groupId, r.expenseId)) },
-                    onDeleted = { navController.popBackStack() },
-                )
+            DeletedBillGate(r.expenseId, onLeave = { navController.leaveDeletedBill(entry) }) { onDeleting ->
+                // Pull down to fetch the latest. The detail screen draws under the status bar.
+                SyncRefresh(underStatusBar = true) {
+                    ExpenseDetailRoute(
+                        groupId = r.groupId,
+                        expenseId = r.expenseId,
+                        onBack = { navController.goBack(entry) },
+                        onEdit = { navController.open(entry, Route.EditExpense(r.groupId, r.expenseId)) },
+                        // The top bar's share icon covers the QR path, so picking skips the chooser.
+                        onOpenClaim = { itemId -> if (navController.isOn(entry)) navController.openAssign(r.groupId, r.expenseId, itemId) },
+                        onShareItems = { navController.open(entry, Route.ShareBillLink(r.groupId, r.expenseId)) },
+                        onEditBill = { navController.open(entry, Route.SplitBill(r.groupId, r.expenseId)) },
+                        onDeleting = onDeleting,
+                        onDeleted = { navController.goBack(entry) },
+                    )
+                }
             }
         }
         composable<Route.AddExpense> { entry ->
@@ -300,7 +304,7 @@ fun EvenlyNavHost(
             }
             AddExpenseRoute(
                 groupId = r.groupId,
-                onBack = { navController.popBackStack() },
+                onBack = { navController.goBack(entry) },
                 // A quick split's bill goes straight to sharing: the link is the whole point of it (mockup 4).
                 onSaved = {
                     if (quickSplit) {
@@ -308,7 +312,7 @@ fun EvenlyNavHost(
                         PaymentHandleAskRequest.pending.value = null
                         navController.navigate(Route.QuickSplit(r.groupId, justCreated = true), leaveEditor)
                     } else {
-                        navController.popBackStack()
+                        navController.goBack(entry)
                     }
                 },
                 // An itemized ("By what each had") save creates the bill in-place, then asks how people will
@@ -331,56 +335,62 @@ fun EvenlyNavHost(
                 },
                 // The duplicate card's "Open that one" means "don't add this": it replaces the editor, whose
                 // draft would not survive a push anyway, so Back lands where Add expense started.
-                onOpenExpense = { gid, eid -> navController.navigate(Route.ExpenseDetail(gid, eid), leaveEditor) },
+                onOpenExpense = { gid, eid -> navController.open(entry, Route.ExpenseDetail(gid, eid), leaveEditor) },
             )
         }
         composable<Route.EditExpense> { entry ->
             val r = entry.toRoute<Route.EditExpense>()
-            EditExpenseRoute(groupId = r.groupId, expenseId = r.expenseId, onBack = {
-                navController.popBackStack()
-            }, onSaved = { navController.popBackStack() })
+            DeletedBillGate(r.expenseId, onLeave = { navController.leaveDeletedBill(entry) }) {
+                EditExpenseRoute(groupId = r.groupId, expenseId = r.expenseId, onBack = {
+                    navController.goBack(entry)
+                }, onSaved = { navController.goBack(entry) })
+            }
         }
 
         // ── Split the bill (itemized) ───────────────────────────────────
         composable<Route.SplitBill> { entry ->
             val r = entry.toRoute<Route.SplitBill>()
-            BillEditRoute(
-                groupId = r.groupId,
-                expenseId = r.expenseId,
-                onBack = { navController.popBackStack() },
-                onCreated = { newId ->
-                    navController.navigate(Route.FinishBill(r.groupId, newId, justSaved = true)) {
-                        popUpTo(Route.SplitBill(r.groupId, r.expenseId)) { inclusive = true }
-                    }
-                },
-            )
+            DeletedBillGate(r.expenseId, onLeave = { navController.leaveDeletedBill(entry) }) {
+                BillEditRoute(
+                    groupId = r.groupId,
+                    expenseId = r.expenseId,
+                    onBack = { navController.goBack(entry) },
+                    onCreated = { newId ->
+                        navController.navigate(Route.FinishBill(r.groupId, newId, justSaved = true)) {
+                            popUpTo(Route.SplitBill(r.groupId, r.expenseId)) { inclusive = true }
+                        }
+                    },
+                )
+            }
         }
         composable<Route.FinishBill> { entry ->
             val r = entry.toRoute<Route.FinishBill>()
             BillChooserRoute(
                 expenseId = r.expenseId,
                 justSaved = r.justSaved,
-                onBack = { navController.popBackStack() },
-                onAssignOnPhone = { navController.navigate(Route.ClaimBill(r.groupId, r.expenseId)) },
-                onShowQr = { navController.navigate(Route.ShareBillLink(r.groupId, r.expenseId)) },
+                onBack = { navController.goBack(entry) },
+                onAssignOnPhone = { navController.open(entry, Route.ClaimBill(r.groupId, r.expenseId)) },
+                onShowQr = { navController.open(entry, Route.ShareBillLink(r.groupId, r.expenseId)) },
             )
         }
         composable<Route.ClaimBill> { entry ->
             val r = entry.toRoute<Route.ClaimBill>()
             val quick = rememberIsQuickSplit(r.groupId)
             val focusRequest by entry.savedStateHandle.getStateFlow<String?>(FOCUS_ITEM_KEY, null).collectAsStateWithLifecycle()
-            // Pull down to see what others claimed meanwhile. The assign screen draws under the status bar.
-            SyncRefresh(underStatusBar = true) {
-                BillAssignRoute(
-                    groupId = r.groupId,
-                    expenseId = r.expenseId,
-                    focusItemId = r.focusItemId,
-                    focusRequest = focusRequest,
-                    onFocusConsumed = { entry.savedStateHandle[FOCUS_ITEM_KEY] = null },
-                    onBack = { navController.popBackStack() },
-                    onReviewEdits = { navController.navigate(Route.ReviewBillEdits(r.groupId, r.expenseId)) },
-                    onFinish = { navController.exitBillFlow(r.groupId, r.expenseId, quick) },
-                )
+            DeletedBillGate(r.expenseId, onLeave = { navController.leaveDeletedBill(entry) }) {
+                // Pull down to see what others claimed meanwhile. The assign screen draws under the status bar.
+                SyncRefresh(underStatusBar = true) {
+                    BillAssignRoute(
+                        groupId = r.groupId,
+                        expenseId = r.expenseId,
+                        focusItemId = r.focusItemId,
+                        focusRequest = focusRequest,
+                        onFocusConsumed = { entry.savedStateHandle[FOCUS_ITEM_KEY] = null },
+                        onBack = { navController.goBack(entry) },
+                        onReviewEdits = { navController.open(entry, Route.ReviewBillEdits(r.groupId, r.expenseId)) },
+                        onFinish = { navController.exitBillFlow(r.groupId, r.expenseId, quick) },
+                    )
+                }
             }
         }
         composable<Route.BillReview> { entry ->
@@ -395,7 +405,7 @@ fun EvenlyNavHost(
 
         composable<Route.ReviewBillEdits> { entry ->
             val r = entry.toRoute<Route.ReviewBillEdits>()
-            BillReviewEditsRoute(r.groupId, r.expenseId, onBack = { navController.popBackStack() })
+            BillReviewEditsRoute(r.groupId, r.expenseId, onBack = { navController.goBack(entry) })
         }
         composable<Route.BillClaimProgress> { entry ->
             val r = entry.toRoute<Route.BillClaimProgress>()
@@ -403,8 +413,8 @@ fun EvenlyNavHost(
             BillClaimProgressRoute(
                 groupId = r.groupId,
                 expenseId = r.expenseId,
-                onBack = { navController.popBackStack() },
-                onAssignItem = { itemId -> navController.openAssign(r.groupId, r.expenseId, itemId) },
+                onBack = { navController.goBack(entry) },
+                onAssignItem = { itemId -> if (navController.isOn(entry)) navController.openAssign(r.groupId, r.expenseId, itemId) },
                 onFinish = { navController.exitBillFlow(r.groupId, r.expenseId, quick) },
             )
         }
@@ -413,10 +423,10 @@ fun EvenlyNavHost(
             ShareBillLinkRoute(
                 groupId = r.groupId,
                 expenseId = r.expenseId,
-                onBack = { navController.popBackStack() },
+                onBack = { navController.goBack(entry) },
                 // The group invite is the OTHER link (§2.9) and lives with the group, not the bill.
-                onInviteToGroup = { navController.navigate(Route.GroupSettings(r.groupId)) },
-                onSeeProgress = { navController.navigate(Route.BillClaimProgress(r.groupId, r.expenseId)) },
+                onInviteToGroup = { navController.open(entry, Route.GroupSettings(r.groupId)) },
+                onSeeProgress = { navController.open(entry, Route.BillClaimProgress(r.groupId, r.expenseId)) },
             )
         }
 
@@ -427,8 +437,8 @@ fun EvenlyNavHost(
                 personKey = r.personKey,
                 scopeKey = r.scope,
                 initialCurrency = r.currency,
-                onBack = { navController.popBackStack() },
-                onSettled = { navController.popBackStack() },
+                onBack = { navController.goBack(entry) },
+                onSettled = { navController.goBack(entry) },
             )
         }
 
@@ -438,31 +448,31 @@ fun EvenlyNavHost(
             val sgGroupId = sgRoute.groupId
             GroupSettingsRoute(
                 groupId = sgGroupId,
-                onBack = { navController.popBackStack() },
+                onBack = { navController.goBack(entry) },
                 onLeft = { navController.navigate(Route.Home) { popUpTo(Route.Home) { inclusive = true } } },
-                onEditCategories = { navController.navigate(Route.EditCategories(sgGroupId)) },
+                onEditCategories = { navController.open(entry, Route.EditCategories(sgGroupId)) },
             )
         }
         composable<Route.EditCategories> { entry ->
             val ecGroupId = entry.toRoute<Route.EditCategories>().groupId
             EditCategoriesRoute(
                 groupId = ecGroupId,
-                onBack = { navController.popBackStack() },
+                onBack = { navController.goBack(entry) },
             )
         }
-        composable<Route.PaymentHandles> {
-            PaymentHandlesRoute(onBack = { navController.popBackStack() })
+        composable<Route.PaymentHandles> { entry ->
+            PaymentHandlesRoute(onBack = { navController.goBack(entry) })
         }
-        composable<Route.Feedback> {
-            FeedbackRoute(onBack = { navController.popBackStack() })
+        composable<Route.Feedback> { entry ->
+            FeedbackRoute(onBack = { navController.goBack(entry) })
         }
         composable<Route.Reconcile> { entry ->
             val r = entry.toRoute<Route.Reconcile>()
             ReconcileRoute(
                 groupId = r.groupId,
                 source = r.source,
-                onBack = { navController.popBackStack() },
-                onDone = { navController.popBackStack() },
+                onBack = { navController.goBack(entry) },
+                onDone = { navController.goBack(entry) },
             )
         }
     }
