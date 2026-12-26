@@ -74,6 +74,13 @@ password is not in this repo; reset it in Supabase → Authentication → Users.
    `iosApp/iosApp.entitlements` by hand, without enabling Push Notifications on the App ID, breaks
    automatic signing. Use Xcode's *Signing & Capabilities* tab, which does both. See `PUSH_SETUP.md` §3.
 
+## Device family
+
+`TARGETED_DEVICE_FAMILY = 1`: iPhone only. iPads still run it in compatibility mode, and reviewers may use one.
+Universal needs iPad screenshots and a popover anchor on every `UIActivityViewController`
+(`PlatformShare.ios.kt`), which otherwise crashes there. App Store Connect does not allow dropping iPad once a
+universal version has shipped.
+
 ## Deployment target
 
 `IPHONEOS_DEPLOYMENT_TARGET = 18.2` in `project.pbxproj` — the Xcode 16.2 template default, not a
