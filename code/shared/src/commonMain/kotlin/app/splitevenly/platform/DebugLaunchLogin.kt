@@ -9,8 +9,8 @@ data class DebugLaunchLogin(
 /**
  * The launch-argument login, or null when none was passed or this is a release build.
  *
- * Agents verifying on a fresh simulator otherwise sign in by tapping through Welcome and the password field
- * from screenshots, which is slow and breaks when the keyboard shifts the layout. iOS reads
+ * The only way into a seeded test account: the sign-in form shows a password field for the store review
+ * account alone. iOS reads
  * `-debugEmail`/`-debugPassword` launch arguments (NSUserDefaults argument domain); Android reads the
  * `debugEmail`/`debugPassword` intent extras. The release check lives here, not in the actuals, so neither
  * platform can forget it.

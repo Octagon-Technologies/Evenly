@@ -66,7 +66,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import app.splitevenly.domain.auth.PLAY_REVIEW_DEMO_EMAIL
+import app.splitevenly.domain.auth.REVIEW_DEMO_EMAIL
 import app.splitevenly.platform.isReduceMotionEnabled
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvButton
@@ -101,7 +101,6 @@ fun MagicLinkScreen(
     onEditCode: () -> Unit = {},
     onResend: () -> Unit = {},
     onPasswordSignIn: (String, String) -> Unit = { _, _ -> },
-    allowPassword: Boolean = false,
     onSuccess: () -> Unit = {},
     copiedCode: String? = null,
     onCopiedCodeUsed: () -> Unit = {},
@@ -124,7 +123,7 @@ fun MagicLinkScreen(
                 EvIconButton(EvIcons.Back, back, modifier = Modifier.semantics { contentDescription = "Back" })
             }
             if (isEmail) {
-                EmailForm(email, { email = it }, state, error, allowPassword, onSend, onPasswordSignIn, reduced)
+                EmailForm(email, { email = it }, state, error, onSend, onPasswordSignIn, reduced)
             } else {
                 CodeForm(
                     email.trim(), state, error, onVerify, onEditCode, onResend, onSuccess, copiedCode, onCopiedCodeUsed, reduced,
@@ -145,7 +144,6 @@ private fun EmailForm(
     onEmail: (String) -> Unit,
     state: MagicLinkState,
     error: String?,
-    allowPassword: Boolean,
     onSend: (String) -> Unit,
     onPassword: (String, String) -> Unit,
     reduced: Boolean,
@@ -154,15 +152,17 @@ private fun EmailForm(
     val focus = remember { FocusRequester() }
     var password by remember { mutableStateOf("") }
     var invalid by remember { mutableStateOf(false) }
+    var missingPassword by remember { mutableStateOf(false) }
     val busy = state != MagicLinkState.Input
-    val showPassword = allowPassword || email.trim().equals(PLAY_REVIEW_DEMO_EMAIL, ignoreCase = true)
-    val usePassword = showPassword && password.isNotEmpty()
+    val usePassword = email.trim().equals(REVIEW_DEMO_EMAIL, ignoreCase = true)
     fun submit() {
         if (busy) return
         val address = email.trim()
         invalid = address.count { it == '@' } != 1 || address.startsWith('@') || address.endsWith('@') || address.any { it.isWhitespace() }
+        missingPassword = !invalid && usePassword && password.isEmpty()
         when {
             invalid -> focus.requestFocus()
+            missingPassword -> Unit
             usePassword -> onPassword(address, password)
             else -> onSend(address)
         }
@@ -172,12 +172,14 @@ private fun EmailForm(
         Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp),
     ) {
         Text("What's your email?", color = c.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
-        Text("We'll send you a code to continue.", Modifier.padding(top = 6.dp, bottom = 22.dp), color = c.ink2, fontSize = 15.sp)
+        val hint = if (usePassword) "Enter your password to continue." else "We'll send you a code to continue."
+        Text(hint, Modifier.padding(top = 6.dp, bottom = 22.dp), color = c.ink2, fontSize = 15.sp)
         EvTextField(
             email,
             {
                 if (!busy) {
                     invalid = false
+                    missingPassword = false
                     onEmail(it)
                 }
             },
@@ -186,13 +188,17 @@ private fun EmailForm(
             identifier = true,
             onDone = ::submit,
         )
-        // Keep the existing debug and Play review password path. Release users only see email.
-        if (showPassword) {
+        if (usePassword) {
             Spacer(Modifier.height(14.dp))
-            EvField("Password (test accounts, optional)") {
+            EvField("Password") {
                 EvTextField(
                     password,
-                    { if (!busy) password = it },
+                    {
+                        if (!busy) {
+                            missingPassword = false
+                            password = it
+                        }
+                    },
                     keyboardType = KeyboardType.Password,
                     visualTransformation = PasswordVisualTransformation(),
                     onDone = ::submit,
@@ -207,7 +213,12 @@ private fun EmailForm(
             else -> "Email me a code"
         }
         AuthButton(label, busy, reduced, ::submit)
-        (if (invalid) "Enter a valid email address." else error)?.let { FeedbackLine(it) }
+        val problem = when {
+            invalid -> "Enter a valid email address."
+            missingPassword -> "Enter the password for this account."
+            else -> error
+        }
+        problem?.let { FeedbackLine(it) }
     }
 }
 
