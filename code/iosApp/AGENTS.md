@@ -25,9 +25,9 @@ Leases are in `~/Library/Caches/app.splitevenly/sim-pool/`. Old `Evenly-<folder>
 once shut down. Never point a session at another checkout's simulator: two sessions on one simulator install
 over each other's app and fake `SurfaceMetalRedrawer` crashes. Machine-wide, at most `EVENLY_BUILD_SLOTS` (default 2)
 runs of this script build at once; the rest print who holds the slots and wait. More than two Kotlin/Native
-builds on this 16 GB Mac swap and are slower overall. Debug builds run Gradle with a 3g heap
-(`EVENLY_DEBUG_GRADLE_HEAP`, set in the Xcode "Compile Kotlin Framework" phase). Release keeps
-`gradle.properties`' 6g. When you are done, `./run-ios-sim.sh shutdown` frees that simulator's memory. Each
+builds on this 16 GB Mac swap and are slower overall. Debug builds use the 3g heap in `gradle.properties`,
+like terminal builds, so one checkout needs one daemon. Xcode Release builds ask for 6g in the "Compile
+Kotlin Framework" phase. When you are done, `./run-ios-sim.sh shutdown` frees that simulator's memory. Each
 checkout's console log is `$TMPDIR/evenly-console-<folder>.log`.
 
 **It launches signed in. Never drive the sign-in screen to get a session.** A Debug launch passes
@@ -59,13 +59,12 @@ framework. The App Store archive needs `linkReleaseFrameworkIosArm64` — device
 whole-program — which is a far heavier link and the only one that can fail on memory:
 
 ```bash
-cd code && ./gradlew :shared:linkReleaseFrameworkIosArm64   # ~15 min; what an archive actually runs
+cd code && ./gradlew -Dorg.gradle.jvmargs=-Xmx6g :shared:linkReleaseFrameworkIosArm64   # ~15 min; what an archive actually runs
 ```
 
-This OOM'd (`Compilation failed: Java heap space`) at the old `kotlin.daemon.jvmargs=-Xmx3072M`, which is
-why iOS could never be archived while every simulator build looked green. It is now `-Xmx6144M` in
-`code/gradle.properties`; do not lower it without re-running the task above. Release-only breakage is
-invisible to every other check in this repo.
+It OOMs at 4g (`Compilation failed: Java heap space`), so the flag is required and the task refuses to run
+without it; every other build uses the 3g default. Release-only breakage is invisible to every other check
+in this repo.
 
 ## Ship it
 
