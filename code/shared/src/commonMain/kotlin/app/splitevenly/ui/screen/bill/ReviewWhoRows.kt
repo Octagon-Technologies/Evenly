@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.domain.people.capitalizeName
+import app.splitevenly.ui.components.EvFieldLabel
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.EvAvatar
 import app.splitevenly.ui.components.EvAvatarStack
@@ -86,7 +87,7 @@ internal fun ReviewWhoRows(
 
 @Composable
 private fun Label(text: String) {
-    Text(text, color = EvenlyTheme.colors.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+    EvFieldLabel(text)
 }
 
 @Composable

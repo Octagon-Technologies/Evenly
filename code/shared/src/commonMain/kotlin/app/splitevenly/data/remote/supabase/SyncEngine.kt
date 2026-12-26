@@ -220,6 +220,14 @@ class SyncEngine(
 
     internal fun bindSession(matches: (String) -> Boolean) = gate.bindSession(matches)
 
+    /** A round trip with no live session did not reach the server, so "refresh" must not report success. */
+    private fun skipped(userId: String): AppResult<Unit> =
+        if (gate.admits(userId)) AppResult.Ok(Unit) else AppResult.Err(AppError.Network(AppError.Network.Kind.Offline))
+
+    /** Whether this device's rows are already recorded as [userId]'s. Reads only; see [prepareAccount]. */
+    internal suspend fun ownsCache(userId: String): Boolean =
+        db.rowSyncStateDao().forTable(CACHE_OWNER).singleOrNull()?.rowId == userId
+
     /** Authoritative member operations share the account fence and the sync lock with pull/push. */
     internal suspend fun <T> withAccountSync(userId: String, block: suspend () -> T): T? =
         gate.withSync(userId, block)
@@ -243,7 +251,7 @@ class SyncEngine(
         db.useWriterConnection { writer ->
             writer.immediateTransaction {
                 val states = db.rowSyncStateDao()
-                val marker = "__cache_owner"
+                val marker = CACHE_OWNER
                 val owners = states.forTable(marker)
                 check(owners.size <= 1)
                 val previous = owners.singleOrNull()?.rowId
@@ -659,7 +667,7 @@ class SyncEngine(
                     }.mapTo(HashSet()) { it.id }
                 },
             ).also { hydration.pullFinished(userId, it, hydratedGroupIds) }
-        } ?: AppResult.Ok(Unit)
+        } ?: skipped(userId)
 
     /** A void wins in either direction, even when an older device has the later clock. */
     private suspend fun landPayments(
@@ -764,7 +772,7 @@ class SyncEngine(
                 SyncChannel.Push,
                 firstError.let { if (it == null) AppResult.Ok(Unit) else AppResult.Err(classifySyncError(it)) },
             )
-        } ?: AppResult.Ok(Unit)
+        } ?: skipped(actorUserId)
 
     private suspend fun pushPending(
         actorUserId: String,
@@ -1368,6 +1376,9 @@ class SyncEngine(
         }
 
     companion object {
+        /** Reserved `row_sync_state` table name whose one row names the account this cache belongs to. */
+        private const val CACHE_OWNER = "__cache_owner"
+
         /** Max ids per `in.(…)` filter — see [selectIn]. */
         const val SELECT_IN_CHUNK: Int = 100
 

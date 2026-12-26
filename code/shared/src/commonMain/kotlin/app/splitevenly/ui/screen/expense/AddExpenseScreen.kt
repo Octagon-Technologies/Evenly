@@ -357,7 +357,10 @@ fun AddExpenseScreen(
         if (!isValid) {
             showErrors = true
             if (!isItemized || title.isBlank() || selected.isEmpty()) {
-                scope.launch { scrollState.animateScrollTo(0) }
+                // Only the split is wrong: its "10% left to assign" line is at the bottom, not the top.
+                val splitOnly = !isItemized && title.isNotBlank() && divide.amountSubunits > 0 && selected.isNotEmpty()
+                focusManager.clearFocus()
+                scope.launch { scrollState.animateScrollTo(if (splitOnly) scrollState.maxValue else 0) }
             } else {
                 itemErrorReveal++
             }

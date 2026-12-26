@@ -44,9 +44,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.ui.components.EvCard
+import app.splitevenly.ui.components.EvFieldLabel
 import app.splitevenly.ui.components.EvTextField
 import app.splitevenly.ui.components.clickableClearingFocus
 import app.splitevenly.ui.components.icon.EvIcon
@@ -215,6 +217,7 @@ private fun ItemNameField(item: EditBillItemUi, focusName: Boolean, onChange: (E
     EvTextField(
         item.label, { onChange(item.copy(label = it)) },
         placeholder = "Item", modifier = Modifier.padding(vertical = 12.dp).focusRequester(focus), minHeight = 48.dp,
+        capitalization = KeyboardCapitalization.Sentences,
     )
 }
 
@@ -233,7 +236,7 @@ private fun ItemFields(
             Text(hint, Modifier.padding(bottom = 10.dp), color = if (showErrors) c.danger else c.ink2, fontSize = 13.5.sp)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("How many", Modifier.weight(1f), color = c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+            EvFieldLabel("How many", Modifier.weight(1f))
             QtyField(item.quantity) { onChange(item.withQuantity(it)) }
         }
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
@@ -262,10 +265,8 @@ private fun ItemFields(
         Row(
             Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp).clip(RoundedCornerShape(10.dp))
                 .clickableClearingFocus(onClick = onRemove).heightIn(min = 44.dp).padding(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            EvIcon(EvIcons.Trash, size = 17.dp, tint = c.danger)
             Text("Remove item", color = c.danger, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }

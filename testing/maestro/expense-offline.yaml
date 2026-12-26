@@ -1,0 +1,41 @@
+appId: app.splitevenly
+name: An expense saved offline survives a force-quit
+# Reuses the "SKY Offline check" group on the test account; each run adds one uniquely named expense.
+---
+- evalScript: ${output.title = 'Auto ' + Date.now()}
+- setAirplaneMode: enabled
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "SKY Offline check"
+    timeout: 15000
+- tapOn: "SKY Offline check"
+- extendedWaitUntil:
+    visible: "Offline. Your changes will sync."
+    timeout: 10000
+- tapOn: "Add expense"
+- tapOn: "What was it for?"
+- inputText: ${output.title}
+- tapOn: "0.00"
+- inputText: "12.50"
+- tapOn:
+    text: "Save"
+    index: 0
+- extendedWaitUntil:
+    visible: "Offline. Your changes will sync."
+    timeout: 10000
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "SKY Offline check"
+    timeout: 15000
+- tapOn: "SKY Offline check"
+- tapOn: "All"
+- tapOn: "Settled \\(.*"
+- extendedWaitUntil:
+    visible: ${output.title}
+    timeout: 10000
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    notVisible: "Offline. Your changes will sync."
+    timeout: 15000

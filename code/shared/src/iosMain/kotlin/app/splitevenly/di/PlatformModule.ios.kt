@@ -6,6 +6,7 @@ import app.splitevenly.data.remote.installEvenlyDefaults
 import app.splitevenly.platform.AnalyticsConsent
 import app.splitevenly.platform.AppleSignIn
 import app.splitevenly.platform.CameraPermission
+import app.splitevenly.platform.CodeClipboard
 import app.splitevenly.platform.ConnectivityObserver
 import app.splitevenly.platform.EvAnalytics
 import app.splitevenly.platform.FilePicker
@@ -35,6 +36,7 @@ actual fun platformModule(): Module =
         single { SecureStorage() }
         single { ConnectivityObserver() }
         single { UrlOpener() }
+        single { CodeClipboard() }
         single { PlatformShare() }
         single { PushService() }
         single { FilePicker() }

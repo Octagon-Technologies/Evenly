@@ -11,8 +11,6 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,12 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
@@ -61,18 +53,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -97,6 +85,9 @@ enum class MagicLinkState {
     Input, Sending, SigningIn, Sent, Resending, Resent, Verifying, WrongCode, Success;
 
     val acceptsCode get() = this == Sent || this == WrongCode || this == Resent
+
+    /** The code has been sent, so the six boxes are up. */
+    val isCodeStep get() = this != Input && this != Sending && this != SigningIn
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -112,10 +103,12 @@ fun MagicLinkScreen(
     onPasswordSignIn: (String, String) -> Unit = { _, _ -> },
     allowPassword: Boolean = false,
     onSuccess: () -> Unit = {},
+    copiedCode: String? = null,
+    onCopiedCodeUsed: () -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
     var email by remember { mutableStateOf("") }
-    val isEmail = state == MagicLinkState.Input || state == MagicLinkState.Sending || state == MagicLinkState.SigningIn
+    val isEmail = !state.isCodeStep
     val focusManager = LocalFocusManager.current
     val reduced = remember { isReduceMotionEnabled() }
     val back = {
@@ -133,7 +126,9 @@ fun MagicLinkScreen(
             if (isEmail) {
                 EmailForm(email, { email = it }, state, error, allowPassword, onSend, onPasswordSignIn, reduced)
             } else {
-                CodeForm(email.trim(), state, error, onVerify, onEditCode, onResend, onSuccess, reduced)
+                CodeForm(
+                    email.trim(), state, error, onVerify, onEditCode, onResend, onSuccess, copiedCode, onCopiedCodeUsed, reduced,
+                )
             }
         }
         EvKeyboardDoneBar(
@@ -246,37 +241,53 @@ private fun CodeForm(
     onEdit: () -> Unit,
     onResend: () -> Unit,
     onSuccess: () -> Unit,
+    copiedCode: String?,
+    onCopiedCodeUsed: () -> Unit,
     reduced: Boolean,
 ) {
     val c = EvenlyTheme.colors
     val clipboard = LocalClipboardManager.current
     val focus = remember { FocusRequester() }
-    var code by remember { mutableStateOf("") }
+    val keyboard = LocalSoftwareKeyboardController.current
+    var code by remember { mutableStateOf(CodeEntry()) }
     var hint by remember { mutableStateOf<String?>(null) }
     var shake by remember { mutableIntStateOf(0) }
     val wrong = state == MagicLinkState.WrongCode
     val checking = state == MagicLinkState.Verifying
     val success = state == MagicLinkState.Success
-    fun edit(digits: String) {
-        code = digits
-        hint = null
-        onEdit()
-    }
     fun verify() {
-        if (!state.acceptsCode) return
-        if (isEmailOtpComplete(code)) {
+        if (code.isComplete) {
             hint = null
-            onVerify(code)
+            onVerify(code.digits)
         } else {
             hint = "Enter all 6 digits."
             shake++
             focus.requestFocus()
         }
     }
+    // The sixth digit submits, however it got there: typed, pasted, autofilled or fixed after a rejection.
+    fun edit(next: CodeEntry) {
+        if (!state.acceptsCode || next == code) return
+        val changed = next.slots != code.slots
+        code = next
+        if (!changed) return
+        hint = null
+        onEdit()
+        if (next.isComplete) verify()
+    }
     LaunchedEffect(state) {
         if (wrong) shake++
-        if (state == MagicLinkState.Resent) code = ""
-        if (state.acceptsCode) focus.requestFocus()
+        if (state == MagicLinkState.Resent) code = CodeEntry()
+        if (state.acceptsCode) {
+            focus.requestFocus()
+            keyboard?.show()
+        }
+    }
+    LaunchedEffect(copiedCode, state.acceptsCode) {
+        if (copiedCode != null && state.acceptsCode) {
+            onCopiedCodeUsed()
+            edit(CodeEntry.of(copiedCode))
+        }
     }
     Column(
         Modifier.fillMaxWidth().imeAndDoneBarPadding().verticalScroll(rememberScrollState())
@@ -322,21 +333,21 @@ private fun CodeForm(
         if (success) return@Column
 
         Spacer(Modifier.height(25.dp))
-        CodeField(code, state, focus, shake, reduced, ::edit, ::verify)
+        CodeField(code, state, focus, shake, reduced, ::edit) { if (state.acceptsCode) verify() }
         Box(Modifier.heightIn(min = 25.dp)) {
             val feedback = hint ?: error
             if (!checking && feedback != null) FeedbackLine(feedback)
             else if (state == MagicLinkState.Resent) FeedbackLine("New code sent", error = false)
         }
-        AuthButton(if (checking) "Verifying..." else "Verify", checking, reduced, ::verify)
+        AuthButton(if (checking) "Verifying..." else "Verify", checking, reduced) { if (state.acceptsCode) verify() }
         if (checking) {
             Spacer(Modifier.height(48.dp))
         } else {
             Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 EvButton("Paste code", {
                     if (state.acceptsCode) {
-                        val pasted = normalizeEmailOtp(clipboard.getText()?.text.orEmpty())
-                        if (pasted.isEmpty()) hint = "Copy the code from your email first." else edit(pasted)
+                        val pasted = codeIn(clipboard.getText()?.text.orEmpty())
+                        if (pasted == null) hint = "Copy the code from your email first." else edit(CodeEntry.of(pasted))
                         focus.requestFocus()
                     }
                 }, variant = ButtonVariant.Text)
@@ -348,100 +359,6 @@ private fun CodeForm(
             }
         }
     }
-}
-
-@Composable
-private fun CodeField(
-    code: String,
-    state: MagicLinkState,
-    focus: FocusRequester,
-    shake: Int,
-    reduced: Boolean,
-    edit: (String) -> Unit,
-    verify: () -> Unit,
-) {
-    val c = EvenlyTheme.colors
-    val wrong = state == MagicLinkState.WrongCode
-    val offset = remember { Animatable(0f) }
-    LaunchedEffect(shake) {
-        if (shake > 0 && !reduced) {
-            offset.animateTo(0f, keyframes {
-                durationMillis = 340
-                -9f at 45
-                8f at 110
-                -5f at 180
-                3f at 255
-            })
-        }
-    }
-    // One real input keeps selection, keyboard paste and the platform autofill service working.
-    // Select the rejected token so typing replaces it, even when it was already eight digits.
-    BasicTextField(
-        value = TextFieldValue(code, if (wrong) TextRange(0, code.length) else TextRange(code.length)),
-        onValueChange = {
-            if (state.acceptsCode && it.text != code) {
-                edit(editedEmailOtp(code, it.text, wrong))
-            }
-        },
-        modifier = Modifier.widthIn(max = 304.dp).fillMaxWidth().focusRequester(focus).semantics {
-            contentDescription = "Email code"
-            contentType = ContentType.SmsOtpCode
-        },
-        readOnly = !state.acceptsCode,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { verify() }),
-        decorationBox = { input ->
-            Box {
-                Box(Modifier.matchParentSize().alpha(0f)) { input() }
-                Row(
-                    Modifier.fillMaxWidth().graphicsLayer { translationX = offset.value.dp.toPx() }.clearAndSetSemantics {},
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val shape = RoundedCornerShape(13.dp)
-                    repeat(6) { index ->
-                        val current = state.acceptsCode && !wrong && code.length == index
-                        val fill = when {
-                            wrong -> if (c.isDark) c.dangerTint else Color(0xFFFFF4F4)
-                            current -> c.page
-                            else -> c.surface
-                        }
-                        val border = when {
-                            wrong -> Modifier.border(1.5.dp, if (c.isDark) c.danger else Color(0xFFF2B8B9), shape)
-                            current -> Modifier.border(2.dp, c.blueText, shape)
-                            else -> Modifier
-                        }
-                        Box(
-                            Modifier.weight(1f).height(54.dp).background(fill, shape).then(border),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            val digits = otpBoxText(code, index)
-                            if (current) CodeCaret(reduced)
-                            else if (digits.isNotEmpty()) Text(
-                                digits,
-                                fontFamily = EvenlyTheme.monoFamily,
-                                color = c.ink,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = if (digits.length == 1) 24.sp else 18.sp,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
-        },
-    )
-}
-
-@Composable
-private fun CodeCaret(reduced: Boolean) {
-    val opacity = if (reduced) 1f else {
-        val blink by rememberInfiniteTransition().animateFloat(
-            1f, 0f, infiniteRepeatable(tween(1000, easing = LinearEasing)),
-        )
-        if (blink > 0.5f) 1f else 0f
-    }
-    Spacer(Modifier.size(2.dp, 24.dp).alpha(opacity).background(EvenlyTheme.colors.blueText))
 }
 
 @Composable
@@ -540,23 +457,3 @@ internal fun VerificationRing(
 private fun MagicLinkSentPreview() {
     EvenlyTheme { MagicLinkScreen(state = MagicLinkState.Sent) }
 }
-
-// TODO: Confirm the hosted OTP length is 6 before dropping 7- and 8-digit support.
-// Keep six boxes, grouping extra digits in the final boxes so no submitted digit is invisible.
-internal fun otpBoxText(code: String, index: Int): String {
-    val firstPair = 12 - code.length
-    return if (index < firstPair) code.getOrNull(index)?.toString().orEmpty()
-    else code.drop(firstPair + (index - firstPair) * 2).take(2)
-}
-
-internal fun editedEmailOtp(previous: String, text: String, wrong: Boolean): String = normalizeEmailOtp(
-    when {
-        !wrong -> text
-        text.length == previous.length - 1 && previous.startsWith(text) -> ""
-        else -> text.removePrefix(previous)
-    },
-)
-
-internal fun normalizeEmailOtp(text: String): String = text.filter { it in '0'..'9' }.take(8)
-
-internal fun isEmailOtpComplete(code: String): Boolean = code.length in 6..8

@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,6 +42,12 @@ import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.theme.EvenlyTheme
 
+/** The label over a field: ink and as big as a section title like "Items" (owner, 2026-12-25: grey 13sp was hard to read). */
+@Composable
+fun EvFieldLabel(label: String, modifier: Modifier = Modifier) {
+    Text(label, modifier, color = EvenlyTheme.colors.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+}
+
 /** `.sc-field` — a label over its content. */
 @Composable
 fun EvField(
@@ -51,7 +56,7 @@ fun EvField(
     content: @Composable () -> Unit,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(label, color = EvenlyTheme.colors.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp)
+        EvFieldLabel(label)
         content()
     }
 }
@@ -76,6 +81,8 @@ fun EvTextField(
     // Set for a field holding an identifier rather than prose (a payment handle, a code). The keyboard
     // capitalizes the first letter and autocorrects by default, silently rewriting what was typed.
     identifier: Boolean = false,
+    // iOS leaves the keyboard lowercase unless asked, so a field that names something passes Sentences.
+    capitalization: KeyboardCapitalization = KeyboardCapitalization.Unspecified,
     // Return runs this instead of dismissing the keyboard: an "add another" field keeps focus for the next entry.
     onDone: (() -> Unit)? = null,
 ) {
@@ -123,7 +130,7 @@ fun EvTextField(
         visualTransformation = visualTransformation,
         keyboardOptions =
             KeyboardOptions(
-                capitalization = if (identifier) KeyboardCapitalization.None else KeyboardCapitalization.Unspecified,
+                capitalization = if (identifier) KeyboardCapitalization.None else capitalization,
                 autoCorrectEnabled = if (identifier) false else null,
                 keyboardType = keyboardType,
                 imeAction = effectiveImeAction,

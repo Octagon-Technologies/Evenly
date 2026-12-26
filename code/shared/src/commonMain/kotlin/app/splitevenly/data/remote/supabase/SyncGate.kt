@@ -36,6 +36,8 @@ internal class SyncGate {
         admitted.value = matches
     }
 
+    fun admits(userId: String): Boolean = admitted.value(userId)
+
     /** Transfer cache ownership while no account is admitted to sync. */
     suspend fun <T> changeAccount(block: suspend () -> T): T = mutex.withLock { block() }
 

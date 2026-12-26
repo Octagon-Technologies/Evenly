@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""evt: evidence helper for the Evenly end-to-end test. Run ./evt help."""
+import csv, datetime as dt, json, os, pathlib, shutil, subprocess as sp, sys, time
+
+SRC = pathlib.Path(__file__).resolve().parent
+RUN = pathlib.Path(os.environ.get("EVT_DIR", pathlib.Path.home() / "Documents/Evenly-Skydive"))
+CONF, RESULTS = RUN / "devices.json", RUN / "results.csv"
+ADB = shutil.which("adb") or str(pathlib.Path.home() / "Library/Android/sdk/platform-tools/adb")
+APP, PW = "app.splitevenly", "test1234"
+A_EMAIL, B_EMAIL = "claude@sharecost.test", "bob@sharecost.test"
+FIELDS = ["id", "priority", "area", "network", "steps", "expected", "status", "severity", "what_happened", "slow_seconds", "started", "finished"]
+HELP = """
+  ./evt launch               open the app on A (Android) and B (iPhone), signed in
+  ./evt start ID             begin a scenario: prints its steps, starts its log
+  ./evt shot ID label        screenshot both phones into screenshots/ID/
+  ./evt offline | online     airplane mode on A only
+  ./evt kill | reopen        force-quit A, or open it again
+  ./evt pass ID "note" [--slow 6]
+  ./evt fail ID S1|S2|S3 "what happened" [--slow 6]
+  ./evt blocked ID "why"
+  ./evt next                 the next scenario with no result
+  ./evt report               write REPORT.md
+  (./evt setup SIM_UDID      creates the run folder; already done for you)"""
+
+def run(*cmd, **kw): return sp.run(cmd, capture_output=True, timeout=60, **kw)
+def adb(*a): return run(ADB, *([] if not conf().get("android") else ["-s", conf()["android"]]), *a)
+def conf(): return json.loads(CONF.read_text()) if CONF.exists() else {}
+def now(): return dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+def rows(): return list(csv.DictReader(RESULTS.open(newline="")))
+def save(rs):
+    tmp = RESULTS.with_suffix(".tmp")
+    with tmp.open("w", newline="") as f:
+        w = csv.DictWriter(f, FIELDS, extrasaction="ignore", restval=""); w.writeheader(); w.writerows(rs)
+    tmp.replace(RESULTS)
+def find(rs, i):
+    for r in rs:
+        if r["id"].lower() == i.lower(): return r
+    sys.exit(f"No scenario called {i}. Try ./evt next")
+
+def shot(i, label):
+    d = RUN / "screenshots" / i; d.mkdir(parents=True, exist_ok=True)
+    stem = dt.datetime.now().strftime("%H%M%S") + "-" + "".join(c if c.isalnum() else "-" for c in label)
+    png = adb("exec-out", "screencap", "-p").stdout
+    if png.startswith(b"\x89PNG"): (d / f"{stem}-A.png").write_bytes(png)
+    else: print("! no screenshot from A (is the emulator running?)")
+    b = run("xcrun", "simctl", "io", conf().get("ios", "booted"), "screenshot", str(d / f"{stem}-B.png"))
+    if b.returncode: print("! no screenshot from B (is the simulator running?)")
+    print(f"saved {d}/{stem}-*.png")
+
+NO_NET = "! A has NO INTERNET even though airplane mode is off. Close the emulator, open it again, then run ./evt launch. Do not test until this is fixed."
+def online_a(tries=10):
+    """Airplane mode off is not enough: after the Mac sleeps or changes network the emulator can lose name lookup until it restarts."""
+    for _ in range(tries):
+        if b" 0% packet loss" in adb("shell", "ping -c1 -W2 split-evenly.app").stdout: return True
+        time.sleep(2)
+    return False
+
+def launch_a(): return adb("shell", "am", "start", "-n", f"{APP}/.MainActivity", "--es", "debugEmail", A_EMAIL, "--es", "debugPassword", PW)
+
+def finish(i, status, sev, note, slow):
+    rs = rows(); r = find(rs, i); i = r["id"]
+    shot(i, status)
+    log = adb("logcat", "-d", "-v", "time").stdout.decode(errors="replace")
+    keep = [l for l in log.splitlines() if any(k in l for k in ("Evenly", "FATAL", "AndroidRuntime", APP))]
+    (RUN / "logs" / f"{i}.txt").write_text("\n".join(keep[-3000:]))
+    crashed = any("FATAL EXCEPTION" in l for l in keep) and any(APP in l and "Process:" in l for l in keep)
+    if crashed: note = "[APP CRASHED, see log] " + note
+    r.update(status=status, severity=sev, what_happened=note, slow_seconds=slow, finished=now()); save(rs)
+    print(f"{i}: {status} {sev}".strip() + ("  ! the log shows a crash" if crashed else ""))
+    if crashed and status == "PASS": print("! A crash was logged during this scenario. Record it as a fail if you saw it.")
+
+def report():
+    rs = rows(); n = lambda s: sum(r["status"] == s for r in rs)
+    out = [f"# Evenly test report, {now()}", "", f"{n('PASS')} passed, {n('FAIL')} failed, {n('BLOCKED')} blocked, {n('')} not run.", "", "## Failures", ""]
+    for r in sorted((r for r in rs if r["status"] == "FAIL"), key=lambda r: r["severity"]):
+        out += [f"### {r['severity']} {r['id']} ({r['area']}, {r['network']})", f"- Steps: {r['steps']}", f"- Expected: {r['expected']}",
+                f"- Happened: {r['what_happened']}", f"- Evidence: screenshots/{r['id']}/, logs/{r['id']}.txt", ""]
+    out += ["## Blocked", ""] + [f"- {r['id']}: {r['what_happened']}" for r in rs if r["status"] == "BLOCKED"]
+    out += ["", "## Slow", ""] + [f"- {r['id']}: {r['slow_seconds']} s" for r in rs if r["slow_seconds"]]
+    out += ["", "## Not run", ""] + [f"- {r['id']} ({r['priority']}, {r['area']})" for r in rs if not r["status"]]
+    (RUN / "REPORT.md").write_text("\n".join(out) + "\n"); print("\n".join(out[:4])); print(f"wrote {RUN}/REPORT.md")
+
+def main(a):
+    slow = ""
+    if "--slow" in a: k = a.index("--slow"); slow = a[k + 1]; del a[k:k + 2]
+    c = a[0] if a else "help"
+    if c == "setup":
+        for d in ("screenshots", "logs"): (RUN / d).mkdir(parents=True, exist_ok=True)
+        if RUN.resolve() != SRC:
+            shutil.copytree(SRC / "receipts", RUN / "receipts", dirs_exist_ok=True)
+            for f in ("evt", "PROMPT.md"): shutil.copy2(SRC / f, RUN / f)
+        old = {r["id"]: r for r in rows()} if RESULTS.exists() else {}
+        new = list(csv.DictReader((SRC / "scenarios.csv").open(newline="")))
+        save([{**{k: old.get(r["id"], {}).get(k, "") for k in FIELDS[6:]}, **r} for r in new])
+        devs = [l.split()[0] for l in run(ADB, "devices").stdout.decode().splitlines()[1:] if l.endswith("device")]
+        CONF.write_text(json.dumps({"android": devs[0] if devs else conf().get("android", ""), "ios": a[1] if len(a) > 1 else conf().get("ios", "booted")}))
+        if devs:
+            for f in sorted((RUN / "receipts").glob("r*.*")): adb("push", str(f), "/sdcard/Download/")
+            adb("shell", "content", "call", "--method", "scan_volume", "--uri", "content://media", "--arg", "external_primary")
+        print(f"ready: {RUN} ({len(new)} scenarios), {CONF.read_text()}")
+    elif c == "launch":
+        launch_a()
+        run("xcrun", "simctl", "launch", "--terminate-running-process", conf().get("ios", "booted"), APP, "-debugEmail", B_EMAIL, "-debugPassword", PW)
+        print(f"A: {A_EMAIL}   B: {B_EMAIL}")
+        if not online_a(): sys.exit(NO_NET)
+    elif c == "start":
+        rs = rows(); r = find(rs, a[1]); r["started"] = now(); save(rs); adb("logcat", "-c")
+        print(f"{r['id']} [{r['priority']}, {r['network']}] {r['area']}\nDO:     {r['steps']}\nEXPECT: {r['expected']}")
+    elif c == "shot": shot(find(rows(), a[1])["id"], a[2] if len(a) > 2 else "step")
+    elif c in ("offline", "online"):
+        adb("shell", "cmd", "connectivity", "airplane-mode", "enable" if c == "offline" else "disable")
+        print("A airplane mode:", adb("shell", "cmd", "connectivity", "airplane-mode").stdout.decode().strip())
+        if c == "online" and not online_a(): sys.exit(NO_NET)
+    elif c == "kill": adb("shell", "am", "force-stop", APP); print("A closed")
+    elif c == "reopen":
+        out = adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity").stdout.decode()
+        print("A open;", " ".join(l for l in out.splitlines() if "TotalTime" in l))
+    elif c == "pass": finish(a[1], "PASS", "", a[2] if len(a) > 2 else "", slow)
+    elif c == "fail":
+        if len(a) < 4 or a[2] not in ("S1", "S2", "S3"): sys.exit('Use: ./evt fail ID S1|S2|S3 "what happened"')
+        finish(a[1], "FAIL", a[2], a[3], slow)
+    elif c == "blocked": finish(a[1], "BLOCKED", "", a[2], slow)
+    elif c == "next":
+        left = [r for r in rows() if not r["status"]]
+        print(f"{left[0]['id']}  ({len(left)} left)" if left else "All done. Run ./evt report")
+    elif c == "report": report()
+    else: print(HELP)
+
+main(sys.argv[1:])

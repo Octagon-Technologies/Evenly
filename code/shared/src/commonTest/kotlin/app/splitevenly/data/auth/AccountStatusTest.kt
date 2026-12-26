@@ -10,8 +10,6 @@ import app.splitevenly.domain.auth.OAuthProvider
 import app.splitevenly.ui.navigation.AccountDestination
 import app.splitevenly.ui.navigation.destination
 import app.splitevenly.ui.screen.auth.MagicLinkState
-import app.splitevenly.ui.screen.auth.editedEmailOtp
-import app.splitevenly.ui.screen.auth.otpBoxText
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -97,23 +95,6 @@ class AccountStatusTest {
         auth.signInWithAppleIdToken("token", "nonce", "Sam", null)
         assertEquals("Sam", auth.suggestedProfileName.value)
         assertEquals(AccountDestination.Setup, auth.accountStatus().destination())
-    }
-
-    @Test
-    fun rejectedCodeIsReplacedEvenWhenTheKeyboardAppendsOrDeletes() {
-        assertEquals("4", editedEmailOtp("123456", "1234564", wrong = true))
-        assertEquals("1", editedEmailOtp("123456", "1", wrong = true))
-        assertEquals("", editedEmailOtp("123456", "12345", wrong = true))
-        assertEquals("482913", editedEmailOtp("123456", "482 913", wrong = true))
-        assertEquals("12345678", editedEmailOtp("123456", "12345678", wrong = false))
-    }
-
-    @Test
-    fun sixBoxesDisplayEveryDigitAcceptedByTheParser() {
-        for (length in 0..8) {
-            val code = "12345678".take(length)
-            assertEquals(code, (0..5).joinToString("") { otpBoxText(code, it) })
-        }
     }
 
     @Test

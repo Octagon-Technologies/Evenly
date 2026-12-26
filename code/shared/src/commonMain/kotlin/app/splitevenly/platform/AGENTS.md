@@ -25,7 +25,7 @@ which the Android build will not catch:
 cd code && ./gradlew :shared:compileAndroidMain :shared:compileKotlinIosSimulatorArm64
 ```
 
-Current boundaries: `AnalyticsConsentStore`, `ConnectivityObserver`, `CurrentActivity` (Android only), `FilePicker`, `ImageCache`,
+Current boundaries: `AnalyticsConsentStore`, `CodeClipboard`, `ConnectivityObserver`, `CurrentActivity` (Android only), `FilePicker`, `ImageCache`,
 `ImageProcessor`, `NotificationPermission`, `PdfRasterizer`, `Platform`, `PlatformShare`, `PushService`,
 `ReceiptFileStore`, `ReceiptUploadScheduler`, `SecureStorage`, `UrlOpener`, plus `data/db/DatabaseBuilder`,
 `di/PlatformModule`, and `ui/theme/SystemBars`.

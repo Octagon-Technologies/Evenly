@@ -171,7 +171,11 @@ internal fun MagicLinkRoute(
         LaunchedEffect(success) { if (success) onSuccess() }
         return
     }
+    var copiedCode by remember { mutableStateOf<String?>(null) }
+    CopiedCodeEffect(active = state.isCodeStep && !success) { copiedCode = it }
     MagicLinkScreen(
+        copiedCode = copiedCode,
+        onCopiedCodeUsed = { copiedCode = null },
         state = when {
             success -> MagicLinkState.Success
             checkingAccount -> MagicLinkState.Verifying
@@ -264,6 +268,12 @@ fun WelcomeRoute(onFinished: () -> Unit) {
         }
     })
 }
+
+/**
+ * Off since December 2026: people skipped the intro slides unread, so a first launch opens on sign-in.
+ * Set to true to bring the carousel back; its screen, route and analytics are still wired.
+ */
+const val WELCOME_CAROUSEL_ENABLED = false
 
 /** Device-local flag: set once the welcome carousel has been dismissed. */
 const val WELCOME_SEEN_KEY = "welcome_seen"
@@ -587,7 +597,7 @@ fun NewGroupRoute(
                 return@NewGroupSheet
             }
             scope.launch {
-                val input = NewGroup(name = name.ifBlank { "New group" }, baseCurrency = baseCurrency, creatorUserId = uid, emoji = emoji)
+                val input = NewGroup(name = name, baseCurrency = baseCurrency, creatorUserId = uid, emoji = emoji)
                 when (val result = creation.submit { groups.createGroup(input) }) {
                     null -> Unit
                     is AppResult.Err -> creationFailed = true
@@ -641,7 +651,15 @@ internal fun rememberAccountEntry(auth: AuthSession): AccountEntry {
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
     val account = remember(userId) { AccountEntry(userId) }
     LaunchedEffect(account, account.result == null) {
-        if (userId != null && account.result == null) account.result = auth.accountStatus()
+        if (userId != null && account.result == null) {
+            account.result = auth.savedAccountStatus()?.let { AppResult.Ok(it) } ?: auth.accountStatus()
+        }
+    }
+    // A saved account is already on Home. Only a pending deletion found on the server takes it away.
+    LaunchedEffect(account) {
+        if (userId != null && auth.savedAccountStatus() != null) {
+            (auth.accountStatus() as? AppResult.Ok)?.let { if (it.value.pendingDeletionAt != null) account.result = it }
+        }
     }
     return account
 }

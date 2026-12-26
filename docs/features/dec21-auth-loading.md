@@ -21,10 +21,17 @@ deletion gate, Home loading rendering and focused tests. Session 01 owns sync/hy
 
 - The same account-entry screen serves new and returning users, with compliant provider marks.
 - Email sending and verification are visibly busy in place, resist duplicate submits and recover with
-  actionable errors. Back, resend and manual code entry work. Paste is an explicit user action.
+  actionable errors. Back, resend and manual code entry work.
 - Six visible code boxes share one Compose numeric input with the OTP autofill hint and an explicit Paste code action.
-  Verify remains compatible with 6–8 digits until the hosted OTP length is confirmed. Native Mail suggestions
-  and autofill behavior require device verification. No inbox-reading or background clipboard access is added.
+  Codes are 6 digits (hosted emails checked 2026-12-25). Native Mail suggestions and autofill behavior require
+  device verification. No inbox-reading is added.
+- **The sixth digit verifies by itself** (owner, 2026-12-25), however it got there: typed, pasted, autofilled or
+  fixed. Verify stays as the retry after a network failure.
+- **A rejected code stays editable.** The keyboard stays up on the last box; backspace clears only that digit, and
+  tapping any box fixes that one without moving the others.
+- **A code copied while the app was away is used on return** (`CopiedCodeEffect`). The clipboard is read only if
+  something new was copied since the code step opened and the OS says it may be a code, and at most once per copy.
+  iOS asks "Allow Paste" first; Android 12+ shows its own toast.
 - Email verification, the link, either provider, restored sessions and debug sign-in use a common
   account decision. A confirmed new account sees setup; a confirmed existing account sees Home.
 - Previously completed profiles survive offline relaunch; a failed first-install profile lookup yields
@@ -135,8 +142,7 @@ Claude owns the simulator run, iOS tests, APK build, and commit for this handoff
   by the gate. Duplicate session events do not repeat cache admission or startup sync.
 - The approved start and email screens use six code boxes, option B styling, explicit paste and
   resend, a short-code shake, envelope arrival, a feather ring while checking, and a traced success
-  check. Verify and resend share a submission guard. Longer accepted codes group digits in the final
-  boxes so all digits remain visible.
+  check. Verify and resend share a submission guard.
 - Home renders three group skeleton cards while its existing hydration state is Loading. The
   existing content, empty and failure branches handle all other states.
 - Cold walkthrough by reading the approved designs and Compose flow (Sam, signing in to see the
@@ -145,8 +151,7 @@ Claude owns the simulator run, iOS tests, APK build, and commit for this handoff
   were checked against the UX jargon blocklist. Device walkthrough and visual confirmation remain.
 - The earlier plan proposed a native iOS one-time-code field. This implementation uses the shared
   Compose input and OTP semantics. Confirm Mail suggestions and keyboard behavior on the simulator.
-- Hosted OTP length remains unconfirmed. The TODO preserves the existing 6–8 digit parser. No
-  production project calls or server changes were made.
+- No production project calls or server changes were made.
 - Design catalog updates and runtime timing measurements are deferred to the owner review within
   the handoff's file and verification scope.
 

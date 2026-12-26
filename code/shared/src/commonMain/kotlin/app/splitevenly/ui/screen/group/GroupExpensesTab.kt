@@ -177,7 +177,8 @@ fun GroupExpensesTab(
 ) {
     val c = EvenlyTheme.colors
     val rowActions = ExpenseRowActions(onOpenExpense, onEditExpense, onDeleteExpense)
-    var sub by remember { mutableStateOf("Active") }
+    // Saved, so Back from an expense returns to the sub-tab it was opened from.
+    var sub by rememberSaveable { mutableStateOf("Active") }
     var showMembers by remember { mutableStateOf(false) }
     // Default open; the collapse choice sticks for the whole visit (state lives above the section so it
     // survives the bills momentarily emptying and re-appearing).
@@ -192,6 +193,7 @@ fun GroupExpensesTab(
             if (active.isEmpty() && settled.isEmpty()) null else VisibleDay(day.label, active, settled)
         }
     val populated = state == ExpensesState.Populated && visibleDays.isNotEmpty()
+    val allSettled = nothingLeftActive(state, sub, days, filterActive)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(c.page)) {
             EvTopBar(
@@ -331,6 +333,18 @@ fun GroupExpensesTab(
                             }
                         }
 
+                        allSettled -> {
+                            item(key = "all-settled") {
+                                EvEmptyState(
+                                    icon = EvIcons.Check,
+                                    title = "All settled",
+                                    text = "Nobody owes anything on these expenses.",
+                                    ctaText = "See expenses",
+                                    onCta = { sub = "Settled" },
+                                )
+                            }
+                        }
+
                         visibleDays.isEmpty() -> {
                             item(key = "empty-sub") {
                                 EvEmptyState(
@@ -372,14 +386,14 @@ fun GroupExpensesTab(
                 }
                 // Hidden behind an empty state, which carries its own "Add expense" button: two primary
                 // add affordances on one screen read as two different actions.
-                if (populated) EvFab(onAdd, Modifier.align(Alignment.BottomEnd).padding(16.dp))
+                if (populated || allSettled) EvFab(onAdd, Modifier.align(Alignment.BottomEnd).padding(16.dp))
             }
         }
         // Sits above the FAB when it's showing; the FAB is hidden behind the empty state (see `populated`
         // above), so the 92dp FAB clearance would otherwise leave a large, unexplained gap above the nav bar.
         // Swiping the toast away is deliberately not a cancel: only the Undo button is, so a stray gesture
         // can't quietly decide who someone is.
-        val toastBottomPadding = if (populated) 92.dp else 8.dp
+        val toastBottomPadding = if (populated || allSettled) 92.dp else 8.dp
         val toastModifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).padding(bottom = toastBottomPadding)
         when {
             undoToastText != null -> EvUndoToast(undoToastText, onUndoClaim, toastModifier)
@@ -406,6 +420,19 @@ fun GroupExpensesTab(
         }
     }
 }
+
+/**
+ * Active is empty only because every expense is settled. Saying "nothing here" read as a lost expense: one
+ * added before anyone joins is settled the moment it is saved.
+ */
+internal fun nothingLeftActive(
+    state: ExpensesState,
+    sub: String,
+    days: List<ExpenseDayUi>,
+    filterActive: Boolean,
+): Boolean =
+    state == ExpensesState.Populated && sub == "Active" && !filterActive &&
+        days.any { it.items.isNotEmpty() } && days.all { day -> day.items.all { it.settled } }
 
 /** A day section narrowed to the current sub-tab (Active/All/Settled). */
 private data class VisibleDay(
@@ -520,13 +547,20 @@ private fun ExpenseRowCard(
             Text(it.title, style = MaterialTheme.typography.titleSmall, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (it.payerName.isNotBlank()) EvAvatar(it.payerName, me = it.payerIsMe, size = AvatarSize.Xs)
-                Text(
-                    if (it.amountLabel.isNotBlank()) "${it.sub} · ${it.amountLabel}" else it.sub,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = c.ink2,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                // The name gives way before the amount does: a cut-off total reads as a different number.
+                Row {
+                    Text(
+                        it.sub,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.ink2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (it.amountLabel.isNotBlank()) {
+                        Text(" · ${it.amountLabel}", style = MaterialTheme.typography.bodyMedium, color = c.ink2, maxLines = 1, softWrap = false)
+                    }
+                }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

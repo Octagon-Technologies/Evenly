@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,9 +38,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.splitevenly.ui.components.EvFieldLabel
 import app.splitevenly.ui.components.bringIntoViewOnFocus
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
+import app.splitevenly.ui.components.wholeCurrency
 import app.splitevenly.ui.theme.EvenlyTheme
 
 @Composable
@@ -80,7 +81,7 @@ internal fun LabeledPriceField(
 ) {
     val c = EvenlyTheme.colors
     Column(modifier.bringIntoViewOnFocus(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, color = if (active) c.ink else c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+        EvFieldLabel(label)
         PriceField(text, onChange, currency, label, active = active, preview = preview)
     }
 }

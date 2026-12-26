@@ -95,6 +95,12 @@ interface AuthSession {
     suspend fun hasOnboardedProfile(): Boolean =
         (accountStatus() as? AppResult.Ok)?.value?.needsOnboarding == false
 
+    /**
+     * The account opened from this device at launch, or null when only [accountStatus] can decide (a new
+     * sign-in, an unfinished profile). Lets Home open at once; pending deletion still comes from [accountStatus].
+     */
+    fun savedAccountStatus(): AccountStatus? = null
+
     /** Resolves account setup and pending deletion together. A failed lookup is retryable. */
     suspend fun accountStatus(): AppResult<AccountStatus>
 

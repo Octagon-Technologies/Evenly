@@ -1,0 +1,404 @@
+[
+ {
+  "file": "r1-simple.png",
+  "items": [
+   {
+    "qty": 1,
+    "name": "Margherita",
+    "line_total": 18.0
+   },
+   {
+    "qty": 1,
+    "name": "Pepperoni",
+    "line_total": 20.0
+   },
+   {
+    "qty": 1,
+    "name": "Salad",
+    "line_total": 12.0
+   },
+   {
+    "qty": 1,
+    "name": "Drinks",
+    "line_total": 10.0
+   }
+  ],
+  "extras": {
+   "Tax": 6.0,
+   "Tip": 12.0
+  },
+  "subtotal": 60.0,
+  "true_total": 78.0,
+  "printed_total": 78.0,
+  "note": "The baseline. Every number must match."
+ },
+ {
+  "file": "r2-quantities.png",
+  "items": [
+   {
+    "qty": 3,
+    "name": "Fish Taco",
+    "line_total": 13.5
+   },
+   {
+    "qty": 2,
+    "name": "Horchata",
+    "line_total": 7.0
+   },
+   {
+    "qty": 1,
+    "name": "Guacamole",
+    "line_total": 6.25
+   }
+  ],
+  "extras": {
+   "Tax": 2.41
+  },
+  "subtotal": 26.75,
+  "true_total": 29.16,
+  "printed_total": 29.16,
+  "note": "Quantities 3, 2 and 1 must survive; 13.50 is the line total, not the price each."
+ },
+ {
+  "file": "r3-discount.png",
+  "items": [
+   {
+    "qty": 1,
+    "name": "Burger",
+    "line_total": 15.0
+   },
+   {
+    "qty": 1,
+    "name": "Fries",
+    "line_total": 5.0
+   },
+   {
+    "qty": 1,
+    "name": "Milkshake",
+    "line_total": 7.0
+   }
+  ],
+  "extras": {
+   "Discount": -5.0,
+   "Tax": 2.2
+  },
+  "subtotal": 27.0,
+  "true_total": 24.2,
+  "printed_total": 24.2,
+  "note": "The discount must reduce the bill."
+ },
+ {
+  "file": "r4-no-cents-yen.png",
+  "items": [
+   {
+    "qty": 2,
+    "name": "Shoyu Ramen",
+    "line_total": 2400
+   },
+   {
+    "qty": 1,
+    "name": "Gyoza",
+    "line_total": 600
+   },
+   {
+    "qty": 1,
+    "name": "Beer",
+    "line_total": 700
+   }
+  ],
+  "extras": {
+   "Tax": 370
+  },
+  "subtotal": 3700,
+  "true_total": 4070,
+  "printed_total": 4070,
+  "note": "Yen has no cents: the total is 4,070, not 40.70."
+ },
+ {
+  "file": "r5-wrong-total.png",
+  "items": [
+   {
+    "qty": 1,
+    "name": "Omelette",
+    "line_total": 11.0
+   },
+   {
+    "qty": 1,
+    "name": "Pancakes",
+    "line_total": 9.0
+   },
+   {
+    "qty": 1,
+    "name": "Coffee",
+    "line_total": 4.0
+   }
+  ],
+  "extras": {
+   "Tax": 2.0
+  },
+  "subtotal": 24.0,
+  "true_total": 26.0,
+  "printed_total": 31.0,
+  "note": "Printed total is 5.00 too high on purpose. The app must flag it, not hide it."
+ },
+ {
+  "file": "r6-tilted.png",
+  "items": [
+   {
+    "qty": 1,
+    "name": "Chowder",
+    "line_total": 9.5
+   },
+   {
+    "qty": 1,
+    "name": "Lobster Roll",
+    "line_total": 28.0
+   },
+   {
+    "qty": 2,
+    "name": "Iced Tea",
+    "line_total": 7.0
+   }
+  ],
+  "extras": {
+   "Tax": 3.9,
+   "Tip": 8.9
+  },
+  "subtotal": 44.5,
+  "true_total": 57.3,
+  "printed_total": 57.3,
+  "note": "Tilted photo, still readable."
+ },
+ {
+  "file": "r7-blurry.png",
+  "items": [
+   {
+    "qty": 1,
+    "name": "Something",
+    "line_total": 8.0
+   },
+   {
+    "qty": 1,
+    "name": "Something else",
+    "line_total": 9.0
+   }
+  ],
+  "extras": {
+   "Tax": 1.5
+  },
+  "subtotal": 17.0,
+  "true_total": 18.5,
+  "printed_total": 18.5,
+  "note": "Unreadable. The app must say so or mark it unsure. A confident wrong bill is a failure."
+ },
+ {
+  "file": "r8-long.png",
+  "items": [
+   {
+    "qty": 1,
+    "name": "Wings A",
+    "line_total": 14.98
+   },
+   {
+    "qty": 1,
+    "name": "Nachos A",
+    "line_total": 8.58
+   },
+   {
+    "qty": 1,
+    "name": "Sliders A",
+    "line_total": 27.08
+   },
+   {
+    "qty": 1,
+    "name": "Caesar A",
+    "line_total": 5.68
+   },
+   {
+    "qty": 1,
+    "name": "Ribs A",
+    "line_total": 22.83
+   },
+   {
+    "qty": 1,
+    "name": "Steak A",
+    "line_total": 16.53
+   },
+   {
+    "qty": 1,
+    "name": "Salmon A",
+    "line_total": 5.15
+   },
+   {
+    "qty": 1,
+    "name": "Pasta A",
+    "line_total": 21.78
+   },
+   {
+    "qty": 1,
+    "name": "Risotto A",
+    "line_total": 4.39
+   },
+   {
+    "qty": 1,
+    "name": "Soup A",
+    "line_total": 19.04
+   },
+   {
+    "qty": 1,
+    "name": "Bread A",
+    "line_total": 5.58
+   },
+   {
+    "qty": 1,
+    "name": "Cola A",
+    "line_total": 6.36
+   },
+   {
+    "qty": 1,
+    "name": "Lemonade A",
+    "line_total": 18.71
+   },
+   {
+    "qty": 1,
+    "name": "Beer A",
+    "line_total": 33.59
+   },
+   {
+    "qty": 1,
+    "name": "Wine A",
+    "line_total": 7.58
+   },
+   {
+    "qty": 1,
+    "name": "Cake A",
+    "line_total": 11.26
+   },
+   {
+    "qty": 1,
+    "name": "Wings B",
+    "line_total": 26.22
+   },
+   {
+    "qty": 1,
+    "name": "Nachos B",
+    "line_total": 38.07
+   },
+   {
+    "qty": 1,
+    "name": "Sliders B",
+    "line_total": 24.35
+   },
+   {
+    "qty": 1,
+    "name": "Caesar B",
+    "line_total": 17.68
+   },
+   {
+    "qty": 1,
+    "name": "Ribs B",
+    "line_total": 39.12
+   },
+   {
+    "qty": 1,
+    "name": "Steak B",
+    "line_total": 4.72
+   },
+   {
+    "qty": 1,
+    "name": "Salmon B",
+    "line_total": 34.76
+   },
+   {
+    "qty": 1,
+    "name": "Pasta B",
+    "line_total": 13.72
+   },
+   {
+    "qty": 1,
+    "name": "Risotto B",
+    "line_total": 8.34
+   },
+   {
+    "qty": 1,
+    "name": "Soup B",
+    "line_total": 7.36
+   },
+   {
+    "qty": 1,
+    "name": "Bread B",
+    "line_total": 14.41
+   },
+   {
+    "qty": 1,
+    "name": "Cola B",
+    "line_total": 33.2
+   },
+   {
+    "qty": 1,
+    "name": "Lemonade B",
+    "line_total": 9.69
+   },
+   {
+    "qty": 1,
+    "name": "Beer B",
+    "line_total": 24.52
+   },
+   {
+    "qty": 1,
+    "name": "Wine B",
+    "line_total": 26.64
+   },
+   {
+    "qty": 1,
+    "name": "Cake B",
+    "line_total": 16.78
+   }
+  ],
+  "extras": {
+   "Tax": 41.3,
+   "Tip": 80.0
+  },
+  "subtotal": 568.7,
+  "true_total": 690.0,
+  "printed_total": 690.0,
+  "note": "32 lines. None may be dropped or doubled."
+ },
+ {
+  "file": "r9-not-a-receipt.png",
+  "note": "A landscape. The app must say it is not a receipt and offer a way on."
+ },
+ {
+  "file": "r10-simple.pdf",
+  "items": [
+   {
+    "qty": 1,
+    "name": "Margherita",
+    "line_total": 18.0
+   },
+   {
+    "qty": 1,
+    "name": "Pepperoni",
+    "line_total": 20.0
+   },
+   {
+    "qty": 1,
+    "name": "Salad",
+    "line_total": 12.0
+   },
+   {
+    "qty": 1,
+    "name": "Drinks",
+    "line_total": 10.0
+   }
+  ],
+  "extras": {
+   "Tax": 6.0,
+   "Tip": 12.0
+  },
+  "subtotal": 60.0,
+  "true_total": 78.0,
+  "printed_total": 78.0,
+  "note": "The same bill as r1, as a PDF."
+ }
+]

@@ -67,7 +67,7 @@ actual class FilePicker(private val activityProvider: () -> ComponentActivity?) 
     /** Camera capture into an app-owned temp file shared via [FileProvider]; one image back. */
     private suspend fun capture(activity: ComponentActivity): AppResult<List<PickedFile>> {
         val file = File(activity.cacheDir, "camera_${counter.incrementAndGet()}.jpg")
-        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
+        val uri = FileProvider.getUriForFile(activity, fileProviderAuthority(activity.packageName), file)
         val taken = launch(activity, ActivityResultContracts.TakePicture(), uri)
         if (!taken || !file.exists() || file.length() == 0L) {
             file.delete()

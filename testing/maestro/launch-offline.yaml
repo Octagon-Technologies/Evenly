@@ -1,0 +1,20 @@
+appId: app.splitevenly
+name: A saved account opens offline
+---
+- setAirplaneMode: disabled
+- launchApp:
+    arguments:
+      debugEmail: claude@sharecost.test
+      debugPassword: test1234
+- extendedWaitUntil:
+    visible: "Groups"
+    timeout: 30000
+- setAirplaneMode: enabled
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Groups"
+    timeout: 6000
+- assertNotVisible: "Checking your account"
+- assertNotVisible: "Couldn't load your profile"
+- setAirplaneMode: disabled

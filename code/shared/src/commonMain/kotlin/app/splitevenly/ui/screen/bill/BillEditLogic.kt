@@ -1,6 +1,7 @@
 package app.splitevenly.ui.screen.bill
 
 import app.splitevenly.domain.expense.perUnitSubunits
+import app.splitevenly.ui.components.wholeCurrency
 
 /** Which price the user is entering — the per-unit ("each") or the whole-line ("total"). */
 enum class PriceDriver { EACH, TOTAL }
@@ -52,12 +53,6 @@ fun priceToSubunits(text: String): Long {
     val raw = text.trim()
     return parsePrice(if (',' in raw) priceInput(raw, whole = false) ?: return 0L else raw) ?: 0L
 }
-
-internal fun wholeCurrency(currency: String) = currency in wholeCurrencies
-
-private val wholeCurrencies = setOf(
-    "BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF",
-)
 
 /** Omit redundant decimals only. A fractional legacy price must remain visible and editable. */
 internal fun receiptPrice(subunits: Long, currency: String): String {

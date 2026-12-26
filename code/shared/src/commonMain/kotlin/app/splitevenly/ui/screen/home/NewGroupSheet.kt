@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -53,6 +54,7 @@ fun NewGroupSheet(
     val sel = emojiDraft.selection(recentEmojis.useOrder.lastOrNull().orEmpty())
     var showEmojiPicker by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
+    var showErrors by remember { mutableStateOf(false) }
     // The profile's currency arrives asynchronously, so an untouched field follows it and a picked one sticks.
     var picked by remember { mutableStateOf<String?>(null) }
     val currency = picked ?: initialCurrency
@@ -60,7 +62,7 @@ fun NewGroupSheet(
 
     // systemBarsPadding insets top + bottom so the top bar clears the status-bar icons and the footer
     // button clears the nav bar; the page-colored background still fills behind both bars (no seam).
-    Column(Modifier.fillMaxSize().background(c.page).systemBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(c.page).systemBarsPadding().imePadding()) {
         EvTopBar(title = "New group", navIcon = { EvIconButton(EvIcons.Back, onClick = onDismiss) })
         Column(
             Modifier
@@ -76,6 +78,7 @@ fun NewGroupSheet(
                 emoji = sel,
                 onEmojiClick = { showEmojiPicker = true },
                 placeholder = "e.g. Trip to Puerto Rico",
+                error = "Give it a name".takeIf { showErrors && name.isBlank() },
             )
             EvField("Base currency") {
                 val currencyLabel = currencies.firstOrNull { it.code == currency }?.name
@@ -87,7 +90,7 @@ fun NewGroupSheet(
             }
         }
         Column(Modifier.fillMaxWidth().padding(20.dp)) {
-            EvButton("Create group", { onCreate(name, sel, currency, emojiDraft) })
+            EvButton("Create group", { if (name.isBlank()) showErrors = true else onCreate(name.trim(), sel, currency, emojiDraft) })
         }
     }
 

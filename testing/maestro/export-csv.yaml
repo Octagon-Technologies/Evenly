@@ -1,0 +1,26 @@
+appId: app.splitevenly
+name: Exporting a group's expenses opens the share sheet
+# The app used to close here (Skydive G6). Needs internet. Changes nothing.
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "SKY Offline check"
+    timeout: 20000
+- tapOn: "SKY Offline check"
+- extendedWaitUntil:
+    visible: "Add expense"
+    timeout: 5000
+# The settings gear, which has no text to look for.
+- tapOn:
+    point: "94%,8%"
+- scrollUntilVisible:
+    element: "Export CSV"
+- tapOn: "Export CSV"
+- extendedWaitUntil:
+    visible: ".*evenly.csv.*"
+    timeout: 20000
+- back
+- extendedWaitUntil:
+    visible: "Export CSV"
+    timeout: 5000
