@@ -77,12 +77,13 @@ class CombineCoordinatorTest {
     @Test
     fun aGroupMergeShowsAtOnceAndIsSentOnlyAfterTheUndoWindow() =
         runBlocking {
-            val c = coordinator()
+            // Real time, and this test pays for the cold database: 150 ms ran out before the checks below did.
+            val c = coordinator(windowMs = 2_000)
             c.combine(me, plan, "Maya")
             assertEquals(CombineNotice.Combined("Maya"), c.notice.value)
             assertEquals(setOf("maya1"), names())
             assertTrue(sent.isEmpty())
-            withTimeout(5_000) { while (sent.isEmpty()) delay(10) }
+            withTimeout(10_000) { while (sent.isEmpty()) delay(10) }
             assertEquals(listOf(listOf(pair)), sent)
         }
 
