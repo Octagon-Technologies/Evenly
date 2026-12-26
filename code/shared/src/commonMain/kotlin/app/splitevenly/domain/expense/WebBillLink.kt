@@ -83,6 +83,19 @@ fun quickSplitUrl(billUrl: String): String = billUrl.replaceFirst("/b/", "/s/")
  */
 fun quickSplitTokenFrom(raw: String): String? = QUICK_SPLIT_LINK.find(raw.trim())?.groupValues?.get(1)
 
+/**
+ * The bill token in any shared bill link, `/b/` or `/s/`, for a link pasted by hand. Kept apart from
+ * [quickSplitTokenFrom], which decides what the app claims when the OS hands it a link: there a `/b/` link
+ * must stay on the web.
+ */
+fun billTokenFrom(raw: String): String? = BILL_LINK.find(raw)?.groupValues?.get(1)
+
+/** The bill's web page on a path that is not an app link, so the browser keeps it. */
+fun billWebPageUrl(token: String): String = "https://$PROD_WEB_CLAIM_HOST/?b=$token"
+
+private val BILL_LINK =
+    Regex("""(?:splitevenly://|(?:https?://)?(?:www\.)?split-evenly\.app/)[bs]/([0-9A-Za-z]{16,64})""", RegexOption.IGNORE_CASE)
+
 private val QUICK_SPLIT_LINK =
     Regex("""(?:splitevenly://|(?:https?://)?(?:www\.)?split-evenly\.app/)s/([0-9A-Za-z]{16,64})""", RegexOption.IGNORE_CASE)
 

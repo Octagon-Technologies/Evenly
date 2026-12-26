@@ -221,6 +221,8 @@ and are not (`WEB_CLAIM_SPEC.md` §2.7, §2.9, §3.9):
   `https://` (a bare `split-evenly.app/j/…` was searched, not opened, by QR scanners), and incoming links on
   both platforms go through `PendingInvite`, never a `navDeepLink` (Android-only, and lost on `onNewIntent`). The QR leads; the invite is the tertiary text button. On the expense detail the bill's link and QR
   sit behind the share icon in the top bar (itemized bills), never in `BillPickCard`, and the group sheet is titled "Invite to group".
+  "Join with a link" accepts both kinds: a pasted `/b/` or `/s/` goes through `billTokenFrom`, joins if it is a
+  one-time split, and otherwise opens the bill's web page, since a group's bill link never grants membership.
   The share screen shows the link as copyable text under the QR (owner call, 2026-11-22: the "this bill
   only" scope note was removed). The link is shared with its `https://` scheme, same reason as invites.
 - **"Hasn't opened the link" is only said about someone without the app.** An app member who simply
@@ -378,10 +380,10 @@ one-time splits (`DuplicateCandidates.kt`). It only warns: "Add anyway" hides it
 
 **The bill editor owns the payer and the roster too** (2026-08-08): "Paid by" (`bill/BillPayerRow.kt`,
 reusing the add-expense `PayerSheet`) sits *below* the people, same order as the add-expense editor, and
-the roster moved to `bill/BillPeopleSection.kt`. **A sheet must be rendered outside the editor's scrolling
-`Column`** — inside it, the sheet's own scroller is measured with an unbounded height and Compose throws
-on Native. That is why both files export a row and its sheet separately instead of one self-contained
-component. Taking someone off the bill discards their claims, so that case confirms first; changing the
+the roster moved to `bill/BillPeopleSection.kt`. **A sheet or `EvModalScaffold` must be rendered outside any
+scrolling `Column`, including another sheet's body** — inside it, its own scroller is measured with an
+unbounded height and Compose throws. That is why both files export a row and its sheet separately, and why
+the screenshot question is a `ProofConsent` asked from the tile and a `ProofConsentHost` rendered last. Taking someone off the bill discards their claims, so that case confirms first; changing the
 payer never does.
 
 The rule for the offenders above is **do not grow them.** When you make a substantial change inside one,

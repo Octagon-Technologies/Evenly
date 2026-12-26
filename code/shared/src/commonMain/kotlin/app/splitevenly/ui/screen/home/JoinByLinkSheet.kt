@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.splitevenly.domain.expense.billTokenFrom
 import app.splitevenly.domain.group.InviteLink
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvField
@@ -38,11 +40,28 @@ import app.splitevenly.ui.theme.EvenlyTheme
 fun JoinByLinkSheet(
     onDismiss: () -> Unit = {},
     onSubmit: (token: String) -> Unit = {},
+    /** A shared bill link was pasted: it carries a bill token, which the route turns into somewhere to go. */
+    onSubmitBill: (token: String) -> Unit = {},
+    busy: Boolean = false,
+    notice: String? = null,
+    onEdit: () -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
     var link by remember { mutableStateOf("") }
-    val token = extractInviteToken(link)
-    Column(Modifier.fillMaxSize().background(c.page).systemBarsPadding()) {
+    var problem by remember { mutableStateOf<String?>(null) }
+
+    fun submit() {
+        val invite = extractInviteToken(link)
+        val bill = billTokenFrom(link)
+        when {
+            busy -> Unit
+            invite != null -> onSubmit(invite)
+            bill != null -> onSubmitBill(bill)
+            link.isBlank() -> problem = "Paste a link first."
+            else -> problem = "That isn't an Evenly link. Copy the whole link and paste it again."
+        }
+    }
+    Column(Modifier.fillMaxSize().background(c.page).systemBarsPadding().imePadding()) {
         EvTopBar(title = "Join a friend's group", navIcon = { EvIconButton(EvIcons.Back, onClick = onDismiss) })
         Column(
             Modifier
@@ -53,20 +72,36 @@ fun JoinByLinkSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                "Paste the invite link or code someone shared with you.",
+                "Paste any Evenly link someone shared with you: a group invite or a bill.",
                 color = c.ink2,
                 fontSize = 15.sp,
                 lineHeight = 21.sp,
             )
-            EvField("Invite link") { EvTextField(link, { link = it }, placeholder = "split-evenly.app/j/…") }
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                EvField("Link") {
+                    EvTextField(
+                        link,
+                        {
+                            link = it
+                            problem = null
+                            onEdit()
+                        },
+                        placeholder = "split-evenly.app/…",
+                        isError = problem != null,
+                        identifier = true,
+                    )
+                }
+                val shown = problem ?: notice
+                if (shown != null) Text(shown, color = if (problem != null) c.danger else c.ink2, fontSize = 14.5.sp)
+            }
         }
         Column(Modifier.fillMaxWidth().padding(20.dp)) {
-            EvButton("Continue", { token?.let(onSubmit) }, enabled = token != null, leadingIcon = EvIcons.Link)
+            EvButton("Continue", { submit() }, loading = busy, leadingIcon = EvIcons.Link)
         }
     }
 }
 
-/** The invite token from a pasted link or raw code: the path segment after the last '/', sans query. */
+/** The invite token from a pasted link, share message or raw code. */
 fun extractInviteToken(raw: String): String? = InviteLink.tokenFrom(raw)
 
 @Preview

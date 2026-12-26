@@ -24,6 +24,7 @@ import app.splitevenly.domain.auth.NotificationPrefs
 import app.splitevenly.domain.auth.OAuthProvider
 import app.splitevenly.domain.auth.ThemeMode
 import app.splitevenly.domain.currency.startingCurrency
+import app.splitevenly.domain.expense.billWebPageUrl
 import app.splitevenly.domain.feedback.FeedbackSubmitter
 import app.splitevenly.domain.fx.CurrencyInfo
 import app.splitevenly.domain.fx.FxCurrencyDefaults
@@ -617,13 +618,46 @@ fun NewGroupRoute(
     )
 }
 
-/** Manual "Join a friend's group" sheet: parse the pasted invite, then hand off to the resolving [Route.Join]. */
+/**
+ * Manual "Join a friend's group" sheet. An invite goes to the resolving [Route.Join]. A bill link does what
+ * tapping it does: a one-time split joins here, and a group's bill opens its web page, because that link is
+ * claim-only and must not grant membership (WEB_CLAIM_SPEC.md §2.9).
+ */
 @Composable
 fun JoinByLinkRoute(
     onDismiss: () -> Unit,
     onResolved: (token: String) -> Unit,
 ) {
-    JoinByLinkSheet(onDismiss = onDismiss, onSubmit = onResolved)
+    val groups = koinInject<GroupRepository>()
+    val opener = koinInject<UrlOpener>()
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    JoinByLinkSheet(
+        onDismiss = onDismiss,
+        onSubmit = onResolved,
+        onSubmitBill = { token ->
+            busy = true
+            notice = null
+            scope.launch {
+                val split = groups.findQuickSplitByBillToken(token)
+                busy = false
+                if (split != null) {
+                    onResolved(split.inviteToken)
+                } else {
+                    notice =
+                        if (opener.open(billWebPageUrl(token))) {
+                            "That link is for one bill, so it opened in your browser. To join the group here, ask for its invite link."
+                        } else {
+                            "Couldn't open the link. Try again."
+                        }
+                }
+            }
+        },
+        busy = busy,
+        notice = notice,
+        onEdit = { notice = null },
+    )
 }
 
 /** Lives above the destinations so pushing a group and coming back never restarts the check. */
