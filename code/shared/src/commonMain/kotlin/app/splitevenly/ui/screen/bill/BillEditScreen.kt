@@ -543,19 +543,19 @@ fun BillEditScreen(
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(text, color = c.ink, fontSize = 13.sp)
+                        Text(text, color = c.ink, fontSize = 14.5.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                             Text(
                                 "Keep editing",
                                 color = c.blueText,
-                                fontSize = 13.sp,
+                                fontSize = 14.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.clickable { leaveNoticeText = null },
                             )
                             Text(
                                 "Leave anyway",
                                 color = c.ink2,
-                                fontSize = 13.sp,
+                                fontSize = 14.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.clickable { leave(force = true) },
                             )
@@ -598,7 +598,7 @@ fun BillEditScreen(
                 Text(
                     if (have == 1) "This bill already has 1 item." else "This bill already has $have items.",
                     color = c.ink2,
-                    fontSize = 13.sp,
+                    fontSize = 14.5.sp,
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -688,7 +688,7 @@ private fun SavedCard(modifier: Modifier = Modifier) {
             .padding(vertical = 10.dp, horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text("Changes saved...", color = c.blueText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text("Changes saved...", color = c.blueText, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 
@@ -718,10 +718,10 @@ private fun ScanReceiptCard(
             Text(
                 if (scanning) "Scanning..." else "Scan a receipt",
                 color = c.ink,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-            Text("Snap a photo or PDF and we'll fill in the items.", color = c.ink2, fontSize = 12.sp)
+            Text("Snap a photo or PDF and we'll fill in the items.", color = c.ink2, fontSize = 13.5.sp)
         }
     }
 }
@@ -746,7 +746,7 @@ private fun ExtraSuggestionsCard(
             Text(
                 "This page also printed",
                 color = c.ink2,
-                fontSize = 13.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
@@ -763,11 +763,11 @@ private fun ExtraSuggestionsCard(
                 }
             val now = if (sug.currentText.isBlank()) "" else " (bill has ${sug.currentText})"
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("$name ${sug.scannedText}$now", color = c.ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text("$name ${sug.scannedText}$now", color = c.ink, fontSize = 14.5.sp, modifier = Modifier.weight(1f))
                 Text(
                     "Use",
                     color = c.blueText,
-                    fontSize = 13.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onUse(sug) }.padding(horizontal = 8.dp, vertical = 4.dp),
                 )

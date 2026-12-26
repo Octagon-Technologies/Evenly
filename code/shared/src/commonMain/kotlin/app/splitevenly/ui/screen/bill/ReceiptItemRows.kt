@@ -200,9 +200,9 @@ private fun ItemSummary(item: EditBillItemUi, name: String, currency: String, hi
             Text(name, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             if (item.quantity > 1) {
                 val each = receiptEach(priceToSubunits(item.totalText), item.quantity, currency)
-                Text("${item.quantity} at $each each", color = c.ink2, fontSize = 13.sp)
+                Text("${item.quantity} at $each each", color = c.ink2, fontSize = 14.5.sp)
             }
-            if (hint != null) Text(hint, color = if (showErrors) c.danger else c.ink2, fontSize = 12.sp)
+            if (hint != null) Text(hint, color = if (showErrors) c.danger else c.ink2, fontSize = 13.5.sp)
         }
         ReceiptPriceText(receiptPrice(priceToSubunits(item.totalText), currency))
     }
@@ -230,10 +230,10 @@ private fun ItemFields(
     val c = EvenlyTheme.colors
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp)) {
         if (hint != null) {
-            Text(hint, Modifier.padding(bottom = 10.dp), color = if (showErrors) c.danger else c.ink2, fontSize = 12.sp)
+            Text(hint, Modifier.padding(bottom = 10.dp), color = if (showErrors) c.danger else c.ink2, fontSize = 13.5.sp)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("How many", Modifier.weight(1f), color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("How many", Modifier.weight(1f), color = c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
             QtyField(item.quantity) { onChange(item.withQuantity(it)) }
         }
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {

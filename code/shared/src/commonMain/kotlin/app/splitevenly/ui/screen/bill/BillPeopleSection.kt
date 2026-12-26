@@ -137,8 +137,8 @@ internal fun RemoveParticipantSheet(
                 "They claimed $items between them. Taking them off clears those claims, and the items go back to needing someone."
             },
             color = c.ink2,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
+            fontSize = 14.5.sp,
+            lineHeight = 20.sp,
             modifier = Modifier.padding(bottom = 16.dp),
         )
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -163,12 +163,12 @@ private fun ParticipantChips(
     val c = EvenlyTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Who's on this bill", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("Who's on this bill", color = c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             val allOn = selected.size >= allIds.size
             Text(
                 if (allOn) "Deselect all" else "Select all",
                 color = c.blueText,
-                fontSize = 13.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier =
                     Modifier
@@ -195,7 +195,7 @@ private fun ParticipantChips(
                     Text(
                         if (p.isMe) "You" else capitalizeName(p.name),
                         color = if (on) c.onAccent else c.ink,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                     )
                 }
@@ -212,7 +212,7 @@ private fun ParticipantChips(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 EvIcon(EvIcons.Plus, size = 14.dp, tint = c.blueText)
-                Text("Add", color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Add", color = c.blueText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -230,7 +230,7 @@ private fun ParticipantSummary(
     val chosen = participants.filter { it.userId in selected }
     val count = chosen.size
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Who's on this bill", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text("Who's on this bill", color = c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
         EvCard {
             Row(
                 Modifier.fillMaxWidth().clickable(onClick = onEdit).padding(12.dp),
@@ -239,7 +239,7 @@ private fun ParticipantSummary(
             ) {
                 if (count > 0) {
                     EvAvatarStack(names = chosen.take(4).map { if (it.isMe) "You" else it.name }, size = AvatarSize.Sm)
-                    if (count > 4) Text("+${count - 4}", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    if (count > 4) Text("+${count - 4}", color = c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Box(Modifier.weight(1f))
                 Text(
@@ -249,7 +249,7 @@ private fun ParticipantSummary(
                         else -> "$count of $allCount"
                     },
                     color = c.blueText,
-                    fontSize = 13.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 EvIcon(EvIcons.ChevR, size = 18.dp, tint = c.blueText)
@@ -298,13 +298,13 @@ internal fun ParticipantPickerSheet(
             Text(
                 "${filtered.size} ${if (filtered.size == 1) "member" else "members"}",
                 color = c.ink3,
-                fontSize = 12.sp,
+                fontSize = 13.5.sp,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 if (allOn) "Deselect all" else "Select all",
                 color = c.blueText,
-                fontSize = 13.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier =
                     Modifier
@@ -345,7 +345,7 @@ internal fun ParticipantPickerSheet(
                 }
             }
             if (filtered.isEmpty()) {
-                Text("No one matches your search", color = c.ink3, fontSize = 13.sp, modifier = Modifier.padding(vertical = 16.dp))
+                Text("No one matches your search", color = c.ink3, fontSize = 14.5.sp, modifier = Modifier.padding(vertical = 16.dp))
             }
         }
         Box(Modifier.fillMaxWidth().padding(top = 12.dp)) {

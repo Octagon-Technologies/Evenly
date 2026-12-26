@@ -80,14 +80,14 @@ fun SignInScreen(
                 EvIcon(EvIcons.AppleMark, size = 20.dp, tint = appleInk)
                 Text("Continue with Apple", color = appleInk, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }
-            error?.let { Text(it, color = c.danger, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
+            error?.let { Text(it, color = c.danger, fontSize = 14.5.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
             ) {
-                Text("Privacy", color = c.ink3, fontSize = 12.sp, modifier = Modifier.clickable { onLegal("privacy") })
-                Text("·", color = c.ink3, fontSize = 12.sp)
-                Text("Terms", color = c.ink3, fontSize = 12.sp, modifier = Modifier.clickable { onLegal("terms") })
+                Text("Privacy", color = c.ink3, fontSize = 13.5.sp, modifier = Modifier.clickable { onLegal("privacy") })
+                Text("·", color = c.ink3, fontSize = 13.5.sp)
+                Text("Terms", color = c.ink3, fontSize = 13.5.sp, modifier = Modifier.clickable { onLegal("terms") })
             }
         }
     }

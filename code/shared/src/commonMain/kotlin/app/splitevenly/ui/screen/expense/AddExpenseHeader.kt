@@ -64,7 +64,7 @@ internal fun ParticipantsField(
     val c = EvenlyTheme.colors
     if (participants.size <= PARTICIPANTS_INLINE_THRESHOLD) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Who's splitting?", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("Who's splitting?", color = c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 participants.forEach { p ->
                     val on = p.userId in selected
@@ -126,7 +126,7 @@ internal fun TopBarSaveButton(
         Text(
             if (saving) "Saving…" else "Save",
             color = if (active) c.onAccent else c.disabledInk,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
         )
     }
@@ -170,7 +170,7 @@ internal fun PeopleAndPayerRows(
         onAddClick = onAddClick,
     )
     if (showErrors && selected.isEmpty()) {
-        Text("Pick who is splitting this", color = EvenlyTheme.colors.danger, fontSize = 12.sp)
+        Text("Pick who is splitting this", color = EvenlyTheme.colors.danger, fontSize = 13.5.sp)
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stack = showCategory && (maxWidth < 315.dp * LocalDensity.current.fontScale ||

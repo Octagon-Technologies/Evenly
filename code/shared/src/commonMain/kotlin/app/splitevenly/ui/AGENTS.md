@@ -106,6 +106,8 @@ ShareCost-era and is fully retired; do not reintroduce it.
 
 - **Section titles and the bottom nav are ink, never grey** (owner, 2026-12-18: grey was hard to read). The
   `sectionLabel` style is ink; an unselected nav tab is ink and a selected one blue. Don't copy them back to `ink3`.
+- **Text that carries information is never under 12.5sp** (owner, 2026-12-25: 11-13sp was too small in the hand on both
+  OSes). Labels 12.5, captions 13.5, support text 14.5. Smaller is only for avatar initials, count badges and thumbnails.
 - **Use `c.blueText` for foreground blue text and icons.** `c.blue` is fill-only — it blends into the page in
   dark mode and the text disappears.
 - **Owe/owed colors are deliberate, not a bug:** amber for "you owe", green for "you're owed / settled". The

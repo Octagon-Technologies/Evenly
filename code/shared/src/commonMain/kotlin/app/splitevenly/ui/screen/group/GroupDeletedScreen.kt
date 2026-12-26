@@ -69,8 +69,8 @@ fun GroupDeletedScreen(
             Text(
                 "$deletedByLine Nothing is lost yet.",
                 color = c.ink2,
-                fontSize = 13.5.sp,
-                lineHeight = 20.sp,
+                fontSize = 14.5.sp,
+                lineHeight = 22.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 280.dp),
             )
@@ -87,12 +87,12 @@ fun GroupDeletedScreen(
                         else -> "$daysLeft days left to restore"
                     },
                     color = c.credit,
-                    fontSize = 12.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
             error?.let {
-                Text(it, color = c.danger, fontSize = 12.5.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 2.dp))
+                Text(it, color = c.danger, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 2.dp))
             }
             Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 // Live even while restoring, so a double tap is a no-op rather than a dead control.

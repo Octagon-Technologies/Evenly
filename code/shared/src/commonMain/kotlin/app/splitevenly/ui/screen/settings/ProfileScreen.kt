@@ -114,7 +114,7 @@ fun ProfileScreen(
                                 EvTextField(nameDraft, { nameDraft = it }, placeholder = "Your name")
                             } else {
                                 Text(capitalizeName(displayName), color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                                Text(email, color = c.ink2, fontSize = 12.sp)
+                                Text(email, color = c.ink2, fontSize = 13.5.sp)
                             }
                         }
                         if (editingName) {
@@ -149,7 +149,7 @@ fun ProfileScreen(
                         }
                         Column(Modifier.weight(1f)) {
                             Text("Not signed in", color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            Text("Tap to sign in", color = c.ink2, fontSize = 12.sp)
+                            Text("Tap to sign in", color = c.ink2, fontSize = 13.5.sp)
                         }
                         EvIcon(EvIcons.ChevR, size = 15.dp, tint = c.ink3)
                     }
@@ -201,7 +201,7 @@ fun ProfileScreen(
                     Column(Modifier.weight(1f)) {
                         // Not "anonymous": events are tied to the signed-in account, so that word would be untrue.
                         Text("Share usage analytics", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Helps us see what's confusing in Evenly", color = c.ink2, fontSize = 12.sp)
+                        Text("Helps us see what's confusing in Evenly", color = c.ink2, fontSize = 13.5.sp)
                     }
                     EvToggle(analyticsEnabled, onAnalyticsChange)
                 }
@@ -248,7 +248,7 @@ fun ProfileScreen(
                 "Evenly v2.4.0",
                 modifier = Modifier.fillMaxWidth(),
                 color = c.ink2,
-                fontSize = 12.sp,
+                fontSize = 13.5.sp,
                 textAlign = TextAlign.Center,
             )
 
@@ -278,11 +278,11 @@ fun ProfileScreen(
                     "payments you were part of stay in your groups' history so balances stay accurate " +
                     "for everyone else, shown as \"Deleted user.\"",
                 color = c.ink2,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
             )
             deleteAccountError?.let {
-                Text(it, color = c.danger, fontSize = 13.sp, modifier = Modifier.padding(bottom = 12.dp))
+                Text(it, color = c.danger, fontSize = 14.5.sp, modifier = Modifier.padding(bottom = 12.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 EvButton("Cancel", { confirmDelete = false }, variant = ButtonVariant.Secondary, modifier = Modifier.weight(1f))
@@ -333,9 +333,9 @@ private fun ProfileRow(
         icon?.let { EvIcon(it, size = 20.dp, tint = if (danger) c.danger else c.ink2) }
         Column(Modifier.weight(1f)) {
             Text(label, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start)
-            hint?.let { Text(it, color = c.ink3, fontSize = 12.sp) }
+            hint?.let { Text(it, color = c.ink3, fontSize = 13.5.sp) }
         }
-        value?.let { Text(it, color = valueColor ?: c.ink2, fontSize = 14.sp) }
+        value?.let { Text(it, color = valueColor ?: c.ink2, fontSize = 15.sp) }
         if (!danger && showChevron) EvIcon(EvIcons.ChevR, size = 15.dp, tint = c.ink3)
     }
 }

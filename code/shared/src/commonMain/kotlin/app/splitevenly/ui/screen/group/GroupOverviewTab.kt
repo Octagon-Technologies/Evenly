@@ -153,7 +153,7 @@ fun GroupOverviewTab(
                         Text(
                             if (personal) "Nothing attributed to you yet." else "No spending yet.",
                             color = c.ink2,
-                            fontSize = 13.sp,
+                            fontSize = 14.5.sp,
                         )
                     } else {
                         // Option B of design/brainstorm/overview-spend-chart.html (owner, 2026-12-18): the total
@@ -161,7 +161,7 @@ fun GroupOverviewTab(
                         // headline, one stacked bar shows the split, and each category gets a full-width row.
                         val totalAmt = spend.sumOf { it.amount }
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(if (personal) "You spent" else "Group spent", color = c.ink2, fontSize = 14.sp)
+                            Text(if (personal) "You spent" else "Group spent", color = c.ink2, fontSize = 15.sp)
                             Text(
                                 money(totalAmt, currencySymbol(currencyCode)),
                                 color = c.ink,
@@ -213,7 +213,7 @@ fun GroupOverviewTab(
                     Text(
                         if (personal) "You haven't spent anything on this trip yet." else "No expenses yet.",
                         color = c.ink2,
-                        fontSize = 13.sp,
+                        fontSize = 14.5.sp,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                     )
                 } else {
@@ -233,14 +233,14 @@ fun GroupOverviewTab(
                                 Text(
                                     item.title,
                                     color = c.ink,
-                                    fontSize = 14.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
                                     moneySubunits(item.amountSubunits, item.currency),
                                     color = c.ink,
-                                    fontSize = 14.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = EvenlyTheme.monoFamily,
                                 )
@@ -282,7 +282,7 @@ fun GroupOverviewTab(
                                                 },
                                             ),
                                     )
-                                    Text(d, color = c.ink2, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                                    Text(d, color = c.ink2, fontSize = 12.5.sp, modifier = Modifier.padding(top = 6.dp))
                                 }
                             }
                         }
@@ -297,7 +297,7 @@ fun GroupOverviewTab(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Text(n, color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(56.dp))
+                                Text(n, color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(56.dp))
                                 Box(
                                     Modifier
                                         .weight(1f)
@@ -317,7 +317,7 @@ fun GroupOverviewTab(
                                 Text(
                                     moneySubunits(v, currencyCode),
                                     color = c.ink,
-                                    fontSize = 12.sp,
+                                    fontSize = 13.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFamily = EvenlyTheme.monoFamily,
                                     textAlign = TextAlign.End,
@@ -350,7 +350,7 @@ private fun StatChip(
 ) {
     val c = EvenlyTheme.colors
     Column(modifier.clip(RoundedCornerShape(12.dp)).background(c.surface).padding(horizontal = 12.dp, vertical = 10.dp)) {
-        Text(label, color = c.ink2, fontSize = 12.sp)
+        Text(label, color = c.ink2, fontSize = 13.5.sp)
         Text(
             value,
             color = c.ink,

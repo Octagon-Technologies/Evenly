@@ -367,7 +367,7 @@ internal fun JoinedNotice(text: String, onUndo: (() -> Unit)?, modifier: Modifie
         Box(Modifier.size(24.dp).background(c.blue, CircleShape), contentAlignment = Alignment.Center) {
             EvIcon(EvIcons.Check, size = 14.dp, tint = c.onAccent)
         }
-        Text(text, Modifier.weight(1f), color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, Modifier.weight(1f), color = c.blueText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         if (onUndo != null) EvButton("Undo", onUndo, variant = ButtonVariant.Text)
     }
 }
@@ -377,7 +377,7 @@ internal fun ExpensePlaceholders(failed: Boolean, onRetry: () -> Unit, modifier:
     val c = EvenlyTheme.colors
     val shape = RoundedCornerShape(16.dp)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Expenses", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text("Expenses", color = c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
         Column(
             Modifier.semantics { if (!failed) contentDescription = "Loading expenses" },
             verticalArrangement = Arrangement.spacedBy(10.dp),

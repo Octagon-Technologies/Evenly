@@ -80,7 +80,7 @@ internal fun LabeledPriceField(
 ) {
     val c = EvenlyTheme.colors
     Column(modifier.bringIntoViewOnFocus(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, color = if (active) c.ink else c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = if (active) c.ink else c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
         PriceField(text, onChange, currency, label, active = active, preview = preview)
     }
 }

@@ -244,7 +244,7 @@ private fun BalanceAmount(
     color: Color,
 ) {
     Column(horizontalAlignment = Alignment.End) {
-        Text(label, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        Text(label, color = color, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         Text(
             amount,
             color = color,

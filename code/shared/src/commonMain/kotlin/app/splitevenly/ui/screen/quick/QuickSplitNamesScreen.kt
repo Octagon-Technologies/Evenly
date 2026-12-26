@@ -147,7 +147,7 @@ fun QuickSplitNamesScreen(
                     EvAvatar(s.name, size = AvatarSize.Sm)
                     Column(Modifier.weight(1f)) {
                         Text(capitalizeName(s.name), color = c.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("From ${s.billTitle}, $date", color = c.ink2, fontSize = 13.sp)
+                        Text("From ${s.billTitle}, $date", color = c.ink2, fontSize = 14.5.sp)
                     }
                     Text("Add", color = c.blueText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 }

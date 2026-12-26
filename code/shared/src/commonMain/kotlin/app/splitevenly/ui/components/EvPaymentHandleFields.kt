@@ -130,7 +130,7 @@ fun EvPaymentHandleInput(
             Text(
                 paymentAppName(app),
                 color = c.ink2,
-                fontSize = 13.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,
             )
         }
@@ -186,7 +186,7 @@ private fun HandleHelper(
             is HandleVerdict.WrongApp -> return
             else -> paymentHandleExample(app) to c.ink3
         }
-    Text(text, color = color, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 2.dp))
+    Text(text, color = color, fontSize = 13.5.sp, lineHeight = 19.sp, modifier = Modifier.padding(horizontal = 2.dp))
 }
 
 @Composable
@@ -209,11 +209,11 @@ private fun MisrouteNudge(
     ) {
         EvIcon(EvIcons.Info, size = 16.dp, tint = c.blueText)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(verdict.message, color = c.ink2, fontSize = 12.5.sp, lineHeight = 17.sp)
+            Text(verdict.message, color = c.ink2, fontSize = 14.sp, lineHeight = 19.sp)
             Text(
                 "Move it to ${paymentAppName(verdict.belongsTo)}",
                 color = c.blueText,
-                fontSize = 12.5.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
             )
         }

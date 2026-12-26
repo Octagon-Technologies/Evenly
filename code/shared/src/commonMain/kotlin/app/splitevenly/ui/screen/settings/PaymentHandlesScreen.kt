@@ -78,7 +78,7 @@ fun PaymentHandlesScreen(
             Text(
                 "Add the handles people can pay you with. Group members see only the apps you fill in, and pay you in one tap.",
                 color = c.ink2,
-                fontSize = 13.sp,
+                fontSize = 14.5.sp,
             )
             EvPaymentHandleFields(
                 values = values,
@@ -88,8 +88,8 @@ fun PaymentHandlesScreen(
 
             if (filled.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Preferred method", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("The one people see first when they pay you back.", color = c.ink2, fontSize = 12.sp)
+                    Text("Preferred method", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text("The one people see first when they pay you back.", color = c.ink2, fontSize = 13.5.sp)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         filled.forEach { app ->
                             val on = app == effectivePreferred

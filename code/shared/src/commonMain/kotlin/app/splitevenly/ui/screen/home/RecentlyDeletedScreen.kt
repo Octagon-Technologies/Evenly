@@ -84,7 +84,7 @@ internal fun DeletedGroupCardRow(
                 // The countdown is the only urgency signal on the screen, and it earns the color only
                 // in the last week. Coloring all 30 days would make the last day look like every other.
                 color = if (g.urgent) c.credit else c.ink2,
-                fontSize = 13.sp,
+                fontSize = 14.5.sp,
                 fontWeight = if (g.urgent) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

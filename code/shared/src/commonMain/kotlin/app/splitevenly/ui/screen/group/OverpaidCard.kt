@@ -164,7 +164,7 @@ private fun Stake(
     val c = EvenlyTheme.colors
     val tint = if (youPaid) c.settled else c.ink
     Column(horizontalAlignment = Alignment.End) {
-        Text(if (youPaid) "you're owed" else "you owe", color = tint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(if (youPaid) "you're owed" else "you owe", color = tint, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
         Text(amount, color = tint, fontFamily = EvenlyTheme.monoFamily, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }

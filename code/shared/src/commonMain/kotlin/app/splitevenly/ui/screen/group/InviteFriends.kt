@@ -76,11 +76,11 @@ internal fun InviteFriendsCard(
             )
             EvChip("No app needed", variant = ChipVariant.Solid)
         }
-        Text("They open the link to see and add expenses.", color = c.ink2, fontSize = 13.5.sp)
+        Text("They open the link to see and add expenses.", color = c.ink2, fontSize = 14.5.sp)
         Text(
             inviteLink.removePrefix("https://"),
             color = c.ink2,
-            fontSize = 12.5.sp,
+            fontSize = 14.sp,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

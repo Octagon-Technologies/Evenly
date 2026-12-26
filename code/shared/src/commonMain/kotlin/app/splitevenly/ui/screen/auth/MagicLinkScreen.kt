@@ -231,7 +231,7 @@ private fun FeedbackLine(message: String, error: Boolean = true) {
         message,
         Modifier.fillMaxWidth().padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
         color = if (error) c.dangerFill else c.ink2,
-        fontSize = 13.sp,
+        fontSize = 14.5.sp,
         textAlign = TextAlign.Center,
     )
 }

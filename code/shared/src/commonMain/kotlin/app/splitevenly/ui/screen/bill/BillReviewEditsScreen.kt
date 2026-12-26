@@ -122,7 +122,7 @@ fun BillReviewEditsScreen(
                         if (state.live.isEmpty()) "Nobody has changed anything."
                         else "People edited the bill after it was scanned. The bill already includes these.",
                         color = c.ink2,
-                        fontSize = 13.5.sp,
+                        fontSize = 14.5.sp,
                     )
                 }
             }
@@ -140,7 +140,7 @@ fun BillReviewEditsScreen(
                     Text(
                         "Undone",
                         color = c.ink3,
-                        fontSize = 12.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(top = 10.dp),
                     )
@@ -238,7 +238,7 @@ private fun DetailLine(edit: ReviewEditUi, currency: String) {
             }
         }
     }
-    Text(text, color = c.ink2, fontSize = 12.5.sp)
+    Text(text, color = c.ink2, fontSize = 14.sp)
 }
 
 private fun ReviewEditUi.previousLineTotal(): Long =
@@ -267,7 +267,7 @@ private fun UndoChip(onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         EvIcon(EvIcons.Undo, size = 15.dp, tint = c.ink2)
-        Text("Undo", color = c.ink2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text("Undo", color = c.ink2, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -283,14 +283,14 @@ private fun UndoneCard(edit: ReviewEditUi) {
                 Text(
                     "${edit.proposerName} ${verb(edit.kind)} ${edit.itemLabel}",
                     color = c.ink2,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     if (edit.undoneByName != null) "Undone by ${edit.undoneByName}. The bill is back to what it was."
                     else "Undone. The bill is back to what it was.",
                     color = c.ink3,
-                    fontSize = 12.sp,
+                    fontSize = 13.5.sp,
                 )
             }
         }
@@ -321,7 +321,7 @@ private fun TotalNote(state: ReviewEditsState) {
                 append(" with all of these. Undo anything that looks wrong.")
             },
             color = c.ink2,
-            fontSize = 12.5.sp,
+            fontSize = 14.sp,
         )
     }
 }

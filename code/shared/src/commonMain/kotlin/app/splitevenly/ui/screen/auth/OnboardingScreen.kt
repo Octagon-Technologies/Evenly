@@ -160,7 +160,7 @@ fun OnboardingScreen(
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("Anonymous analytics", color = c.ink, fontWeight = FontWeight.SemiBold)
-                                Text("On by default", color = c.ink2, fontSize = 12.sp)
+                                Text("On by default", color = c.ink2, fontSize = 13.5.sp)
                             }
                             EvToggle(analytics, { analytics = it })
                         }
@@ -183,7 +183,7 @@ fun OnboardingScreen(
                             Text(
                                 "We'll ask your device for permission next.",
                                 color = c.ink2,
-                                fontSize = 12.sp,
+                                fontSize = 13.5.sp,
                                 textAlign = TextAlign.Center,
                             )
                         }

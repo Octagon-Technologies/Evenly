@@ -82,14 +82,14 @@ internal fun AccordionCard(
                 Text(
                     if (open && item.assignedMemberIds.isEmpty()) "Tap everyone who had it" else item.assigneeLine(),
                     color = c.ink2,
-                    fontSize = 13.sp,
+                    fontSize = 14.5.sp,
                 )
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 ReceiptPriceText(receiptPrice(item.lineTotalSubunits, currency))
                 if (item.quantity > 1) {
                     val each = receiptEach(item.lineTotalSubunits, item.quantity, currency)
-                    ReceiptPriceText("${item.quantity} × $each", size = 13.sp, color = c.ink2, weight = FontWeight.Medium)
+                    ReceiptPriceText("${item.quantity} × $each", size = 14.5.sp, color = c.ink2, weight = FontWeight.Medium)
                 }
             }
         }
@@ -131,7 +131,7 @@ internal fun AssignmentChips(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 EvAvatar(person.label(), me = person.isMe, size = AvatarSize.Xs)
-                Text(person.label(), color = if (on) c.onAccent else c.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(person.label(), color = if (on) c.onAccent else c.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             }
         }
         if (onAddPerson != null) {
@@ -151,7 +151,7 @@ internal fun AssignmentChips(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 EvIcon(EvIcons.Plus, size = 15.dp, tint = c.blueText)
-                Text("Add someone", color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Add someone", color = c.blueText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -166,6 +166,6 @@ private fun NumberMark(number: Int, complete: Boolean) {
         contentAlignment = Alignment.Center,
     ) {
         if (complete) EvIcon(EvIcons.Check, size = 14.dp, tint = c.onAccent)
-        else Text("$number", color = c.ink2, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = EvenlyTheme.monoFamily)
+        else Text("$number", color = c.ink2, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = EvenlyTheme.monoFamily)
     }
 }

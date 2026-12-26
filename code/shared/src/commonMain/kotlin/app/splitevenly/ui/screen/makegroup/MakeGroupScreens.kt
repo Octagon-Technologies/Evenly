@@ -79,7 +79,7 @@ fun MakeGroupPickScreen(
             BillSection("Other bills", other, selected, onToggle)
         }
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            hint?.let { Text(it, color = c.owe, fontSize = 13.sp) }
+            hint?.let { Text(it, color = c.owe, fontSize = 14.5.sp) }
             EvButton(
                 text =
                     when (selected.size) {
@@ -141,7 +141,7 @@ private fun BillRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (bill.people.isNotEmpty()) {
-                Text(bill.people, color = c.ink3, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(bill.people, color = c.ink3, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -213,7 +213,7 @@ fun MakeGroupNameScreen(
             Text("Everyone on these bills is added. Links you already shared keep working.", style = t.description)
         }
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            error?.let { Text(it, color = c.owe, fontSize = 13.sp) }
+            error?.let { Text(it, color = c.owe, fontSize = 14.5.sp) }
             onOpenExisting?.let { EvButton(text = "Open that group", onClick = it, variant = ButtonVariant.Secondary) }
             EvButton(text = "Create group", onClick = { if (!busy) onCreate() }, loading = busy)
         }

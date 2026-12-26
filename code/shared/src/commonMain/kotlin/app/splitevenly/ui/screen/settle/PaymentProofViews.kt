@@ -142,13 +142,13 @@ fun PaymentProofTile(
             Text(
                 if (has) "Screenshot attached" else "Add the payment screenshot",
                 color = c.ink,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
                 if (has) "The whole group can see it. Tap to change it." else "Visible to $otherName and the whole group.",
                 color = c.ink2,
-                fontSize = 12.sp,
+                fontSize = 13.5.sp,
             )
         }
         if (has) {

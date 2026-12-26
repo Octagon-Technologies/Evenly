@@ -58,17 +58,17 @@ fun SplitBackRow(
             Text(
                 if (billCount == 1) "Made from 1 one-time bill" else "Made from $billCount one-time bills",
                 color = c.ink2,
-                fontSize = 13.sp,
+                fontSize = 14.5.sp,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 if (busy) "Moving back…" else "Back to one-time bills",
                 color = c.blueText,
-                fontSize = 13.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,
             )
         }
-        error?.let { Text(it, color = c.owe, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+        error?.let { Text(it, color = c.owe, fontSize = 13.5.sp, modifier = Modifier.padding(top = 6.dp)) }
     }
 }
 
@@ -92,7 +92,7 @@ fun SplitBackSheet(
                         Text(
                             "Each bill goes back to its own card on Home, with its payments. This group goes away.",
                             color = c.ink2,
-                            fontSize = 13.sp,
+                            fontSize = 14.5.sp,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(top = 5.dp),
                         )

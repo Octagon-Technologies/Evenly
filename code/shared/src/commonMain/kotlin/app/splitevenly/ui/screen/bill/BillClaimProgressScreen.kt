@@ -118,18 +118,18 @@ fun BillClaimProgressScreen(
                     Text(
                         "${state.doneCount} of ${plural(state.people.size, "person", "people")} finished",
                         color = c.ink,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         if (state.remaining.isEmpty()) "Every item assigned" else "${plural(state.remaining.size, "item")} left",
                         color = c.ink3,
-                        fontSize = 12.5.sp,
+                        fontSize = 14.sp,
                     )
                 }
                 EvProgress(if (state.people.isEmpty()) 0f else state.doneCount.toFloat() / state.people.size)
-                Text(freshness(state.lastUpdatedAgoMs), color = c.ink3, fontSize = 12.sp)
+                Text(freshness(state.lastUpdatedAgoMs), color = c.ink3, fontSize = 13.5.sp)
             }
 
             Column {
@@ -145,11 +145,11 @@ fun BillClaimProgressScreen(
                     EvCard {
                         state.remaining.forEachIndexed { i, line -> RemainingRow(line, state.currency, i == 0, onAssignItem) }
                         Row(Modifier.fillMaxWidth().topHairline(c.border).padding(horizontal = 12.dp, vertical = 11.dp)) {
-                            Text("Not assigned yet", color = c.ink2, fontSize = 13.5.sp, modifier = Modifier.weight(1f))
+                            Text("Not assigned yet", color = c.ink2, fontSize = 14.5.sp, modifier = Modifier.weight(1f))
                             Text(
                                 moneySubunits(state.notAssignedSubunits, state.currency),
                                 color = c.ink,
-                                fontSize = 13.5.sp,
+                                fontSize = 14.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 fontFamily = EvenlyTheme.monoFamily,
                             )
@@ -201,7 +201,7 @@ private fun PersonRow(
     ) {
         EvAvatar(p.name, me = p.isMe, size = AvatarSize.Sm)
         Column(Modifier.weight(1f)) {
-            Text(if (p.isMe) "You" else capitalizeName(p.name), color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (p.isMe) "You" else capitalizeName(p.name), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 if (p.itemCount >
                     0
@@ -211,14 +211,14 @@ private fun PersonRow(
                     waitingLine(p.state)
                 },
                 color = c.ink2,
-                fontSize = 12.sp,
+                fontSize = 13.5.sp,
             )
         }
         val (bg, fg) = if (p.done) c.settledTint to c.settled else c.warningTint to c.warning
         Text(
             if (p.done) "DONE" else "WAITING",
             color = fg,
-            fontSize = 10.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.clip(RoundedCornerShape(99.dp)).background(bg).padding(horizontal = 8.dp, vertical = 4.dp),
         )
@@ -243,7 +243,7 @@ private fun RemainingRow(
                 Text(
                     line.label,
                     color = c.ink,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -252,16 +252,16 @@ private fun RemainingRow(
                 Text(
                     "  ${moneySubunits(line.unassignedSubunits, currency)}",
                     color = c.ink2,
-                    fontSize = 13.sp,
+                    fontSize = 14.5.sp,
                     fontFamily = EvenlyTheme.monoFamily,
                 )
             }
-            Text(line.detail, color = c.ink3, fontSize = 12.sp)
+            Text(line.detail, color = c.ink3, fontSize = 13.5.sp)
         }
         Text(
             "Assign it",
             color = c.blueText,
-            fontSize = 13.sp,
+            fontSize = 14.5.sp,
             fontWeight = FontWeight.SemiBold,
             modifier =
                 Modifier

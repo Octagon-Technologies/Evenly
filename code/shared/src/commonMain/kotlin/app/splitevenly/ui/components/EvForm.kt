@@ -51,7 +51,7 @@ fun EvField(
     content: @Composable () -> Unit,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(label, color = EvenlyTheme.colors.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp)
+        Text(label, color = EvenlyTheme.colors.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp)
         content()
     }
 }

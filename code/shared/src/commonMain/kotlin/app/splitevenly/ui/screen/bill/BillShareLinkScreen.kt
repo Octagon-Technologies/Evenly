@@ -142,7 +142,7 @@ fun BillShareLinkScreen(
                 Text(
                     "Friends open this bill in their browser and tap their name. No app or account needed.",
                     color = c.ink2,
-                    fontSize = 13.5.sp,
+                    fontSize = 14.5.sp,
                 )
             }
 
@@ -263,7 +263,7 @@ private fun QrLoadingCaption() {
     Text(
         "Creating your link…",
         color = c.ink3,
-        fontSize = 13.sp,
+        fontSize = 14.5.sp,
         modifier = Modifier.fillMaxWidth(),
         textAlign = TextAlign.Center,
     )
@@ -293,8 +293,8 @@ private fun Note(
     ) {
         EvIcon(icon, size = 16.dp, tint = c.ink3, modifier = Modifier.padding(top = 2.dp))
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(body, color = c.ink2, fontSize = 12.5.sp)
+            Text(title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(body, color = c.ink2, fontSize = 14.sp)
         }
     }
 }
@@ -330,7 +330,7 @@ private fun LinkRow(
         Text(
             url.removePrefix("https://"),
             color = c.ink,
-            fontSize = 13.5.sp,
+            fontSize = 14.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),

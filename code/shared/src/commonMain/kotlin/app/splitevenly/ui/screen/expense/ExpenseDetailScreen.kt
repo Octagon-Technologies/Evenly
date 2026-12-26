@@ -258,11 +258,11 @@ fun ExpenseDetailScreen(
                             ) {
                                 EvIcon(EvIcons.Info, size = 16.dp, tint = c.warning, modifier = Modifier.padding(top = 2.dp))
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("Your change was superseded", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Your change was superseded", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                     Text(
                                         "The split changed again while your edit was offline, so a newer version was kept. Review the current split below.",
                                         color = c.ink2,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 14.sp,
                                     )
                                 }
                                 EvIconButton(EvIcons.Close, onDismissSupersededNotice, tint = c.ink3, size = 16.dp)
@@ -280,7 +280,7 @@ fun ExpenseDetailScreen(
                             ) {
                                 Column {
                                     Text(moneySubunits(amountSubunits, currencyCode), style = EvenlyTheme.amounts.hero, color = c.ink)
-                                    Text("total expense", color = c.ink2, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                                    Text("total expense", color = c.ink2, fontSize = 13.5.sp, modifier = Modifier.padding(top = 2.dp))
                                 }
                                 if (category.isNotBlank()) {
                                     EvChip(
@@ -292,7 +292,7 @@ fun ExpenseDetailScreen(
                                 }
                             }
                             billPick?.repairs?.takeIf { it.isNotEmpty() }?.let { repairs ->
-                                Text(repairs.joinToString(", ") { it.label } + " not counted yet", color = c.danger, fontSize = 13.sp)
+                                Text(repairs.joinToString(", ") { it.label } + " not counted yet", color = c.danger, fontSize = 14.5.sp)
                             }
                             PersonalStatusBand(
                                 split = split,
@@ -314,10 +314,10 @@ fun ExpenseDetailScreen(
                                             append(if (iPaid) " paid this" else " paid")
                                         },
                                         color = c.ink,
-                                        fontSize = 14.sp,
+                                        fontSize = 15.sp,
                                     )
                                 }
-                                Text(dateLabel, color = c.ink2, fontSize = 12.sp)
+                                Text(dateLabel, color = c.ink2, fontSize = 13.5.sp)
                             }
                             if (onEditBill == null) {
                                 EvButton(
@@ -385,7 +385,7 @@ fun ExpenseDetailScreen(
                                             Text(
                                                 "${p.payerName} · ${moneySubunits(p.amountSubunits, currencyCode)}",
                                                 color = c.ink2,
-                                                fontSize = 11.sp,
+                                                fontSize = 12.5.sp,
                                                 maxLines = 1,
                                             )
                                         }
@@ -398,7 +398,7 @@ fun ExpenseDetailScreen(
                         Column {
                             EvSectionLabel(splitLabel)
                             billPick?.repairs?.takeIf { it.isNotEmpty() }?.let { repairs ->
-                                Text(repairs.joinToString(", ") { it.label } + " not counted yet", color = c.danger, fontSize = 13.sp)
+                                Text(repairs.joinToString(", ") { it.label } + " not counted yet", color = c.danger, fontSize = 14.5.sp)
                             }
                             EvCard {
                                 split.forEachIndexed { i, s ->
@@ -437,7 +437,7 @@ fun ExpenseDetailScreen(
                                                     color = c.ink,
                                                     fontSize = 15.sp,
                                                 )
-                                                Text("Paid the bill", color = c.ink3, fontSize = 12.sp)
+                                                Text("Paid the bill", color = c.ink3, fontSize = 13.5.sp)
                                             }
                                             if (s.owedSubunits > 0) {
                                                 Column(horizontalAlignment = Alignment.End) {
@@ -448,7 +448,7 @@ fun ExpenseDetailScreen(
                                                         fontWeight = FontWeight.SemiBold,
                                                         fontFamily = EvenlyTheme.monoFamily,
                                                     )
-                                                    Text("share", color = c.ink3, fontSize = 11.sp)
+                                                    Text("share", color = c.ink3, fontSize = 12.5.sp)
                                                 }
                                             }
                                         }
@@ -519,7 +519,7 @@ fun ExpenseDetailScreen(
                                                             balance,
                                                             color =
 if (cleared) c.settled else c.ink,
-                                                            fontSize = 14.sp,
+                                                            fontSize = 15.sp,
                                                             fontWeight = FontWeight.SemiBold,
                                                             fontFamily = EvenlyTheme.monoFamily,
                                                         )
@@ -558,7 +558,7 @@ if (cleared) c.settled else c.ink,
                                                             currencyCode,
                                                         )} of ${moneySubunits(s.owedSubunits, currencyCode)}",
                                                         color = c.ink3,
-                                                        fontSize = 12.sp,
+                                                        fontSize = 13.5.sp,
                                                         fontFamily = EvenlyTheme.monoFamily,
                                                         modifier = Modifier.weight(1f),
                                                     )
@@ -574,7 +574,7 @@ if (cleared) c.settled else c.ink,
                                                         "$part came from extra " +
                                                             "${if (s.me) "you" else capitalizeName(s.name)} paid before",
                                                         color = c.ink2,
-                                                        fontSize = 12.sp,
+                                                        fontSize = 13.5.sp,
                                                     )
                                                 }
                                             }
@@ -590,7 +590,7 @@ if (cleared) c.settled else c.ink,
                             "${historyEvents.size} ${if (historyEvents.size == 1) "event" else "events"}",
                         ) {
                             if (historyEvents.isEmpty()) {
-                                Text("No activity recorded yet.", color = c.ink2, fontSize = 12.sp)
+                                Text("No activity recorded yet.", color = c.ink2, fontSize = 13.5.sp)
                             } else {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     historyEvents.forEach { ev ->
@@ -602,10 +602,10 @@ if (cleared) c.settled else c.ink,
                                             Text(
                                                 ev.text,
                                                 color = c.ink2,
-                                                fontSize = 12.sp,
+                                                fontSize = 13.5.sp,
                                                 modifier = Modifier.weight(1f).padding(end = 8.dp),
                                             )
-                                            Text(ev.timeLabel, color = c.ink3, fontSize = 12.sp)
+                                            Text(ev.timeLabel, color = c.ink3, fontSize = 13.5.sp)
                                         }
                                     }
                                 }
@@ -661,7 +661,7 @@ if (cleared) c.settled else c.ink,
                     Text(
                         deleteBody,
                         color = c.ink2,
-                        fontSize = 13.sp,
+                        fontSize = 14.5.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = 5.dp),
                     )
@@ -781,7 +781,7 @@ private fun PersonalStatusBand(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (state.done) EvIcon(EvIcons.Check, size = 16.dp, tint = prominentContent)
-                Text(state.label, color = prominentContent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(state.label, color = prominentContent, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
             }
             state.amount?.let {
                 Text(it, color = prominentContent, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, fontFamily = EvenlyTheme.monoFamily)
@@ -803,7 +803,7 @@ private fun PersonalStatusBand(
                     .background(accent),
             )
         }
-        Text(state.caption, color = c.ink2, fontSize = 12.sp, fontFamily = EvenlyTheme.monoFamily)
+        Text(state.caption, color = c.ink2, fontSize = 13.5.sp, fontFamily = EvenlyTheme.monoFamily)
     }
 }
 
@@ -884,7 +884,7 @@ private fun EvTopBarDetail(
             EvIconButton(EvIcons.Back, onBack)
             Column(Modifier.weight(1f)) {
                 if (title.isNotEmpty()) Text(title, color = c.ink, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (sub != null) Text(sub, color = c.ink2, fontSize = 12.sp)
+                if (sub != null) Text(sub, color = c.ink2, fontSize = 13.5.sp)
             }
             onShare?.let { EvIconButton(EvIcons.Share, it, Modifier.semantics { contentDescription = "Share the bill" }) }
             // Filled pill rather than a plain text button: as plain blue text it was easy to miss.
@@ -918,7 +918,7 @@ private fun Collapsible(
         ) {
             EvIcon(icon, size = 20.dp, tint = c.ink2)
             Text(title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text(sub, color = c.ink2, fontSize = 12.sp)
+            Text(sub, color = c.ink2, fontSize = 13.5.sp)
             EvIcon(if (open) EvIcons.ChevU else EvIcons.ChevD, size = 16.dp, tint = c.ink3)
         }
         if (open) {
@@ -952,7 +952,7 @@ private fun ReceiptThumb(
             Text(
                 if (receipt.isPdf) "PDF" else "receipt",
                 color = c.ink3,
-                fontSize = 10.sp,
+                fontSize = 11.5.sp,
                 fontFamily = EvenlyTheme.monoFamily,
                 modifier = Modifier.padding(top = 4.dp),
             )
@@ -1009,7 +1009,7 @@ private fun UploadingThumb(
                 Text(
                     "Retry",
                     color = androidx.compose.ui.graphics.Color.White,
-                    fontSize = 11.sp,
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 4.dp),
                 )
@@ -1042,7 +1042,7 @@ private fun UploadingThumb(
             Text(
                 "${(upload.fraction * 100).toInt()}%",
                 color = androidx.compose.ui.graphics.Color.White,
-                fontSize = 10.sp,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = EvenlyTheme.monoFamily,
             )
@@ -1068,7 +1068,7 @@ private fun ErrorContent(
         Text(
             "Something went wrong on our side. Check your connection and try again.",
             color = c.ink2,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             lineHeight = 21.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(max = 240.dp),

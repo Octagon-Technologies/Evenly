@@ -78,8 +78,8 @@ internal fun BillPaidByRow(
                         "${capitalizeName(payer.name)} paid but isn't splitting this bill."
                     },
                     color = c.ink3,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
+                    fontSize = 13.5.sp,
+                    lineHeight = 18.sp,
                 )
             }
         }

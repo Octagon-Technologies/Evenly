@@ -96,7 +96,7 @@ fun EvSwipeActions(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     EvIcon(action.icon, size = 20.dp, tint = Color.White)
-                    Text(action.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(action.label, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

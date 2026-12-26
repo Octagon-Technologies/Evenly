@@ -115,7 +115,7 @@ fun IdentityClaimCard(
                 Text(
                     "See all ${names.size}",
                     color = c.blueText,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
