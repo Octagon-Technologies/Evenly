@@ -218,6 +218,18 @@ export interface BillLineFields {
   quantity: number;
   lineTotalSubunits: number;
 }
+/** A payment that has to go before a bill's payer can change. Send its [ids] back as `voidPaymentIds` to agree. */
+export interface BlockingPayment {
+  ids: string[];
+  fromUserId: string;
+  toUserId: string;
+  amountSubunits: number;
+  currency: string;
+  app: string | null;
+  settledAt: number;
+  /** Other bills it paid toward, which become unpaid again. */
+  alsoFor: string[];
+}
 export type FieldEdits<T> = { [K in keyof T]?: { base: T[K]; value: T[K] } };
 export interface BillLineEdit {
   op: 'add' | 'edit' | 'remove';
@@ -230,7 +242,7 @@ export interface BillLineEdit {
 }
 export interface BillEditRequest {
   baseSplitVersion: number;
-  details?: FieldEdits<BillDetailsFields>;
+  details?: FieldEdits<BillDetailsFields> & { payerId?: { voidPaymentIds?: string[] } };
   charges?: FieldEdits<BillChargeFields>;
   lines: BillLineEdit[];
 }
@@ -245,6 +257,7 @@ export type BillEditRefusal = 'INVALID' | 'NOT_A_MEMBER' | 'UNSUPPORTED' | 'REQU
 export type BillEditResult =
   | { ok: true; changed: boolean; splitVersion: number; editIds: string[]; expenseEditIds: string[]; addedItemIds: string[]; bill: BillResponse }
   | { ok: false; reason: 'STALE'; conflicts: string[]; current: BillEditCurrent; detail?: string | null; bill: BillResponse }
+  | { ok: false; reason: 'PAYMENTS'; payments: BlockingPayment[]; detail?: string | null; bill: BillResponse }
   | { ok: false; reason: BillEditRefusal; detail: string | null; conflicts?: string[]; current?: null; bill: BillResponse };
 export type AddLineResult =
   | { ok: true; itemId: string; editId: string; bill: BillResponse }
@@ -626,7 +639,9 @@ export interface PersonIn {
 
 export interface GroupWriteResult {
   ok: boolean;
-  reason: 'ABOVE_CEILING' | 'NOT_OWED' | 'STALE' | 'CHANGED_SINCE' | 'UNSUPPORTED' | 'GONE' | 'NAME_TAKEN' | 'INVALID' | 'NOT_A_MEMBER' | null;
+  reason: 'ABOVE_CEILING' | 'NOT_OWED' | 'STALE' | 'CHANGED_SINCE' | 'UNSUPPORTED' | 'GONE' | 'NAME_TAKEN' | 'INVALID' | 'NOT_A_MEMBER' | 'PAYMENTS' | null;
+  /** With `PAYMENTS`: what has to go before the payer can change. Nothing was written. */
+  payments?: BlockingPayment[];
   detail?: string;
   ceilingSubunits?: number | null;
   changed?: boolean;
@@ -663,6 +678,8 @@ export interface ExpenseEdit {
   title?: string;
   amountSubunits?: number;
   payerUserId?: string;
+  /** The payments the editor agreed to remove so the payer can change. */
+  voidPaymentIds?: string[];
   splitMode?: 'EVEN' | 'EXACT' | 'PERCENT';
   people?: PersonIn[];
   date?: string;

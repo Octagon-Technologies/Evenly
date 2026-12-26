@@ -17,6 +17,7 @@
    */
   import { untrack } from 'svelte';
   import Sheet from '../../components/Sheet.svelte';
+  import PaymentsInTheWaySheet from '../../components/PaymentsInTheWaySheet.svelte';
   import Screen from '../../components/Screen.svelte';
   import Avatar from '../../components/Avatar.svelte';
   import Icon from '../../components/Icon.svelte';
@@ -24,7 +25,7 @@
   import { category, CATEGORY_LIST, tint } from '../../lib/category.ts';
   import { allocate } from '../../lib/money/allocate.ts';
   import type { GroupStore } from '../../lib/group.svelte.ts';
-  import type { GroupExpense, PersonIn } from '../../lib/api.ts';
+  import type { BlockingPayment, ExpenseEdit, GroupExpense, PersonIn } from '../../lib/api.ts';
 
   interface Props {
     store: GroupStore;
@@ -110,6 +111,8 @@
   let problem = $state<string | null>(null);
   /** Why the last Save failed, shown right above the button the person just tapped. */
   let saveProblem = $state<string | null>(null);
+  /** An edit that needs payments removed first, while its sheet is open. */
+  let held = $state.raw<{ edit: ExpenseEdit; payments: BlockingPayment[] } | null>(null);
   let saving = $state(false);
   const refreshed = $derived(editing && store.view?.expenses.find((row) => row.id === editing?.id));
   const canReload = $derived(!!saveProblem && !!editing && !!refreshed && refreshed.splitVersion !== editing.splitVersion);
@@ -402,9 +405,7 @@
         onclose();
         return;
       }
-      const res = await store.edit({ expenseId: editing.id, baseSplitVersion: editing.splitVersion, ...changed });
-      if (res) saveProblem = res;
-      else onsaved('Changes saved', null, title.trim());
+      await send({ expenseId: editing.id, baseSplitVersion: editing.splitVersion, ...changed });
       return;
     }
 
@@ -432,7 +433,7 @@
       onclose();
       return;
     }
-    const res = await store.edit({
+    await send({
       expenseId: editing.id,
       baseSplitVersion: editing.splitVersion,
       title: titleChanged ? title.trim() : undefined,
@@ -442,8 +443,25 @@
         ? { amountSubunits: total ?? 0, payerUserId: payer ?? undefined, splitMode: mode as 'EVEN' | 'EXACT' | 'PERCENT', people: toPeople() }
         : {}),
     });
-    if (res) saveProblem = res;
+  }
+
+  async function send(edit: ExpenseEdit) {
+    const res = await store.edit(edit);
+    if (res.problem) saveProblem = res.problem;
+    else if (res.payments) held = { edit, payments: res.payments };
     else onsaved('Changes saved', null, title.trim());
+  }
+
+  async function removeAndSave() {
+    if (!held || saving) return;
+    const { edit, payments } = held;
+    held = null;
+    saving = true;
+    try {
+      await send({ ...edit, voidPaymentIds: payments.flatMap((p) => p.ids) });
+    } finally {
+      saving = false;
+    }
   }
 
   const saveLabel = $derived(mode === 'ITEMIZED' && !detailsOnly ? 'Save & continue' : 'Save');
@@ -732,6 +750,10 @@
     <button type="button" class="btn xf-save" aria-busy={saving} onclick={save}>{saveLabel}</button>
   </div>
 </Screen>
+
+{#if held?.edit.payerUserId}
+  <PaymentsInTheWaySheet payments={held.payments} newPayer={held.edit.payerUserId} {me} nameOf={(id) => store.names.get(id) ?? store.name(id)} onconfirm={removeAndSave} onclose={() => (held = null)} />
+{/if}
 
 {#if pickingPayer}
   <Sheet title="Who paid?" onclose={() => (pickingPayer = false)}>

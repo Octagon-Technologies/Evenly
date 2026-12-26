@@ -24,6 +24,10 @@ interface HistoryEventDao {
     @Query("SELECT * FROM expense_history WHERE expense_id = :expenseId ORDER BY created_at DESC, rowid DESC LIMIT 1")
     suspend fun latestForExpense(expenseId: String): HistoryEventEntity?
 
+    /** Payments removed so [expenseId]'s payer or currency could change, one row per bill each had covered. */
+    @Query("SELECT * FROM expense_history WHERE type = 'SETTLEMENT_REMOVED' AND detail LIKE '%:payer:' || :expenseId || ':%'")
+    suspend fun payerChangeRemovals(expenseId: String): List<HistoryEventEntity>
+
     /** Every local row — the push side of sync. */
     @Query("SELECT * FROM expense_history")
     suspend fun allForSync(): List<HistoryEventEntity>

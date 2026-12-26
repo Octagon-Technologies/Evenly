@@ -206,11 +206,15 @@ always 0. Balance and "settled" follow from it (an expense is settled iff every 
   `row_version`).
 - Settlements never mutate a stored remaining. `shares.remaining_subunits` is **vestigial** — read it nowhere.
 - `expenses.status` only ever stores ACTIVE/DELETED.
-- **An expense's `currency` is fixed once a payment has been applied to it.** `editExpense` refuses the
-  change (`ShareDao.appliedAllocationCount`), because the derived remaining subtracts an allocation with no
+- **An expense's `currency` and payer are fixed once a payment has been applied to it.** `editExpense` and
+  `editBill` refuse the change unless `removePayments` lists every live payment on the bill, because the derived remaining subtracts an allocation with no
   currency predicate: re-denominating would read a $25.00 payment as settling a EUR 25,00 debt, drop the
   line out of every outstanding filter, and leave the debtor unable to pay the difference. Voiding the
-  payment frees the currency again.
+  payment frees both again.
+- **Payments removed for a payer or currency change go in the edit's own Room transaction and its own push**
+  (`PaymentRemoval`, `void_payment_ids`; `docs/features/payer-change-payments.md`). Their history detail ends
+  `:payer:<expense>:<settlement>`, and sync reads that tag: it sends those ids with the expense, and restores
+  them if the edit is superseded. Never write the tag for an ordinary removal, or a lost edit would undo it.
 - **Editing a split no longer wipes payments:** `ExpenseDao.replaceWithShares` + `mergeShares` preserve each
   surviving participant's share `id` (matched by `user_id`) so allocations stay linked.
 - `shares` has `deleted_at` (removed participants soft-delete) plus a partial unique index over active rows.

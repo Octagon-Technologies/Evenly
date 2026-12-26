@@ -59,7 +59,16 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.io.IOException
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNamingStrategy
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import app.splitevenly.data.repository.asKeptPayment
+import app.splitevenly.data.repository.payerChangePaymentId
 import kotlinx.serialization.SerializationException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
@@ -88,7 +97,7 @@ private data class DismissalParams(
  */
 @Serializable
 private data class MergeExpenseParams(
-    @SerialName("p_expense") val pExpense: ExpenseEntity,
+    @SerialName("p_expense") val pExpense: JsonObject,
     @SerialName("p_shares") val pShares: List<ShareEntity>,
     @SerialName("p_base_split_version") val pBaseSplitVersion: Long,
     @SerialName("p_actor") val pActor: String,
@@ -107,6 +116,7 @@ private data class MergeResult(
     @SerialName("split_version") val splitVersion: Long? = null,
     val expense: ExpenseEntity? = null,
     val shares: List<ShareEntity> = emptyList(),
+    @SerialName("kept_payments") val keptPayments: List<SettlementEntity>? = null,
 )
 
 /** `save_bill`'s arguments: one bill's unsent rows. Empty lists and a null expense send nothing for that part. */
@@ -119,7 +129,7 @@ private data class SaveBillParams(
     @SerialName("p_users") val users: List<UserEntity>,
     @SerialName("p_groups") val groups: List<GroupEntity>,
     @SerialName("p_members") val members: List<MemberEntity>,
-    @SerialName("p_expense") val expense: ExpenseEntity?,
+    @SerialName("p_expense") val expense: JsonObject?,
     @SerialName("p_shares") val shares: List<ShareEntity>,
     @SerialName("p_base_split_version") val baseSplitVersion: Long,
     @SerialName("p_items") val items: List<ExpenseItemEntity>,
@@ -178,6 +188,14 @@ class SyncEngine(
         hydration.attachSyncer { syncNow(it) }
         hydration.attachPuller { pull(it) }
     }
+
+    // Must encode a row exactly as the client's own serializer does (SupabaseClientFactory).
+    @OptIn(ExperimentalSerializationApi::class)
+    private val payloadJson =
+        Json {
+            namingStrategy = JsonNamingStrategy.SnakeCase
+            encodeDefaults = true
+        }
 
     // An itemized bill's shares are a LOCAL derived materialization of its synced items/claims, never
     // trusted from the server (its shares freeze at the last split edit). Re-derive on pull + push-adopt.
@@ -893,9 +911,45 @@ class SyncEngine(
         val baseSplit = baseSplitFor(e, st)
         val shares = if (e.deletedAt != null) emptyList() else db.shareDao().getByExpense(e.id)
         val result = client.postgrest
-            .rpc("merge_expense", MergeExpenseParams(e, shares, baseSplit, actorUserId))
+            .rpc("merge_expense", MergeExpenseParams(expensePayload(e), shares, baseSplit, actorUserId))
             .decodeAs<MergeResult>()
         adoptMerge(e, e.rowVersion, baseSplit, result)
+    }
+
+    /**
+     * [e] as the server reads it, plus the payments its payer or currency change removes. They travel inside
+     * the expense because the server must drop them and apply the change as one step: with one of them still
+     * live it refuses the change, and it refuses the removal by itself from anyone outside the payment.
+     */
+    private suspend fun expensePayload(e: ExpenseEntity): JsonObject {
+        val row = payloadJson.encodeToJsonElement(ExpenseEntity.serializer(), e).jsonObject
+        val removed = unsentPaymentRemovals(e.id)
+        if (removed.isEmpty()) return row
+        return JsonObject(row + ("void_payment_ids" to JsonArray(removed.map { JsonPrimitive(it.id) })))
+    }
+
+    private suspend fun unsentPaymentRemovals(expenseId: String): List<SettlementEntity> {
+        val ids = db.historyEventDao().payerChangeRemovals(expenseId).mapNotNullTo(HashSet()) { it.payerChangePaymentId() }
+        if (ids.isEmpty()) return emptyList()
+        return table<SettlementEntity>("settlements").dirty(db.rowSyncStateDao()).filter { it.id in ids && it.deletedAt != null }
+    }
+
+    /**
+     * Puts back the payments [result] says still count, so a payer change that lost does not leave them removed
+     * here only. A server that predates `kept_payments` never removed any.
+     */
+    private suspend fun restoreKeptPayments(expenseId: String, result: MergeResult) {
+        val removed = unsentPaymentRemovals(expenseId).associateBy { it.id }
+        if (removed.isEmpty()) return
+        val kept = result.keptPayments?.filter { it.id in removed }
+            ?: if (result.status == "superseded") removed.values.map { it.copy(deletedAt = null) } else return
+        if (kept.isEmpty()) return
+        db.settlementDao().upsertAll(kept)
+        table<SettlementEntity>("settlements").markSynced(db.rowSyncStateDao(), kept)
+        val keptIds = kept.mapTo(HashSet()) { it.id }
+        db.historyEventDao().upsertAll(
+            db.historyEventDao().payerChangeRemovals(expenseId).filter { it.payerChangePaymentId() in keptIds }.map { it.asKeptPayment() },
+        )
     }
 
     /** The causal base [e]'s split edit is sent against. */
@@ -964,6 +1018,7 @@ class SyncEngine(
                     db.expenseDao().overwriteFromServerIfUnchanged(sentRowVersion, canonical, result.shares, now = canonical.updatedAt)
                 }
             if (adopted) {
+                restoreKeptPayments(e.id, result)
                 db.expenseSyncStateDao().upsert(ExpenseSyncStateEntity(e.id, canonical.rowVersion, canonical.splitVersion))
                 if (result.status == "superseded") {
                     db.supersededNoticeDao().upsert(
@@ -1041,7 +1096,7 @@ class SyncEngine(
                         users = users,
                         groups = groups,
                         members = members,
-                        expense = e.takeIf { sendExpense },
+                        expense = if (sendExpense) expensePayload(e) else null,
                         shares = shares,
                         baseSplitVersion = baseSplit,
                         items = items,

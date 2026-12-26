@@ -1072,7 +1072,8 @@ function isWhole(v: unknown): v is number {
  *  `{ ok: true, changed, splitVersion, editIds, expenseEditIds, addedItemIds, bill }`;
  *  `{ ok: false, reason: "STALE", conflicts, current, bill }` (nothing written; re-apply against `current`,
  *  the same request id may be reused); `{ ok: false, reason: INVALID|NOT_A_MEMBER|UNSUPPORTED|REQUEST_REUSED,
- *  detail?, bill }`. A replayed request id answers what the first one did, with a fresh `bill`. */
+ *  detail?, bill }`; `{ ok: false, reason: "PAYMENTS", payments, bill }` when people have paid the old payer:
+ *  send the same edit with `details.payerId.voidPaymentIds` holding every listed id to remove them. A replayed request id answers what the first one did, with a fresh `bill`. */
 async function actionBillEditOnce(
   sb: SupabaseClient,
   body: {
@@ -1107,7 +1108,10 @@ async function actionBillEditOnce(
     if (data.reason === "GONE") return err("GONE", 404, "bill deleted");
     const bill = await freshBill(sb, ctx);
     if (!data.ok) {
-      return json({ ok: false, reason: data.reason, detail: data.detail ?? null, conflicts: data.conflicts ?? [], current: data.current ?? null, bill });
+      return json({
+        ok: false, reason: data.reason, detail: data.detail ?? null, conflicts: data.conflicts ?? [], current: data.current ?? null,
+        ...(data.payments ? { payments: data.payments } : {}), bill,
+      });
     }
     return json({
       ok: true, changed: data.changed, splitVersion: data.split_version,
@@ -2071,13 +2075,14 @@ async function actionGroupExpenseCreate(
 /** POST /web-claim/group-expense-edit — `{ token, sessionToken, expenseId, baseSplitVersion, title?,
  *  amountSubunits?, payerUserId?, splitMode?, people?, date?, categoryId?, taxSubunits?, tipSubunits? }`.
  *  Applies at once; STALE means someone changed the money since the page read it, and the page reloads and
- *  shows the newer numbers. Tax and tip apply to itemized bills only (the RPC refuses them elsewhere). */
+ *  shows the newer numbers. PAYMENTS (nothing written) lists what people already paid the old payer; the same
+ *  request with every listed id in `voidPaymentIds` removes them with the change. Tax and tip apply to itemized bills only (the RPC refuses them elsewhere). */
 async function actionGroupExpenseEdit(
   sb: SupabaseClient,
   body: {
     token?: string; sessionToken?: string; expenseId?: string; baseSplitVersion?: number; title?: string;
     amountSubunits?: number; payerUserId?: string; splitMode?: string; people?: PersonIn[];
-    date?: string; categoryId?: string; taxSubunits?: number; tipSubunits?: number;
+    date?: string; categoryId?: string; taxSubunits?: number; tipSubunits?: number; voidPaymentIds?: unknown;
   },
 ): Promise<Response> {
   return withGroupWriter(sb, body, async ({ ctx, session }) => {
@@ -2088,11 +2093,14 @@ async function actionGroupExpenseEdit(
       if (error) return err("BACKEND", 500, error.message);
       if (!compatibleScale(body, data?.currency)) return refreshForMoney();
     }
-    const more: Record<string, string | number> = {};
+    const more: Record<string, string | number | string[]> = {};
     if (typeof body.date === "string") more.date = body.date;
     if (typeof body.categoryId === "string") more.category = body.categoryId;
     if (Number.isInteger(body.taxSubunits)) more.tax = body.taxSubunits as number;
     if (Number.isInteger(body.tipSubunits)) more.tip = body.tipSubunits as number;
+    if (Array.isArray(body.voidPaymentIds)) {
+      more.void_payment_ids = body.voidPaymentIds.filter((id): id is string => typeof id === "string").slice(0, 500);
+    }
     let people: Array<Record<string, string | number>> | null = null;
     if (Array.isArray(body.people)) {
       const resolved = expensePeople(body.people);
@@ -2113,7 +2121,7 @@ async function actionGroupExpenseEdit(
       p_more: Object.keys(more).length > 0 ? more : null,
     } });
     if (error) return rpcRefusal(error);
-    return json({ ok: data.ok, reason: data.reason ?? null, detail: data.detail ?? null, changed: data.changed ?? false, editId: data.edit_id ?? null });
+    return json({ ok: data.ok, reason: data.reason ?? null, detail: data.detail ?? null, changed: data.changed ?? false, editId: data.edit_id ?? null, ...(data.payments ? { payments: data.payments } : {}) });
   });
 }
 

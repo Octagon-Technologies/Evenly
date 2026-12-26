@@ -89,6 +89,13 @@ export function paymentAppName(app: string | null): string {
   return PAYMENT_APPS[app.toLowerCase()] ?? app;
 }
 
+/** A payment's stored method as the app's picker names it (`PAYMENT_METHODS`). An unknown one shows as written. */
+const PAYMENT_METHODS: Record<string, string> = { VENMO: 'Venmo', CASH_APP: 'Cash App', PAYPAL: 'PayPal', ZELLE: 'Zelle', MPESA: 'M-Pesa', CASH: 'Cash', BANK: 'Bank transfer', OTHER: 'Other' };
+
+export function paymentMethodName(app: string | null): string | null {
+  return app ? (PAYMENT_METHODS[app] ?? app) : null;
+}
+
 /** The two store listings, named once so the claim footnote and the marketing site can't drift apart. */
 export const APP_STORE_URL = 'https://apps.apple.com/app/evenly';
 export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=app.splitevenly';

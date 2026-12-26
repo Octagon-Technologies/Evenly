@@ -30,9 +30,8 @@ import app.splitevenly.ui.theme.EvenlyTheme
 
 /**
  * "Paid by" for the bill editor, reusing the add-expense editor's `PayerSheet` so both editors offer the
- * same choice (a member or a brand-new placeholder). Changing the payer saves
- * with everything else and is never confirmed: it corrects a fact about the bill, and settlement
- * allocations stay attached to the shares they were applied to.
+ * same choice (a member or a brand-new placeholder). Changing the payer saves with everything else. It is
+ * confirmed only when people have already paid the old payer, because those payments go with the change.
  */
 @Composable
 internal fun BillPaidByRow(

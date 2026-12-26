@@ -5,6 +5,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import app.splitevenly.data.db.entity.ExpenseEntity
+import app.splitevenly.data.db.entity.HistoryEventEntity
 import app.splitevenly.data.db.entity.ShareEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -82,13 +83,23 @@ interface ExpenseDao {
     @Query("SELECT * FROM shares WHERE expense_id = :id AND deleted_at IS NULL")
     suspend fun activeEditShares(id: String): List<ShareEntity>
 
+    /** Payments a payer or currency change would strand. */
     @Query(
-        """SELECT EXISTS(SELECT 1 FROM settlement_allocations a
+        """SELECT DISTINCT p.id FROM settlement_allocations a
            JOIN settlements p ON p.id = a.settlement_id
            JOIN shares s ON s.id = a.share_id
-           WHERE s.expense_id = :id AND p.deleted_at IS NULL)""",
+           WHERE s.expense_id = :id AND p.deleted_at IS NULL""",
     )
-    suspend fun hasLivePayments(id: String): Boolean
+    suspend fun livePaymentIds(id: String): List<String>
+
+    @Query("UPDATE settlements SET deleted_at = :ts, updated_at = :ts, row_version = row_version + 1 WHERE id IN (:ids) AND deleted_at IS NULL")
+    suspend fun voidPaymentsForEdit(
+        ids: List<String>,
+        ts: Long,
+    )
+
+    @Upsert
+    suspend fun upsertEditHistory(events: List<HistoryEventEntity>)
 
     /**
      * Apply an expense edit atomically: update the expense, soft-delete the shares the edit removed,
@@ -104,13 +115,18 @@ interface ExpenseDao {
         ts: Long,
         expected: ExpenseEntity,
         expectedShares: List<ShareEntity>,
+        removal: PaymentRemoval? = null,
     ): Boolean {
         if (getById(expense.id) != expected) return false
         // A payment can land after form validation but before this writer acquired the transaction.
         if ((expected.payerUserId != expense.payerUserId || expected.currency != expense.currency) &&
-            hasLivePayments(expense.id)
+            livePaymentIds(expense.id).any { it !in removal?.ids.orEmpty() }
         ) return false
         if (activeEditShares(expense.id).toSet() != expectedShares.toSet()) return false
+        if (removal != null) {
+            voidPaymentsForEdit(removal.ids, ts)
+            upsertEditHistory(removal.history)
+        }
         upsert(expense)
         if (removedShareIds.isNotEmpty()) softDeleteSharesByIds(removedShareIds, ts)
         upsertShares(shares)

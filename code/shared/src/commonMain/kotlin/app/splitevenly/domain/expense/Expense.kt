@@ -2,6 +2,7 @@ package app.splitevenly.domain.expense
 
 import app.splitevenly.core.id.ExpenseId
 import app.splitevenly.core.id.GroupId
+import app.splitevenly.core.id.SettlementId
 import app.splitevenly.core.id.UserId
 
 /**
@@ -106,4 +107,9 @@ data class EditExpense(
     val editedBy: UserId? = null,
     /** Snapshot the editor actually opened. A fresh read at Save cannot identify a stale draft. */
     val opened: ExpenseWithShares? = null,
+    /**
+     * The payments the editor agreed to remove so the payer or currency can change. The edit is refused with
+     * "payer" or "currency" while the bill has a live payment this misses, and ignored when neither changes.
+     */
+    val removePayments: Set<SettlementId> = emptySet(),
 )

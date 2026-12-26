@@ -67,7 +67,7 @@ record a payment and see that person's history, for the payer on every row and f
 | Receipt prints no date / an implausible one | Chip stays on today, nothing said |
 | Payment over what's left | Refused on tap: "That's more than the KSh 210 left." |
 | Concurrent payment already paid it down | Refused by the repository; sheet says to check History |
-| Edit by someone not in the payment | Not offered ("Edit" only on payments you're a party to); server guard also refuses |
+| Edit by someone not in the payment | Not offered ("Edit" only on payments you're a party to); server guard also refuses. One exception: removing it as part of changing who paid ([payer-change-payments.md](payer-change-payments.md)) |
 | Offline | Records locally and syncs like any settlement |
 
 ---

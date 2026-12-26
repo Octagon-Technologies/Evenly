@@ -65,9 +65,8 @@ caller and changes with it).
   never touches `shares`. The app re-derives an itemized bill's shares from its claims (Kotlin is the
   authority), exactly as it does after `set_web_bill_payer` today.
 - Keep the existing STALE check on `baseSplitVersion`.
-- **A payer change is accepted even after payments are recorded** (owner, 2026-12-13), as
-  `set_web_bill_payer` always allowed. The recorded payments are left as they are. The even-split path
-  keeps its own guard; only itemized bills skip it, in both the edit and its undo.
+- A payer change after payments follows [payer-change-payments.md](payer-change-payments.md) (owner,
+  2026-12-26): the editor agrees to remove those payments, on itemized and even-split bills alike.
 - Log to `web_expense_edits` and `expense_history`, and send the push, unchanged.
 
 **`undo_web_expense_edit`:** restore date and category the way title is restored (only if the field still
@@ -111,7 +110,7 @@ The per-field check replaces that guard for itemized bills.
   - payer not on the bill refused;
   - amount, split or people refused on an itemized bill;
   - STALE base version;
-  - payer change accepted with a payment recorded, and the payment left untouched;
+  - payer change refused with `PAYMENTS` until the payment is on the agreed list;
   - undo restores payer, tax, tip, date and category, re-prices, and leaves shares from claims made after
     the edit alone.
 - Run on a local stack (`evenly-local-rls-testing`: set default privileges before loading `schema.sql`).
@@ -129,7 +128,5 @@ The per-field check replaces that guard for itemized bills.
 
 ## Decided
 
-- **Payer change after a payment (owner, 2026-12-13): allowed.** A payment already recorded to the old payer
-  stays recorded and keeps counting against this bill, so that guest still shows as paid even though the new
-  payer didn't receive the money. The people involved sort that out between them; the change log line says
-  who changed the payer.
+- **Payer change after a payment (owner, 2026-12-26):** the payments to the old payer are removed with the
+  change, after the editor agrees. See [payer-change-payments.md](payer-change-payments.md).

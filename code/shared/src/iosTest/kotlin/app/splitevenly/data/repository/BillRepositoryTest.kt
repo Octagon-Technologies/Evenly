@@ -2,6 +2,9 @@ package app.splitevenly.data.repository
 
 import app.splitevenly.core.error.AppError
 import app.splitevenly.core.error.AppResult
+import app.splitevenly.data.db.entity.SettlementAllocationEntity
+import app.splitevenly.data.db.entity.SettlementEntity
+import app.splitevenly.core.id.SettlementId
 import app.splitevenly.core.id.ExpenseId
 import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.UserId
@@ -84,6 +87,40 @@ class BillRepositoryTest {
             .getByExpense(expenseId.value)
             .first { it.label == label }
             .id
+
+    @Test
+    fun aPaidItemizedBillChangesPayerOnlyWithItsPaymentsAndKeepsItsPicks() = runTest {
+        bills =
+            BillRepositoryImpl(
+                db.expenseDao(), db.expenseItemDao(), db.itemClaimDao(), db.itemShareDao(), db.billParticipantDao(),
+                db.shareDao(), db.billWriteDao(), clockAt("2026-06-28"),
+                historyEventDao = db.historyEventDao(), settlementDao = db.settlementDao(),
+            )
+        val id = newBill()
+        val salad = itemId(id, "Caesar salad")
+        val draft = editWith(itemId(id, "Margherita pizza"), salad, listOf(me, bob, cara))
+        assertTrue(bills.editBill(id, draft) is AppResult.Ok)
+        bills.setClaim(id, salad, bob, 1)
+        val share = db.shareDao().getByExpense(id.value).single { it.userId == bob.value }
+        db.settlementDao().upsert(
+            SettlementEntity(id = "paid", groupId = group.value, fromUserId = bob.value, toUserId = me.value,
+                paymentCurrency = "USD", paymentAmountSubunits = share.shareOwedSubunits, settledAt = 1,
+                createdBy = bob.value, createdAt = 1, updatedAt = 1),
+        )
+        db.settlementDao().upsertAllocation(
+            SettlementAllocationEntity(id = "part", settlementId = "paid", shareId = share.id, groupId = group.value,
+                appliedAmountSubunits = share.shareOwedSubunits, appliedCurrency = "USD", createdAt = 1),
+        )
+        val change = draft.copy(payerUserId = cara, editedBy = cara)
+        val refused = bills.editBill(id, change) as AppResult.Err
+        assertTrue((refused.error as AppError.Validation).fieldErrors.containsKey("payer"))
+        assertEquals(me.value, db.expenseDao().getById(id.value)!!.payerUserId)
+
+        assertTrue(bills.editBill(id, change.copy(removePayments = setOf(SettlementId("paid")))) is AppResult.Ok)
+        assertEquals(cara.value, db.expenseDao().getById(id.value)!!.payerUserId)
+        assertTrue(db.settlementDao().allForSync().single().deletedAt != null)
+        assertEquals(share.shareOwedSubunits, owed(id)[bob.value])
+    }
 
     @Test
     fun staleBillCannotTombstoneANewerLineOrRemoveItsClaims() = runTest {

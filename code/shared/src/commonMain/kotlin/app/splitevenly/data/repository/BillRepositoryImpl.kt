@@ -17,6 +17,7 @@ import app.splitevenly.data.db.dao.HistoryEventDao
 import app.splitevenly.data.db.dao.ItemClaimDao
 import app.splitevenly.data.db.dao.ItemShareDao
 import app.splitevenly.data.db.dao.PendingItemEditDao
+import app.splitevenly.data.db.dao.SettlementDao
 import app.splitevenly.data.db.dao.ShareDao
 import app.splitevenly.data.db.entity.BillParticipantEntity
 import app.splitevenly.data.db.entity.ExpenseEntity
@@ -94,6 +95,8 @@ class BillRepositoryImpl(
     // The atomic server-side join RPC (spec §5.3). Null in unit tests / offline-stub builds => joining
     // someone else's already-claimed line is unavailable rather than risking a local cross-user write.
     private val joinItemGateway: JoinItemPortionGateway? = null,
+    // Null in unit tests that record no payments; a payer change on a bill with payments is then refused.
+    private val settlementDao: SettlementDao? = null,
     // Web guests' menu changes (spec §2.7). Null in unit tests that predate the web claim work => the
     // history surface is simply empty, which is the correct reading of "no web guest has changed
     // anything" rather than a failure.
@@ -386,6 +389,14 @@ class BillRepositoryImpl(
                 }
             removedParts = activeParts.filter { it.userId !in desired }
         }
+        val removal =
+            if (!payerChanged || billWriteDao.livePaymentIds(expenseId.value).isEmpty()) {
+                null
+            } else {
+                settlementDao?.planRemoval(
+                    expenseId.value, input.removePayments.mapTo(HashSet()) { it.value }, input.editedBy?.value, now,
+                ) ?: return validationErr("payer", AppError.Validation.Reason.OutOfRange)
+            }
         // Every row above computed, none written: the whole edit lands as one transaction (R4). A removed
         // person's claims and portion slices go with their roster row in the same write, because a bill's
         // money derives from claims and not from the roster, so tombstoning only the roster takes someone
@@ -402,10 +413,12 @@ class BillRepositoryImpl(
             removedParticipantIds = removedParts.map { it.id },
             removedUserIds = removedParts.map { it.userId },
             ts = now,
+            removal = removal,
         )
         if (!applied) return validationErr("stale", AppError.Validation.Reason.OutOfRange)
         materializeShares(updated, now)
-        recordHistory(expenseId.value, existing.groupId, HistoryEventType.EDITED, input.editedBy?.value, now)
+        val detail = if (payerChanged) input.payerUserId?.let { "payer:${it.value}" } else null
+        recordHistory(expenseId.value, existing.groupId, HistoryEventType.EDITED, input.editedBy?.value, now, detail)
         return AppResult.Ok(Unit)
     }
 
@@ -850,12 +863,13 @@ class BillRepositoryImpl(
         type: HistoryEventType,
         actorUserId: String?,
         now: Long,
+        detail: String? = null,
     ) {
         val dao = historyEventDao ?: return
         // The bill editor auto-saves while the user types, so one sitting would otherwise log an "edited"
         // per pause (and a bill created by its first auto-save would log "edited" seconds later). Consecutive
         // writes by the same person within the window read as the one action they are.
-        if (type == HistoryEventType.EDITED) {
+        if (type == HistoryEventType.EDITED && detail == null) {
             val last = dao.latestForExpense(expenseId)
             if (last != null &&
                 (last.type == HistoryEventType.EDITED.name || last.type == HistoryEventType.CREATED.name) &&
@@ -872,7 +886,7 @@ class BillRepositoryImpl(
                 groupId = groupId,
                 actorUserId = actorUserId,
                 type = type.name,
-                detail = null,
+                detail = detail,
                 createdAt = now,
             ),
         )

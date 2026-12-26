@@ -22,6 +22,7 @@ import app.splitevenly.domain.activity.HistoryEventType
 import app.splitevenly.domain.repository.SettlementRepository
 import app.splitevenly.domain.settlement.ConvertibleShare
 import app.splitevenly.domain.settlement.CoveredPortion
+import app.splitevenly.domain.settlement.BlockingPayment
 import app.splitevenly.domain.settlement.ExpensePayment
 import app.splitevenly.domain.settlement.NewSettlement
 import app.splitevenly.domain.settlement.PaymentEditPreview
@@ -40,6 +41,7 @@ import app.splitevenly.platform.AnalyticsEvents
 import app.splitevenly.platform.EvAnalytics
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlin.math.abs
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -237,6 +239,25 @@ class SettlementRepositoryImpl(
         settlementDao.observePaymentsOnExpense(expenseId.value).map { rows ->
             rows.map { ExpensePayment(it.settlement.toDomain(), it.appliedHere, it.billCount) }
         }
+
+    override suspend fun blockingPayments(expenseId: ExpenseId): List<BlockingPayment> {
+        val here = settlementDao.liveOnExpense(expenseId.value).mapTo(HashSet()) { it.id }
+        return settlementDao.livePaymentRows(expenseId.value).groupBy { it.linkId ?: it.id }.values.map { rows ->
+            val lead = rows.first { it.id in here }
+            // The opposite rows cancelled against these, so the cash can have gone either way.
+            val net = rows.sumOf { if (it.fromUserId == lead.fromUserId) it.paymentAmountSubunits else -it.paymentAmountSubunits }
+            BlockingPayment(
+                ids = rows.mapTo(HashSet()) { SettlementId(it.id) },
+                from = UserId(if (net < 0) lead.toUserId else lead.fromUserId),
+                to = UserId(if (net < 0) lead.fromUserId else lead.toUserId),
+                amountSubunits = abs(net),
+                currency = lead.paymentCurrency,
+                settledAt = lead.settledAt,
+                paymentApp = lead.paymentApp,
+                alsoFor = settlementDao.otherBillTitles(rows.map { it.id }, expenseId.value),
+            )
+        }
+    }
 
     /**
      * Everything an edit is computed from, read once so the preview and the save agree. A netted payment is

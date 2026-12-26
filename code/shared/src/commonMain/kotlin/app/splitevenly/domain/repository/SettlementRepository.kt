@@ -6,6 +6,7 @@ import app.splitevenly.core.id.ExpenseId
 import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.SettlementId
 import app.splitevenly.core.id.UserId
+import app.splitevenly.domain.settlement.BlockingPayment
 import app.splitevenly.domain.settlement.ExpensePayment
 import app.splitevenly.domain.settlement.NewSettlement
 import app.splitevenly.domain.settlement.PaymentEditPreview
@@ -39,6 +40,12 @@ interface SettlementRepository {
      * this bill. Newest first.
      */
     fun observeExpensePayments(expenseId: ExpenseId): Flow<List<ExpensePayment>>
+
+    /**
+     * What stands between [expenseId] and a new payer or currency, oldest first. Hand the ids back as
+     * `removePayments` on the edit once the user agrees to remove them.
+     */
+    suspend fun blockingPayments(expenseId: ExpenseId): List<BlockingPayment>
 
     /**
      * What [editSettlement] would do with the same arguments, without writing anything. Drives the

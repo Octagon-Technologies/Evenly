@@ -13,7 +13,7 @@
   import Screen from '../../components/Screen.svelte';
   import Avatar from '../../components/Avatar.svelte';
   import Icon from '../../components/Icon.svelte';
-  import { money, shortDate } from '../../lib/format.ts';
+  import { money, shortDate, paymentMethodName } from '../../lib/format.ts';
   import { category } from '../../lib/category.ts';
   import type { GroupStore } from '../../lib/group.svelte.ts';
   import type { GroupExpense, GroupPayment } from '../../lib/api.ts';
@@ -73,11 +73,6 @@
   let fileInput = $state<HTMLInputElement | null>(null);
   let proofFor = $state<GroupPayment | null>(null);
 
-  const APPS: Record<string, string> = { VENMO: 'Venmo', CASH_APP: 'Cash App', PAYPAL: 'PayPal', ZELLE: 'Zelle', MPESA: 'M-Pesa', CASH: 'Cash', BANK: 'Bank transfer', OTHER: 'Other' };
-  function appLabel(app: string | null): string | null {
-    return app ? (APPS[app] ?? app) : null;
-  }
-
   function paymentTitle(p: GroupPayment): string {
     if (p.fromUserId === store.me) return `You paid ${store.name(p.toUserId)}`;
     if (p.toUserId === store.me) return `${store.name(p.fromUserId)} paid you`;
@@ -94,7 +89,7 @@
       url: p.proof.url,
       title: 'Payment screenshot',
       // A netted row's amount is cash plus what cancelled out, so it would not match the screenshot.
-      caption: [p.linkId ? paymentTitle(p) : `${paymentTitle(p)} ${money(p.amountSubunits, p.currency)}`, appLabel(p.paymentApp)].filter(Boolean).join(' · '),
+      caption: [p.linkId ? paymentTitle(p) : `${paymentTitle(p)} ${money(p.amountSubunits, p.currency)}`, paymentMethodName(p.paymentApp)].filter(Boolean).join(' · '),
       detail: `${day(p.settledAt)} · added by ${p.proof.uploadedBy === store.me ? 'you' : store.name(p.proof.uploadedBy)}`,
       payment: p,
     };
@@ -403,7 +398,7 @@
             <span class="grow">
               <span class="pt">{paymentTitle(p)}</span>
               <span class="sk" style="display:block">
-                {[appLabel(p.paymentApp), day(p.settledAt), p.linkId ? 'settled together' : null, !p.proof?.url && store.inPayment(p) ? 'No screenshot' : null].filter(Boolean).join(' · ')}
+                {[paymentMethodName(p.paymentApp), day(p.settledAt), p.linkId ? 'settled together' : null, !p.proof?.url && store.inPayment(p) ? 'No screenshot' : null].filter(Boolean).join(' · ')}
               </span>
             </span>
             <span class="mono pa">{money(x.here, expense.currency)}</span>
