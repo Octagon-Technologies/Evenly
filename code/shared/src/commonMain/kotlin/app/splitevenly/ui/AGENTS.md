@@ -132,6 +132,8 @@ ShareCost-era and is fully retired; do not reintroduce it.
   The keyboard "Done" bar (`EvKeyboardDoneBar`) shows only for a keyboard with no return key (number pad,
   multi-line). A single-line `EvTextField` hides it (`claimsReturnKey`), and its return key does the action. A centered pop-up that is a confirm or a small form ends with a "Cancel"
   (`ButtonVariant.Dismiss`); a picker that applies on tap needs none. Don't add a per-screen ✕.
+  **Overlays go after the screen they cover.** One emitted first is painted underneath: the tap looks dead and
+  the unseen dialog takes the next Back. `SaveIssue` lifts itself with a zIndex, so a route may call it anywhere.
 
 - **Buttons never cast a shadow** (`design/brainstorm/button-states-v2.html`). Primary is filled blue,
   Secondary a hairline outline, on both OSes; size, label and pressed feedback follow M3 on Android and the

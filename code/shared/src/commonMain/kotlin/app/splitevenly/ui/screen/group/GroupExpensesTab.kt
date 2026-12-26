@@ -256,7 +256,7 @@ fun GroupExpensesTab(
                         Column(Modifier.heightIn(min = 1.dp)) {
                             if (offline) EvBanner("Offline. Your changes will sync.")
                             topBanner()
-                            if (showInviteCard) InviteFriendsCard(inviteLink, onShare = onShareInvite, onCopy = onCopyInvite)
+                            if (showInviteCard) InviteFriendsCard(inviteLink, onShareInvite, onCopyInvite, sharingInvite)
                             if (filterActive) FilterChipRow(onClearFilter)
                             if (unresolvedBills.isNotEmpty()) {
                                 UnresolvedBillsSection(unresolvedBills, claimsExpanded, { claimsExpanded = !claimsExpanded }, onOpenBill)
