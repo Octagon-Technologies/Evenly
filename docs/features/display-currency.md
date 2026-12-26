@@ -20,7 +20,7 @@ payment.
 - **No rate.** A currency with no rate stays out of the total and shows on its own "and" line as a chip, with
   "We don't have a rate for MGA yet, so it isn't in the $1,461.06." No staleness warnings.
 - **Rates.** open.er-api.com (166 currencies). A snapshot ships in the app (`BakedFxSnapshot.kt`), refreshed by
-  `code/scripts/refresh-fx-snapshot.py` before every release build.
+  `code/scripts/refresh-fx-snapshot.py` before every store build.
 - **New expenses** start in the currency of the group's newest expense.
 
 ## Converted payments (Settle up, option A)

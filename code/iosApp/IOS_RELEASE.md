@@ -22,7 +22,7 @@ several times slower and far more memory-hungry than any simulator build. Prove 
 before spending an archive on it:
 
 ```bash
-./gradlew -p code :shared:linkReleaseFrameworkIosArm64
+./gradlew -p code -Dorg.gradle.jvmargs=-Xmx6g :shared:linkReleaseFrameworkIosArm64
 ```
 
 Then archive. `-allowProvisioningUpdates` lets Xcode fetch/renew the profile rather than failing:
