@@ -194,6 +194,9 @@ fun GroupExpensesTab(
         }
     val populated = state == ExpensesState.Populated && visibleDays.isNotEmpty()
     val allSettled = nothingLeftActive(state, sub, days, filterActive)
+    // The identity card pushes the empty state's own button under the nav bar, so the floating one stands in.
+    val emptyUnderIdentity = state == ExpensesState.Empty && !filterActive && identityNames.isNotEmpty()
+    val showFab = populated || allSettled || emptyUnderIdentity
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(c.page)) {
             EvTopBar(
@@ -327,7 +330,7 @@ fun GroupExpensesTab(
                                     icon = EvIcons.Receipt,
                                     title = "No expenses yet",
                                     text = "Add the first expense and Evenly tracks who owes whom.",
-                                    ctaText = "Add expense",
+                                    ctaText = "Add expense".takeUnless { emptyUnderIdentity },
                                     onCta = onAdd,
                                 )
                             }
@@ -384,16 +387,16 @@ fun GroupExpensesTab(
                     }
                     item(key = "tail") { Spacer(Modifier.height(150.dp)) }
                 }
-                // Hidden behind an empty state, which carries its own "Add expense" button: two primary
+                // Hidden when the empty state shows its own "Add expense" button: two primary
                 // add affordances on one screen read as two different actions.
-                if (populated || allSettled) EvFab(onAdd, Modifier.align(Alignment.BottomEnd).padding(16.dp))
+                if (showFab) EvFab(onAdd, Modifier.align(Alignment.BottomEnd).padding(16.dp))
             }
         }
         // Sits above the FAB when it's showing; the FAB is hidden behind the empty state (see `populated`
         // above), so the 92dp FAB clearance would otherwise leave a large, unexplained gap above the nav bar.
         // Swiping the toast away is deliberately not a cancel: only the Undo button is, so a stray gesture
         // can't quietly decide who someone is.
-        val toastBottomPadding = if (populated || allSettled) 92.dp else 8.dp
+        val toastBottomPadding = if (showFab) 92.dp else 8.dp
         val toastModifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).padding(bottom = toastBottomPadding)
         when {
             undoToastText != null -> EvUndoToast(undoToastText, onUndoClaim, toastModifier)
