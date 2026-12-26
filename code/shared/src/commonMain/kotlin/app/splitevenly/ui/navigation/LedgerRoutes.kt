@@ -490,6 +490,7 @@ fun ExpenseDetailRoute(
     onShareItems: () -> Unit = {},
     // The itemized bill's menu/items/extras editor (Route.SplitBill), surfaced as the top-bar "Edit".
     onEditBill: () -> Unit = {},
+    onDeleting: () -> Unit = {},
     onDeleted: () -> Unit = {},
 ) {
     val expenses = koinInject<ExpenseRepository>()
@@ -686,6 +687,7 @@ fun ExpenseDetailRoute(
         // A one-time split goes as a whole, as it does from Home: deleting only its bill would leave the
         // hidden group behind as an empty "Not finished yet" card, with nothing in Recently deleted.
         onDelete = {
+            onDeleting()
             scope.launch {
                 val deleted =
                     if (quickSplit) {

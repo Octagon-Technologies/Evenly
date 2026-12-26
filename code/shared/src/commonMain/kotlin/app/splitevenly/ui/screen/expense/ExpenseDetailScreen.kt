@@ -208,7 +208,7 @@ fun ExpenseDetailScreen(
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(c.page).systemBarsPadding()) {
             EvTopBarDetail(
-                title = if (state == ExpenseDetailState.Error) "" else title,
+                title = if (state == ExpenseDetailState.Content) title else "",
                 sub = if (state == ExpenseDetailState.Content) category.ifBlank { null } else null,
                 onBack = onBack,
                 // An itemized bill's "Edit bill" (prices, tax, tip) is rare next to picking, so it lives up

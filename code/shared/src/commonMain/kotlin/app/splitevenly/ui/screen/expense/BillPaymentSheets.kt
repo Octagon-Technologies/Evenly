@@ -116,7 +116,11 @@ fun RecordPaymentSheet(
 
     val title = if (person.isMe) "You paid $payeeName" else "${capitalizeName(person.name)} paid you"
     EvSheetScaffold(onDismiss = onDismiss, title = title, dismissRequested = closing) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Only the body scrolls, so a keyboard or a long history never squeezes the button.
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             if (left > 0) {
                 val after = left - entered
                 EvPayAmountPicker(
@@ -137,32 +141,32 @@ fun RecordPaymentSheet(
                 )
             }
             if (history.isNotEmpty()) PaymentHistoryCard(history, currencyCode, onEditPayment, onOpenProof, onAddProof)
-            if (left > 0) {
-                EvButton("Record payment", {
-                    when {
-                        saving -> {
-                            Unit
-                        }
+        }
+        if (left > 0) {
+            EvButton("Record payment", {
+                when {
+                    saving -> {
+                        Unit
+                    }
 
-                        entered <= 0L -> {
-                            problem = "Enter how much was paid."
-                        }
+                    entered <= 0L -> {
+                        problem = "Enter how much was paid."
+                    }
 
-                        entered > left -> {
-                            problem = "That's more than the ${moneySubunits(left, currencyCode)} left."
-                        }
+                    entered > left -> {
+                        problem = "That's more than the ${moneySubunits(left, currencyCode)} left."
+                    }
 
-                        else -> {
-                            saving = true
-                            scope.launch {
-                                val refused = onRecord(PaymentEntry(entered, method, date))
-                                saving = false
-                                if (refused == null) closing = true else problem = refused
-                            }
+                    else -> {
+                        saving = true
+                        scope.launch {
+                            val refused = onRecord(PaymentEntry(entered, method, date))
+                            saving = false
+                            if (refused == null) closing = true else problem = refused
                         }
                     }
-                }, variant = ButtonVariant.Primary, loading = saving)
-            }
+                }
+            }, modifier = Modifier.padding(top = 14.dp), variant = ButtonVariant.Primary, loading = saving)
         }
     }
     if (showMethods) MethodSheet(method, onPick = { method = it }, onDismiss = { showMethods = false })

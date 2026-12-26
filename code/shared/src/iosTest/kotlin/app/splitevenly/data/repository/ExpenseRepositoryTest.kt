@@ -2,6 +2,7 @@ package app.splitevenly.data.repository
 
 import app.splitevenly.core.error.AppError
 import app.splitevenly.core.error.AppResult
+import app.splitevenly.core.id.ExpenseId
 import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.SettlementId
 import app.splitevenly.core.id.UserId
@@ -23,6 +24,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -525,5 +527,17 @@ class ExpenseRepositoryTest {
             assertNull(repo.observeExpense(created.id).first())
             assertTrue(repo.observeExpenses(GroupId("g1")).first().isEmpty())
             assertEquals(ExpenseStatus.DELETED, db.expenseDao().getById(created.id.value)?.status)
+        }
+
+    /** A page open on a bill must tell "deleted" from "not synced yet"; both read as a null expense. */
+    @Test
+    fun observeExpenseDeleted_isTrueOnlyForADeletedExpense() =
+        runTest {
+            val created = add()
+            assertFalse(repo.observeExpenseDeleted(created.id).first())
+            assertFalse(repo.observeExpenseDeleted(ExpenseId("not-synced-yet")).first())
+
+            repo.deleteExpense(created.id)
+            assertTrue(repo.observeExpenseDeleted(created.id).first())
         }
 }

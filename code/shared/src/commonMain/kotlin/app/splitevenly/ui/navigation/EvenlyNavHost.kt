@@ -272,19 +272,22 @@ fun EvenlyNavHost(
         // ── Expense ─────────────────────────────────────────────────────
         composable<Route.ExpenseDetail> { entry ->
             val r = entry.toRoute<Route.ExpenseDetail>()
-            // Pull down to fetch the latest. The detail screen draws under the status bar.
-            SyncRefresh(underStatusBar = true) {
-                ExpenseDetailRoute(
-                    groupId = r.groupId,
-                    expenseId = r.expenseId,
-                    onBack = { navController.goBack(entry) },
-                    onEdit = { navController.open(entry, Route.EditExpense(r.groupId, r.expenseId)) },
-                    // The top bar's share icon covers the QR path, so picking skips the chooser.
-                    onOpenClaim = { itemId -> if (navController.isOn(entry)) navController.openAssign(r.groupId, r.expenseId, itemId) },
-                    onShareItems = { navController.open(entry, Route.ShareBillLink(r.groupId, r.expenseId)) },
-                    onEditBill = { navController.open(entry, Route.SplitBill(r.groupId, r.expenseId)) },
-                    onDeleted = { navController.goBack(entry) },
-                )
+            DeletedBillGate(r.expenseId, onLeave = { navController.leaveDeletedBill(entry) }) { onDeleting ->
+                // Pull down to fetch the latest. The detail screen draws under the status bar.
+                SyncRefresh(underStatusBar = true) {
+                    ExpenseDetailRoute(
+                        groupId = r.groupId,
+                        expenseId = r.expenseId,
+                        onBack = { navController.goBack(entry) },
+                        onEdit = { navController.open(entry, Route.EditExpense(r.groupId, r.expenseId)) },
+                        // The top bar's share icon covers the QR path, so picking skips the chooser.
+                        onOpenClaim = { itemId -> if (navController.isOn(entry)) navController.openAssign(r.groupId, r.expenseId, itemId) },
+                        onShareItems = { navController.open(entry, Route.ShareBillLink(r.groupId, r.expenseId)) },
+                        onEditBill = { navController.open(entry, Route.SplitBill(r.groupId, r.expenseId)) },
+                        onDeleting = onDeleting,
+                        onDeleted = { navController.goBack(entry) },
+                    )
+                }
             }
         }
         composable<Route.AddExpense> { entry ->
@@ -337,24 +340,28 @@ fun EvenlyNavHost(
         }
         composable<Route.EditExpense> { entry ->
             val r = entry.toRoute<Route.EditExpense>()
-            EditExpenseRoute(groupId = r.groupId, expenseId = r.expenseId, onBack = {
-                navController.goBack(entry)
-            }, onSaved = { navController.goBack(entry) })
+            DeletedBillGate(r.expenseId, onLeave = { navController.leaveDeletedBill(entry) }) {
+                EditExpenseRoute(groupId = r.groupId, expenseId = r.expenseId, onBack = {
+                    navController.goBack(entry)
+                }, onSaved = { navController.goBack(entry) })
+            }
         }
 
         // ── Split the bill (itemized) ───────────────────────────────────
         composable<Route.SplitBill> { entry ->
             val r = entry.toRoute<Route.SplitBill>()
-            BillEditRoute(
-                groupId = r.groupId,
-                expenseId = r.expenseId,
-                onBack = { navController.goBack(entry) },
-                onCreated = { newId ->
-                    navController.navigate(Route.FinishBill(r.groupId, newId, justSaved = true)) {
-                        popUpTo(Route.SplitBill(r.groupId, r.expenseId)) { inclusive = true }
-                    }
-                },
-            )
+            DeletedBillGate(r.expenseId, onLeave = { navController.leaveDeletedBill(entry) }) {
+                BillEditRoute(
+                    groupId = r.groupId,
+                    expenseId = r.expenseId,
+                    onBack = { navController.goBack(entry) },
+                    onCreated = { newId ->
+                        navController.navigate(Route.FinishBill(r.groupId, newId, justSaved = true)) {
+                            popUpTo(Route.SplitBill(r.groupId, r.expenseId)) { inclusive = true }
+                        }
+                    },
+                )
+            }
         }
         composable<Route.FinishBill> { entry ->
             val r = entry.toRoute<Route.FinishBill>()
@@ -370,18 +377,20 @@ fun EvenlyNavHost(
             val r = entry.toRoute<Route.ClaimBill>()
             val quick = rememberIsQuickSplit(r.groupId)
             val focusRequest by entry.savedStateHandle.getStateFlow<String?>(FOCUS_ITEM_KEY, null).collectAsStateWithLifecycle()
-            // Pull down to see what others claimed meanwhile. The assign screen draws under the status bar.
-            SyncRefresh(underStatusBar = true) {
-                BillAssignRoute(
-                    groupId = r.groupId,
-                    expenseId = r.expenseId,
-                    focusItemId = r.focusItemId,
-                    focusRequest = focusRequest,
-                    onFocusConsumed = { entry.savedStateHandle[FOCUS_ITEM_KEY] = null },
-                    onBack = { navController.goBack(entry) },
-                    onReviewEdits = { navController.open(entry, Route.ReviewBillEdits(r.groupId, r.expenseId)) },
-                    onFinish = { navController.exitBillFlow(r.groupId, r.expenseId, quick) },
-                )
+            DeletedBillGate(r.expenseId, onLeave = { navController.leaveDeletedBill(entry) }) {
+                // Pull down to see what others claimed meanwhile. The assign screen draws under the status bar.
+                SyncRefresh(underStatusBar = true) {
+                    BillAssignRoute(
+                        groupId = r.groupId,
+                        expenseId = r.expenseId,
+                        focusItemId = r.focusItemId,
+                        focusRequest = focusRequest,
+                        onFocusConsumed = { entry.savedStateHandle[FOCUS_ITEM_KEY] = null },
+                        onBack = { navController.goBack(entry) },
+                        onReviewEdits = { navController.open(entry, Route.ReviewBillEdits(r.groupId, r.expenseId)) },
+                        onFinish = { navController.exitBillFlow(r.groupId, r.expenseId, quick) },
+                    )
+                }
             }
         }
         composable<Route.BillReview> { entry ->
