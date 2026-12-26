@@ -36,7 +36,7 @@ R9,P1,Receipts,online,On A add an expense from the receipt r9-not-a-receipt.png 
 R10,P1,Receipts,online,On A add an expense from the receipt r10-simple.pdf (Downloads). Compare every line to receipts/answers.json. Time the reading.,Same result as r1: total 78.00. Record seconds with --slow.
 R11,P1,Receipts,online,"Start reading r8-long, then press Back while it is reading. Reopen the group.","No crash, no half-made bill you cannot open or delete."
 R12,P0,Receipts,offline,"Offline on A, attach r1-simple to a new $78.00 expense and save. Then ./evt online.",It says you are offline and still lets you save by hand. The photo uploads by itself and appears on B.
-I1,P0,Items,online,"Use the bill from R1 in SKY Trip. A assigns: A Margherita, B Pepperoni, Cam Salad, Drinks shared by A and B.","Items, tax and tip add up to 78.00. A 29.90, B 32.50, Cam 15.60."
+I1,P0,Items,online,"Use the bill from R1 in SKY Trip. A assigns: A Margherita, B Pepperoni, Cam Salad, Drinks shared by A and B.","Items, tax and tip add up to 78.00. A 29.30, B 31.50, Cam 17.20 (tax follows what each person ordered; the tip is split evenly)."
 I2,P0,Items,online,"Use the bill from R2. Everyone picks their own: A takes 1 taco, B takes 2 tacos on phone B.",Both phones agree on who has what. Nothing is counted twice.
 I3,P1,Items,online,Leave one item unassigned and back out of the group. Come back.,The bill is marked unfinished with an obvious way to finish it.
 I4,P0,Items,online,"After people have picked items, A changes Salad from 12.00 to 14.00.","Picks are kept, only the right totals change, both phones agree."
