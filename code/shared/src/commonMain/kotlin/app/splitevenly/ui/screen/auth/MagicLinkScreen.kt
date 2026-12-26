@@ -172,7 +172,8 @@ private fun EmailForm(
         Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp),
     ) {
         Text("What's your email?", color = c.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
-        Text("We'll send you a code to continue.", Modifier.padding(top = 6.dp, bottom = 22.dp), color = c.ink2, fontSize = 15.sp)
+        val hint = if (usePassword) "Enter your password to continue." else "We'll send you a code to continue."
+        Text(hint, Modifier.padding(top = 6.dp, bottom = 22.dp), color = c.ink2, fontSize = 15.sp)
         EvTextField(
             email,
             {

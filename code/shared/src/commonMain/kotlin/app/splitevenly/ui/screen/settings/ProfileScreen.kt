@@ -35,6 +35,7 @@ import app.splitevenly.domain.auth.ThemeMode
 import app.splitevenly.domain.fx.CurrencyInfo
 import app.splitevenly.domain.fx.FxCurrencyDefaults
 import app.splitevenly.domain.people.capitalizeName
+import app.splitevenly.platform.appVersionLabel
 import app.splitevenly.ui.components.AvatarSize
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvAvatar
@@ -245,7 +246,7 @@ fun ProfileScreen(
             }
 
             Text(
-                "Evenly v2.4.0",
+                "Evenly ${appVersionLabel()}".trim(),
                 modifier = Modifier.fillMaxWidth(),
                 color = c.ink2,
                 fontSize = 13.5.sp,
