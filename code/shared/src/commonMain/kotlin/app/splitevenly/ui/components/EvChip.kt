@@ -5,7 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -105,7 +105,7 @@ fun EvChip(
     Row(
         modifier =
             modifier
-                .height(if (large) 34.dp else 28.dp)
+                .heightIn(min = if (large) 34.dp else 28.dp)
                 .clip(RoundedCornerShape(radius))
                 .background(cc.bg)
                 .then(if (cc.border == Color.Transparent) Modifier else Modifier.border(1.dp, cc.border, RoundedCornerShape(radius)))
@@ -158,7 +158,7 @@ fun EvParticipantChip(
     Row(
         modifier =
             modifier
-                .height(38.dp)
+                .heightIn(min = 38.dp)
                 .clip(CircleShape)
                 .background(if (selected) c.blue else c.surface)
                 .border(1.dp, if (selected) c.blue else c.border, CircleShape)

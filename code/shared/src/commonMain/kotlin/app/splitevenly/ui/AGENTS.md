@@ -114,6 +114,8 @@ ShareCost-era and is fully retired; do not reintroduce it.
   A field's label (`EvFieldLabel`, inside `EvField`) is ink 15sp, the same as "Items" (owner, 2026-12-25); never a grey 13sp one.
 - **Text that carries information is never under 12.5sp** (owner, 2026-12-25: 11-13sp was too small in the hand on both
   OSes). Labels 12.5, captions 13.5, support text 14.5. Smaller is only for avatar initials, count badges and thumbnails.
+- **A box around text sets a minimum height, never a fixed one** (`heightIn(min = …)`): the phone's largest text size
+  doubles the text, and a fixed chip cuts it in half. Text inside a shape that can't grow (avatar initials) is sized in dp.
 - **Use `c.blueText` for foreground blue text and icons.** `c.blue` is fill-only — it blends into the page in
   dark mode and the text disappears.
 - **Owe/owed colors are deliberate, not a bug:** amber for "you owe", green for "you're owed / settled". The

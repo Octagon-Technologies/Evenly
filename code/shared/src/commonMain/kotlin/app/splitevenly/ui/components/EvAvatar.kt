@@ -14,19 +14,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.splitevenly.ui.theme.EvenlyTheme
 
-/** Avatar sizes (`.sc-av--lg/--sm/--xs`; default md). */
-enum class AvatarSize(val dp: Dp, val font: TextUnit) {
-    Lg(56.dp, 20.sp),
-    Md(36.dp, 13.sp),
-    Sm(28.dp, 11.sp),
-    Xs(22.dp, 9.sp),
+/** Avatar sizes (`.sc-av--lg/--sm/--xs`; default md). [font] is in dp because the circle does not grow
+ *  with the phone's text size: scaled initials would be cut off by it. */
+enum class AvatarSize(val dp: Dp, val font: Dp) {
+    Lg(56.dp, 20.dp),
+    Md(36.dp, 13.dp),
+    Sm(28.dp, 11.dp),
+    Xs(22.dp, 9.dp),
 }
 
 private fun initialsOf(name: String): String {
@@ -55,10 +55,12 @@ fun EvAvatar(
             .then(if (me) Modifier else Modifier.border(1.dp, colors.border, CircleShape)),
         contentAlignment = Alignment.Center,
     ) {
+        val font = with(LocalDensity.current) { size.font.toSp() }
         Text(
             text = initialsOf(name),
             color = if (me) colors.onAccent else colors.ink2,
-            fontSize = size.font,
+            fontSize = font,
+            lineHeight = font * 1.3f,
             fontWeight = FontWeight.SemiBold,
         )
     }
