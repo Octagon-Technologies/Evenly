@@ -7,6 +7,7 @@ import androidx.room.Upsert
 import app.splitevenly.data.db.entity.BillParticipantEntity
 import app.splitevenly.data.db.entity.ExpenseEntity
 import app.splitevenly.data.db.entity.ExpenseItemEntity
+import app.splitevenly.data.db.entity.HistoryEventEntity
 import app.splitevenly.data.db.entity.ItemClaimEntity
 import app.splitevenly.data.db.entity.ItemShareEntity
 import app.splitevenly.domain.expense.ServingSnapshot
@@ -42,6 +43,24 @@ interface BillWriteDao {
 
     @Query("SELECT * FROM item_shares WHERE item_id = :itemId AND deleted_at IS NULL")
     suspend fun servingShares(itemId: String): List<ItemShareEntity>
+
+    /** Payments a payer or currency change would strand. */
+    @Query(
+        """SELECT DISTINCT p.id FROM settlement_allocations a
+           JOIN settlements p ON p.id = a.settlement_id
+           JOIN shares s ON s.id = a.share_id
+           WHERE s.expense_id = :id AND p.deleted_at IS NULL""",
+    )
+    suspend fun livePaymentIds(id: String): List<String>
+
+    @Query("UPDATE settlements SET deleted_at = :ts, updated_at = :ts, row_version = row_version + 1 WHERE id IN (:ids) AND deleted_at IS NULL")
+    suspend fun voidPaymentsForEdit(
+        ids: List<String>,
+        ts: Long,
+    )
+
+    @Upsert
+    suspend fun upsertEditHistory(events: List<HistoryEventEntity>)
 
     @Upsert
     suspend fun upsertExpense(expense: ExpenseEntity)
@@ -166,6 +185,7 @@ interface BillWriteDao {
         expectedItems: List<ExpenseItemEntity>,
         expectedParticipants: List<BillParticipantEntity>,
         expectedServings: ServingSnapshot? = null,
+        removal: PaymentRemoval? = null,
     ): Boolean {
         if (editHeader(expense.id) != expected ||
             editItems(expense.id).toSet() != expectedItems.toSet() ||
@@ -176,6 +196,14 @@ interface BillWriteDao {
                 servingClaims(expectedServings.itemId), servingShares(expectedServings.itemId),
             )
         ) return false
+        // A payment can land after form validation but before this writer acquired the transaction.
+        if (expected.payerUserId != expense.payerUserId &&
+            livePaymentIds(expense.id).any { it !in removal?.ids.orEmpty() }
+        ) return false
+        if (removal != null) {
+            voidPaymentsForEdit(removal.ids, ts)
+            upsertEditHistory(removal.history)
+        }
         upsertExpense(expense)
         if (itemUpserts.isNotEmpty()) upsertItems(itemUpserts)
         if (removedItemIds.isNotEmpty()) {

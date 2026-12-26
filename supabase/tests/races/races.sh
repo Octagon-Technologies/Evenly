@@ -30,7 +30,7 @@ sleep 0.7; [ "$(q -c "$TAP")" = "ABOVE_CEILING" ] || fail "double tap exceeded t
 q -c "begin" -c "select public.record_web_group_payment_once('w','$AL','$J','USD',50,null,400,'we1','$AL',gen_random_uuid())" \
   -c "select pg_sleep(2)" -c "commit" > /dev/null 2>&1 &
 sleep 0.7
-[ "$(q -c "select public.apply_web_expense_edit('we1','w','$AL',(select split_version from public.expenses where id='we1'),null,null,'$AL',null,null,401)->>'reason'")" = "INVALID" ] \
+[ "$(q -c "select public.apply_web_expense_edit('we1','w','$AL',(select split_version from public.expenses where id='we1'),null,null,'$AL',null,null,401)->>'reason'")" = "PAYMENTS" ] \
   || fail "payer changed under an in-flight payment"; wait
 
 # 4. Undo waiting behind a new bill refuses instead of stranding it.

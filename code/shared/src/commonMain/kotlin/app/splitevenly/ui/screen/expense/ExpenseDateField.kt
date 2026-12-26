@@ -82,7 +82,7 @@ fun ExpenseDateChip(
             .clickableClearingFocus(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 8.dp),
     ) {
-        Text(expenseDateChipLabel(date, today), color = c.blueText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(expenseDateChipLabel(date, today), color = c.blueText, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -155,7 +155,7 @@ private fun QuickDayChip(
             .clickableClearingFocus(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
-        Text(label, color = if (selected) c.onAccent else c.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = if (selected) c.onAccent else c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -194,7 +194,7 @@ private fun MonthGrid(
         }
         Row(Modifier.fillMaxWidth()) {
             listOf("M", "T", "W", "T", "F", "S", "S").forEach {
-                Text(it, color = c.ink3, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                Text(it, color = c.ink3, fontSize = 12.5.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             }
         }
         // Weeks start on Monday: isoDayNumber is 1 for Monday, so the first row has (n - 1) blanks.
@@ -241,7 +241,7 @@ private fun DayCell(
                     isToday -> c.blueText
                     else -> c.ink
                 },
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             fontWeight = if (picked || isToday) FontWeight.Bold else FontWeight.Normal,
         )
     }

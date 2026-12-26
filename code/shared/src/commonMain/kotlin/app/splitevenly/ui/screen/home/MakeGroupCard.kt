@@ -81,7 +81,7 @@ fun MakeGroupSuggestionCard(
                         .background(c.blueTint2),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(initial, color = c.blueText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(initial, color = c.blueText, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -90,7 +90,7 @@ fun MakeGroupSuggestionCard(
             Text(
                 "${card.billCount} one-time bills with the same people. A group keeps one running balance.",
                 color = c.ink2,
-                fontSize = 13.sp,
+                fontSize = 14.5.sp,
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -100,7 +100,7 @@ fun MakeGroupSuggestionCard(
         Text(
             "Don't suggest for ${andList(card.names)}",
             color = c.ink3,
-            fontSize = 12.sp,
+            fontSize = 13.5.sp,
             modifier =
                 Modifier
                     .align(Alignment.CenterHorizontally)

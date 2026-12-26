@@ -113,8 +113,8 @@ private fun CardText(
             contentAlignment = Alignment.Center,
         ) { EvIcon(icon, size = 19.dp, tint = c.credit) }
         Column(Modifier.weight(1f)) {
-            Text(title, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(body, color = c.ink2, fontSize = 13.sp)
+            Text(title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(body, color = c.ink2, fontSize = 14.5.sp)
         }
     }
 }
@@ -155,13 +155,13 @@ internal fun DoublePaymentCard(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(p.label, color = c.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-                            if (p.sub.isNotBlank()) Text(p.sub, color = c.ink3, fontSize = 11.5.sp)
+                            Text(p.label, color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                            if (p.sub.isNotBlank()) Text(p.sub, color = c.ink3, fontSize = 13.sp)
                         }
                         Text(
                             p.amountText,
                             color = c.ink,
-                            fontSize = 13.5.sp,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = EvenlyTheme.monoFamily,
                         )
@@ -200,7 +200,7 @@ internal fun DoublePaymentCard(
             Text(
                 "The ${p.amountText} comes off what ${if (o.youPaid) "you" else o.peerName} paid. You can always record it again if you remove it by mistake.",
                 color = c.ink2,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

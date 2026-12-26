@@ -46,7 +46,7 @@ fun PlacesSummary(
     val first = places.firstOrNull() ?: return
     val c = EvenlyTheme.colors
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(lead, color = c.ink2, fontSize = 14.sp, maxLines = 1)
+        Text(lead, color = c.ink2, fontSize = 15.sp, maxLines = 1)
         val chip = RoundedCornerShape(8.dp)
         Row(
             Modifier
@@ -60,12 +60,12 @@ fun PlacesSummary(
             Text(
                 listOf(first.emoji, first.name).filter { it.isNotBlank() }.joinToString(" "),
                 color = c.ink,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            first.detail?.let { Text(" · $it", color = c.ink2, fontSize = 14.sp, maxLines = 1) }
+            first.detail?.let { Text(" · $it", color = c.ink2, fontSize = 15.sp, maxLines = 1) }
         }
         val rest = places.drop(1)
         if (rest.isNotEmpty()) {
@@ -82,7 +82,7 @@ fun PlacesSummary(
                 }
             }
             val more = rest.size - MAX_PLACE_EMOJI
-            if (more > 0) Text("+$more", color = c.ink3, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (more > 0) Text("+$more", color = c.ink3, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }
@@ -99,7 +99,7 @@ fun PlacesList(
             Text(
                 listOfNotNull(listOf(p.emoji, p.name).filter { it.isNotBlank() }.joinToString("  "), p.detail).joinToString(" · "),
                 color = c.ink,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

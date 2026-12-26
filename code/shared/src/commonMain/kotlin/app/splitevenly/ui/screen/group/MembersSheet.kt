@@ -302,7 +302,7 @@ private fun AddPeopleOption(
         }
         Column(Modifier.weight(1f)) {
             Text(title, style = t.itemTitle)
-            Text(hint, style = t.caption.copy(color = c.ink2, fontSize = 13.sp))
+            Text(hint, style = t.caption.copy(color = c.ink2, fontSize = 14.5.sp))
         }
         if (busy) EvSpinner(color = c.blueText, size = 16.dp) else EvIcon(EvIcons.ChevR, size = 15.dp, tint = c.ink3)
     }
@@ -435,7 +435,7 @@ private fun AddByNamePage(
                 "In this group",
                 Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp),
                 color = c.ink2,
-                fontSize = 13.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
@@ -483,7 +483,7 @@ private fun AddMemberBar(bar: AddBar) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (bar.ok) EvIcon(EvIcons.Check, size = 16.dp, tint = Color.White)
-        Text(bar.text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+        Text(bar.text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
     }
 }
 
@@ -513,7 +513,7 @@ private fun InviteQrPage(
             "Anyone with this link joins $groupName. To split just one bill, share that bill's QR instead.",
             Modifier.fillMaxWidth().padding(bottom = 12.dp, start = 4.dp, end = 4.dp),
             color = c.ink2,
-            fontSize = 13.sp,
+            fontSize = 14.5.sp,
             textAlign = TextAlign.Center,
         )
         if (hasInviteToken(inviteLink)) {
@@ -542,7 +542,7 @@ private fun InviteQrPage(
                 inviteLink.removePrefix("https://"),
                 modifier = Modifier.weight(1f),
                 color = c.ink,
-                fontSize = 13.sp,
+                fontSize = 14.5.sp,
                 fontFamily = EvenlyTheme.monoFamily,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

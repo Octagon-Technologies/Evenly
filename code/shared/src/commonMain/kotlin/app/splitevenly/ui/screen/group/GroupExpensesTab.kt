@@ -292,7 +292,7 @@ fun GroupExpensesTab(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         EvIcon(EvIcons.Edit, size = 16.dp, tint = c.blueText)
-                                        Text("Drafts ($drafts)", color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("Drafts ($drafts)", color = c.blueText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                     EvIcon(EvIcons.ChevR, size = 16.dp, tint = c.blueText)
                                 }
@@ -455,9 +455,9 @@ private fun FilterChipRow(onClear: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             EvIcon(EvIcons.Filter, size = 14.dp, tint = c.blueText)
-            Text("Filtered", color = c.ink2, fontSize = 13.sp)
+            Text("Filtered", color = c.ink2, fontSize = 14.5.sp)
         }
-        Text("Clear", color = c.blueText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onClear() })
+        Text("Clear", color = c.blueText, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onClear() })
     }
 }
 
@@ -578,7 +578,7 @@ private fun ExpenseRowCard(
                         // the "you owe" amount sank into the dark page; a neutral ink amount reads clearly and
                         // still lets the amber "you're owed" stand out as the one colour that matters.
                         val stakeColor = if (it.stakeOwedToYou) c.settled else c.ink
-                        Text(it.stakeLabel, color = stakeColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(it.stakeLabel, color = stakeColor, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             it.stakeAmount,
                             color = stakeColor,
@@ -590,7 +590,7 @@ private fun ExpenseRowCard(
                 }
 
                 it.amountLabel.isNotBlank() -> {
-                    Text(it.amountLabel, color = c.ink2, fontFamily = EvenlyTheme.monoFamily, fontSize = 14.sp)
+                    Text(it.amountLabel, color = c.ink2, fontFamily = EvenlyTheme.monoFamily, fontSize = 15.sp)
                 }
             }
             if (it.unread) EvDot()
@@ -606,7 +606,7 @@ private fun EvDayHeader(label: String) {
         label,
         Modifier.fillMaxWidth().background(c.surface).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
         color = c.ink2,
-        fontSize = 13.sp,
+        fontSize = 14.5.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.2.sp,
     )

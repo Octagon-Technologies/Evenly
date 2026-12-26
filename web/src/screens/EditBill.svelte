@@ -1,12 +1,13 @@
 <script lang="ts">
   import { flushSync, untrack } from 'svelte';
   import Screen from '../components/Screen.svelte';
+  import PaymentsInTheWaySheet from '../components/PaymentsInTheWaySheet.svelte';
   import Sheet from '../components/Sheet.svelte';
   import Icon from '../components/Icon.svelte';
   import Avatar from '../components/Avatar.svelte';
   import { CATEGORY_LIST } from '../lib/category.ts';
   import { amount, money, parseAmount } from '../lib/format.ts';
-  import type { BillEditCurrent, BillEditRequest, BillChargeFields } from '../lib/api.ts';
+  import type { BlockingPayment, BillEditCurrent, BillEditRequest, BillChargeFields } from '../lib/api.ts';
   import { appendOrReuseLine, applyBillDraft, billSnapshot, buildBillEdit, CHARGE_FIELDS, DETAIL_FIELDS, draftLine, FIELD_LABELS, focusAddedLine, hasBillEdits, lineTotal, priceChanged, quantityChange, rebaseBillEdit, type ConflictChoices, type DraftLine } from '../lib/billEditing.ts';
   import type { ClaimStore } from '../lib/store.svelte.ts';
 
@@ -36,6 +37,8 @@
   let busy = $state(false);
   // Retain the exact request after an ambiguous failure. The fields stay on screen until its outcome is known.
   let retry = $state.raw<BillEditRequest | null>(null);
+  // An edit that needs payments removed first, while its sheet is open.
+  let held = $state.raw<{ request: BillEditRequest; payments: BlockingPayment[] } | null>(null);
   let form = $state<HTMLElement>();
   function showTop() { requestAnimationFrame(() => form?.parentElement?.scrollTo({ top: 0 })); }
   let addButton = $state<HTMLButtonElement>();
@@ -153,12 +156,29 @@
     const request = retry ?? makeRequest();
     if (!request) return;
     if (!hasBillEdits(request)) { onsaved(); return; }
+    await send(request);
+  }
+
+  async function removeAndSave() {
+    if (!held || busy || !held.request.details?.payerId) return;
+    const { request, payments } = held;
+    held = null;
+    const payerId = { ...request.details!.payerId!, voidPaymentIds: payments.flatMap(p => p.ids) };
+    await send({ ...request, details: { ...request.details, payerId } });
+  }
+
+  async function send(request: BillEditRequest) {
     hint = '';
     failure = '';
     busy = true;
     const answer = await store.saveBillEdit(request);
     busy = false;
     if (answer.ok) { retry = null; onsaved(); return; }
+    if (answer.reason === 'PAYMENTS' && 'payments' in answer) {
+      retry = null;
+      held = { request, payments: answer.payments };
+      return;
+    }
     if (answer.reason === 'STALE' && 'current' in answer && answer.current) {
       retry = null;
       const current = answer.current;
@@ -287,7 +307,10 @@
   </div>
 </Screen>
 
-{#if removal}
+{#if held?.request.details?.payerId?.value}
+  <PaymentsInTheWaySheet payments={held.payments} newPayer={held.request.details.payerId.value} me={store.identity?.userId ?? null}
+    nameOf={id => store.peopleOnBill.find(p => p.userId === id)?.name ?? 'Someone'} onconfirm={removeAndSave} onclose={() => held = null} />
+{:else if removal}
   <Sheet title={'Remove ' + removal.label + '?'} onclose={() => removing = null}>
     <p class="sheet-sub">Removing it takes <span class="mono">{money(lineTotal(removal, currency) ?? 0, currency)}</span> off the bill{removeEffect(removal)}.</p>
     <button class="btn btn--danger" onclick={() => { removal.removed = true; removing = null; }}>Remove {removal.label}</button>

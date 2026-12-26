@@ -192,7 +192,7 @@ internal fun ReceiptReadingCard(
             ) {
                 ReceiptQuill(shown.pages, success, shown.failure != null, reduceMotion)
                 if (shown.pages > 1) {
-                    Text("${shown.pages} pages", color = c.blueText, fontSize = 12.sp,
+                    Text("${shown.pages} pages", color = c.blueText, fontSize = 13.5.sp,
                         modifier = Modifier.clip(RoundedCornerShape(99.dp)).background(c.blueTint)
                             .padding(horizontal = 10.dp, vertical = 4.dp))
                 }
@@ -208,7 +208,7 @@ internal fun ReceiptReadingCard(
                     FoundReceipt(shown)
                 }
                 description?.let {
-                    Text(it, fontSize = 14.sp, color = c.ink2, textAlign = TextAlign.Center,
+                    Text(it, fontSize = 15.sp, color = c.ink2, textAlign = TextAlign.Center,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 }
                 if (!success) {
@@ -242,8 +242,8 @@ private fun FoundReceipt(state: ReceiptReadingUi) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surface).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        merchant?.let { Text(it, color = c.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
-        date?.let { Text(expenseDateShortLabel(it), color = c.ink2, fontSize = 12.sp) }
+        merchant?.let { Text(it, color = c.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+        date?.let { Text(expenseDateShortLabel(it), color = c.ink2, fontSize = 13.5.sp) }
         if (currency != null && total > 0) Text(moneySubunits(total, currency), color = c.ink, fontWeight = FontWeight.Bold)
     }
 }

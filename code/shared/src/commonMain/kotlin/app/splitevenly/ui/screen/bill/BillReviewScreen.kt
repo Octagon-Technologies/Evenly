@@ -147,11 +147,11 @@ fun BillReviewScreen(
                             .border(1.dp, c.border, RoundedCornerShape(10.dp))
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
-                        Text("People finished picking", color = c.ink2, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text("People finished picking", color = c.ink2, fontSize = 14.5.sp, modifier = Modifier.weight(1f))
                         Text(
                             "$picked of ${state.people.size}",
                             color = c.ink,
-                            fontSize = 13.sp,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = EvenlyTheme.monoFamily,
                         )
@@ -162,7 +162,7 @@ fun BillReviewScreen(
                 Text(
                     "Assignments are already saved.",
                     color = c.ink3,
-                    fontSize = 12.sp,
+                    fontSize = 13.5.sp,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -186,7 +186,7 @@ fun BillReviewScreen(
                         Text(
                             "See all ${state.items.size} items in receipt order",
                             color = c.blueText,
-                            fontSize = 13.5.sp,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
                         )
@@ -206,7 +206,7 @@ fun BillReviewScreen(
             } else {
                 Column {
                     Text("Picked all of yours?", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Others can pick theirs later.", color = c.ink2, fontSize = 14.sp)
+                    Text("Others can pick theirs later.", color = c.ink2, fontSize = 15.sp)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EvButton(
@@ -275,8 +275,8 @@ private fun CompleteHero(state: BillReviewState) {
                 }
             },
             color = c.ink2,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
+            fontSize = 14.5.sp,
+            lineHeight = 20.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 4.dp, start = 12.dp, end = 12.dp),
         )
@@ -326,7 +326,7 @@ private fun StillNeedsSomeone(
                     Text(
                         line.item.label,
                         color = c.ink,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -339,13 +339,13 @@ private fun StillNeedsSomeone(
                             else -> money
                         },
                         color = c.ink2,
-                        fontSize = 13.5.sp,
+                        fontSize = 14.5.sp,
                     )
                 }
                 Text(
                     "Assign",
                     color = c.blueText,
-                    fontSize = 13.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier =
                         Modifier
@@ -385,17 +385,17 @@ private fun TotalsCard(
                         Text(
                             if (p.isMe) "You" else capitalizeName(p.name),
                             color = c.ink,
-                            fontSize = 14.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                         if (p.itemsLine.isNotEmpty() && !state.complete) {
-                            Text(p.itemsLine, color = c.ink2, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(p.itemsLine, color = c.ink2, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Text(
                         moneySubunits(p.amountSubunits, state.currency),
                         color = c.ink,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = EvenlyTheme.monoFamily,
                     )
@@ -410,12 +410,12 @@ private fun TotalsCard(
                     Box(
                         Modifier.size(AvatarSize.Sm.dp).clip(CircleShape).border(1.3.dp, c.ink3, CircleShape),
                         contentAlignment = Alignment.Center,
-                    ) { Text("?", color = c.ink3, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
-                    Text("Not assigned", color = c.ink2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    ) { Text("?", color = c.ink3, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
+                    Text("Not assigned", color = c.ink2, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     Text(
                         moneySubunits(state.notAssignedSubunits, state.currency),
                         color = c.ink2,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = EvenlyTheme.monoFamily,
                     )
@@ -447,14 +447,14 @@ private fun AssignmentsList(
                     Text(
                         item.label,
                         color = c.ink,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         item.assigneeLine(),
                         color = if (item.status == ItemStatus.RESOLVED) c.ink2 else c.warning,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         textAlign = TextAlign.End,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

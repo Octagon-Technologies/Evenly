@@ -29,7 +29,9 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -89,6 +91,7 @@ private val GroupTabSaver = Saver<GroupTab, String>(save = { it.name }, restore 
  * self-contained smart route that streams its own data, so this host is DI-driven (no `@Preview`; the
  * individual tabs have their own previews).
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun GroupHomeScreen(
     groupId: String = "1",
@@ -166,6 +169,11 @@ fun GroupHomeScreen(
         return
     }
 
+    // Expenses is the group's home and the other tabs branch off it, so Back from any of them returns there.
+    // While the group is still loading no tab is showing, so Back leaves as usual.
+    BackHandler(enabled = tab != GroupTab.Expenses && pending == ListReadiness.Ready) { tab = GroupTab.Expenses }
+    val backToExpenses = { tab = GroupTab.Expenses }
+
     Column(Modifier.fillMaxSize().background(c.page)) {
         StatusBarScrim(c.page)
         // Never mount Overview, balances or the editable roster against the self-only membership cache.
@@ -205,7 +213,7 @@ fun GroupHomeScreen(
                         GroupTab.Balances -> {
                             GroupBalancesRoute(
                                 groupId,
-                                onBack = onBack,
+                                onBack = backToExpenses,
                                 onSeeAllGroups = onSeeAllGroups,
                                 onOpenPerson = onOpenPerson,
                                 onOpenPayments = onOpenPayments,
@@ -213,11 +221,11 @@ fun GroupHomeScreen(
                         }
 
                         GroupTab.Conflicts -> {
-                            GroupConflictsRoute(groupId = groupId, onBack = onBack)
+                            GroupConflictsRoute(groupId = groupId, onBack = backToExpenses)
                         }
 
                         GroupTab.Overview -> {
-                            OverviewRoute(groupId, onBack = onBack)
+                            OverviewRoute(groupId, onBack = backToExpenses)
                         }
                     }
                 }
@@ -359,7 +367,7 @@ internal fun JoinedNotice(text: String, onUndo: (() -> Unit)?, modifier: Modifie
         Box(Modifier.size(24.dp).background(c.blue, CircleShape), contentAlignment = Alignment.Center) {
             EvIcon(EvIcons.Check, size = 14.dp, tint = c.onAccent)
         }
-        Text(text, Modifier.weight(1f), color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, Modifier.weight(1f), color = c.blueText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         if (onUndo != null) EvButton("Undo", onUndo, variant = ButtonVariant.Text)
     }
 }
@@ -369,7 +377,7 @@ internal fun ExpensePlaceholders(failed: Boolean, onRetry: () -> Unit, modifier:
     val c = EvenlyTheme.colors
     val shape = RoundedCornerShape(16.dp)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Expenses", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text("Expenses", color = c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
         Column(
             Modifier.semantics { if (!failed) contentDescription = "Loading expenses" },
             verticalArrangement = Arrangement.spacedBy(10.dp),

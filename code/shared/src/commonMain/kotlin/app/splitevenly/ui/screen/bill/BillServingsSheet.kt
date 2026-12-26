@@ -143,10 +143,10 @@ internal fun ServingsSheet(
                 }
             }
         }
-        ReceiptPriceText("${item.quantity} × $currency $each", Modifier.padding(top = 4.dp), size = 13.sp, color = c.ink2)
+        ReceiptPriceText("${item.quantity} × $currency $each", Modifier.padding(top = 4.dp), size = 14.5.sp, color = c.ink2)
         if (over) ServingWarning(item.overMessage, modifier = Modifier.padding(top = 12.dp))
         Text("Who had each serving?", Modifier.padding(top = 16.dp, bottom = 12.dp),
-            color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            color = c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
 
         val list = rememberLazyListState(initialFirstVisibleItemIndex = expanded ?: 0)
         LaunchedEffect(expanded) {
@@ -184,7 +184,7 @@ internal fun ServingsSheet(
                 )
             }
         }
-        if (notice != null) Text(notice, color = c.warning, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+        if (notice != null) Text(notice, color = c.warning, fontSize = 14.5.sp, modifier = Modifier.padding(top = 10.dp))
         if (undoMessage != null) EvUndoToast(undoMessage, onUndo, Modifier.padding(top = 10.dp))
         EvButton("Done", { closing = true }, modifier = Modifier.padding(top = 16.dp))
     }
@@ -230,7 +230,7 @@ private fun ServingCard(
         ) {
             Text("Serving ${index + 1}", Modifier.weight(1f), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             if (members.isEmpty()) {
-                Text("Choose", color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Choose", color = c.blueText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             } else {
                 Row(
                     Modifier.weight(2f),
@@ -270,7 +270,7 @@ private fun RestoreQuantityOption(
     val c = EvenlyTheme.colors
     val shape = RoundedCornerShape(12.dp)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Or", color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text("Or", color = c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
         Column(
             Modifier.fillMaxWidth().clip(shape).border(1.dp, c.border, shape).clickable(onClick = onRestoreQuantity).padding(12.dp),
         ) {
@@ -278,7 +278,7 @@ private fun RestoreQuantityOption(
             Text(
                 "$currency ${receiptEach(item.lineTotalSubunits, item.assignedQty, currency)} each",
                 color = c.ink2,
-                fontSize = 12.sp,
+                fontSize = 13.5.sp,
             )
         }
     }
@@ -300,10 +300,10 @@ private fun RepairServingRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text("Serving ${index + 1}", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text("Serving ${index + 1}", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             people.forEach { EvAvatar(it.label(), me = it.isMe, size = AvatarSize.Xs) }
-            Text(names, color = c.ink, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
+            Text(names, color = c.ink, fontSize = 14.5.sp, modifier = Modifier.padding(start = 4.dp))
         }
         Box(
             Modifier.size(40.dp).clip(CircleShape).border(1.dp, c.border, CircleShape).clickable(onClick = onTakeOff),
@@ -325,7 +325,7 @@ internal fun ServingWarning(message: String, onClick: (() -> Unit)? = null, modi
     ) {
         EvIcon(EvIcons.Alert, size = 16.dp, tint = c.warning)
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
-            val style = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, color = c.ink)
+            val style = androidx.compose.ui.text.TextStyle(fontSize = 13.5.sp, color = c.ink)
             val measurer = androidx.compose.ui.text.rememberTextMeasurer()
             val withFix = androidx.compose.ui.text.buildAnnotatedString {
                 append(message)

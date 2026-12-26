@@ -108,7 +108,7 @@ private fun FilterGroup(
 ) {
     val c = EvenlyTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, color = c.ink2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }

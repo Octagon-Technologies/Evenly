@@ -1,6 +1,5 @@
 package app.splitevenly.ui.screen.bill
 
-import app.splitevenly.ui.screen.expense.AddParticipantSheet
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -28,25 +27,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
-import app.splitevenly.ui.screen.expense.ScanSourceSheet
-import app.splitevenly.ui.screen.expense.rememberOpenReceiptSheet
-import app.splitevenly.ui.screen.expense.ReceiptReadNotice
-import app.splitevenly.ui.screen.expense.ReceiptReadingUi
-import app.splitevenly.ui.screen.expense.ReceiptHandoff
-import app.splitevenly.ui.screen.expense.ReceiptItemsSaver
-import app.splitevenly.ui.screen.expense.ReceiptReadingCard
-import app.splitevenly.ui.screen.expense.ReceiptCancellationUndo
-import app.splitevenly.ui.screen.expense.receiptEditorAccessibility
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -66,18 +56,30 @@ import app.splitevenly.ui.components.StatusBarScrim
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.imeAndDoneBarPadding
+import app.splitevenly.ui.screen.expense.AddParticipantSheet
 import app.splitevenly.ui.screen.expense.ExpenseDateSheet
+import app.splitevenly.ui.screen.expense.PaymentsInTheWaySheet
+import app.splitevenly.ui.screen.expense.PaymentsInTheWayUi
 import app.splitevenly.ui.screen.expense.PickedReceiptStrip
 import app.splitevenly.ui.screen.expense.PickedReceiptUi
+import app.splitevenly.ui.screen.expense.ReceiptCancellationUndo
+import app.splitevenly.ui.screen.expense.ReceiptHandoff
+import app.splitevenly.ui.screen.expense.ReceiptItemsSaver
+import app.splitevenly.ui.screen.expense.ReceiptReadNotice
+import app.splitevenly.ui.screen.expense.ReceiptReadingCard
+import app.splitevenly.ui.screen.expense.ReceiptReadingUi
+import app.splitevenly.ui.screen.expense.ScanSourceSheet
 import app.splitevenly.ui.screen.expense.StagedReceiptViewer
 import app.splitevenly.ui.screen.expense.TitleWithDateRow
 import app.splitevenly.ui.screen.expense.UndoRemoval
+import app.splitevenly.ui.screen.expense.receiptEditorAccessibility
+import app.splitevenly.ui.screen.expense.rememberOpenReceiptSheet
 import app.splitevenly.ui.theme.EvenlyTheme
+import kotlin.time.Clock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.time.Clock
 
 /** Initial contents of the editor (null builds a blank new bill). Tip always splits evenly. */
 data class EditBillState(
@@ -131,6 +133,8 @@ data class EditBillSubmit(
     /** Where a new bill goes once saved: the review screen's two buttons pick it, the editor leaves it to the chooser. */
     val next: BillNext = BillNext.Choose,
     val currency: String? = null,
+    /** Payments the editor agreed to remove so the payer could change. */
+    val removePaymentIds: Set<String> = emptySet(),
 )
 
 /** After a new bill saves: ask how people will pick, assign on this phone, or share the link. */
@@ -180,6 +184,8 @@ fun BillEditScreen(
     // creating them again.
     pendingPageIds: Set<String> = emptySet(),
     saveIssue: () -> String? = { null },
+    // The payments that would have to go for this person to become the payer; null when nothing stands in the way.
+    paymentsBlocking: suspend (payerUserId: String) -> PaymentsInTheWayUi? = { null },
     attachPages: suspend () -> Boolean = { true },
     onSave: suspend (EditBillSubmit) -> List<String>? = { null },
 ) {
@@ -217,6 +223,9 @@ fun BillEditScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var showPayerSheet by remember { mutableStateOf(false) }
     var payerId by rememberSaveable { mutableStateOf(initialPayerId) }
+    var agreedRemovals by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    // The new payer waiting on the payments sheet, with what it shows.
+    var pendingPayer by remember { mutableStateOf<Pair<String, PaymentsInTheWayUi>?>(null) }
     // Set while a removal that would discard someone's claims waits on the confirm sheet.
     var pendingRemoval by remember { mutableStateOf<PendingRemoval?>(null) }
 
@@ -313,6 +322,7 @@ fun BillEditScreen(
             payerUserId = payerId.takeIf { it.isNotBlank() },
             expenseDate = expenseDate,
             currency = billCurrency,
+            removePaymentIds = agreedRemovals,
         )
     // The last snapshot written. For an existing bill it is captured once members have loaded, so opening
     // the editor does not count as a change.
@@ -333,7 +343,14 @@ fun BillEditScreen(
             // A page-only edit must not rewrite the menu or generate history.
             if (snap == lastSubmitted) return@withLock attachPages()
             if (snap.title.isEmpty() || snap.items.isEmpty()) return@withLock pendingPageIds.isEmpty()
-            val saved = onSave(snap) ?: return@withLock false
+            val saved = onSave(snap)
+            if (saved == null) {
+                // A payment can arrive after the sheet was agreed to. Ask again with it on the list.
+                val payer = snap.payerUserId
+                val blocked = payer?.let { paymentsBlocking(it) }
+                if (payer != null && blocked != null && !agreedRemovals.containsAll(blocked.ids)) pendingPayer = payer to blocked
+                return@withLock false
+            }
             currencyLocked = true
             val byIndex = ids.zip(saved).toMap()
             // Hand the new ids to the rows they belong to, but only if the row is still the same line.
@@ -543,19 +560,19 @@ fun BillEditScreen(
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(text, color = c.ink, fontSize = 13.sp)
+                        Text(text, color = c.ink, fontSize = 14.5.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                             Text(
                                 "Keep editing",
                                 color = c.blueText,
-                                fontSize = 13.sp,
+                                fontSize = 14.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.clickable { leaveNoticeText = null },
                             )
                             Text(
                                 "Leave anyway",
                                 color = c.ink2,
-                                fontSize = 13.sp,
+                                fontSize = 14.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.clickable { leave(force = true) },
                             )
@@ -598,7 +615,7 @@ fun BillEditScreen(
                 Text(
                     if (have == 1) "This bill already has 1 item." else "This bill already has $have items.",
                     color = c.ink2,
-                    fontSize = 13.sp,
+                    fontSize = 14.5.sp,
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -644,11 +661,35 @@ fun BillEditScreen(
                 participants = participants,
                 payerUserId = payerId,
                 onPickMember = { id ->
-                    payerId = id
-                    selectTo(effectiveSelected + id)
+                    scope.launch {
+                        val blocked = paymentsBlocking(id)
+                        if (blocked != null) {
+                            pendingPayer = id to blocked
+                        } else {
+                            payerId = id
+                            selectTo(effectiveSelected + id)
+                        }
+                    }
                 },
                 onAddSomeoneNew = onAddPerson,
                 onDismiss = { showPayerSheet = false },
+            )
+        }
+
+        pendingPayer?.let { (id, blocked) ->
+            PaymentsInTheWaySheet(
+                blocked,
+                onConfirm = {
+                    pendingPayer = null
+                    agreedRemovals = blocked.ids
+                    payerId = id
+                    selectTo(effectiveSelected + id)
+                },
+                onDismiss = {
+                    pendingPayer = null
+                    // Already chosen and refused on save: put back the payer the bill still has.
+                    if (payerId == id) payerId = lastSubmitted?.payerUserId ?: initialPayerId
+                },
             )
         }
 
@@ -688,7 +729,7 @@ private fun SavedCard(modifier: Modifier = Modifier) {
             .padding(vertical = 10.dp, horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text("Changes saved...", color = c.blueText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text("Changes saved...", color = c.blueText, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 
@@ -718,10 +759,10 @@ private fun ScanReceiptCard(
             Text(
                 if (scanning) "Scanning..." else "Scan a receipt",
                 color = c.ink,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-            Text("Snap a photo or PDF and we'll fill in the items.", color = c.ink2, fontSize = 12.sp)
+            Text("Snap a photo or PDF and we'll fill in the items.", color = c.ink2, fontSize = 13.5.sp)
         }
     }
 }
@@ -746,7 +787,7 @@ private fun ExtraSuggestionsCard(
             Text(
                 "This page also printed",
                 color = c.ink2,
-                fontSize = 13.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
@@ -763,11 +804,11 @@ private fun ExtraSuggestionsCard(
                 }
             val now = if (sug.currentText.isBlank()) "" else " (bill has ${sug.currentText})"
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("$name ${sug.scannedText}$now", color = c.ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text("$name ${sug.scannedText}$now", color = c.ink, fontSize = 14.5.sp, modifier = Modifier.weight(1f))
                 Text(
                     "Use",
                     color = c.blueText,
-                    fontSize = 13.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onUse(sug) }.padding(horizontal = 8.dp, vertical = 4.dp),
                 )

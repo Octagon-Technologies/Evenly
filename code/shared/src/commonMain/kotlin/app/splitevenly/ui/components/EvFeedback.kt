@@ -64,7 +64,7 @@ fun EvBanner(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         leadingIcon?.let { EvIcon(it, size = 15.dp, tint = fg) }
-        Text(text, color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = fg, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -81,7 +81,7 @@ fun EvPendingPill(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         EvIcon(EvIcons.Reload, size = 11.dp, tint = c.warning)
-        Text(text, color = c.warning, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = c.warning, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -110,7 +110,7 @@ fun EvEmptyState(
         Text(
             text,
             color = c.ink2,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             lineHeight = 21.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(max = 240.dp),
@@ -242,7 +242,7 @@ fun EvToast(
         horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         leadingIcon?.let { EvIcon(it, size = 16.dp, tint = c.page) }
-        Text(text, color = c.page, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = c.page, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -265,11 +265,11 @@ fun EvUndoToast(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(text, color = c.page, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(text, color = c.page, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
         Text(
             actionLabel,
             color = c.page,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             modifier =
                 Modifier

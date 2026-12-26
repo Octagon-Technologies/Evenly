@@ -85,14 +85,14 @@ private fun EditConflictCard(
     EvCard(padded = true) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(item.headline, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text(item.expenseTitle, color = c.ink, fontSize = 14.sp)
-            Text(item.subhead, color = c.ink2, fontSize = 12.sp)
+            Text(item.expenseTitle, color = c.ink, fontSize = 15.sp)
+            Text(item.subhead, color = c.ink2, fontSize = 13.5.sp)
 
             // Two value columns headed by who owns each version (saved vs the parked edit).
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("", Modifier.weight(0.30f))
-                Text(item.currentColLabel, Modifier.weight(0.35f), color = c.ink2, fontSize = 11.sp, textAlign = TextAlign.End)
-                Text(item.rejectedColLabel, Modifier.weight(0.35f), color = c.ink2, fontSize = 11.sp, textAlign = TextAlign.End)
+                Text(item.currentColLabel, Modifier.weight(0.35f), color = c.ink2, fontSize = 12.5.sp, textAlign = TextAlign.End)
+                Text(item.rejectedColLabel, Modifier.weight(0.35f), color = c.ink2, fontSize = 12.5.sp, textAlign = TextAlign.End)
             }
 
             item.yourShare?.let { ys ->
@@ -102,17 +102,17 @@ private fun EditConflictCard(
                         .padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Your share", Modifier.weight(0.30f), color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    Text(ys.currentText, Modifier.weight(0.35f), color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.End)
-                    Text(ys.rejectedText, Modifier.weight(0.35f), color = if (ys.changed) c.blueText else c.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.End)
+                    Text("Your share", Modifier.weight(0.30f), color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                    Text(ys.currentText, Modifier.weight(0.35f), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.End)
+                    Text(ys.rejectedText, Modifier.weight(0.35f), color = if (ys.changed) c.blueText else c.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.End)
                 }
             }
 
             item.rows.forEach { r ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(r.label, Modifier.weight(0.30f), color = c.ink2, fontSize = 13.sp)
-                    Text(r.currentText, Modifier.weight(0.35f), color = c.ink, fontSize = 13.sp, textAlign = TextAlign.End)
-                    Text(r.rejectedText, Modifier.weight(0.35f), color = c.ink, fontSize = 13.sp, textAlign = TextAlign.End)
+                    Text(r.label, Modifier.weight(0.30f), color = c.ink2, fontSize = 14.5.sp)
+                    Text(r.currentText, Modifier.weight(0.35f), color = c.ink, fontSize = 14.5.sp, textAlign = TextAlign.End)
+                    Text(r.rejectedText, Modifier.weight(0.35f), color = c.ink, fontSize = 14.5.sp, textAlign = TextAlign.End)
                 }
             }
 

@@ -5,13 +5,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.id.ExpenseId
 import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.ReceiptId
+import app.splitevenly.core.id.SettlementId
 import app.splitevenly.core.id.UserId
 import app.splitevenly.core.time.localHour
 import app.splitevenly.core.time.localToday
@@ -33,6 +34,7 @@ import app.splitevenly.domain.receipt.suggestBillTitle
 import app.splitevenly.domain.repository.ActivityRepository
 import app.splitevenly.domain.repository.BillRepository
 import app.splitevenly.domain.repository.GroupRepository
+import app.splitevenly.domain.repository.SettlementRepository
 import app.splitevenly.platform.AnalyticsEvents
 import app.splitevenly.platform.EvAnalytics
 import app.splitevenly.platform.FilePicker
@@ -50,14 +52,14 @@ import app.splitevenly.ui.screen.expense.format2dp
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.readRawBytes
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.compose.getKoin
 import org.koin.compose.koinInject
-import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 private fun subunitsToText(subunits: Long): String = if (subunits == 0L) "" else format2dp(subunits / 100.0)
 
@@ -92,6 +94,7 @@ fun BillEditRoute(
     val filePicker = koinInject<FilePicker>()
     val cameraGate = rememberCameraPermissionGate()
     val ocr = koinInject<ReceiptOcr>()
+    val settlements = koinInject<SettlementRepository>()
     val gid = remember(groupId) { GroupId(groupId) }
     val group by remember(gid) { groups.observeGroup(gid) }.collectAsStateWithLifecycle(null)
     val members by remember(gid) { groups.observeMembers(gid) }.collectAsStateWithLifecycle(emptyList())
@@ -205,6 +208,7 @@ fun BillEditRoute(
                             extras = extras,
                             participantUserIds = submit.participantIds.map { UserId(it) },
                             editedBy = me,
+                            removePayments = submit.removePaymentIds.mapTo(HashSet()) { SettlementId(it) },
                         ),
                     )
                 // A rejected edit must not light up "Changes saved"; the editor keeps the state and retries.
@@ -298,6 +302,23 @@ fun BillEditRoute(
                 ParticipantChipUi(id.value, label, id == userId)
             }).distinctBy { it.userId },
         saveIssue = { saveIssue },
+        paymentsBlocking = { payer ->
+            val id = billId?.let { ExpenseId(it) }
+            if (id == null || payer == opened?.expense?.payerUserId?.value) {
+                null
+            } else {
+                paymentsInTheWay(
+                    settlements,
+                    id,
+                    newPayer = UserId(payer),
+                    newCurrency = null,
+                    viewer = userId,
+                    nameOf = { person ->
+                        capitalizeName(members.firstOrNull { it.userId == person }?.displayName ?: formerNames[person.value] ?: "Someone")
+                    },
+                )
+            }
+        },
         initialSelectedIds = existing?.participants?.mapTo(HashSet()) { it.userId.value } ?: emptySet(),
         // A new bill is paid by whoever is entering it, which is who is holding the receipt.
         initialPayerId = existing?.expense?.payerUserId?.value ?: userId?.value.orEmpty(),

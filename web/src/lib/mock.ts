@@ -570,6 +570,17 @@ function editBillOnce(body: Record<string, unknown>) {
     if (!Number.isSafeInteger(total) || total! < 0) return rejected('INVALID', 'Add what each item cost');
   }
 
+  const payer = details.payerId as { value: string | null; voidPaymentIds?: string[] } | undefined;
+  if (payer && payer.value !== current.details.payerId && state.myPayments.length) {
+    if (state.myPayments.some(p => !payer.voidPaymentIds?.includes(p.id))) {
+      return { ok: false, reason: 'PAYMENTS', detail: null, bill: billView(), payments: state.myPayments.map(p => ({
+        ids: [p.id], fromUserId: state.me!, toUserId: state.payerUserId, amountSubunits: p.amountSubunits, currency: 'USD',
+        app: p.app, settledAt: p.settledAt, alsoFor: [],
+      })) };
+    }
+    state.myPayments = [];
+  }
+
   const at = writeTime();
   const actor = state.me!;
   const requestId = String(body.requestId);
@@ -1173,6 +1184,18 @@ export function installMockTransport(): void {
         const money = body.amountSubunits !== undefined || body.people !== undefined;
         const extras = body.taxSubunits !== undefined || body.tipSubunits !== undefined;
         if ((money || extras) && body.baseSplitVersion !== e.splitVersion) return { ok: false, reason: 'STALE' };
+        if (body.payerUserId && body.payerUserId !== e.payerUserId) {
+          const paid = groupState.payments.filter((p) => p.applied.some((a) => a.expenseId === e.id));
+          const agreed = (body.voidPaymentIds as string[] | undefined) ?? [];
+          if (paid.some((p) => !agreed.includes(p.id))) {
+            return { ok: false, reason: 'PAYMENTS', payments: paid.map((p) => ({
+              ids: [p.id], fromUserId: p.fromUserId, toUserId: p.toUserId, amountSubunits: p.amountSubunits, currency: p.currency,
+              app: p.paymentApp, settledAt: p.settledAt,
+              alsoFor: p.applied.filter((a) => a.expenseId !== e.id).map((a) => groupState.expenses.find((x) => x.id === a.expenseId)?.title ?? ''),
+            })) };
+          }
+          groupState.payments = groupState.payments.filter((p) => !paid.includes(p));
+        }
         const before = snapshotOf(e);
         const snapshot = structuredClone(e);
         if (body.title) e.title = String(body.title);

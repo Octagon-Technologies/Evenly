@@ -2,6 +2,7 @@ package app.splitevenly.domain.expense
 
 import app.splitevenly.core.id.ExpenseId
 import app.splitevenly.core.id.GroupId
+import app.splitevenly.core.id.SettlementId
 import app.splitevenly.core.id.UserId
 
 /**
@@ -68,6 +69,11 @@ data class EditBill(
     /** Snapshot the editor actually opened. A fresh read at Save cannot identify a stale draft. */
     val opened: BillView? = null,
     val expectedServings: ServingSnapshot? = null,
+    /**
+     * The payments the editor agreed to remove so the payer can change. The edit is refused with
+     * "payer" while the bill has a live payment this misses, and ignored when the payer stays.
+     */
+    val removePayments: Set<SettlementId> = emptySet(),
 )
 
 /** A line item as shown on the edit/claim screens. [lineTotalSubunits] is the truth; per-unit is derived. */

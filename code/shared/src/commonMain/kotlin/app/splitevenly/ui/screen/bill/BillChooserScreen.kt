@@ -129,8 +129,8 @@ private fun SavedNote(title: String) {
             EvIcon(EvIcons.Check, size = 13.dp, tint = c.onAccent)
         }
         Column {
-            Text("${title.ifBlank { "Your bill" }} is saved", color = c.settled, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text("People can pick their items now or later.", color = c.settled, fontSize = 12.5.sp)
+            Text("${title.ifBlank { "Your bill" }} is saved", color = c.settled, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("People can pick their items now or later.", color = c.settled, fontSize = 14.sp)
         }
     }
 }
@@ -152,7 +152,7 @@ private fun Hero(returning: Boolean) {
             modifier = Modifier.padding(top = 12.dp, start = 16.dp, end = 16.dp),
         )
         if (returning) {
-            Text("Your earlier choices are still here.", color = c.ink2, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            Text("Your earlier choices are still here.", color = c.ink2, fontSize = 14.5.sp, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
@@ -170,12 +170,12 @@ private fun SummaryCard(state: BillChooserState) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(state.title, color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(state.title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 val counts = "${plural(state.itemCount, "item")} · ${plural(state.peopleCount, "person", "people")}"
                 Text(
                     if (state.returning) counts else "$counts · ${state.resolvedCount} assigned",
                     color = c.ink3,
-                    fontSize = 12.sp,
+                    fontSize = 13.5.sp,
                 )
             }
             Text(
@@ -205,12 +205,12 @@ internal fun AssignProgressHeader(
             Text(
                 "$resolved of $total $noun",
                 color = c.ink,
-                fontSize = 13.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
             val left = total - resolved
-            if (left > 0) Text("$left left", color = c.ink3, fontSize = 12.sp)
+            if (left > 0) Text("$left left", color = c.ink3, fontSize = 13.5.sp)
         }
         EvProgress(if (total == 0) 0f else resolved.toFloat() / total)
     }
@@ -242,7 +242,7 @@ private fun ModeCard(
             }
             Text(title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
-        Text(body, color = c.ink2, fontSize = 13.sp, lineHeight = 18.sp)
+        Text(body, color = c.ink2, fontSize = 14.5.sp, lineHeight = 20.sp)
         EvButton(action, onClick, variant = if (primary) ButtonVariant.Primary else ButtonVariant.Tonal)
     }
 }

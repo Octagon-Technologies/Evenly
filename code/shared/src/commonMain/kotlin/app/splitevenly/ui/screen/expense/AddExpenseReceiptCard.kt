@@ -88,11 +88,11 @@ internal fun AddExpenseReceiptCard(
                     .heightIn(min = 52.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Receipt removed", color = c.ink2, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Text("Receipt removed", color = c.ink2, fontSize = 15.sp, modifier = Modifier.weight(1f))
                 Text(
                     "Undo",
                     color = c.blueText,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     modifier =
                         Modifier.clip(RoundedCornerShape(8.dp)).clickable {
@@ -118,21 +118,21 @@ internal fun AddExpenseReceiptCard(
                     Text(
                         text.headline,
                         color = c.ink,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     val caption = listOfNotNull(text.caption, "$pageCount pages".takeIf { pageCount > 1 }).joinToString(" · ")
-                    if (caption.isNotEmpty()) Text(caption, color = c.ink3, fontSize = 12.sp, lineHeight = 16.sp)
+                    if (caption.isNotEmpty()) Text(caption, color = c.ink3, fontSize = 13.5.sp, lineHeight = 18.sp)
                 }
                 if (onReplace != null) {
-                    Text("Replace", color = c.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    Text("Replace", color = c.blueText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onReplace)
                             .heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 12.dp))
                 }
                 if (receipt.removable) {
-                    Text("Remove", color = c.danger, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    Text("Remove", color = c.danger, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { undo = onRemove() }
                             .heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 12.dp))
                 }
@@ -143,7 +143,7 @@ internal fun AddExpenseReceiptCard(
 
 @Composable
 internal fun ReceiptReadNotice() {
-    Text("We couldn't read that receipt", color = EvenlyTheme.colors.danger, fontSize = 14.sp)
+    Text("We couldn't read that receipt", color = EvenlyTheme.colors.danger, fontSize = 15.sp)
 }
 
 /** Card 1A: outlined in blue so it stands out from the white fields below without shouting. */
@@ -187,7 +187,7 @@ private fun FillsInPill() {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         EvIcon(EvIcons.Sparkle, size = 11.dp, tint = c.blueText)
-        Text("Fills this in for you", color = c.blueText, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+        Text("Fills this in for you", color = c.blueText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -207,7 +207,7 @@ private fun SourceTile(
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         ReceiptSourceIcon(source)
-        Text(label, color = c.ink2, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = TextAlign.Center)
+        Text(label, color = c.ink2, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = TextAlign.Center)
     }
 }
 

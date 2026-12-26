@@ -219,7 +219,7 @@ internal fun DivideSplitBody(
                                 moneySubunits(owed[p.userId] ?: 0L, currency),
                                 color = c.ink3,
                                 fontFamily = EvenlyTheme.monoFamily,
-                                fontSize = 14.sp,
+                                fontSize = 15.sp,
                             )
                         }
                     }
@@ -246,7 +246,7 @@ internal fun DivideSplitBody(
             }
         }
         if (selectedList.isEmpty()) {
-            Text("Add at least one participant", color = c.ink3, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+            Text("Add at least one participant", color = c.ink3, fontSize = 14.5.sp, modifier = Modifier.padding(16.dp))
         }
     }
     // live math footer for the variable modes
@@ -284,7 +284,7 @@ internal fun DivideSplitBody(
                         else -> "${formatPercent(remainingScaled / 100.0)}% left to assign"
                     },
                     color = statusTint,
-                    fontSize = 13.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -324,7 +324,7 @@ internal fun DivideSplitBody(
                         else -> "${moneySubunits(diff, currency)} left to assign"
                     },
                     color = statusTint,
-                    fontSize = 13.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -332,7 +332,7 @@ internal fun DivideSplitBody(
                 Text(
                     "${moneySubunits(exactTotal, currency)} of ${moneySubunits(amountSubunits, currency)}",
                     color = c.ink3,
-                    fontSize = 12.sp,
+                    fontSize = 13.5.sp,
                     fontFamily = EvenlyTheme.monoFamily,
                 )
             }
@@ -358,7 +358,7 @@ private fun UnitStepper(
         Text(
             "$units×",
             color = c.ink,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             fontFamily = EvenlyTheme.monoFamily,
             textAlign = TextAlign.Center,

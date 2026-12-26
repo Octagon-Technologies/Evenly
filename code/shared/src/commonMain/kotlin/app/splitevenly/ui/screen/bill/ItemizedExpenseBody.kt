@@ -190,7 +190,7 @@ fun ItemizedExpenseBody(
             else -> null
         }
     if (itemsHint != null) {
-        Text(itemsHint, errorModifier, color = c.danger, fontSize = 12.sp)
+        Text(itemsHint, errorModifier, color = c.danger, fontSize = 13.5.sp)
     }
     ExtrasCard(
         totalSubunits = state.totalSubunits,
@@ -239,7 +239,7 @@ internal fun ItemsHeader(currency: String) {
     val c = EvenlyTheme.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Items", Modifier.weight(1f), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Text("Prices in $currency", color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text("Prices in $currency", color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
     }
 }
 

@@ -55,7 +55,7 @@ internal fun ExtrasCard(
                 Text(
                     "Add gratuity or other charges",
                     Modifier.fillMaxWidth().topHairline(c.border).clickable { more = true }.padding(vertical = 12.dp),
-                    color = c.blueText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    color = c.blueText, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold,
                 )
             }
             Row(

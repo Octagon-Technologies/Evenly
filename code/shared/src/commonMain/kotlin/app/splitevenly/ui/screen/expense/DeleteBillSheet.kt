@@ -72,7 +72,7 @@ internal fun DeleteBillSheet(
                         Text(
                             body,
                             color = c.ink2,
-                            fontSize = 13.sp,
+                            fontSize = 14.5.sp,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(top = 5.dp),
                         )

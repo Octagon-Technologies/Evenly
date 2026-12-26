@@ -64,7 +64,7 @@ fun PendingDeletionScreen(
                     "Sign back in any time before then to keep your account.",
                 modifier = Modifier.padding(top = 8.dp),
                 color = c.ink2,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 textAlign = TextAlign.Center,
             )
             error?.let {
@@ -72,7 +72,7 @@ fun PendingDeletionScreen(
                     it,
                     modifier = Modifier.padding(top = 16.dp),
                     color = c.danger,
-                    fontSize = 13.sp,
+                    fontSize = 14.5.sp,
                     textAlign = TextAlign.Center,
                 )
             }

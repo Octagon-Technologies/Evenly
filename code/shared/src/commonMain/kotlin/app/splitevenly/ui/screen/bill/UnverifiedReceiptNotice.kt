@@ -47,10 +47,10 @@ fun UnverifiedReceiptNotice(onDismiss: () -> Unit, modifier: Modifier = Modifier
     ) {
         EvIcon(EvIcons.Info, size = 16.dp, tint = c.warning, modifier = Modifier.padding(top = 2.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Couldn't verify this receipt", color = c.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text("Couldn't verify this receipt", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 "The amounts didn't quite add up to the printed total. Double-check the items and total below before saving.",
-                color = c.ink2, fontSize = 12.5.sp,
+                color = c.ink2, fontSize = 14.sp,
             )
         }
         EvIconButton(EvIcons.Close, onDismiss, tint = c.ink3, size = 16.dp)

@@ -80,7 +80,7 @@ internal fun BillPickCard(
     }
     EvCard(modifier.fillMaxWidth(), padded = true) {
         Text("Who ordered what", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Text(pick.heading, Modifier.padding(top = 4.dp), color = tint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(pick.heading, Modifier.padding(top = 4.dp), color = tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         if (pick.itemCount == 0) {
             EvButton("Add items", onAdd, Modifier.padding(top = 12.dp), variant = ButtonVariant.Secondary)
             return@EvCard
@@ -92,7 +92,7 @@ internal fun BillPickCard(
         } else if (pick.open.isNotEmpty()) {
             Text(
                 if (pick.open.size == 1) "1 item still needs someone" else "${pick.open.size} items still need someone",
-                Modifier.padding(top = 4.dp), color = c.ink2, fontSize = 13.sp,
+                Modifier.padding(top = 4.dp), color = c.ink2, fontSize = 14.5.sp,
             )
         }
         val rows = pick.repairs + pick.open
@@ -108,7 +108,7 @@ internal fun BillPickCard(
             }
         }
         if (rows.isEmpty() && pick.everyoneDone) {
-            Text("Everyone has picked", Modifier.padding(top = 4.dp), color = c.ink2, fontSize = 12.sp)
+            Text("Everyone has picked", Modifier.padding(top = 4.dp), color = c.ink2, fontSize = 13.5.sp)
         }
         EvButton("Change picks", onPick, Modifier.padding(top = 8.dp), variant = ButtonVariant.Secondary)
     }
@@ -130,7 +130,7 @@ private fun PickRow(line: UnresolvedLine, onAssign: (String) -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(line.label, color = c.ink, fontSize = 15.sp)
-            if (note != null) Text(note, color = if (repair) c.danger else c.ink2, fontSize = 12.sp)
+            if (note != null) Text(note, color = if (repair) c.danger else c.ink2, fontSize = 13.5.sp)
         }
         EvButton(if (repair) "Fix it" else "Assign", { onAssign(line.itemId) },
             variant = ButtonVariant.Tonal, small = true, fillMaxWidth = false)

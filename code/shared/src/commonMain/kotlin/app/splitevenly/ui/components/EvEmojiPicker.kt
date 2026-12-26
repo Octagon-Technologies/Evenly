@@ -222,7 +222,7 @@ fun EvEmojiPicker(
                                             color = EvenlyTheme.colors.blueText,
                                             textAlign = TextAlign.Center,
                                             fontWeight = FontWeight.SemiBold,
-                                            fontSize = 14.sp,
+                                            fontSize = 15.sp,
                                             modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { typing = true }
                                                 .padding(vertical = 14.dp),
                                         )
@@ -278,7 +278,7 @@ private fun EmojiCategoryChip(label: String, selected: Boolean, onClick: () -> U
             .heightIn(min = 40.dp).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 13.sp, color = if (selected) c.blueText else c.ink2, fontWeight = FontWeight.Medium)
+        Text(label, fontSize = 14.5.sp, color = if (selected) c.blueText else c.ink2, fontWeight = FontWeight.Medium)
     }
 }
 

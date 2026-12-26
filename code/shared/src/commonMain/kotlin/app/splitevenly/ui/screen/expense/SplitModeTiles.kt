@@ -105,7 +105,7 @@ private fun ModeTile(
         Text(
             label,
             color = if (on) c.blueText else c.ink2,
-            fontSize = 13.sp,
+            fontSize = 14.5.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             textAlign = TextAlign.Center,
