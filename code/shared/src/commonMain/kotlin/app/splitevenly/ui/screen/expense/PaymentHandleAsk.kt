@@ -1,7 +1,9 @@
 package app.splitevenly.ui.screen.expense
 
+import app.splitevenly.domain.auth.NotificationPrefs
 import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.settlement.PaymentApp
+import app.splitevenly.platform.NotificationPermissionStatus
 
 /** Someone who owes the payer a share of the expense just saved. */
 data class HandleAskDebtor(
@@ -15,19 +17,14 @@ data class HandleAskDebtor(
 data class HandleAskUi(
     val expenseTitle: String,
     val currency: String,
-    val debtors: List<HandleAskDebtor>,
+    // Empty when nobody owes the user yet: a friend paid, or an itemized bill has no picks.
+    val debtors: List<HandleAskDebtor> = emptyList(),
 ) {
     /** Who the "taps Pay and lands here" preview names: someone with the app when there is one. */
-    val previewDebtor: HandleAskDebtor get() = debtors.firstOrNull { it.hasApp } ?: debtors.first()
+    val previewDebtor: HandleAskDebtor? get() = debtors.firstOrNull { it.hasApp } ?: debtors.firstOrNull()
 }
 
-/** The sheet stops appearing after this many showings, whatever the answer was. */
-const val HANDLE_ASK_MAX_SHOWS = 3
-
-/**
- * The ask for an expense just saved, or null when it does not apply: the user did not pay, or nobody else
- * owes a share (a solo expense has no one to pay the user back).
- */
+/** The ask for an expense just saved. It names who owes the user only when the user paid. */
 fun handleAskFor(
     meUserId: String,
     payerUserId: String,
@@ -36,21 +33,38 @@ fun handleAskFor(
     shares: List<Pair<String, Long>>,
     nameOf: (userId: String) -> String?,
     hasApp: (userId: String) -> Boolean = { true },
-): HandleAskUi? {
-    if (payerUserId != meUserId) return null
+): HandleAskUi {
     val debtors =
         shares
+            .takeIf { payerUserId == meUserId }
+            .orEmpty()
             .filter { (userId, owed) -> userId != meUserId && owed > 0 }
             .map { (userId, owed) -> HandleAskDebtor(capitalizeName(nameOf(userId) ?: "Someone"), owed, hasApp(userId)) }
-    if (debtors.isEmpty()) return null
     return HandleAskUi(title.trim().ifEmpty { "Expense" }, currency, debtors)
 }
 
-/** Whether to show the ask: only to someone with no handle yet, and only a few times in total. */
+/** Whether to show the ask: after every new expense until there is a handle or "Never show again". */
 fun shouldShowHandleAsk(
     handles: Map<PaymentApp, String>,
-    timesShown: Int,
-): Boolean = handles.values.all { it.isBlank() } && timesShown < HANDLE_ASK_MAX_SHOWS
+    neverAgain: Boolean,
+): Boolean = !neverAgain && handles.values.all { it.isBlank() }
+
+/**
+ * Whether to offer notifications after an expense. A refusal the OS already holds can't be asked again, so
+ * it stays quiet. The stored [prefs] only count with an OS grant: old rows say "on" without ever having one.
+ */
+fun shouldAskNotifications(
+    answered: Boolean,
+    status: NotificationPermissionStatus,
+    prefs: NotificationPrefs,
+): Boolean =
+    !answered &&
+        when (status) {
+            NotificationPermissionStatus.NotDetermined -> true
+            NotificationPermissionStatus.Denied -> false
+            NotificationPermissionStatus.Granted, NotificationPermissionStatus.NotApplicable ->
+                !prefs.newExpenses && !prefs.payments
+        }
 
 /**
  * "Maya, Jo and Sam owe you $32 each" under the sheet's header. Equal shares say "each"; unequal ones
@@ -59,7 +73,8 @@ fun shouldShowHandleAsk(
 fun handleAskSummary(
     ask: HandleAskUi,
     money: (subunits: Long) -> String,
-): String {
+): String? {
+    if (ask.debtors.isEmpty()) return null
     val names = ask.debtors.map { it.name }
     val who =
         when (names.size) {

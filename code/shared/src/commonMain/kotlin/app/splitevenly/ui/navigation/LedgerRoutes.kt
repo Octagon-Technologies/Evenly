@@ -59,6 +59,7 @@ import app.splitevenly.ui.screen.expense.DELETE_QUICK_SPLIT_BODY
 import app.splitevenly.ui.screen.expense.DetailShareUi
 import app.splitevenly.ui.screen.expense.ExpenseDetailScreen
 import app.splitevenly.ui.screen.expense.ExpenseDetailState
+import app.splitevenly.ui.screen.expense.HandleAskUi
 import app.splitevenly.ui.screen.expense.HistoryUi
 import app.splitevenly.ui.screen.expense.PaymentsInTheWaySheet
 import app.splitevenly.ui.screen.expense.PaymentsInTheWayUi
@@ -68,6 +69,7 @@ import app.splitevenly.ui.screen.expense.SplitApproach
 import app.splitevenly.ui.screen.expense.SplitMode
 import app.splitevenly.ui.screen.expense.format2dp
 import app.splitevenly.ui.screen.expense.formatPercent
+import app.splitevenly.ui.screen.expense.handleAskFor
 import app.splitevenly.ui.screen.expense.rememberedSplitOf
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
@@ -238,7 +240,16 @@ fun AddExpenseRoute(
                             // and then switching to Divide must not throw away the receipt already photographed.
                             quickRead.attachedIds = quickRead.receipts.mapTo(HashSet()) { it.id }
                             uploadManager?.attach(result.value.id, gid, quickRead.receipts)
-                            postPaymentHandleAsk(me.value, submit, members)
+                            AfterSaveAskRequest.pending.value =
+                                handleAskFor(
+                                    meUserId = me.value,
+                                    payerUserId = submit.payerUserId,
+                                    title = submit.title,
+                                    currency = submit.currency,
+                                    shares = submit.shares.map { it.userId to it.owedSubunits },
+                                    nameOf = { id -> members.firstOrNull { it.userId.value == id }?.displayName },
+                                    hasApp = { id -> members.firstOrNull { it.userId.value == id }?.isPlaceholder != true },
+                                )
                             onSaved()
                         }
 
@@ -293,6 +304,8 @@ fun AddExpenseRoute(
                                 mapOf("items_changed" to changed, "items_total" to total, "group_id" to gid.value),
                             )
                         }
+                        AfterSaveAskRequest.pending.value =
+                            HandleAskUi(submit.title.trim().ifEmpty { "Expense" }, submit.currency ?: currency)
                         onCreatedBill(result.value.value, submit.next)
                     }
 

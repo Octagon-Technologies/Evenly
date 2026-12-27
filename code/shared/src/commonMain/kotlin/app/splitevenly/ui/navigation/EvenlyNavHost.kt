@@ -232,32 +232,28 @@ fun EvenlyNavHost(
                     navController.navigate(Route.QuickSplit(r.groupId)) { popUpTo<Route.GroupHome> { inclusive = true } }
                 },
             ) {
-                // The after-save "let them pay you" sheet lands here, over the group the save popped back to.
-                Box(Modifier.fillMaxSize()) {
-                    GroupHomeScreen(
-                        groupId = r.groupId,
-                        initialTab = GroupTab.entries.firstOrNull { it.name == r.tab } ?: GroupTab.Expenses,
-                        onBack = { navController.goBack(entry) },
-                        onAdd = { navController.open(entry, Route.AddExpense(r.groupId)) },
-                        onOpenExpense = { navController.open(entry, Route.ExpenseDetail(r.groupId, it)) },
-                        onEditExpense = { id, itemized ->
-                            navController.open(entry, if (itemized) Route.SplitBill(r.groupId, id) else Route.EditExpense(r.groupId, id))
-                        },
-                        onOpenBill = { if (navController.isOn(entry)) navController.openAssign(r.groupId, it, null) },
-                        onSearch = { navController.open(entry, Route.Search(r.groupId)) },
-                        onOpenSettings = { navController.open(entry, Route.GroupSettings(r.groupId)) },
-                        onClaimNames = {
-                            navController.open(entry, Route.Reconcile(r.groupId, source = PlaceholderClaimSources.GROUP_HOME))
-                        },
-                        onSeeAllGroups = {
-                            RootTabRequest.pending.value = RootTab.People
-                            navController.popBackStack(Route.Home, inclusive = false)
-                        },
-                        onOpenPerson = { key, scope -> navController.open(entry, Route.Person(key, scope)) },
-                        onOpenPayments = { scope -> navController.open(entry, Route.Payments(scope)) },
-                    )
-                    PaymentHandleAskHost()
-                }
+                GroupHomeScreen(
+                    groupId = r.groupId,
+                    initialTab = GroupTab.entries.firstOrNull { it.name == r.tab } ?: GroupTab.Expenses,
+                    onBack = { navController.goBack(entry) },
+                    onAdd = { navController.open(entry, Route.AddExpense(r.groupId)) },
+                    onOpenExpense = { navController.open(entry, Route.ExpenseDetail(r.groupId, it)) },
+                    onEditExpense = { id, itemized ->
+                        navController.open(entry, if (itemized) Route.SplitBill(r.groupId, id) else Route.EditExpense(r.groupId, id))
+                    },
+                    onOpenBill = { if (navController.isOn(entry)) navController.openAssign(r.groupId, it, null) },
+                    onSearch = { navController.open(entry, Route.Search(r.groupId)) },
+                    onOpenSettings = { navController.open(entry, Route.GroupSettings(r.groupId)) },
+                    onClaimNames = {
+                        navController.open(entry, Route.Reconcile(r.groupId, source = PlaceholderClaimSources.GROUP_HOME))
+                    },
+                    onSeeAllGroups = {
+                        RootTabRequest.pending.value = RootTab.People
+                        navController.popBackStack(Route.Home, inclusive = false)
+                    },
+                    onOpenPerson = { key, scope -> navController.open(entry, Route.Person(key, scope)) },
+                    onOpenPayments = { scope -> navController.open(entry, Route.Payments(scope)) },
+                )
             }
         }
         composable<Route.Search> { entry ->
@@ -308,8 +304,6 @@ fun EvenlyNavHost(
                 // A quick split's bill goes straight to sharing: the link is the whole point of it (mockup 4).
                 onSaved = {
                     if (quickSplit) {
-                        // A quick split has no group screen to show the payment-handle sheet on.
-                        PaymentHandleAskRequest.pending.value = null
                         navController.navigate(Route.QuickSplit(r.groupId, justCreated = true), leaveEditor)
                     } else {
                         navController.goBack(entry)
@@ -476,6 +470,9 @@ fun EvenlyNavHost(
             )
         }
     }
+    // Over the graph, not inside one screen: a saved expense can end on the group, its bill or Home.
+    // App.kt hosts this in a full-screen Box, so a sibling draws on top.
+    if (destination == AccountDestination.Home) AfterSaveAskHost(topEntry?.destination)
 }
 
 private fun NavHostController.returnToSignIn() {

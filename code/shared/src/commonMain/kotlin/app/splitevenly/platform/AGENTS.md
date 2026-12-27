@@ -85,15 +85,15 @@ The rule, in three parts:
 
 **Notifications are the only runtime permission we ask for.** `NotificationPermission` (Android
 `POST_NOTIFICATIONS` on 13+, via a one-shot `activityResultRegistry` launcher off `CurrentActivity`,
-mirroring `FilePicker`; iOS `UNUserNotificationCenter`) is requested **only** from the onboarding "Stay in
-the loop" step.
+mirroring `FilePicker`; iOS `UNUserNotificationCenter`) is requested **only** from the
+sheet after the first saved expense (`ui/navigation/AfterSaveAskRoutes.kt`) and Settings' toggles.
 
 It was previously requested from `MainActivity.onCreate` — over the welcome carousel, pre-sign-in, with the
-result discarded — while that onboarding step was decorative and asked for nothing. **Do not reintroduce
-either half.**
+result discarded, and later from an onboarding step, where people refused it before they had a reason to say
+yes. **Do not reintroduce either.**
 
-Note that push delivery is still inert (no `FCM_SERVICE_ACCOUNT` secret, and nothing invokes `push-notify`),
-so this ask is currently a promise the backend cannot yet keep.
+Note that push delivery is still inert: database triggers call `push-notify`, but the project has no
+`FCM_SERVICE_ACCOUNT` secret (checked 2026-12-27), so it sends nothing. This ask is currently a promise the backend cannot yet keep.
 
 ## Everything else is deliberately permission-free — keep it that way
 
