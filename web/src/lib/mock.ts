@@ -15,6 +15,7 @@
  *   `?mock&state=gone`    → revoked / deleted
  *   `?mock&stale`         → Mary's tip edit races the next Edit bill save, once
  *   `?mock&race=payer`    → every "I paid" loses the causal race (spec E25)
+ *   `?mock&owed`          → on `/j/`: Andrew, who paid the ramen bill, already owes Purity more than her share of it
  *
  * The group invite page takes the same fixture: `/j/01a16973-8c78-7001-9dd8-3bdbc21b7339?mock`
  * (add `&as=new` for an empty list, `&as=purity` for a returning guest, then Back for "Your groups";
@@ -695,6 +696,13 @@ function groupView(me: string, billOnly = false) {
     amountSubunits: billTotal(), splitVersion: state.splitVersion, participantIds: state.participants,
     lineCount: state.items.length, taxSubunits: state.charges.tax, tipSubunits: state.charges.tip,
   });
+  // Like the server, the bill's shares follow its picks: a balance read right after one already has it.
+  const owed = splitBill(toSplitInput(billView())).owedByUser;
+  bill.shares = Object.entries(owed).filter(([, amount]) => amount > 0).map(([userId, owedSubunits]) => ({
+    id: `sh-ramen-${userId}`, userId, owedSubunits, exactSubunits: null,
+    paid: bill.shares.find((s) => s.userId === userId)?.paid ?? 0,
+  }));
+  const iClaimed = [...state.claims, ...state.shares].some((c) => c.user_id === me);
   return {
     header: { groupName: 'Tulum trip', emoji: '🏝️', baseCurrency: 'USD' },
     me: { userId: me, name: NAMES[me] ?? 'You' },
@@ -707,7 +715,7 @@ function groupView(me: string, billOnly = false) {
     members: Object.entries(NAMES).map(([userId, name]) => ({ userId, name, isPlaceholder: userId !== 'u-andrew' })),
     // A bill link's group view is that one bill (web-claim's `onlyExpenseId`).
     expenses: groupState.expenses.filter((e) => (billOnly ? e.id === 'gx-ramen' : !QUICK || e.id === 'gx-uber')).map((e) => ({
-      payerOutsideName: null, categoryId: null, ...e, iClaimed: false, iAmDone: false,
+      payerOutsideName: null, categoryId: null, ...e, iClaimed: e.id === BILL_ID && iClaimed, iAmDone: e.id === BILL_ID && state.doneAt !== null,
       receipts: groupState.receipts[e.id] ?? [], comments: groupState.comments[e.id] ?? [],
       shares: e.shares.map((s) => ({ userId: s.userId, owedSubunits: s.owedSubunits, exactSubunits: s.exactSubunits, percent: s.percent ?? null,
         remainingSubunits: s.userId === e.payerUserId ? 0 : s.owedSubunits - s.paid })),
@@ -767,6 +775,11 @@ export function installMockTransport(): void {
         state.myPayments.push({ id: 'paid', amountSubunits: amount, hereSubunits: amount, app: null, settledAt: Date.now() });
       }
     }
+  }
+  if (flag('owed') !== null) {
+    groupState.expenses.push({ id: 'gx-hotel', title: 'Hotel', date: '2026-11-16', createdAt: 0, amountSubunits: 14480, currency: 'USD',
+      payerUserId: 'u-purity', splitMode: 'EVEN', splitVersion: 1, createdBy: 'u-purity',
+      shares: evenShares(14480, ['u-purity', 'u-andrew']), participantIds: [], lineCount: 0 });
   }
   // `&home=many`: "Your groups" with more than this group on it: the mock bill, a one-time split, and a group
   // whose link was since revoked (its name remembered from an earlier visit).

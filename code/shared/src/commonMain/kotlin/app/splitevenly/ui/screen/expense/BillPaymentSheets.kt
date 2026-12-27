@@ -46,6 +46,8 @@ import app.splitevenly.ui.components.topHairline
 import app.splitevenly.ui.screen.settle.PaymentPreviewUi
 import app.splitevenly.ui.screen.settle.PaymentProofThumb
 import app.splitevenly.ui.screen.settle.PaymentUi
+import app.splitevenly.ui.screen.settle.ProofConsentHost
+import app.splitevenly.ui.screen.settle.rememberProofConsent
 import app.splitevenly.ui.theme.EvenlyTheme
 import kotlinx.coroutines.launch
 
@@ -113,6 +115,7 @@ fun RecordPaymentSheet(
     var showDate by remember { mutableStateOf(false) }
     val entered = amountTextToSubunits(amountText)
     LaunchedEffect(entered) { problem = null }
+    val consent = rememberProofConsent()
 
     val title = if (person.isMe) "You paid $payeeName" else "${capitalizeName(person.name)} paid you"
     EvSheetScaffold(onDismiss = onDismiss, title = title, dismissRequested = closing) {
@@ -140,7 +143,9 @@ fun RecordPaymentSheet(
                     fontSize = 15.sp,
                 )
             }
-            if (history.isNotEmpty()) PaymentHistoryCard(history, currencyCode, onEditPayment, onOpenProof, onAddProof)
+            if (history.isNotEmpty()) {
+                PaymentHistoryCard(history, currencyCode, onEditPayment, onOpenProof, onAddProof = { p -> consent.ask { onAddProof(p) } })
+            }
         }
         if (left > 0) {
             EvButton("Record payment", {
@@ -171,6 +176,7 @@ fun RecordPaymentSheet(
     }
     if (showMethods) MethodSheet(method, onPick = { method = it }, onDismiss = { showMethods = false })
     if (showDate) ExpenseDateSheet(date, today, onPick = { date = it }, onDismiss = { showDate = false })
+    ProofConsentHost(consent)
 }
 
 /** "Via [M-Pesa ▾]  On [Today ▾]": one line, both tappable. */

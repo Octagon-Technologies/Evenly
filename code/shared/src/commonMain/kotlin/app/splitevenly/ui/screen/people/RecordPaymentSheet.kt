@@ -35,6 +35,8 @@ import app.splitevenly.ui.components.moneySubunits
 import app.splitevenly.ui.components.plainAmount
 import app.splitevenly.ui.screen.settle.PaymentProofTile
 import app.splitevenly.ui.screen.settle.PeerPaymentHandle
+import app.splitevenly.ui.screen.settle.ProofConsentHost
+import app.splitevenly.ui.screen.settle.rememberProofConsent
 import app.splitevenly.ui.theme.EvenlyTheme
 
 /** The newest payment the same way round, which is what a second entry of it would repeat. */
@@ -85,6 +87,7 @@ fun RecordPaymentSheet(
     val note = cashNote(plan, ticked, all, viewerPays, personName, currency, lastPayment, showsTicks)
     var askedForAmount by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf<PeerPaymentHandle?>(null) }
+    val consent = rememberProofConsent()
 
     fun ifEntered(act: () -> Unit) {
         if (plan.paidSubunits > 0) act() else askedForAmount = true
@@ -162,7 +165,7 @@ fun RecordPaymentSheet(
                     }
                 }
             }
-            PaymentProofTile(personName, proofModel, onPick = onPickProof, onRemove = onRemoveProof)
+            PaymentProofTile(personName, proofModel, onPick = { consent.ask(onPickProof) }, onRemove = onRemoveProof)
         }
         Column(
             Modifier.padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 20.dp),
@@ -176,6 +179,7 @@ fun RecordPaymentSheet(
             )
         }
     }
+    ProofConsentHost(consent)
 }
 
 /** What the sheet says about the typed amount. A [title] makes it a warning. */

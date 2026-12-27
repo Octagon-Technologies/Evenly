@@ -11,7 +11,7 @@
    * The left-edge strip marks every expense the guest is part of, and nothing on the page explains it:
    * repetition teaches it, the same rule as the app's expense rows.
    */
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import ErrorBanner from '../../components/ErrorBanner.svelte';
   import Avatar from '../../components/Avatar.svelte';
   import IdentityBar from '../../components/IdentityBar.svelte';
@@ -27,6 +27,7 @@
   import MembersSheet from './MembersSheet.svelte';
   import FinishSplitting from './FinishSplitting.svelte';
   import { openBackLayer } from '../../lib/back.ts';
+  import { takeFinishedPicks, type FinishedPicks } from '../../lib/navigate.ts';
   import { watchChanges } from '../../lib/changePoll.ts';
   import ClaimLayer from '../ClaimLayer.svelte';
   import { ClaimStore } from '../../lib/store.svelte.ts';
@@ -63,6 +64,8 @@
   onMount(() => {
     // A store handed a view it already read starts drawn; the change check below keeps it fresh.
     if (!store.view) void store.load();
+    const picks = takeFinishedPicks();
+    if (picks) showBalanceAfter(picks, true);
     // Another person's change shows in about 3s: a tiny "anything new?" check, then a full read only
     // when the group's doorbell moved (lib/changePoll.ts).
     return watchChanges({
@@ -112,6 +115,13 @@
     const claim = new ClaimStore();
     claim.openFromGroup({
       onhome: closePick,
+      ondone: async (picks) => {
+        // Read first, under the button's spinner: the balance must never show without the picks just made.
+        const fresh = await store.load();
+        if (picking !== claim) return;
+        picking = null;
+        showBalanceAfter(picks, fresh);
+      },
       billToken,
       sessionToken: store.sessionToken,
       identity: { ...view.me },
@@ -136,6 +146,21 @@
     picking = claim;
     // Its question is answered; Back from the items goes to the group, not to asking it again.
     finishing = null;
+  }
+
+  /** "I'm done" on a bill ends here: Balances, with the payer's card open so this bill and Settle up are in view. */
+  function showBalanceAfter(picks: FinishedPicks, fresh: boolean) {
+    tab = 'balances';
+    if (picks.payerUserId && picks.payerUserId !== store.me) {
+      const key = picks.payerUserId + picks.currency;
+      expanded = { ...expanded, [key]: true };
+      void tick().then(() => document.getElementById(`bal-${key}`)?.scrollIntoView({ block: 'nearest' }));
+    }
+    flash(
+      fresh
+        ? `Saved. Your share of ${picks.title} is ${money(picks.shareSubunits, picks.currency)}`
+        : "Saved, but these balances may be out of date. They'll refresh on their own.",
+    );
   }
 
   function closePick() {
@@ -393,7 +418,7 @@
                       {@const key = peer + d.currency}
                       {@const lines = linesFor(peer, d.currency)}
                       {@const bills = lines.filter((l) => l.date !== null).length}
-                      <div class="evcard">
+                      <div class="evcard" id={`bal-${key}`}>
                         <button
                           type="button"
                           class="balrow"
@@ -980,6 +1005,7 @@
     padding: 11px 16px;
     border-radius: 12px;
     font-size: 16px;
+    width: max-content;
     max-width: calc(100% - 32px);
     z-index: 30;
   }
