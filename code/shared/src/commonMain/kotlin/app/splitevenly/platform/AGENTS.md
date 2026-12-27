@@ -45,7 +45,7 @@ rather than introducing a second local KV mechanism.
 One exception: **`AnalyticsConsentStore` keeps the analytics choice in plain prefs** (SharedPreferences /
 `NSUserDefaults`), because sign-out clears `SecureStorage` and an opt-out must survive it. `setupAnalytics`
 starts PostHog opted out wherever `AnalyticsConsentPolicy` needs an opt-in (EU/EEA, Canada, unknown region);
-only `AnalyticsConsent.set` may flip it.
+only `AnalyticsConsent.set` may flip it (Home prompt, onboarding step, Settings).
 
 ## ⚠️ Image traps that compile clean and corrupt data
 

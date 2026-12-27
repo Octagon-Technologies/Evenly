@@ -291,6 +291,8 @@ fun OnboardingRoute(onFinished: () -> Unit) {
     val storage = koinInject<SecureStorage>()
     val koin = getKoin()
     val analytics = remember { koin.getOrNull<EvAnalytics>() }
+    val consent = koinInject<AnalyticsConsent>()
+    val consentState by consent.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val profile by profiles.observeProfile().collectAsStateWithLifecycle(null)
     var savingProfile by remember { mutableStateOf(false) }
@@ -307,10 +309,14 @@ fun OnboardingRoute(onFinished: () -> Unit) {
     OnboardingScreen(
         initialName = profile?.displayName?.takeIf { it.isNotBlank() && it != "You" } ?: suggestion.orEmpty(),
         initialCurrency = startingCurrency(profile?.baseCurrency, deviceCurrencyCode()),
+        analyticsEnabled = consentState.enabled,
+        onAnalyticsChange = consent::set,
         onStepViewed = { step ->
             analytics?.capture(AnalyticsEvents.ONBOARDING_STEP_VIEWED, mapOf("step" to step))
         },
         onStepCompleted = { step ->
+            // In an opt-in region, leaving the switch off is the answer; without this Home asks again at once.
+            if (step == "analytics" && consentState.needsPrompt) consent.set(consentState.enabled)
             analytics?.capture(AnalyticsEvents.ONBOARDING_STEP_COMPLETED, mapOf("step" to step))
         },
         // Payment handles and notifications are not asked here: both come after a saved expense

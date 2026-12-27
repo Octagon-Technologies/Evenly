@@ -39,7 +39,6 @@ import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.imeAndDoneBarPadding
 import app.splitevenly.ui.theme.EvenlyTheme
-import kotlinx.coroutines.launch
 
 /**
  * 3 · First-launch onboarding carousel (design/src/screens-auth.jsx).
@@ -51,6 +50,8 @@ import kotlinx.coroutines.launch
 fun OnboardingScreen(
     initialName: String = "",
     initialCurrency: String = "USD",
+    analyticsEnabled: Boolean = true,
+    onAnalyticsChange: (Boolean) -> Unit = {},
     onFinish: (name: String, baseCurrency: String) -> Unit = { _, _ -> },
     // Analytics stays out of this DI-free screen; the Route wrapper captures these against the same
     // step ids this list defines, so a reorder or insertion here needs no separate analytics-side edit.
@@ -61,7 +62,6 @@ fun OnboardingScreen(
     val steps = listOf("name", "analytics")
     var step by remember { mutableStateOf(0) }
     var name by remember { mutableStateOf(initialName) }
-    var analytics by remember { mutableStateOf(true) }
     val cur = steps[step]
 
     LaunchedEffect(cur) { onStepViewed(cur) }
@@ -136,11 +136,8 @@ fun OnboardingScreen(
                 else -> {
                     EvCard(padded = true) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Anonymous analytics", color = c.ink, fontWeight = FontWeight.SemiBold)
-                                Text("On by default", color = c.ink2, fontSize = 13.5.sp)
-                            }
-                            EvToggle(analytics, { analytics = it })
+                            Text("Anonymous analytics", Modifier.weight(1f), color = c.ink, fontWeight = FontWeight.SemiBold)
+                            EvToggle(analyticsEnabled, onAnalyticsChange)
                         }
                     }
                 }
