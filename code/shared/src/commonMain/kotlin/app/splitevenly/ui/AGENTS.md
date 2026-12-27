@@ -256,6 +256,9 @@ whoever is already in the group (or on the one-time list) whose name starts with
 action, and on an exact match "Someone else named X", which asks for a last name or initial. A group never
 holds the same name twice in any case or spacing (`duplicateNameOf`); a new add-person field uses this too.
 
+**A new expense starts with the last one's people, plus anyone it could not have left out on purpose**
+(`startingParticipants`): whoever joined since, and the viewer until they have added an expense here.
+
 **The participant picker scales with group size.** ≤6 members render as inline select-all/deselect toggle
 chips; larger groups collapse to a summary row that opens a searchable member-picker sheet. Same underlying
 selection state either way.
