@@ -38,7 +38,7 @@ import { splitBill, toSplitInput, type BillResult, type ItemStatus } from './mon
 import { buildChanges, buildLines, claimProgress, withPendingServings, servingSnapshot, takeOff, type ServingSnapshot, type ChangeView, type LineView } from './lines.ts';
 import { watchChanges } from './changePoll.ts';
 import { capture } from './analytics.ts';
-import { openInPlace } from './navigate.ts';
+import { openInPlace, type FinishedPicks } from './navigate.ts';
 import { peekBill, pendingBill, putBill } from './prefetch.ts';
 
 export type Phase =
@@ -296,6 +296,8 @@ export class ClaimStore {
     version: number;
     details: GroupView | null;
     onhome?: () => void;
+    /** "I'm done": the page underneath takes over and closes this one. */
+    ondone?: (picks: FinishedPicks) => Promise<void>;
     onrelease: () => void;
   }): void {
     this.billToken = from.billToken;
@@ -305,6 +307,7 @@ export class ClaimStore {
     this.details = from.details;
     this.#onRelease = from.onrelease;
     this.#closeGroupBill = from.onhome;
+    this.#onDone = from.ondone;
     this.#fromGroup = false;
     this.#openedFromGroup = true;
     const bill = peekBill(from.billToken, from.version);
@@ -474,6 +477,7 @@ export class ClaimStore {
   }
 
   #closeGroupBill?: () => void;
+  #onDone?: (picks: FinishedPicks) => Promise<void>;
 
   /** Enters the claim list and starts polling. */
   async enterClaiming(from?: 'group'): Promise<void> {
@@ -507,7 +511,7 @@ export class ClaimStore {
    * A quick split (`/s/`) has no group to open and stays the one-time bill page; the group page's own
    * "Pick items" (`?from=group`) comes here on purpose and stays too. False when nothing was opened.
    */
-  #toGroupPage(): boolean {
+  #toGroupPage(picks: FinishedPicks | null = null): boolean {
     const groupToken = this.header?.kind === 'group' ? this.header.groupToken : null;
     if (!groupToken || this.#openedFromGroup || !this.sessionToken || typeof location === 'undefined') return false;
     // Filed under the invite link too, so the group page opens on its one-call path rather than first
@@ -516,7 +520,7 @@ export class ClaimStore {
     this.stopPolling();
     this.phase = 'loading';
     capture('bill_link_opened_group');
-    openInPlace(`/j/${encodeURIComponent(groupToken)}`);
+    openInPlace(`/j/${encodeURIComponent(groupToken)}`, picks);
     return true;
   }
 
@@ -1097,7 +1101,12 @@ export class ClaimStore {
     }, "Couldn't save that. Check your connection and try again.");
   }
 
-  /** A nudge-silencer, not a lock: the guest can come back and change anything (§3.3, E31). */
+  /**
+   * A nudge-silencer, not a lock: the guest can come back and change anything (§3.3, E31).
+   *
+   * In a group it ends on the group's Balances, never on this bill's summary: "You owe Ian $10, Pay Ian" is
+   * wrong when Ian owes the guest $50 overall (owner, 2026-12-27). A one-time split has no other balance.
+   */
   async setDone(done: boolean): Promise<void> {
     await this.#write(async () => {
       // "I'm done" is a statement about what is claimed, so the taps it covers land first.
@@ -1108,6 +1117,22 @@ export class ClaimStore {
         const me = this.identity?.userId;
         const itemCount = me ? this.bill?.claims.filter((c) => c.user_id === me && c.quantity > 0).length ?? 0 : 0;
         capture('claim_submitted', { item_count: itemCount });
+      }
+      if (done && this.bill) {
+        const picks: FinishedPicks = {
+          title: this.bill.expense.title,
+          shareSubunits: this.myTotalSubunits,
+          currency: this.currency,
+          payerUserId: this.bill.payer.userId ?? null,
+        };
+        if (this.#onDone) {
+          await this.#onDone(picks);
+          return;
+        }
+        if (this.header?.kind === 'group') {
+          this.#openedFromGroup = false;
+          if (this.#toGroupPage(picks)) return;
+        }
       }
       await this.refresh();
       this.phase = done ? 'summary' : 'claiming';

@@ -77,6 +77,10 @@ every quick-split link on the bill): after "Who are you?", or straight away for 
 group-name filing. Only `?from=group` (the group page's own "Pick items") and quick splits stay on the claim
 list. `groupToken` comes from `web-claim`'s header; an older function omits it and the page stays on the bill.
 
+**"I'm done" on a group bill lands on the group's Balances, never on the bill's summary** (owner, 2026-12-27).
+"You owe Ian $10, Pay Ian" is wrong when Ian owes the guest $50 overall. The group is re-read before the bill
+closes, the payer's card opens, and a toast gives the guest's share. `Summary.svelte` is for one-time splits.
+
 **The group page (`/j/` after "who are you?") is the deliberate exception**, decided 2026-11-23
 (`docs/features/web-group-page.md`, mockup `design/web-group-page-mockup.html`): one person has the app,
 everyone else uses the link. A guest sees the app's group screen: an Expenses tab (Active / All / Settled, as the
