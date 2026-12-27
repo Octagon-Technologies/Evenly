@@ -154,7 +154,9 @@ Rule 8, is revoked from `anon` **and** `authenticated`, and hard-deletes the gro
 row sets, its placeholder `users` rows, and its receipt bytes under the `receipts/<group_id>/` prefix
 (never bucket-wide).
 
-**It exists but is NOT scheduled, on purpose.** Its own header forbids scheduling on a project without
+**It exists but is NOT scheduled, on purpose, and it would fail if it were.** Supabase refuses SQL deletes on
+`storage.objects`, so every group would roll back; the receipt bytes must go through the Storage API first
+(checked live 2026-12-27, when the project also had no backups at all). Its own header forbids scheduling on a project without
 PITR, and P0 #6 in `data/AGENTS.md` is still open; it was scheduled on the live project on 2026-08-17
 and unscheduled the same day. Do not re-add the `cron.schedule` call to close the gap it leaves — the
 one-liner to enable it, and what the gap costs, are commented at that spot in `schema.sql`. Until it
