@@ -71,6 +71,7 @@ import app.splitevenly.ui.screen.expense.format2dp
 import app.splitevenly.ui.screen.expense.formatPercent
 import app.splitevenly.ui.screen.expense.handleAskFor
 import app.splitevenly.ui.screen.expense.rememberedSplitOf
+import app.splitevenly.ui.screen.expense.startingParticipants
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.readRawBytes
@@ -136,7 +137,7 @@ fun AddExpenseRoute(
     // without re-picking it each time; a group with no expenses starts in its own currency.
     val currency = recentExpenses?.maxByOrNull { it.expense.createdAt }?.expense?.currency ?: group?.baseCurrency ?: "USD"
     val duplicateCandidates = rememberDuplicateCandidates(gid, userId, expenses, groups)
-    val lastExpenseParticipantIds: Set<String> = recentExpenses?.firstOrNull()?.shares?.mapTo(HashSet()) { it.userId.value } ?: emptySet()
+    val startingParticipantIds = remember(members, recentExpenses, userId) { startingParticipants(members, recentExpenses.orEmpty(), userId) }
 
     val pickReceipt = cameraGate.wrap { source ->
         analytics?.capture(
@@ -164,7 +165,7 @@ fun AddExpenseRoute(
         categories = categories,
         currencyCode = currency,
         saving = saving,
-        lastExpenseParticipantIds = lastExpenseParticipantIds,
+        startingParticipantIds = startingParticipantIds,
         rememberedSplit = remember(recentExpenses) { rememberedSplitOf(recentExpenses?.firstOrNull()) },
         receipts = quickRead.receipts.map { it.toUi() },
         receiptsEnabled = uploadManager != null,

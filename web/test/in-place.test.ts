@@ -31,7 +31,7 @@ async function fixture(t: TestContext) {
     return store;
   };
   const settle = () => new Promise((r) => setTimeout(r, 5));
-  return { vite, prefetch, calls, open, settle };
+  return { vite, prefetch, calls, open, settle, stores };
 }
 
 test('a prefetched bill is on screen before the server answers anything', async (t) => {
@@ -201,4 +201,76 @@ test('home opens the summary without finishing, and waits for picks before leavi
   assert.equal(store.phase, 'welcome_back');
   assert.equal(store.sessionToken, 's');
   assert.equal(calls.some(c => c.action === 'release'), false);
+});
+
+test("I'm done on a group bill hands over to the group page with the guest's share, never the bill summary", async t => {
+  const { calls, vite, settle, stores } = await fixture(t);
+  const { ClaimStore } = await vite.ssrLoadModule('/src/lib/store.svelte.ts');
+  const store = new ClaimStore();
+  stores.push(store);
+  const done: unknown[] = [];
+  store.openFromGroup({ billToken: 'link', sessionToken: 's', identity: { userId: 'diego', name: 'Diego' }, header, version: 1,
+    details: null, onrelease() {}, async ondone(picks: unknown) { done.push(picks); } });
+  const mine = { ...bill(1), claims: [{ id: 'c', item_id: 'line', user_id: 'diego', quantity: 1 }] };
+  calls.find(c => c.action === 'bill')!.answer(mine);
+  await settle();
+  const finished = store.setDone(true);
+  await settle();
+  assert.deepEqual(done, [], 'waits for the server to take it');
+  calls.find(c => c.action === 'done')!.answer({ ok: true });
+  await finished;
+  assert.deepEqual(done, [{ title: 'Dinner', shareSubunits: 900, currency: 'USD', payerUserId: 'alice' }]);
+  assert.notEqual(store.phase, 'summary');
+});
+
+test("I'm done that did not send stays on the items", async t => {
+  const { calls, vite, settle, stores } = await fixture(t);
+  const { ClaimStore } = await vite.ssrLoadModule('/src/lib/store.svelte.ts');
+  const store = new ClaimStore();
+  stores.push(store);
+  let left = false;
+  store.openFromGroup({ billToken: 'link', sessionToken: 's', identity: { userId: 'diego', name: 'Diego' }, header, version: 1,
+    details: null, onrelease() {}, async ondone() { left = true; } });
+  calls.find(c => c.action === 'bill')!.answer(bill(1));
+  await settle();
+  const finished = store.setDone(true);
+  await settle();
+  calls.find(c => c.action === 'done')!.fail();
+  await finished;
+  assert.equal(left, false);
+  assert.equal(store.phase, 'claiming');
+  assert.ok(store.error);
+});
+
+test("I'm done on a one-time split still ends on its summary", async t => {
+  const { calls, vite, settle, stores } = await fixture(t);
+  const { ClaimStore } = await vite.ssrLoadModule('/src/lib/store.svelte.ts');
+  const store = new ClaimStore();
+  stores.push(store);
+  store.sessionToken = 's';
+  const start = store.start('link');
+  calls.find(c => c.action === 'resolve')!.answer({ state: 'welcome_back', header: { ...header, kind: 'quick' }, identity: { userId: 'diego', name: 'Diego' } });
+  await start;
+  calls.find(c => c.action === 'bill')!.answer(bill(1));
+  await settle();
+  await store.enterClaiming();
+  const finished = store.setDone(true);
+  await settle();
+  calls.find(c => c.action === 'done')!.answer({ ok: true });
+  await settle();
+  calls.filter(c => c.action === 'bill').at(-1)!.answer(bill(2));
+  await finished;
+  assert.equal(store.phase, 'summary');
+});
+
+test('finished picks are read once', async t => {
+  const { vite } = await fixture(t);
+  const nav = await vite.ssrLoadModule('/src/lib/navigate.ts') as typeof import('../src/lib/navigate.ts');
+  const picks = { title: 'Dinner', shareSubunits: 900, currency: 'USD', payerUserId: 'alice' };
+  nav.onNavigate(() => {});
+  Object.assign(globalThis, { location: { pathname: '/b/link' }, history: { state: null, replaceState() {} } });
+  t.after(() => { Reflect.deleteProperty(globalThis, 'location'); Reflect.deleteProperty(globalThis, 'history'); });
+  nav.openInPlace('/j/group', picks);
+  assert.deepEqual(nav.takeFinishedPicks(), picks);
+  assert.equal(nav.takeFinishedPicks(), null);
 });

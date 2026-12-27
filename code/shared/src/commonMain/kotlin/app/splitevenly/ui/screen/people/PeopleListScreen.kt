@@ -263,7 +263,7 @@ private fun TotalCard(
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
     EvCard(modifier.fillMaxHeight(), padded = true) {
-        Text(label, style = t.caption.copy(color = c.ink, fontWeight = FontWeight.SemiBold), maxLines = 1)
+        Text(label, style = t.caption.copy(color = c.ink, fontWeight = FontWeight.SemiBold))
         // A neutral chip, so it doesn't compete with the blue group chip above; a long name shortens inside it.
         if (scopeChip.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))

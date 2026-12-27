@@ -175,7 +175,7 @@ export const ARTICLES: HelpArticle[] = [
   },
 
   // Read from: web/src/components/NamePicker.svelte + WhoHeader.svelte, screens/ClaimList.svelte,
-  // screens/Summary.svelte, screens/PaySheet.svelte, screens/join/JoinName.svelte.
+  // screens/Summary.svelte, screens/PaySheet.svelte, screens/join/JoinName.svelte, screens/group/GroupPage.svelte.
   {
     slug: 'open-a-link-without-the-app',
     question: 'Someone sent me an Evenly link. Do I need the app?',
@@ -188,8 +188,8 @@ export const ARTICLES: HelpArticle[] = [
           'Open the link. Under **Who are you?**, tap your name. Not there? Tap **Not on the list** and type it.',
           'If you see **Welcome back**, tap **Pick your items** to get started. You can also check your total with **See what you owe**.',
           'Tap each item you had. For a shared dish, tap everyone under **Who shared this?**.',
-          'Tap **I\'m done** to see **What you had** and your total.',
-          'Tap **Pay** with the payer\'s name, choose **All of it** or **Part of it**, and pay in your app. Come back and tap **Yes, I paid**.',
+          'Tap **I\'m done**. In a group you land on **Balances**, which counts everything between you and each person. On a one-time split you see **What you had** and your total.',
+          'If you owe money, tap **Settle up with** and their name in a group, or **Pay** and their name on a one-time split. Choose **All of it** or **Part of it**, pay them, and record it.',
         ],
       },
     ],

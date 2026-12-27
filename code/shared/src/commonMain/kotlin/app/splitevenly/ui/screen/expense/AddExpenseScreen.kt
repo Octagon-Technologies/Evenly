@@ -103,10 +103,9 @@ fun AddExpenseScreen(
     notice: String? = null,
     onDismissNotice: () -> Unit = {},
     prefill: AddExpensePrefill? = null,
-    // Who was on the group's most recent expense — defaults a brand-new expense's participant selection
-    // to "whoever was actually there last time" instead of the whole group. Ignored when [prefill] is set
-    // (editing always wins) or when nobody in it is a current participant (a fresh/first expense).
-    lastExpenseParticipantIds: Set<String> = emptySet(),
+    // Who starts ticked on a brand-new expense ([startingParticipants]). Ignored when [prefill] is set
+    // (editing always wins); everyone starts ticked when nobody in it is a current participant.
+    startingParticipantIds: Set<String> = emptySet(),
     // The group's last split method (and its percentages), so a new expense starts where the last one
     // left off. Ignored when [prefill] is set.
     rememberedSplit: RememberedSplit? = null,
@@ -176,12 +175,12 @@ fun AddExpenseScreen(
     // A receipt's date fills in only until someone picks a date by hand (an edit counts as picked).
     var datePicked by rememberSaveable { mutableStateOf(prefill?.expenseDate != null) }
     var showDateSheet by remember { mutableStateOf(false) }
-    // Default selection: editing keeps its saved shares; a new expense defaults to whoever was on the
-    // group's last expense (filtered to people still around); with no such signal, everyone's selected.
+    // Default selection: editing keeps its saved shares; a new expense takes the route's starting
+    // set (filtered to people still around); with no such signal, everyone's selected.
     var selected by rememberSaveable {
         mutableStateOf(
             prefill?.selectedUserIds
-                ?: lastExpenseParticipantIds
+                ?: startingParticipantIds
                     .filterTo(HashSet()) { id -> participants.any { it.userId == id } }
                     .takeIf { it.isNotEmpty() }
                 ?: participants.map { it.userId }.toSet(),

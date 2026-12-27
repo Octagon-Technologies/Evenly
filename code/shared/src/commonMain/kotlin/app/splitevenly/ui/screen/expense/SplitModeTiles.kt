@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -105,9 +106,11 @@ private fun ModeTile(
         Text(
             label,
             color = if (on) c.blueText else c.ink2,
-            fontSize = 14.5.sp,
+            // The tiles share one row, so "Percentage" has to shrink at the phone's largest text sizes.
+            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 14.5.sp),
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
+            softWrap = false,
             textAlign = TextAlign.Center,
         )
     }
