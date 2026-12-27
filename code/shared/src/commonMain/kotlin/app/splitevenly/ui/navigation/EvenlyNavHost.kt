@@ -1,6 +1,7 @@
 package app.splitevenly.ui.navigation
 
 import androidx.compose.foundation.background
+import app.splitevenly.domain.expense.billWebPageUrl
 import app.splitevenly.ui.theme.EvenlyTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,8 +73,7 @@ fun EvenlyNavHost(
     if (destination == AccountDestination.Home) {
         OpenPendingInvite(navController)
         val uriHandler = LocalUriHandler.current
-        // The root path with `?b=` is not an app-link path, so the browser keeps it.
-        OpenPendingQuickSplit(navController, onFallbackToWeb = { uriHandler.openUri("https://split-evenly.app/?b=$it") })
+        OpenPendingQuickSplit(navController, onFallbackToWeb = { uriHandler.openUri(billWebPageUrl(it)) })
     }
     // Screens cross-fade, so mid-fade whatever is behind them shows. Without this it is the window's launch blue.
     NavHost(

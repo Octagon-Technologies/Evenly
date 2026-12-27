@@ -35,7 +35,9 @@ fun PaymentEditOverlays(
     onAddProof: (PaymentUi) -> Unit = {},
     onRemoveProof: (PaymentUi) -> Unit = {},
 ) {
-    val addProof = proofPickerFor(onAddProof)
+    val consent = rememberProofConsent()
+
+    fun addProof(p: PaymentUi) = consent.ask { onAddProof(p) }
 
     fun currencyOf(p: PaymentUi) = p.currency.ifBlank { currencyCode }
     state.action?.let { p ->
@@ -87,4 +89,5 @@ fun PaymentEditOverlays(
             onSave = { amount -> onSave(p, amount) },
         )
     }
+    ProofConsentHost(consent)
 }

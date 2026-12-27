@@ -17,8 +17,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvModalScaffold
@@ -31,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -45,42 +49,52 @@ import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.theme.EvenlyTheme
 import coil3.compose.AsyncImage
 
-/** Both the inline picker and the history plus must explain the audience before picking a file. */
-@Composable
-internal fun proofPickerWithConsent(onChoose: () -> Unit): () -> Unit {
-    val show = remember { mutableStateOf(false) }
-    if (show.value) {
-        val c = EvenlyTheme.colors
-        val cancel = { show.value = false }
-        EvModalScaffold(onDismiss = cancel) {
-            Text("Share a screenshot?", color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Everyone in this group can see it, including people who join later. " +
-                    "Anyone with the image link can open it. Hide bank details before sharing.",
-                color = c.ink2,
-                fontSize = 15.sp,
-            )
-            Spacer(Modifier.height(20.dp))
-            EvButton("Choose screenshot", {
-                show.value = false
-                onChoose()
-            })
-            Spacer(Modifier.height(10.dp))
-            EvButton("Cancel", cancel, variant = ButtonVariant.Dismiss)
-        }
+/** The "who can see this" question every screenshot pick goes through. Shown by [ProofConsentHost]. */
+@Stable
+class ProofConsent internal constructor(
+    private val clearFocus: () -> Unit,
+) {
+    internal var pending by mutableStateOf<(() -> Unit)?>(null)
+
+    /** Ask, then run [onChoose] if they go ahead. */
+    fun ask(onChoose: () -> Unit) {
+        // The amount field's keyboard would cover the question's buttons.
+        clearFocus()
+        pending = onChoose
     }
-    return { show.value = true }
 }
 
-/** [proofPickerWithConsent] for a caller whose sheet closes before the question shows. */
 @Composable
-internal fun proofPickerFor(onChoose: (PaymentUi) -> Unit): (PaymentUi) -> Unit {
-    val target = remember { mutableStateOf<PaymentUi?>(null) }
-    val ask = proofPickerWithConsent { target.value?.let(onChoose) }
-    return { p ->
-        target.value = p
-        ask()
+internal fun rememberProofConsent(): ProofConsent {
+    val focusManager = LocalFocusManager.current
+    return remember(focusManager) { ProofConsent { focusManager.clearFocus() } }
+}
+
+/**
+ * Render last, beside the sheet and never inside its scrolling body: the modal scrolls too, so inside one
+ * it is measured with unbounded height and Compose throws, which crashed the app on tap.
+ */
+@Composable
+internal fun ProofConsentHost(consent: ProofConsent) {
+    val onChoose = consent.pending ?: return
+    val c = EvenlyTheme.colors
+    val cancel = { consent.pending = null }
+    EvModalScaffold(onDismiss = cancel) {
+        Text("Share a screenshot?", color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Everyone in this group can see it, including people who join later. " +
+                "Anyone with the image link can open it. Hide bank details before sharing.",
+            color = c.ink2,
+            fontSize = 15.sp,
+        )
+        Spacer(Modifier.height(20.dp))
+        EvButton("Choose screenshot", {
+            consent.pending = null
+            onChoose()
+        })
+        Spacer(Modifier.height(10.dp))
+        EvButton("Cancel", cancel, variant = ButtonVariant.Dismiss)
     }
 }
 
@@ -88,6 +102,7 @@ internal fun proofPickerFor(onChoose: (PaymentUi) -> Unit): (PaymentUi) -> Unit 
  * "Add a screenshot" on a payment sheet (docs/features/payment-proof.md). A big labelled tile rather than
  * an icon, so nobody misses it; optional, so the record button never waits on it. [imageModel] is the
  * staged copy once one is picked (a `file://` path), which turns the tile into the thumbnail with a remove.
+ * [onPick] must go through [ProofConsent.ask].
  */
 @Composable
 fun PaymentProofTile(
@@ -99,7 +114,6 @@ fun PaymentProofTile(
 ) {
     val c = EvenlyTheme.colors
     val shape = RoundedCornerShape(14.dp)
-    val choose = proofPickerWithConsent(onPick)
     val has = imageModel != null
     val dash = c.border
     Row(
@@ -118,7 +132,7 @@ fun PaymentProofTile(
                         )
                     }
                 },
-            ).clickable(onClick = choose)
+            ).clickable(onClick = onPick)
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -169,6 +183,7 @@ fun PaymentProofTile(
 /**
  * A payment's screenshot as a small thumbnail in a list: the image, a spinner over it while it uploads, or
  * a dashed "+" slot when [onAdd] is set and there is none yet (only the two people in a payment get one).
+ * [onAdd] must go through [ProofConsent.ask].
  */
 @Composable
 fun PaymentProofThumb(
@@ -201,7 +216,6 @@ fun PaymentProofThumb(
         }
 
         onAdd != null -> {
-            val choose = proofPickerWithConsent(onAdd)
             val dash = c.blueText
             Box(
                 box
@@ -214,7 +228,7 @@ fun PaymentProofThumb(
                     }.semantics {
                         contentDescription = "Add a screenshot"
                         role = Role.Button
-                    }.clickable(onClick = choose),
+                    }.clickable(onClick = onAdd),
                 contentAlignment = Alignment.Center,
             ) { EvIcon(EvIcons.Plus, size = 14.dp, tint = c.blueText) }
         }
