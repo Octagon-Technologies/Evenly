@@ -16,7 +16,7 @@ export function watchChanges(opts: {
   token: () => string;
   /** The version the page last read; undefined means it has none yet, so read in full. */
   known: () => number | undefined;
-  reload: () => Promise<void>;
+  reload: () => Promise<unknown>;
   /** True while the page should not re-read (a write in flight, a dead link). */
   paused?: () => boolean;
 }): () => void {

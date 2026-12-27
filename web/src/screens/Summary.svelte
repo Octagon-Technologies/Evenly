@@ -1,5 +1,9 @@
 <script lang="ts">
   /**
+   * One-time splits only since 2026-12-27: a group bill ends on the group's Balances (`store.setDone`), because
+   * what one bill says you owe can be the opposite of where you stand. The group wording below is the fallback
+   * for a `web-claim` too old to send `groupToken`.
+   *
    * Frame 8, the number they came for: direction B of `design/web-claim-summary-directions.html` (owner,
    * 2026-12-13). A blue header holds the expense title, the group, what you owe and to whom; the card under
    * it is what you had, with who you shared each line with as chips; Pay sits in the dock.
