@@ -67,7 +67,7 @@ class AnalyticsConsentTest {
             properties: Map<String, Any>,
         ) = Unit
 
-        override fun identify(userId: String) = Unit
+        override fun unlinkAccount(userId: String) = Unit
 
         override fun reset() = Unit
 

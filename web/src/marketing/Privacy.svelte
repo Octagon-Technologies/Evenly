@@ -9,8 +9,8 @@
 
   <LegalDoc
     title="Privacy Policy"
-    meta="Last updated August 4, 2026 · Applies to the Evenly app and split-evenly.app"
-    summary="Evenly needs your email, and your payment handle so friends know how to pay you. Nothing is ever sold, and there's no advertising ID, anywhere."
+    meta="Last updated December 27, 2026 · Applies to the Evenly app and split-evenly.app"
+    summary="Evenly keeps what it needs to split a bill and get you paid back. Scanned receipts are read by AI. We never sell your data or show ads."
   >
     <section class="site-doc-section">
       <span class="site-sn">01</span>
@@ -21,10 +21,14 @@
           <tr><th>Category</th><th>Examples</th><th>Why</th></tr>
         </thead>
         <tbody>
-          <tr><td>Account</td><td>Email address</td><td>Signing you in, across devices</td></tr>
-          <tr><td>Profile</td><td>Display name, payment app handle</td><td>So the group knows how to pay you</td></tr>
-          <tr><td>Bill data</td><td>Expenses, items, amounts, receipt photos</td><td>The core of splitting and settling</td></tr>
-          <tr><td>Diagnostics</td><td>Anonymous usage events, crash reports</td><td>Fixing bugs, never tied to who you are</td></tr>
+          <tr><td>Account</td><td>Email address, and your name if you sign in with Google or Apple</td><td>Signing you in, across devices</td></tr>
+          <tr><td>Profile</td><td>Display name, payment app handles</td><td>So the group knows how to pay you</td></tr>
+          <tr><td>Bill data</td><td>Expenses, items, amounts, payments</td><td>The core of splitting and settling</td></tr>
+          <tr><td>Photos and files</td><td>Receipts and payment screenshots you add</td><td>Filling in the bill, and showing the group what was paid</td></tr>
+          <tr><td>Usage</td><td>Features you use, what you tap, recordings without names or amounts, device type, rough location</td><td>Seeing what's confusing. Not linked to your account</td></tr>
+          <tr><td>Crash reports</td><td>What the app was doing when it broke, device type</td><td>Fixing bugs</td></tr>
+          <tr><td>Device</td><td>Notification token</td><td>Sending you notifications</td></tr>
+          <tr><td>Feedback</td><td>What you write to us, and your name and email if you give them</td><td>Reading it and replying</td></tr>
         </tbody>
       </table>
       <p>We never request payment credentials, bank details, or card numbers. Settling up happens in whatever payment app you already use.</p>
@@ -35,11 +39,22 @@
       <h2>How we use it</h2>
       <p>
         To run the core features: splitting, balances, and notifying you when someone adds an expense
-        or claims an item. Anonymous, aggregated analytics via Firebase Analytics help us see what's
-        confusing; Firebase Crashlytics tells us what broke. No names, emails, amounts, or item titles
-        are ever included in a crash report.
+        or claims an item.
       </p>
-      <div class="site-doc-note"><b>No advertising, ever.</b> No ad network, no advertising ID, and Firebase's ad-ID collection is explicitly disabled.</div>
+      <p>
+        <strong>Reading receipts with AI.</strong> When you scan a receipt, we send the photo or file to
+        Claude AI, made by Anthropic, which reads the items, prices and total. Anything printed on the receipt
+        goes with it, such as a name or the last digits of a card. Anthropic may not train its AI on
+        it, and normally deletes it within 30 days, unless the law or its safety rules require longer.
+      </p>
+      <p>
+        <strong>Seeing how Evenly is used.</strong> We use PostHog to see which features people use and
+        where they get stuck. This data carries a random ID, not your name, email or account, and we
+        don't try to work out whose it is. It includes recordings of how people move through Evenly.
+        Names, amounts, photos and anything you type are left out of them. PostHog also receives your
+        internet address, which gives a rough location. In the EU, the EEA and Canada the app asks first.
+      </p>
+      <div class="site-doc-note"><b>No ads.</b> We don't show ads, collect an advertising ID, or use your data to target you.</div>
     </section>
 
     <section class="site-doc-section">
@@ -50,18 +65,30 @@
         <li>The link stays available until a group member turns it off or the bill is deleted.</li>
         <li>The person opening it types just a first name to say which items they had.</li>
         <li>Claims are saved to the bill so the group can see the split.</li>
+        <li>The browser remembers who you said you are, so you don't have to pick your name again.</li>
+        <li>PostHog measures how these pages are used, as described above. It never gets the private part of a link.</li>
       </ul>
     </section>
 
     <section class="site-doc-section">
       <span class="site-sn">04</span>
       <h2>Who we share it with</h2>
-      <p>A small number of infrastructure providers run Evenly, each bound to use your data only to serve us:</p>
+      <p>These companies help run Evenly. Each gets only what it needs for the job listed:</p>
       <ul>
-        <li><strong>Supabase</strong>, hosts the database and authentication behind your groups and account.</li>
-        <li><strong>Firebase (Google)</strong>, anonymous analytics, crash reporting, and push delivery.</li>
-        <li><strong>Other group members</strong>, your name and payment handle are visible within your groups, because that's how splitting works.</li>
+        <li><strong>Supabase</strong>, stores your account, groups, bills and photos.</li>
+        <li><strong>Anthropic</strong>, whose Claude AI reads the receipts you scan.</li>
+        <li><strong>PostHog</strong>, usage data and recordings, stored in the United States.</li>
+        <li><strong>Google (Firebase)</strong>, crash reports and notifications.</li>
+        <li><strong>Apple and Google</strong>, sign-in if you choose it, and delivering notifications.</li>
+        <li><strong>Resend</strong>, sends our emails.</li>
+        <li><strong>Slack</strong>, alerts us when you send feedback, including what you wrote.</li>
+        <li><strong>Vercel</strong>, hosts split-evenly.app.</li>
       </ul>
+      <p>
+        <strong>Your group</strong> can see your name, payment handles, bills, and the photos you add.
+        Anyone with a bill link can see that bill. Photos are stored at long, hard-to-guess web
+        addresses, and anyone who has a photo's exact address can open it.
+      </p>
       <p>We do not sell personal information, or share it with data brokers or advertisers.</p>
     </section>
 
@@ -69,10 +96,14 @@
       <span class="site-sn">05</span>
       <h2>Retention &amp; deletion</h2>
       <p>
-        Account and bill data is kept as long as your account is active. Deleting your account from
-        Profile removes your personal data from active use; some records may persist briefly in
-        backups, or where a group's shared history depends on them. Analytics data is kept for the
-        shortest window Firebase allows us to configure.
+        We keep account and bill data while your account is active. You can delete your account from
+        Profile. After 30 days, in which you can change your mind, we remove your email, name and
+        payment handles and end your sign-in. Bills you shared stay with the group, under the name
+        "Deleted user", so everyone else's balances still add up.
+      </p>
+      <p>
+        Recordings are deleted after 30 days. We keep other usage data for as long as it helps us
+        improve Evenly.
       </p>
     </section>
 
@@ -80,9 +111,12 @@
       <span class="site-sn">06</span>
       <h2>Your choices</h2>
       <ul>
-        <li><strong>Turn off analytics</strong> any time in Profile → Privacy. Disables Firebase Analytics and Crashlytics immediately.</li>
-        <li><strong>Export or delete your data</strong> from Profile, including full account deletion.</li>
-        <li><strong>Control notifications</strong> per-group or entirely.</li>
+        <li><strong>Turn off usage analytics</strong> any time in Profile → Privacy. This stops PostHog, including recordings, in the app. It doesn't stop crash reports.</li>
+        <li><strong>Skip the scan.</strong> You can type any expense in yourself, and nothing goes to Claude AI.</li>
+        <li><strong>Export a group</strong> as a spreadsheet from its settings.</li>
+        <li><strong>Delete your account</strong> from Profile.</li>
+        <li><strong>Choose your notifications</strong> in Profile, or turn them off in your phone's settings.</li>
+        <li><strong>On the website</strong>, there's no switch for usage analytics yet.</li>
       </ul>
       <p>Depending on where you live, you may have additional rights to access, correct, or port your data. Reach us below to exercise them.</p>
     </section>

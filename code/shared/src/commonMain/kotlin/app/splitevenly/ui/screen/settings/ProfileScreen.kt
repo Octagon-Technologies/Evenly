@@ -200,7 +200,7 @@ fun ProfileScreen(
                 ) {
                     EvIcon(EvIcons.Chart, size = 20.dp, tint = c.ink2)
                     Column(Modifier.weight(1f)) {
-                        // Not "anonymous": events are tied to the signed-in account, so that word would be untrue.
+                        // Not "anonymous": events carry a random per-install ID, not the account, but are not nameless.
                         Text("Share usage analytics", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text("Helps us see what's confusing in Evenly", color = c.ink2, fontSize = 13.5.sp)
                     }

@@ -9,20 +9,19 @@ import io.github.samuolis.posthog.SessionRecordingConfig
  * Common implementation — posthog-kmp's `PostHog` singleton works from any source set (Android/iOS).
  */
 class PostHogAnalytics : EvAnalytics {
-    // identify() while opted out is dropped by the SDK, and the auth session only identifies on restore.
-    // Remembered so opting back in mid-session still ties events to the signed-in user.
+    // The SDK hides its ID while opted out, so an old account ID can only be dropped after opting back in.
     private var userId: String? = null
 
     override fun capture(
         event: String,
         properties: Map<String, Any>,
     ) {
-        PostHog.capture(event, properties)
+        PostHog.capture(event, unlinkable(properties))
     }
 
-    override fun identify(userId: String) {
+    override fun unlinkAccount(userId: String) {
         this.userId = userId
-        PostHog.identify(userId)
+        if (PostHog.getDistinctId().equals(userId, ignoreCase = true)) PostHog.reset()
     }
 
     override fun reset() {
@@ -33,7 +32,7 @@ class PostHogAnalytics : EvAnalytics {
     override fun setEnabled(enabled: Boolean) {
         if (enabled) {
             PostHog.optIn()
-            userId?.let { PostHog.identify(it) }
+            userId?.let(::unlinkAccount)
         } else {
             PostHog.optOut()
         }
@@ -63,19 +62,17 @@ fun setupAnalytics(
                 captureApplicationLifecycleEvents = true,
                 captureScreenViews = true,
                 autocapture = true,
-                // TEMPORARY DIAGNOSTIC STATE (2026-08-22): turned on in debug AND release, deliberately, so
-                // the owner can pull a real recording and inspect it by hand for whether balances, names, or
-                // expense titles leak in the clear. This wrapper's SessionRecordingConfig only exposes masking
-                // for text INPUTS and images, not static Compose text, so that leak is the expected risk being
-                // tested, not a surprise. Do not treat `enabled = true` here as a decision that this is
-                // privacy-safe — it is the opposite: it exists to gather the evidence needed to decide whether
-                // to invest in per-element masking, accept input/image-only masking, or turn this back off
-                // entirely. maskAllTextInputs/maskAllImages stay on as the only mitigation this wrapper offers.
+                // Kept on by owner decision (Dec 2026). Wireframe mode in posthog-kmp 0.1.4 does not draw Compose
+                // text or images, so recordings hold taps and timing, not names or amounts. Newer versions
+                // record masked screenshots: recheck the privacy policy before upgrading. Network and log capture
+                // stay off because request URLs and logs contain account and group IDs.
                 sessionRecording =
                     SessionRecordingConfig(
                         enabled = true,
                         maskAllTextInputs = true,
                         maskAllImages = true,
+                        captureNetworkTelemetry = false,
+                        captureLogs = false,
                     ),
             ),
         context = context,

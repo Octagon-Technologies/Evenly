@@ -165,8 +165,8 @@ private fun SystemAlertPreview(onAllow: () -> Unit, onDismiss: () -> Unit) {
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    "Evenly uses your camera to snap receipts, so you can split a bill by scanning it. " +
-                        "Photos stay on your device and are only attached to the expense you add them to.",
+                    "Evenly uses your camera to take photos of receipts. Photos you add are uploaded so your " +
+                        "group can see them, and scanned receipts are read by Claude AI to fill in the bill.",
                     color = c.ink2,
                     fontSize = 10.5.sp,
                     lineHeight = 14.sp,

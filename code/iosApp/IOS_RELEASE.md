@@ -61,6 +61,24 @@ paste this into **Notes**:
 Before each submission, sign in with it on a release build and check its groups still have expenses. The
 password is not in this repo; reset it in Supabase → Authentication → Users.
 
+## App Privacy answers
+
+App Store Connect -> **App Privacy** must match `PrivacyInfo.xcprivacy` and `web/src/marketing/Privacy.svelte`.
+Change all three together. Answer **No** to tracking for every type.
+
+| Type | What it is here | Linked | Purpose |
+| --- | --- | --- | --- |
+| Name, Email Address, User ID | Account and profile | Yes | App functionality |
+| Other User Contact Info | Payment handles (a Zelle one can be a phone number) | Yes | App functionality |
+| Photos or Videos | Receipts and payment screenshots; scans also go to Anthropic | Yes | App functionality |
+| Other Financial Info | Expenses, balances, who owes whom | Yes | App functionality |
+| Other User Content | Group names, expense titles, items | Yes | App functionality |
+| Customer Support | Feedback form | Yes | App functionality |
+| Device ID | Push token | Yes | App functionality |
+| Product Interaction | PostHog events, under a random ID | No | Analytics |
+| Other Usage Data | PostHog recordings, without names or amounts | No | Analytics |
+| Crash Data | Crashlytics | No | App functionality |
+
 ## Things that block a TestFlight build, in the order they bite
 
 1. **Unsigned / wrong team** — automatic signing with team `3VC8F74G23`; the Apple ID running Xcode must

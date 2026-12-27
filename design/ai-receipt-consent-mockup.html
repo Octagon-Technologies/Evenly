@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Receipt AI consent</title>
+<style>
+:root{--blue:#2563EB;--tint:#EFF4FF;--page:#fff;--surface:#F6F8FB;--border:#E6EAF0;--strong:#D6DCE6;--ink:#0B1220;--ink2:#5B6577;--ink3:#9AA3B2}
+*{box-sizing:border-box}body{margin:0;background:#E9EDF3;font-family:"IBM Plex Sans",-apple-system,system-ui,sans-serif;color:var(--ink);padding:36px;width:1250px}
+h1{font-size:26px;margin:0 0 6px}.lede{color:var(--ink2);font-size:16px;margin:0 0 28px;max-width:1000px;line-height:1.5}
+.row{display:flex;gap:36px}.col{width:366px}.col h2{font-size:17px;margin:0 0 4px}.why{font-size:14px;color:var(--ink2);margin:0 0 14px;line-height:1.45;height:62px}
+.phone{width:366px;height:760px;background:var(--page);border-radius:46px;border:10px solid #111;position:relative;overflow:hidden}
+.status{height:40px;display:flex;justify-content:space-between;align-items:center;padding:0 24px;font-size:13px;font-weight:600}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:6px 18px 14px;font-weight:700;font-size:17px}.nav i{font-style:normal;color:var(--blue);font-size:15px}
+.body{padding:0 18px;display:flex;flex-direction:column;gap:14px}
+.card{border:1.5px solid var(--blue);border-radius:16px;padding:12px}.ct{display:flex;gap:11px;align-items:center}
+.ic{width:42px;height:42px;border-radius:12px;background:var(--blue);display:grid;place-items:center;flex:none}
+.ct b{font-size:15.5px;display:block}.pill{display:inline-block;background:var(--tint);color:var(--blue);font-size:13px;font-weight:700;border-radius:99px;padding:3px 9px;margin-top:3px}
+.src{display:flex;gap:6px;margin-top:10px}.src span{flex:1;background:var(--surface);border:1px solid var(--border);border-radius:10px;text-align:center;padding:12px 4px;font-size:13.5px;font-weight:600;color:var(--ink2)}
+.f{border:1px solid var(--border);border-radius:14px;padding:13px 14px;font-size:15px;color:var(--ink3)}.f small{display:block;font-size:13px;color:var(--ink2);margin-bottom:2px}
+.scrim{position:absolute;inset:0;background:rgba(11,18,32,.42)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:26px 26px 0 0;padding:10px 20px 26px}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--strong);margin:0 auto 18px}
+.modal{position:absolute;left:22px;right:22px;top:210px;background:#fff;border-radius:22px;padding:24px}
+.t{font-size:20px;font-weight:700;margin-bottom:8px}.p{font-size:15px;line-height:1.45;color:var(--ink2)}
+.fact{display:flex;gap:11px;align-items:center;margin-top:14px;font-size:15px;line-height:1.35;color:var(--ink2)}.fact b{color:var(--ink);display:block}
+.fact svg{flex:none;margin-top:1px}
+.btn{height:50px;border-radius:14px;display:grid;place-items:center;font-size:16px;font-weight:600;background:var(--surface);border:1px solid var(--strong);color:var(--ink)}
+.stack{display:flex;flex-direction:column;gap:9px;margin-top:20px}.duo{display:flex;gap:10px;margin-top:20px}.duo .btn{flex:1;font-size:15px}
+.foot{text-align:center;line-height:1.6;font-size:13px;color:var(--ink2);margin-top:14px}.foot u{color:var(--blue);text-decoration:none;font-weight:600}
+.rr{border:1px solid var(--border);border-radius:14px;padding:10px;display:flex;gap:10px;align-items:center}.th{width:38px;height:46px;border-radius:7px;background:linear-gradient(#fff 20%,#dfe5ee 20% 26%,#fff 26% 40%,#dfe5ee 40% 46%,#fff 46% 60%,#dfe5ee 60% 66%,#fff 66%);border:1px solid var(--strong)}
+.rr b{font-size:15px;display:block}.rr span{font-size:13.5px;color:var(--ink2)}.rr em{font-style:normal;color:var(--blue);font-weight:600;font-size:15px;margin-left:auto;white-space:nowrap}
+.gl{font-size:13.5px;font-weight:600;color:var(--ink2);margin:6px 0 -6px}.grp{border:1px solid var(--border);border-radius:16px}.set{display:flex;align-items:center;gap:12px;padding:14px}.set+.set{border-top:1px solid var(--border)}
+.set b{font-size:15px;font-weight:600;display:block}.set span{font-size:13.5px;color:var(--ink2);line-height:1.35;display:block}.set div{flex:1}
+.tg{width:46px;height:28px;border-radius:14px;background:var(--strong);position:relative;flex:none}.tg:after{content:"";position:absolute;width:24px;height:24px;border-radius:50%;background:#fff;top:2px;left:2px}.on{background:var(--blue)}.on:after{left:20px}
+</style></head><body>
+<h1>Asking before a receipt goes to AI</h1>
+<p class="lede">Shown once, the first time someone taps Camera, Photos or File on Add expense. Nothing is sent before they answer. Both answers lead somewhere useful, and both look equally easy to pick.</p>
+<div class="row">
+<div class="col"><h2>The question</h2><p class="why">Shown once, before the first scan. Drag down or tap outside to decide later; nothing is sent.</p>
+<div class="phone"><div class="status"><span>9:41</span><span>100%</span></div><div class="nav"><i>Cancel</i>Add expense<i>Save</i></div>
+<div class="body"><div class="card"><div class="ct"><div class="ic"><svg width="21" height="21" fill="none" stroke="#fff" stroke-width="2"><path d="M4 2v17l3-2 3 2 3-2 4 2V2zM7 7h7M7 11h7"/></svg></div><div><b>Scan a receipt</b><span class="pill">Fills this in for you</span></div></div><div class="src"><span>Camera</span><span>Photos</span><span>File</span></div></div></div>
+<div class="scrim"></div><div class="sheet"><div class="grab"></div><div class="t">Read receipts with AI?</div>
+<div class="p">To fill in the bill for you, Evenly sends your receipts to Claude AI.</div>
+<div class="fact"><svg width="20" height="20" fill="none" stroke="#2563EB" stroke-width="1.8"><rect x="2" y="3" width="16" height="14" rx="3"/><path d="M3 14l4-4 4 4 2-2 4 3"/></svg><div><b>The whole photo is sent</b></div></div>
+<div class="fact"><svg width="20" height="20" fill="none" stroke="#2563EB" stroke-width="1.8"><rect x="3" y="9" width="14" height="9" rx="2"/><path d="M6 9V6a4 4 0 018 0v3"/></svg><div><b>It isn't used to train AI</b></div></div>
+<div class="stack"><div class="btn">Allow</div><div class="btn">Add photo without AI</div></div>
+<div class="foot">You can change this anytime in Settings. <br><u>Privacy policy</u></div></div></div></div>
+
+<div class="col"><h2>After "Add photo without AI"</h2><p class="why">The photo still attaches and they type the bill. "Read it" brings the question back if they change their mind.</p>
+<div class="phone"><div class="status"><span>9:41</span><span>100%</span></div><div class="nav"><i>Cancel</i>Add expense<i>Save</i></div>
+<div class="body"><div class="rr"><div class="th"></div><div><b>Receipt attached</b><span>Not read by AI</span></div><em>Read it</em></div>
+<div class="f"><small>What was it for?</small>Dinner, groceries...</div><div class="f"><small>Amount</small>$0.00</div><div class="f" style="color:var(--ink)"><small>Paid by</small>You</div></div></div></div>
+
+<div class="col"><h2>In Settings</h2><p class="why">A second switch in the Privacy section, so the answer can be changed later.</p>
+<div class="phone"><div class="status"><span>9:41</span><span>100%</span></div><div class="nav"><i>Back</i>Settings<i style="visibility:hidden">Back</i></div>
+<div class="body"><div class="gl">Privacy</div><div class="grp"><div class="set"><div><b>Read receipts with AI</b><span>Sends your receipts to Claude AI to fill in the bill</span></div><i class="tg on"></i></div><div class="set"><div><b>Share usage analytics</b><span>Helps us see what's confusing in Evenly</span></div><i class="tg on"></i></div></div>
+<div class="gl">Support</div><div class="grp"><div class="set"><div><b>Send feedback</b></div></div><div class="set"><div><b>Privacy policy</b></div></div><div class="set"><div><b>Terms of service</b></div></div></div></div></div></div>
+</div></body></html>

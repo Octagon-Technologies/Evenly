@@ -598,7 +598,7 @@ class SupabaseAuthSession(
             engine.reopenSync(user.id)
             savedUserId = user.id
             _currentUserId.value = UserId(user.id)
-            analytics?.identify(user.id)
+            analytics?.unlinkAccount(user.id)
             analytics?.capture(AnalyticsEvents.USER_SIGNED_IN)
             Log.d("Auth saved account: ${started.elapsedNow().inWholeMilliseconds}ms")
         } catch (cancelled: CancellationException) {
@@ -664,7 +664,7 @@ class SupabaseAuthSession(
         syncEngine?.reopenSync(user.id)
         mirroredEmail = user.email
         _currentUserId.value = UserId(user.id)
-        analytics?.identify(user.id)
+        analytics?.unlinkAccount(user.id)
         analytics?.capture(AnalyticsEvents.USER_SIGNED_IN)
         // SyncManager catches up on signed-in + foreground. Start exactly one initial sync.
         if (syncManager == null) scope.launch { syncEngine?.syncNow(user.id) }

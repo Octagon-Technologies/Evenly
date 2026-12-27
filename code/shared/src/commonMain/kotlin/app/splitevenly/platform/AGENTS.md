@@ -47,6 +47,10 @@ One exception: **`AnalyticsConsentStore` keeps the analytics choice in plain pre
 starts PostHog opted out wherever `AnalyticsConsentPolicy` needs an opt-in (EU/EEA, Canada, unknown region);
 only `AnalyticsConsent.set` may flip it.
 
+**Usage data must not be traceable to an account.** Never call PostHog's `identify`, and never send an ID that
+exists in our database; `unlinkable` strips the known ones. Do not add `firebase-analytics`: it puts the
+advertising ID permission in the Android manifest. The privacy policy and `PrivacyInfo.xcprivacy` promise both.
+
 ## ⚠️ Image traps that compile clean and corrupt data
 
 **`BitmapFactory` drops EXIF orientation.** It returns raw sensor pixels, so a portrait camera photo

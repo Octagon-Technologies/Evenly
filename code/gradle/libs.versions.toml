@@ -123,7 +123,6 @@ posthog-kmp = { module = "io.github.samuolis:posthog-kmp", version.ref = "postho
 # Firebase (Android) — deps added + plugins applied in the Firebase stage; needs google-services.json
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
-firebase-analytics = { module = "com.google.firebase:firebase-analytics" }
 firebase-crashlytics = { module = "com.google.firebase:firebase-crashlytics" }
 
 [plugins]
