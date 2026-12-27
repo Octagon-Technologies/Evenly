@@ -27,6 +27,7 @@ import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.export.ExportOutcome
 import app.splitevenly.domain.export.GroupExporter
 import app.splitevenly.domain.group.InviteLink
+import app.splitevenly.domain.repository.ExpenseRepository
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.platform.PlatformShare
 import app.splitevenly.platform.SecureStorage
@@ -38,6 +39,7 @@ import app.splitevenly.ui.screen.group.ExpensePlaceholders
 import app.splitevenly.ui.screen.group.toMemberRows
 import app.splitevenly.ui.screen.settings.GroupDeleteImpactUi
 import app.splitevenly.ui.screen.settings.GroupSettingsScreen
+import app.splitevenly.ui.screen.settings.unpaidBeforeLeaving
 import app.splitevenly.ui.theme.EvenlyTheme
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -109,6 +111,10 @@ fun GroupSettingsRoute(
     val exporter = koinInject<GroupExporter>()
     var exporting by remember { mutableStateOf(false) }
     var exportNote by remember { mutableStateOf<String?>(null) }
+
+    val expenses = koinInject<ExpenseRepository>()
+    val debts by remember(gid) { expenses.observeBalances(gid) }.collectAsStateWithLifecycle(emptyList())
+    val leaveOwed = unpaidBeforeLeaving(debts, userId) { id -> members.firstOrNull { it.userId == id }?.displayName }
 
     val rows = members.toMemberRows(userId)
     val storage = koinInject<SecureStorage>()
@@ -187,6 +193,7 @@ fun GroupSettingsRoute(
         onLeave = {
             userId?.let { me -> scope.launch { if (groups.leaveGroup(gid, me) is AppResult.Ok) onLeft() } }
         },
+        leaveOwed = leaveOwed,
         deleteImpact = deleteImpact,
         onDelete = {
             // Same exit as leaving: the group is gone from this device's list, so staying on its

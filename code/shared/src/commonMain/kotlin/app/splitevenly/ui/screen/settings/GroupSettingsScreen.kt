@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import app.splitevenly.core.id.UserId
+import app.splitevenly.domain.balance.Debt
 import app.splitevenly.domain.fx.CurrencyInfo
 import app.splitevenly.domain.fx.FxCurrencyDefaults
 import app.splitevenly.domain.people.capitalizeName
@@ -52,6 +54,7 @@ import app.splitevenly.ui.components.EvTextField
 import app.splitevenly.ui.components.EvTopBar
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
+import app.splitevenly.ui.components.moneySubunits
 import app.splitevenly.ui.components.topHairline
 import app.splitevenly.ui.screen.group.MemberRow
 import app.splitevenly.ui.theme.EvenlyTheme
@@ -97,6 +100,8 @@ fun GroupSettingsScreen(
     onExportCsv: () -> Unit = {},
     onArchive: () -> Unit = {},
     onLeave: () -> Unit = {},
+    /** "You still owe Bob $9.00" for the leave confirm ([unpaidBeforeLeaving]); null when nothing is owed. */
+    leaveOwed: String? = null,
     /**
      * What deleting would cost, counted from the real group. Loaded by the Route when the screen
      * opens rather than when the sheet does, so the sheet never renders a half-empty set of facts.
@@ -330,6 +335,7 @@ fun GroupSettingsScreen(
     if (showLeave) {
         LeaveGroupSheet(
             groupName = groupName,
+            owed = leaveOwed,
             onDismiss = { showLeave = false },
             onConfirm = {
                 showLeave = false
@@ -531,6 +537,7 @@ internal fun DeleteGroupSheet(
 @Composable
 internal fun LeaveGroupSheet(
     groupName: String,
+    owed: String? = null,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
@@ -542,6 +549,18 @@ internal fun LeaveGroupSheet(
             style = t.description,
             modifier = Modifier.padding(top = 6.dp),
         )
+        owed?.let {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 14.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(EvenlyTheme.colors.surface)
+                    .padding(13.dp),
+            ) {
+                ImpactLine(EvIcons.Alert, "$it. Leaving doesn't clear it.", tint = EvenlyTheme.colors.credit)
+            }
+        }
         Box(Modifier.fillMaxWidth().padding(top = 16.dp)) {
             EvButton("Leave", onConfirm, variant = ButtonVariant.Danger)
         }
@@ -549,6 +568,26 @@ internal fun LeaveGroupSheet(
             EvButton("Cancel", onDismiss, variant = ButtonVariant.Dismiss)
         }
     }
+}
+
+/**
+ * What [me] would still owe after leaving, named per person up to two people and counted beyond that so the
+ * sheet stays one line. Null when nothing is owed. One person can carry two currencies when no rate joins them.
+ */
+internal fun unpaidBeforeLeaving(
+    debts: List<Debt>,
+    me: UserId?,
+    nameOf: (UserId) -> String?,
+): String? {
+    val mine = debts.filter { it.debtorUserId == me }.groupBy { it.creditorUserId }
+    if (mine.isEmpty()) return null
+    if (mine.size > 2) return "You still owe money to ${mine.size} people"
+    val people =
+        mine.map { (creditor, owed) ->
+            val amounts = owed.joinToString(" + ") { moneySubunits(it.amountSubunits, it.currency) }
+            "${nameOf(creditor)?.let(::capitalizeName) ?: "someone"} $amounts"
+        }
+    return "You still owe ${people.joinToString(" and ")}"
 }
 
 @Composable
