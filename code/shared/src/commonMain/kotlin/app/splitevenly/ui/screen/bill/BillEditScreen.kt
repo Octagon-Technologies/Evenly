@@ -176,6 +176,10 @@ fun BillEditScreen(
     onCancelScan: () -> Unit = {},
     onRetryScan: () -> Unit = {},
     onDismissScan: () -> Unit = {},
+    // False once someone has said no to AI, so nothing here may promise to fill in the items.
+    readsWithAi: Boolean = true,
+    receiptUnread: Boolean = false,
+    onReadReceipt: () -> Unit = {},
     // Add someone who isn't in the group yet (a placeholder member) straight from the bill — so a bill can
     // include a friend without the app. Returns the local member ID, or null to keep the name for a retry.
     onAddPerson: suspend (String) -> String? = { null },
@@ -464,7 +468,7 @@ fun BillEditScreen(
                 // Nothing scanned or typed yet: scanning leads, above Name, because a scan fills the name and the
                 // items in one go. Once there is a receipt or an item it moves above Items.
                 if (notScannedYet) {
-                    ScanReceiptCard(scanning = false, onClick = openScan)
+                    ScanReceiptCard(scanning = false, readsWithAi = readsWithAi, onClick = openScan)
                 }
 
                 TitleWithDateRow(expenseDate, today, onDateClick = { showDateSheet = true }, titleLabel = "Name") {
@@ -483,9 +487,9 @@ fun BillEditScreen(
                     PickedReceiptStrip(
                         receipts = allReceipts,
                         label = if (allReceipts.size == 1) "Receipt" else "Receipt pages",
-                        caption = "Tap to compare with the items",
+                        caption = if (receiptUnread) "Not read by AI" else "Tap to compare with the items",
                         singleTitle = "Receipt attached",
-                        savedCaption = "Tap to compare with the items",
+                        savedCaption = if (receiptUnread) "Not read by AI" else "Tap to compare with the items",
                         onAddClick = null,
                         onRemoveReceipt = { onRemoveBillReceipt(allReceipts[it]) },
                         onOpenReceipt = { viewerIndex = it },
@@ -525,7 +529,22 @@ fun BillEditScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         EvIcon(EvIcons.Camera, size = 16.dp, tint = c.blueText)
-                        Text(if (scanning) "Scanning…" else "Scan", color = c.blueText, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (scanning) "Scanning…" else if (readsWithAi) "Scan" else "Add receipt",
+                            color = c.blueText,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    if (receiptUnread && !scanning) {
+                        Row(
+                            Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onReadReceipt)
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            EvIcon(EvIcons.Sparkle, size = 16.dp, tint = c.blueText)
+                            Text("Read it with AI", color = c.blueText, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
                 ReceiptItems(
@@ -626,7 +645,11 @@ fun BillEditScreen(
         }
 
         if (scanSource) {
-            ScanSourceSheet(onScan = onScanReceipt, onDismiss = { scanSource = false })
+            ScanSourceSheet(
+                onScan = onScanReceipt,
+                title = if (readsWithAi) "Scan the bill" else "Add a receipt",
+                onDismiss = { scanSource = false },
+            )
         }
 
         if (showAddDialog) {
@@ -737,6 +760,7 @@ private fun SavedCard(modifier: Modifier = Modifier) {
 @Composable
 private fun ScanReceiptCard(
     scanning: Boolean,
+    readsWithAi: Boolean,
     onClick: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
@@ -757,12 +781,16 @@ private fun ScanReceiptCard(
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                if (scanning) "Scanning..." else "Scan a receipt",
+                if (scanning) "Scanning..." else if (readsWithAi) "Scan a receipt" else "Add a receipt",
                 color = c.ink,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-            Text("Snap a photo or PDF and we'll fill in the items.", color = c.ink2, fontSize = 13.5.sp)
+            Text(
+                if (readsWithAi) "Snap a photo or PDF and we'll fill in the items." else "Attach a photo or PDF and type in the items.",
+                color = c.ink2,
+                fontSize = 13.5.sp,
+            )
         }
     }
 }

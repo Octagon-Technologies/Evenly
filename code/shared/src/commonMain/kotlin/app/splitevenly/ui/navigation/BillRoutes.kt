@@ -1,6 +1,7 @@
 package app.splitevenly.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,7 @@ import app.splitevenly.domain.repository.ActivityRepository
 import app.splitevenly.domain.repository.BillRepository
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.domain.repository.SettlementRepository
+import app.splitevenly.platform.AiReceiptConsent
 import app.splitevenly.platform.AnalyticsEvents
 import app.splitevenly.platform.EvAnalytics
 import app.splitevenly.platform.FilePicker
@@ -127,7 +129,11 @@ fun BillEditRoute(
     }.collectAsStateWithLifecycle(emptySet<String>())
     var lastSubmit by remember { mutableStateOf<EditBillSubmit?>(null) }
     // Staged receipts already handed to the upload pipeline, so a later save never re-queues one.
-    val receiptReader = rememberReceiptQuickRead(ocr, groupId, uploadManager, analytics, appendPages = true)
+    val aiConsent = koinInject<AiReceiptConsent>()
+    val aiGate = rememberAiReceiptGate(aiConsent)
+    val aiChoice by aiConsent.choice.collectAsStateWithLifecycle()
+    LaunchedEffect(aiConsent) { aiConsent.load() }
+    val receiptReader = rememberReceiptQuickRead(ocr, groupId, uploadManager, analytics, aiConsent, appendPages = true)
     val attachedIds = remember { receiptReader.attachedIds.toMutableSet() }
     // Receipts removed in this editor, kept out of view while their delete waits out the Undo window.
     var hiddenReceiptIds by rememberSaveable { mutableStateOf(emptySet<String>()) }
@@ -330,7 +336,7 @@ fun BillEditRoute(
             if (createdHere && id != null) onCreated(id) else onBack()
         },
         onScanReceipt =
-            cameraGate.wrap { source ->
+            aiGate.wrap(cameraGate.wrap { source ->
                 // Fires before any cost is incurred — even if the user backs out of the file picker next.
                 analytics?.capture(
                     AnalyticsEvents.SCAN_SOURCE_CHOSEN,
@@ -340,7 +346,10 @@ fun BillEditRoute(
                     val picked = filePicker.pick(source, PickKind.ImageOrPdf)
                     receiptReader.start((picked as? AppResult.Ok)?.value.orEmpty(), source, itemsOnly = true)
                 }
-            },
+            }),
+        readsWithAi = aiChoice != false,
+        receiptUnread = receiptReader.unread,
+        onReadReceipt = { aiGate.readAttached { receiptReader.readAttached(itemsOnly = true) } },
         onCancelScan = receiptReader::cancel,
         onRetryScan = receiptReader::retry,
         onDismissScan = receiptReader::manual,
@@ -361,6 +370,7 @@ fun BillEditRoute(
 
     // Last, so the gate lands over the screen rather than under it.
     CameraPermissionGateHost(cameraGate)
+    AiReceiptGateHost(aiGate)
 }
 
 @OptIn(ExperimentalTime::class)

@@ -132,6 +132,10 @@ export const ARTICLES: HelpArticle[] = [
         body: ['Tap **Replace** on the card and pick another one. Evenly reads it again. To take it off, tap **Remove**.'],
       },
       {
+        heading: 'Don\'t want AI to read it?',
+        body: ['The first time, Evenly asks before sending a receipt to Claude AI. Tap **Add photo without AI** to attach the photo and type the bill in yourself. Change your answer any time in Settings, under **Privacy**.'],
+      },
+      {
         heading: 'Long receipt?',
         body: ['Add each page. Several pages count as one bill.'],
       },

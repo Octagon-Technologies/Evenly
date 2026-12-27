@@ -51,6 +51,10 @@ only `AnalyticsConsent.set` may flip it.
 exists in our database; `unlinkable` strips the known ones. Do not add `firebase-analytics`: it puts the
 advertising ID permission in the Android manifest. The privacy policy and `PrivacyInfo.xcprivacy` promise both.
 
+**No receipt goes to Claude AI without a yes.** `ReceiptQuickRead` checks `AiReceiptConsent` before every send, so
+new receipt reads must go through it, never call `ReceiptOcr` directly. The answer lives in `SecureStorage` so that
+sign-out clears it (`docs/features/ai-receipt-consent.md`).
+
 ## ⚠️ Image traps that compile clean and corrupt data
 
 **`BitmapFactory` drops EXIF orientation.** It returns raw sensor pixels, so a portrait camera photo

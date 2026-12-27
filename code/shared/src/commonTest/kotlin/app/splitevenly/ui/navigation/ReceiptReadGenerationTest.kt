@@ -65,7 +65,8 @@ class ReceiptReadGenerationTest {
         ocr: ReceiptOcr,
         discarded: MutableList<String> = mutableListOf(),
         appendPages: Boolean = false,
-    ) = ReceiptQuickRead(ocr, "group", null, null, appendPages, discardFiles = { pages ->
+        mayRead: () -> Boolean = { true },
+    ) = ReceiptQuickRead(ocr, "group", null, null, appendPages, mayRead, discardFiles = { pages ->
         discarded.addAll(pages.map { it.id })
     }) { files ->
         files.map { StagedReceipt(it.name, it.name, it.mimeType, "jpg", 1, it.name) }
@@ -267,5 +268,74 @@ class ReceiptReadGenerationTest {
         assertFalse(read.finish(first))
         assertTrue(read.finish(second))
         assertFalse(read.finish(second))
+    }
+
+    /** Fails the test if anything is sent. */
+    private object NoSendOcr : ReceiptOcr {
+        override suspend fun extract(files: List<ReceiptOcrFile>, groupId: String?, onTransfer: (ReceiptTransfer) -> Unit): ScanOutcome =
+            error("sent without consent")
+
+        override suspend fun summarize(files: List<ReceiptOcrFile>, groupId: String?, onTransfer: (ReceiptTransfer) -> Unit): SummaryOutcome =
+            error("sent without consent")
+    }
+
+    @Test
+    fun withoutConsentThePhotoIsAttachedAndNothingIsSent() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            for (itemsOnly in listOf(false, true)) {
+                val reader = reader(NoSendOcr, mayRead = { false })
+                reader.start(listOf(PickedFile("photo", "image/jpeg", byteArrayOf(1))), PickSource.Photos, itemsOnly)
+                assertNull(reader.card)
+                runCurrent()
+                assertTrue(reader.consumeHandoff(assertNotNull(reader.handoff).readId))
+                assertEquals(listOf("photo"), reader.receipts.map { it.id })
+                assertTrue(reader.unread)
+                reader.readAttached(itemsOnly)
+                reader.itemizeAttached()
+                runCurrent()
+                assertNull(reader.card)
+                assertFalse(reader.unreadable)
+            }
+        } finally {
+            advanceUntilIdle()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun readItAfterAllowingKeepsThePhotoWhenCancelledAndFillsWhenFinished() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            var allowed = false
+            val ocr = DelayedOcr()
+            val discarded = mutableListOf<String>()
+            val reader = reader(ocr, discarded, mayRead = { allowed })
+            reader.start(listOf(PickedFile("photo", "image/jpeg", byteArrayOf(1))), PickSource.Photos, itemsOnly = false)
+            runCurrent()
+            reader.consumeHandoff(assertNotNull(reader.handoff).readId)
+
+            allowed = true
+            reader.readAttached(itemsOnly = false)
+            runCurrent()
+            reader.cancel()
+            advanceUntilIdle()
+            assertEquals(listOf("photo"), reader.receipts.map { it.id })
+            assertTrue(reader.unread)
+            assertTrue(discarded.isEmpty())
+
+            reader.readAttached(itemsOnly = false)
+            runCurrent()
+            ocr.answer("Cafe")
+            advanceTimeBy(701)
+            runCurrent()
+            assertTrue(reader.consumeHandoff(assertNotNull(reader.handoff).readId))
+            assertTrue(reader.read is ReceiptReadUi.Read)
+            assertFalse(reader.unread)
+            assertEquals(listOf("photo"), reader.receipts.map { it.id })
+        } finally {
+            advanceUntilIdle()
+            Dispatchers.resetMain()
+        }
     }
 }

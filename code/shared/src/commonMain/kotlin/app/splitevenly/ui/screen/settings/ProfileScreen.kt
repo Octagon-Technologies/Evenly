@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -86,6 +87,8 @@ fun ProfileScreen(
     deleteAccountError: String? = null,
     analyticsEnabled: Boolean = true,
     onAnalyticsChange: (Boolean) -> Unit = {},
+    aiReceiptsAllowed: Boolean = false,
+    onAiReceiptsChange: (Boolean) -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
     var editingName by remember { mutableStateOf(false) }
@@ -188,24 +191,22 @@ fun ProfileScreen(
 
             // ── Privacy ────────────────────────────────────────
             ProfileGroup("Privacy") {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { onAnalyticsChange(!analyticsEnabled) }
-                            .heightIn(min = 56.dp)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    EvIcon(EvIcons.Chart, size = 20.dp, tint = c.ink2)
-                    Column(Modifier.weight(1f)) {
-                        // Not "anonymous": events carry a random per-install ID, not the account, but are not nameless.
-                        Text("Share usage analytics", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Helps us see what's confusing in Evenly", color = c.ink2, fontSize = 13.5.sp)
-                    }
-                    EvToggle(analyticsEnabled, onAnalyticsChange)
-                }
+                PrivacySwitchRow(
+                    EvIcons.Sparkle,
+                    "Read receipts with AI",
+                    "Sends your receipts to Claude AI to fill in the bill",
+                    aiReceiptsAllowed,
+                    onAiReceiptsChange,
+                )
+                Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                // Not "anonymous": events carry a random per-install ID, not the account, but are not nameless.
+                PrivacySwitchRow(
+                    EvIcons.Chart,
+                    "Share usage analytics",
+                    "Helps us see what's confusing in Evenly",
+                    analyticsEnabled,
+                    onAnalyticsChange,
+                )
             }
 
             // ── Appearance ─────────────────────────────────────
@@ -377,4 +378,32 @@ private fun NotifRow(
 @Composable
 private fun ProfilePreview() {
     EvenlyTheme { ProfileScreen() }
+}
+
+@Composable
+private fun PrivacySwitchRow(
+    icon: ImageVector,
+    title: String,
+    detail: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    val c = EvenlyTheme.colors
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable { onChange(!checked) }
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        EvIcon(icon, size = 20.dp, tint = c.ink2)
+        Column(Modifier.weight(1f)) {
+            Text(title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(detail, color = c.ink2, fontSize = 13.5.sp)
+        }
+        EvToggle(checked, onChange)
+    }
 }

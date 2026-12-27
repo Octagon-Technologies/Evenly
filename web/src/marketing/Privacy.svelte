@@ -42,7 +42,8 @@
         or claims an item.
       </p>
       <p>
-        <strong>Reading receipts with AI.</strong> When you scan a receipt, we send the photo or file to
+        <strong>Reading receipts with AI.</strong> We ask before the first one. If you allow it, we send each
+        receipt you scan to
         Claude AI, made by Anthropic, which reads the items, prices and total. Anything printed on the receipt
         goes with it, such as a name or the last digits of a card. Anthropic may not train its AI on
         it, and normally deletes it within 30 days, unless the law or its safety rules require longer.
@@ -111,8 +112,8 @@
       <span class="site-sn">06</span>
       <h2>Your choices</h2>
       <ul>
-        <li><strong>Turn off usage analytics</strong> any time in Profile → Privacy. This stops PostHog, including recordings, in the app. It doesn't stop crash reports.</li>
-        <li><strong>Skip the scan.</strong> You can type any expense in yourself, and nothing goes to Claude AI.</li>
+        <li><strong>Turn off usage analytics</strong> any time in Settings → Privacy. This stops PostHog, including recordings, in the app. It doesn't stop crash reports.</li>
+        <li><strong>Turn off AI reading</strong> any time in Settings → Privacy, or on the website's add-expense page. You can still add photos in the app and type any expense in yourself, and nothing goes to Claude AI.</li>
         <li><strong>Export a group</strong> as a spreadsheet from its settings.</li>
         <li><strong>Delete your account</strong> from Profile.</li>
         <li><strong>Choose your notifications</strong> in Profile, or turn them off in your phone's settings.</li>

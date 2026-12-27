@@ -142,6 +142,10 @@ fun AddExpenseScreen(
     onRemoveReceipt: (Int) -> UndoRemoval = { {} },
     // Runs the full itemized scan on the receipt already attached here, once its quick read says restaurant.
     onItemizeReceipt: () -> Unit = {},
+    // False once someone has said no to AI: the card then offers to add a receipt, not to fill anything in.
+    readsWithAi: Boolean = true,
+    receiptUnread: Boolean = false,
+    onReadReceipt: (itemsOnly: Boolean) -> Unit = {},
     // Analytics-only hook (split_approach_chosen), fired when a split tile is tapped.
     onSplitApproachChosen: (SplitApproach) -> Unit = {},
     // Expenses a scanned receipt might repeat (this group's and one-time splits'), for the duplicate card (W4).
@@ -419,7 +423,7 @@ fun AddExpenseScreen(
             printedDate = lastRead?.printedDate?.let { trustedReceiptDate(it, today) } ?: scanned?.receiptDate,
             printedTime = lastRead?.printedTime ?: scanned?.printedTime,
             itemsLine = if (isItemized && scanned != null && itemized.hasItem) itemsLine(itemized, shownCurrency) else null,
-        )
+        ).let { if (receiptUnread) it.copy(caption = "Not read by AI") else it }
 
     // "Add anyway" hides the card for that match only; a different match (a new receipt) shows again.
     var dismissedDuplicate by remember { mutableStateOf<String?>(null) }
@@ -460,6 +464,8 @@ fun AddExpenseScreen(
                         receipts = receipts,
                         attachedReceipts = attachedReceipts,
                         text = receiptText,
+                        readsWithAi = readsWithAi,
+                        onRead = if (receiptUnread) ({ onReadReceipt(isItemized) }) else null,
                         // In By items a receipt is read line by line straight away; otherwise the quick read decides.
                         onSource = { source ->
                             if (isItemized) {
@@ -687,6 +693,7 @@ fun AddExpenseScreen(
     if (showScanSource) {
         ScanSourceSheet(
             onScan = onScanReceipt,
+            title = if (readsWithAi) "Scan the bill" else "Add a receipt",
             onDismiss = { showScanSource = false },
         )
     }

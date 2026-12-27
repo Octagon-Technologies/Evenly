@@ -37,6 +37,7 @@ import app.splitevenly.domain.repository.FxRepository
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.domain.repository.ProfileRepository
 import app.splitevenly.domain.settlement.PaymentApp
+import app.splitevenly.platform.AiReceiptConsent
 import app.splitevenly.platform.AnalyticsConsent
 import app.splitevenly.platform.AnalyticsEvents
 import app.splitevenly.platform.AppForeground
@@ -760,6 +761,9 @@ fun ProfileRoute(
     val signOutFlow = rememberSignOutFlow(auth, onSignedOut)
     val notifGate = rememberNotificationPermissionGate()
     val foreground = koinInject<AppForeground>()
+    val aiConsent = koinInject<AiReceiptConsent>()
+    val aiChoice by aiConsent.choice.collectAsStateWithLifecycle()
+    LaunchedEffect(aiConsent) { aiConsent.load() }
     val analyticsConsent = koinInject<AnalyticsConsent>()
     val analyticsState by analyticsConsent.state.collectAsStateWithLifecycle()
     // Re-read on every return to the app: the grant can change in system settings while we're away.
@@ -823,6 +827,8 @@ fun ProfileRoute(
         onThemeModeChange = { mode -> scope.launch { profiles.updateThemeMode(mode) } },
         analyticsEnabled = analyticsState.enabled,
         onAnalyticsChange = analyticsConsent::set,
+        aiReceiptsAllowed = aiChoice == true,
+        onAiReceiptsChange = { scope.launch { aiConsent.set(it) } },
         onDeleteAccount = {
             scope.launch {
                 when (val result = auth.requestAccountDeletion()) {

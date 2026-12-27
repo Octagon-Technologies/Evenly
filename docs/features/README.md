@@ -18,6 +18,7 @@ Precedence is unchanged: the nearest `AGENTS.md` > root `AGENTS.md` > `design/` 
 
 | Feature | Status | Brief |
 | --- | --- | --- |
+| Asking before a receipt goes to AI | Built, unreleased | [ai-receipt-consent.md](ai-receipt-consent.md) |
 | Split by items flow | Ready for implementation | [split-by-items-flow.md](split-by-items-flow.md) |
 | Tester feedback Oct 2026 (coordination) | Planned | [feedback-round-oct-2026.md](feedback-round-oct-2026.md) |
 | Auth + onboarding polish (T1, T6, T8) | Planned | [auth-onboarding-polish.md](auth-onboarding-polish.md) |

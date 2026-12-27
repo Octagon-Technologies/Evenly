@@ -21,6 +21,7 @@ import app.splitevenly.domain.receipt.printedHourOf
 import app.splitevenly.domain.receipt.suggestBillTitle
 import app.splitevenly.data.upload.ReceiptUploadManager
 import app.splitevenly.data.upload.StagedReceipt
+import app.splitevenly.platform.AiReceiptConsent
 import app.splitevenly.platform.AnalyticsEvents
 import app.splitevenly.platform.EvAnalytics
 import app.splitevenly.platform.PickSource
@@ -79,6 +80,8 @@ internal class ReceiptQuickRead(
     private val uploadManager: ReceiptUploadManager?,
     private val analytics: EvAnalytics?,
     private val appendPages: Boolean,
+    // Checked before every send. False attaches the pages without any network read.
+    private val mayReadWithAi: () -> Boolean,
     private val discardFiles: suspend (List<StagedReceipt>) -> Unit = { uploadManager?.discardStaged(it) },
     private val stageFiles: suspend (List<PickedFile>) -> List<StagedReceipt> = { uploadManager?.stage(it).orEmpty() },
 ) : ViewModel() {
@@ -94,6 +97,10 @@ internal class ReceiptQuickRead(
     var unreadable by mutableStateOf(false)
         private set
     var undo by mutableStateOf<(() -> Unit)?>(null)
+        private set
+
+    /** The attached pages were added without AI, so the editor offers to read them. */
+    var unread by mutableStateOf(false)
         private set
 
     private val generation = ReadGeneration()
@@ -132,6 +139,7 @@ internal class ReceiptQuickRead(
         var staged: List<StagedReceipt> = emptyList()
         var manual = false
         var reportAs: Attempt? = null
+        var withoutAi = false
         fun elapsed() = started.elapsedNow().inWholeMilliseconds
     }
 
@@ -154,19 +162,54 @@ internal class ReceiptQuickRead(
             // either commit or dispose of the sandbox copy through the attempt's cancellation path.
             withContext(NonCancellable) { stageFiles(files) }
         }
-        begin(Pick(files, source, staged, replacing, itemsOnly, autoItems, startStaging = ready))
+        val pick = Pick(files, source, staged, replacing, itemsOnly, autoItems, startStaging = ready)
+        if (mayReadWithAi()) begin(pick) else attachWithoutAi(pick)
+    }
+
+    /** Hands the pages over through the same path as "I'll type it myself", with no read and no scan events. */
+    private fun attachWithoutAi(pick: Pick) {
+        generation.invalidate()
+        stopJobs()
+        val current = Attempt(generation.start(), pick).also {
+            it.withoutAi = true
+            it.reported = true
+        }
+        attempt = current
+        card = null
+        unreadable = false
+        handoff = null
+        undo = null
+        pick.startStaging.complete(Unit)
+        job = viewModelScope.launch {
+            try {
+                current.staged = pick.staged.await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (generation.finish(current.id)) {
+                    attempt = null
+                    unreadable = true
+                }
+                return@launch
+            }
+            commit(current, manual = false)
+        }
     }
 
     fun retry() {
         val previous = attempt ?: return
+        if (!mayReadWithAi()) return manual()
         report(previous, AnalyticsEvents.SCAN_FAILED)
         begin(previous.pick)
     }
 
-    fun itemizeAttached() {
+    fun itemizeAttached() = readAttached(itemsOnly = true)
+
+    /** Reads the pages already attached, never a re-pick. */
+    fun readAttached(itemsOnly: Boolean) {
         val picked = lastPick ?: return
-        if (receipts.isEmpty() || card != null) return
-        begin(Pick(picked.files, picked.source, picked.staged, false, true, false, alreadyAttached = true))
+        if (receipts.isEmpty() || card != null || !mayReadWithAi()) return
+        begin(Pick(picked.files, picked.source, picked.staged, false, itemsOnly, !itemsOnly, alreadyAttached = true))
     }
 
     private fun begin(pick: Pick) {
@@ -362,6 +405,9 @@ internal class ReceiptQuickRead(
             receipts = if (appendPages) receipts + current.staged else current.staged
             lastPick = current.pick
         }
+        // A failed "Read it" leaves the pages unread, so the offer stays.
+        val foundNothing = current.quick == null && current.draft == null
+        unread = current.withoutAi || (unread && current.pick.alreadyAttached && foundNothing)
         if (!current.pick.alreadyAttached || current.quick != null) read = current.quick ?: ReceiptReadUi.None
         scanned = current.draft ?: scanned.takeIf { appendPages }
         handoff = null
@@ -395,6 +441,8 @@ internal class ReceiptQuickRead(
             }
             return
         }
+        // Cancelling "Read it" stops the read; the photo was added on its own and stays.
+        if (pick.alreadyAttached && unread) return
         if (pick.alreadyAttached) {
             receipts = emptyList()
             read = ReceiptReadUi.None
@@ -439,6 +487,7 @@ internal class ReceiptQuickRead(
         stopJobs()
         handoff = null
         lastPick = null
+        unread = false
         read = ReceiptReadUi.None
     }
 
@@ -504,8 +553,10 @@ internal fun rememberReceiptQuickRead(
     groupId: String,
     uploadManager: ReceiptUploadManager?,
     analytics: EvAnalytics?,
+    aiConsent: AiReceiptConsent,
     appendPages: Boolean = false,
-): ReceiptQuickRead = viewModel { ReceiptQuickRead(ocr, groupId, uploadManager, analytics, appendPages) }
+): ReceiptQuickRead =
+    viewModel { ReceiptQuickRead(ocr, groupId, uploadManager, analytics, appendPages, { aiConsent.choice.value == true }) }
 
 /** The group's expenses (newest first) as category history: only the ones someone filed under a category. */
 fun categoryHistoryOf(expenses: List<ExpenseWithShares>?): List<CategoryHistoryEntry> =

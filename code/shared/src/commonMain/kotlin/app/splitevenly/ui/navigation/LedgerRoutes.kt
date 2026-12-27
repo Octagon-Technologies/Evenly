@@ -41,6 +41,7 @@ import app.splitevenly.domain.repository.CategoryRepository
 import app.splitevenly.domain.repository.ExpenseRepository
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.domain.repository.SettlementRepository
+import app.splitevenly.platform.AiReceiptConsent
 import app.splitevenly.platform.AnalyticsEvents
 import app.splitevenly.platform.EvAnalytics
 import app.splitevenly.platform.FilePicker
@@ -110,7 +111,11 @@ fun AddExpenseRoute(
     val uploadManager = remember { koin.getOrNull<ReceiptUploadManager>() }
     val stagedPdf = rememberStagedPdfRenderers(uploadManager)
     val analytics = remember { koin.getOrNull<EvAnalytics>() }
-    val quickRead = rememberReceiptQuickRead(ocr, groupId, uploadManager, analytics)
+    val aiConsent = koinInject<AiReceiptConsent>()
+    val aiGate = rememberAiReceiptGate(aiConsent)
+    val aiChoice by aiConsent.choice.collectAsStateWithLifecycle()
+    LaunchedEffect(aiConsent) { aiConsent.load() }
+    val quickRead = rememberReceiptQuickRead(ocr, groupId, uploadManager, analytics, aiConsent)
     val gid = remember(groupId) { GroupId(groupId) }
     val group by remember(gid) { groups.observeGroup(gid) }.collectAsStateWithLifecycle(null)
     val members by remember(gid) { groups.observeMembers(gid) }.collectAsStateWithLifecycle(emptyList())
@@ -136,7 +141,7 @@ fun AddExpenseRoute(
     val duplicateCandidates = rememberDuplicateCandidates(gid, userId, expenses, groups)
     val lastExpenseParticipantIds: Set<String> = recentExpenses?.firstOrNull()?.shares?.mapTo(HashSet()) { it.userId.value } ?: emptySet()
 
-    val pickReceipt = cameraGate.wrap { source ->
+    val pickReceipt = aiGate.wrap(cameraGate.wrap { source ->
         analytics?.capture(
             AnalyticsEvents.SCAN_SOURCE_CHOSEN,
             mapOf("source" to source.name.lowercase(), "group_id" to gid.value),
@@ -145,8 +150,8 @@ fun AddExpenseRoute(
             val picked = filePicker.pick(source, PickKind.ImageOrPdf)
             quickRead.start((picked as? AppResult.Ok)?.value.orEmpty(), source, itemsOnly = false)
         }
-    }
-    val pickItems = cameraGate.wrap { source ->
+    })
+    val pickItems = aiGate.wrap(cameraGate.wrap { source ->
         analytics?.capture(
             AnalyticsEvents.SCAN_SOURCE_CHOSEN,
             mapOf("source" to source.name.lowercase(), "group_id" to gid.value),
@@ -155,7 +160,7 @@ fun AddExpenseRoute(
             val picked = filePicker.pick(source, PickKind.ImageOrPdf)
             quickRead.start((picked as? AppResult.Ok)?.value.orEmpty(), source, itemsOnly = true)
         }
-    }
+    })
 
     AddExpenseScreen(
         participants = participants,
@@ -195,6 +200,9 @@ fun AddExpenseRoute(
         onOpenExpense = onOpenExpense,
         onPickReceipt = pickReceipt,
         onItemizeReceipt = quickRead::itemizeAttached,
+        readsWithAi = aiChoice != false,
+        receiptUnread = quickRead.unread,
+        onReadReceipt = { itemsOnly -> aiGate.readAttached { quickRead.readAttached(itemsOnly) } },
         onRemoveReceipt = { i ->
             quickRead.removed()
             removeStaged({ quickRead.receipts }, i, deferred, uploadManager) { quickRead.receipts = it }
@@ -307,6 +315,7 @@ fun AddExpenseRoute(
 
     // Last, so the gate lands over the screen rather than under it.
     CameraPermissionGateHost(cameraGate)
+    AiReceiptGateHost(aiGate)
 }
 
 /** Edit expense, wired: prefills the split editor from the saved expense; Save replaces its shares. */
