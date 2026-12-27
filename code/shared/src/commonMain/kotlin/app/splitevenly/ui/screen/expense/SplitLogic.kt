@@ -3,6 +3,7 @@ package app.splitevenly.ui.screen.expense
 import app.splitevenly.allocate
 import app.splitevenly.core.id.UserId
 import app.splitevenly.domain.expense.ExpenseWithShares
+import app.splitevenly.domain.group.Member
 import kotlin.math.roundToLong
 
 /**
@@ -46,6 +47,29 @@ fun rememberedSplitOf(last: ExpenseWithShares?): RememberedSplit {
     if (last == null || SplitMode.fromWire(last.expense.splitMode) != SplitMode.Percent) return RememberedSplit(SplitMode.Even)
     val percents = last.shares.mapNotNull { s -> s.sharePercentage?.let { s.userId.value to formatPercent(it) } }.toMap()
     return if (percents.isEmpty()) RememberedSplit(SplitMode.Even) else RememberedSplit(SplitMode.Percent, percents)
+}
+
+/**
+ * Who starts ticked on a brand-new expense: the people on the group's last one, plus anyone that expense
+ * could not have left out on purpose. That is everyone who joined after the newest expense was created, and
+ * [me] until I have added one here, since someone logging their first bill was almost always part of it.
+ *
+ * [newestFirst] is ordered by bill date, so the newest by creation is looked up separately: a backdated
+ * expense must not make an existing member look new. Falls back to everyone when nobody from the last
+ * expense is still in the group.
+ */
+fun startingParticipants(
+    members: List<Member>,
+    newestFirst: List<ExpenseWithShares>,
+    me: UserId?,
+): Set<String> {
+    val everyone = members.mapTo(LinkedHashSet()) { it.userId.value }
+    val lastPeople = newestFirst.firstOrNull()?.shares.orEmpty().map { it.userId.value }.filter { it in everyone }
+    if (lastPeople.isEmpty()) return everyone
+    val newestCreatedAt = newestFirst.maxOf { it.expense.createdAt }
+    val joinedSince = members.filter { it.joinedAt > newestCreatedAt }.map { it.userId.value }
+    val firstOfMine = me?.value?.takeIf { it in everyone && newestFirst.none { e -> e.expense.createdBy == me } }
+    return lastPeople.toSet() + joinedSince + listOfNotNull(firstOfMine)
 }
 
 /**

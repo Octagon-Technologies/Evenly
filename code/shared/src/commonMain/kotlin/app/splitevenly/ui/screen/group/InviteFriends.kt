@@ -44,6 +44,7 @@ internal fun InviteFriendsCard(
     inviteLink: String,
     onShare: () -> Unit,
     onCopy: suspend () -> Boolean,
+    sharing: Boolean = false,
 ) {
     val c = EvenlyTheme.colors
     val scope = rememberCoroutineScope()
@@ -94,7 +95,14 @@ internal fun InviteFriendsCard(
                     .padding(horizontal = 10.dp, vertical = 8.dp),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            EvButton("Share link", onClick = onShare, modifier = Modifier.weight(1f), leadingIcon = EvIcons.Share, small = true)
+            EvButton(
+                "Share link",
+                onClick = onShare,
+                modifier = Modifier.weight(1f),
+                leadingIcon = EvIcons.Share,
+                small = true,
+                loading = sharing,
+            )
             EvButton(
                 if (copied) "Copied" else "Copy",
                 onClick = copy,
