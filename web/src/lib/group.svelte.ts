@@ -160,17 +160,20 @@ export class GroupStore {
     return !this.cancelRow(p) && !this.view?.readOnly && (p.fromUserId === this.me || p.toUserId === this.me);
   }
 
-  async load(): Promise<void> {
-    if (this.phase === 'gone') return;
+  /** False when the group on screen may be out of date: the read failed and the old one was kept. */
+  async load(): Promise<boolean> {
+    if (this.phase === 'gone') return false;
     if (!this.view) this.phase = 'loading';
     try {
       const view = await groupApi.view(this.token, this.sessionToken);
-      if ((this.phase as GroupPhase) === 'gone') return;
+      if ((this.phase as GroupPhase) === 'gone') return false;
       this.view = view;
       this.phase = 'ready';
+      return true;
     } catch (e) {
       if (e instanceof ApiError && (e.isTerminal || e.code === 'SESSION_REQUIRED')) this.#markGone();
       else if (!this.view) this.phase = 'failed';
+      return false;
     }
   }
 
