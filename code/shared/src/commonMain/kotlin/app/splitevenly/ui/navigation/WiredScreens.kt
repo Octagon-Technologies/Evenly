@@ -288,10 +288,11 @@ fun OnboardingRoute(onFinished: () -> Unit) {
     // synchronously on the first composition so a later emission cannot overwrite typing.
     val suggestion = koinInject<AuthSession>().suggestedProfileName.value
     val profiles = koinInject<ProfileRepository>()
-    val notifications = koinInject<NotificationPermission>()
     val storage = koinInject<SecureStorage>()
     val koin = getKoin()
     val analytics = remember { koin.getOrNull<EvAnalytics>() }
+    val consent = koinInject<AnalyticsConsent>()
+    val consentState by consent.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val profile by profiles.observeProfile().collectAsStateWithLifecycle(null)
     var savingProfile by remember { mutableStateOf(false) }
@@ -308,22 +309,18 @@ fun OnboardingRoute(onFinished: () -> Unit) {
     OnboardingScreen(
         initialName = profile?.displayName?.takeIf { it.isNotBlank() && it != "You" } ?: suggestion.orEmpty(),
         initialCurrency = startingCurrency(profile?.baseCurrency, deviceCurrencyCode()),
-        // An explicit opt-in tap is the only thing that reaches the OS prompt. A grant is what turns the
-        // per-event prefs on (they start off); a refusal leaves them off so Settings never claims a
-        // notification the OS will drop.
-        onEnableNotifications = {
-            if (notifications.request()) {
-                profiles.updateNotificationPrefs(NotificationPrefs(newExpenses = true, payments = true))
-            }
-        },
+        analyticsEnabled = consentState.enabled,
+        onAnalyticsChange = consent::set,
         onStepViewed = { step ->
             analytics?.capture(AnalyticsEvents.ONBOARDING_STEP_VIEWED, mapOf("step" to step))
         },
         onStepCompleted = { step ->
+            // In an opt-in region, leaving the switch off is the answer; without this Home asks again at once.
+            if (step == "analytics" && consentState.needsPrompt) consent.set(consentState.enabled)
             analytics?.capture(AnalyticsEvents.ONBOARDING_STEP_COMPLETED, mapOf("step" to step))
         },
-        // Payment handles are no longer asked here: the ask moved to the first expense the user pays for
-        // (PaymentHandleAskRoutes.kt), where "friends can pay you" has a real amount behind it.
+        // Payment handles and notifications are not asked here: both come after a saved expense
+        // (AfterSaveAskRoutes.kt), when there is a reason to say yes.
         onFinish = finish@{ name, currency ->
             if (savingProfile) return@finish
             if (name.isBlank() || name.trim() == "You") {

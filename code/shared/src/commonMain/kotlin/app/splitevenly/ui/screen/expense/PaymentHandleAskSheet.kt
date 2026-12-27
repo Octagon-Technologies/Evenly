@@ -54,7 +54,7 @@ import kotlinx.coroutines.launch
 private val AskOrder = listOf(PaymentApp.VENMO, PaymentApp.CASH_APP, PaymentApp.ZELLE, PaymentApp.PAYPAL)
 
 /**
- * The "let them pay you" sheet shown on the group after the user saves an expense they paid for
+ * The "let them pay you" sheet shown after the user saves a new expense and has no payment handle
  * (`design/payment-handle-preview-card-mockup.html`, option 2).
  *
  * The preview card shows where a friend lands after tapping Pay, with the typed handle in it, instead of
@@ -66,6 +66,7 @@ fun PaymentHandleAskSheet(
     ask: HandleAskUi,
     // True once saved; false keeps the sheet open with a retry message.
     onSave: suspend (app: PaymentApp, canonical: String) -> Boolean,
+    onNeverAgain: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val c = EvenlyTheme.colors
@@ -98,12 +99,12 @@ fun PaymentHandleAskSheet(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(handleAskSummary(ask, money), color = c.ink2, fontSize = 14.5.sp, lineHeight = 20.sp)
+                handleAskSummary(ask, money)?.let { Text(it, color = c.ink2, fontSize = 14.5.sp, lineHeight = 20.sp) }
             }
         }
 
         Text(
-            "Let them pay you in one tap",
+            if (first == null) "Let friends pay you in one tap" else "Let them pay you in one tap",
             color = c.ink,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
@@ -146,7 +147,7 @@ fun PaymentHandleAskSheet(
             )
         }
 
-        LandingPreview(app, canonical, first.name, money(first.owedSubunits))
+        LandingPreview(app, canonical, first?.name ?: "A friend", first?.let { money(it.owedSubunits) })
 
         Spacer(Modifier.height(16.dp))
         EvButton(
@@ -171,7 +172,26 @@ fun PaymentHandleAskSheet(
                 modifier = Modifier.padding(top = 8.dp, start = 2.dp),
             )
         }
-        EvButton("Not now", onClick = { closing = true }, variant = ButtonVariant.Dismiss)
+        // Uneven on purpose: at equal widths "Never show again" wraps on a phone.
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            EvButton(
+                "Dismiss",
+                onClick = { closing = true },
+                modifier = Modifier.weight(3f),
+                variant = ButtonVariant.Secondary,
+                fillMaxWidth = false,
+            )
+            EvButton(
+                "Never show again",
+                onClick = {
+                    onNeverAgain()
+                    closing = true
+                },
+                modifier = Modifier.weight(5f),
+                variant = ButtonVariant.Secondary,
+                fillMaxWidth = false,
+            )
+        }
     }
 }
 
@@ -181,7 +201,8 @@ private fun LandingPreview(
     app: PaymentApp,
     canonical: String,
     friend: String,
-    amount: String,
+    // Null when nobody owes the user yet.
+    amount: String?,
 ) {
     val c = EvenlyTheme.colors
     val zelle = app == PaymentApp.ZELLE
@@ -234,7 +255,7 @@ private fun LandingPreview(
                     )
                 }
             }
-            Text(amount, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            amount?.let { Text(it, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
         }
     }
 }
@@ -251,6 +272,7 @@ private fun PaymentHandleAskSheetPreview() {
                     listOf(HandleAskDebtor("Maya", 3200), HandleAskDebtor("Jo", 3200), HandleAskDebtor("Sam", 3200)),
                 ),
             onSave = { _, _ -> true },
+            onNeverAgain = {},
             onDismiss = {},
         )
     }
