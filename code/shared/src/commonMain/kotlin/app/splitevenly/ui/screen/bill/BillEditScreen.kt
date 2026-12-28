@@ -333,6 +333,12 @@ fun BillEditScreen(
     var savedPinned by remember { mutableStateOf(false) }
     var showSaved by remember { mutableStateOf(false) }
     var leaveNoticeText by remember { mutableStateOf<String?>(null) }
+    var leaveAttempt by remember { mutableStateOf(0) }
+
+    fun refuseLeave(reason: String) {
+        leaveNoticeText = reason
+        leaveAttempt++
+    }
 
     /** Writes [snap] if it is savable and different from what is stored. Serialized so ids never race. */
     suspend fun persist(
@@ -342,7 +348,7 @@ fun BillEditScreen(
         saveLock.withLock {
             // A page-only edit must not rewrite the menu or generate history.
             if (snap == lastSubmitted) return@withLock attachPages()
-            if (snap.title.isEmpty() || snap.items.isEmpty()) return@withLock pendingPageIds.isEmpty()
+            if (!canAutoSave(snap.title, snap.items)) return@withLock pendingPageIds.isEmpty()
             val saved = onSave(snap)
             if (saved == null) {
                 // A payment can arrive after the sheet was agreed to. Ask again with it on the list.
@@ -399,20 +405,23 @@ fun BillEditScreen(
     /** Back: flush anything pending, then leave. Warns first when something would be lost silently. */
     fun leave(force: Boolean) {
         if (leaving) return
-        val notice = leaveNotice(title, items)
+        val leavingRows = submitRows(items, lastSavedById, leaving = true)
+        val snap = submit.copy(items = leavingRows.map { it.second })
+        val idx = leavingRows.map { it.first }
+        // An unchanged bill always lets you out, even one whose items are all free.
+        val unchanged = snap == lastSubmitted && incompleteItemCount(items) == 0
+        val notice = if (unchanged) null else leaveNotice(title, items)
         if (notice != null && !force) {
-            leaveNoticeText = notice
+            refuseLeave(notice)
             return
         }
         leaving = true
-        val snap = submit
-        val idx = rows.map { it.first }
         scope.launch {
             if (persist(snap, idx) || force) {
                 onBack()
             } else {
                 leaving = false
-                leaveNoticeText = saveIssue() ?: "Couldn't save this bill. Check the amounts and try again, or leave without these changes."
+                refuseLeave(saveIssue() ?: "Couldn't save this bill. Check the amounts and try again, or leave without these changes.")
             }
         }
     }
@@ -533,7 +542,6 @@ fun BillEditScreen(
                     currency = currencyCode,
                     onChange = { items = it },
                     showErrors = leaveNoticeText != null,
-                    requirePrice = true,
                 )
                 ExtrasCard(
                     totalSubunits = total,
@@ -552,32 +560,12 @@ fun BillEditScreen(
 
                 // Back saves, so there is no Save button. A row Back would otherwise lose is called out here.
                 leaveNoticeText?.let { text ->
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(c.warningTint)
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(text, color = c.ink, fontSize = 14.5.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                            Text(
-                                "Keep editing",
-                                color = c.blueText,
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.clickable { leaveNoticeText = null },
-                            )
-                            Text(
-                                "Leave anyway",
-                                color = c.ink2,
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.clickable { leave(force = true) },
-                            )
-                        }
-                    }
+                    LeaveBillNotice(
+                        text = text,
+                        attempt = leaveAttempt,
+                        onKeepEditing = { leaveNoticeText = null },
+                        onLeave = { leave(force = true) },
+                    )
                 }
             }
         }
