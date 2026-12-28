@@ -146,8 +146,9 @@ fun EvKeyboardDoneBar(
 fun Modifier.imeAndDoneBarPadding(gapAboveBar: Dp = FocusedFieldGap): Modifier {
     val density = LocalDensity.current
     var spaceBelowPx by remember { mutableStateOf(0) }
+    // Starts from an empty Modifier: from `this`, `then` would apply the caller's whole chain twice.
     val measured =
-        onGloballyPositioned { coords ->
+        Modifier.onGloballyPositioned { coords ->
             val rootHeight = coords.findRootCoordinates().size.height
             spaceBelowPx = (rootHeight - (coords.positionInRoot().y + coords.size.height)).toInt().coerceAtLeast(0)
         }

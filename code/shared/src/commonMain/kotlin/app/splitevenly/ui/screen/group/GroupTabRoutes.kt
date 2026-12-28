@@ -1,5 +1,6 @@
 package app.splitevenly.ui.screen.group
 
+import app.splitevenly.ui.navigation.rememberShownInvite
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -215,10 +216,7 @@ fun GroupExpensesRoute(
     val clipboard = LocalClipboardManager.current
     val share = koinInject<PlatformShare>()
     val checkInvite = rememberInviteCheck()
-    var verified by remember(gid, group?.inviteToken, userId) { mutableStateOf<String?>(null) }
-    LaunchedEffect(gid, group?.inviteToken, userId) {
-        if (userId != null && group != null) verified = checkInvite(gid, false)
-    }
+    var verified by rememberShownInvite(group, userId, checkInvite)
     val inviteLink = verified?.let { InviteLink.url(it) } ?: "Tap Share to check the link"
     // True from the tap until the share sheet is on screen: the row shows progress and ignores repeat taps.
     var sharingInvite by remember { mutableStateOf(false) }

@@ -125,12 +125,12 @@ fun ProfileScreen(
                             EvIconButton(EvIcons.Check, {
                                 onEditName(nameDraft.trim())
                                 editingName = false
-                            }, size = 20.dp, tint = c.blueText)
+                            }, size = 20.dp, tint = c.blueText, label = "Save name")
                         } else {
                             EvIconButton(EvIcons.Edit, {
                                 nameDraft = displayName
                                 editingName = true
-                            }, size = 20.dp, tint = c.ink2)
+                            }, size = 20.dp, tint = c.ink2, label = "Edit name")
                         }
                     }
                 }

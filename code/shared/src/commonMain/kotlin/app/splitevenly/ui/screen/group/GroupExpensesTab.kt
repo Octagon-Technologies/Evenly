@@ -210,11 +210,11 @@ fun GroupExpensesTab(
                     }
                 },
                 actions = {
-                    EvIconButton(EvIcons.Search, onSearch)
+                    EvIconButton(EvIcons.Search, onSearch, label = "Search")
                     // Straight to the native share sheet: the group link now opens a full web page for anyone
                     // without the app, so sharing it is the action we most want people to take.
-                    EvIconButton(EvIcons.Share, onShareInvite)
-                    EvIconButton(EvIcons.Gear, onOpenSettings)
+                    EvIconButton(EvIcons.Share, onShareInvite, label = "Share invite link")
+                    EvIconButton(EvIcons.Gear, onOpenSettings, label = "Group settings")
                 },
             )
             // The members strip is the one front door for inviting (the top-bar share icon was a second,
@@ -663,7 +663,7 @@ private fun FilterFunnel(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        EvIcon(EvIcons.Filter, size = 18.dp, tint = if (active) c.blue else c.ink2)
+        EvIcon(EvIcons.Filter, "Filter", size = 18.dp, tint = if (active) c.blue else c.ink2)
     }
 }
 
