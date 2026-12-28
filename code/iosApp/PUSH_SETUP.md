@@ -42,7 +42,7 @@ nm <built>/Evenly.app/Evenly.debug.dylib | grep -oE '_OBJC_CLASS_\$_(FIRApp|FIRM
 `split-evenly`). It used to sit one directory up, outside the synchronized folder, which meant it was
 **never copied into the app bundle** — `FirebaseApp.configure()` would have trapped at launch.
 
-## 3. Capability and APNs key  ← ACCOUNT STEPS STILL TO DO
+## 3. Capability and APNs key  ← DONE 2026-12-28 (sandbox delivery proven on a simulator; production not yet)
 `iosApp/iosApp/iosApp.entitlements` declares `aps-environment` = `development`; Xcode swaps in `production`
 when it exports for TestFlight or the App Store. Two steps need the owner's Apple and Firebase accounts:
 

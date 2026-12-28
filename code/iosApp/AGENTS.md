@@ -111,7 +111,7 @@ its value with `base64 -i code/iosApp/iosApp/GoogleService-Info.plist | pbcopy`,
   `handleEventsForBackgroundURLSession` for suspended-app completion of receipt uploads (session id
   `app.splitevenly.receiptUpload`). The shared side is `ReceiptUploadScheduler.ios.kt`; see
   `../shared/src/commonMain/kotlin/app/splitevenly/data/AGENTS.md` for the outbox design.
-- **Push setup** is documented in `PUSH_SETUP.md` (same directory). Server triggers and the `aps-environment` entitlement are in place; iPhones receive nothing until the APNs key is in Firebase (§3).
+- **Push setup** is documented in `PUSH_SETUP.md` (same directory). Server triggers and the `aps-environment` entitlement are in place, and so are the APNs keys in Firebase (§3). A simulator receives real pushes. FCM reports `sent` even when iOS drops the message because notifications were never allowed, so check the permission first.
 - **Never commit** `GoogleService-Info.plist` containing private data, or APNs `.p8`/`.p12` keys.
 
 ## Module shape
