@@ -115,14 +115,17 @@ internal fun EditBillItemUi.withQuantity(raw: Int): EditBillItemUi {
     }
 }
 
-/** An item row with both a name and a non-zero price: the only kind auto-save may write. */
+/** An item row with both a name and a non-zero price: the only kind auto-save writes as typed. */
 fun EditBillItemUi.isComplete(): Boolean = label.trim().isNotEmpty() && priceToSubunits(totalText) > 0L
 
 /** A row the user never touched (no name, no price). Dropped silently, since nothing is lost. */
 fun EditBillItemUi.isUntouched(): Boolean = label.trim().isEmpty() && priceToSubunits(totalText) == 0L
 
-/** Rows that are half-filled (name without price, or price without name). These block a silent Back. */
-fun incompleteItemCount(items: List<EditBillItemUi>): Int = items.count { !it.isComplete() && !it.isUntouched() }
+/**
+ * Rows with a price but no name, which Back must warn about. A name without a price is a free line (a scanned
+ * "No bean sprouts"), which Add expense also saves, so it never holds anyone on the page.
+ */
+fun incompleteItemCount(items: List<EditBillItemUi>): Int = items.count { it.label.isBlank() && !it.isUntouched() }
 
 /** Items auto-save will write; incomplete rows stay local in the editor. */
 fun savableItems(items: List<EditBillItemUi>): List<EditBillItemUi> = items.filter { it.isComplete() }
@@ -131,11 +134,18 @@ fun savableItems(items: List<EditBillItemUi>): List<EditBillItemUi> = items.filt
  * Rows an auto-save writes, as (index in [items], row). An incomplete row that was saved before is
  * written as its last saved version, because omitting it would tombstone the item and its claims
  * while the user is merely retyping its name.
+ *
+ * A named row with no price counts as unfinished while typing, but once the user is [leaving] it is a free line
+ * and is written as it stands.
  */
-fun submitRows(items: List<EditBillItemUi>, lastSaved: Map<String, EditBillItemUi>): List<Pair<Int, EditBillItemUi>> =
+fun submitRows(
+    items: List<EditBillItemUi>,
+    lastSaved: Map<String, EditBillItemUi>,
+    leaving: Boolean = false,
+): List<Pair<Int, EditBillItemUi>> =
     items.mapIndexedNotNull { i, row ->
         when {
-            row.isComplete() -> i to row
+            row.isComplete() || (leaving && row.label.isNotBlank()) -> i to row
             row.id != null -> lastSaved[row.id]?.let { i to it }
             else -> null
         }
@@ -146,7 +156,9 @@ fun leaveNotice(title: String, items: List<EditBillItemUi>): String? =
     incompleteItemsNotice(incompleteItemCount(items))
         ?: when {
             title.trim().isEmpty() && items.any { !it.isUntouched() } -> "Give the bill a name or it won't be saved."
-            // Auto-save needs at least one complete item, so a named bill with none would leave unsaved.
+            // A bill needs at least one priced item, so a named bill with none would leave unsaved.
+            title.trim().isNotEmpty() && savableItems(items).isEmpty() && items.any { it.label.isNotBlank() } ->
+                "Add a price to at least one item or your changes won't be saved."
             title.trim().isNotEmpty() && savableItems(items).isEmpty() -> "Add at least one item or this bill won't be saved."
             else -> null
         }
@@ -157,8 +169,8 @@ fun canAutoSave(title: String, items: List<EditBillItemUi>): Boolean = title.tri
 /** One-line Back notice for [count] incomplete rows, or null when there is nothing to warn about. */
 fun incompleteItemsNotice(count: Int): String? = when {
     count <= 0 -> null
-    count == 1 -> "1 item has no name or price. Fix it or remove it."
-    else -> "$count items have no name or price. Fix them or remove them."
+    count == 1 -> "1 item has a price but no name. Name it or remove it."
+    else -> "$count items have a price but no name. Name them or remove them."
 }
 
 /** How a re-scan lands on a bill that already has items. */

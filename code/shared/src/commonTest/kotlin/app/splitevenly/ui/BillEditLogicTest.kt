@@ -27,7 +27,7 @@ class BillEditLogicTest {
     @Test
     fun incompleteRowsAreCountedButBlankRowsAreNot() {
         val items = listOf(item("Pasta", 1800), item("", 0), item("", 500), item("Salad", 0))
-        assertEquals(2, incompleteItemCount(items))
+        assertEquals(1, incompleteItemCount(items))
         assertEquals(listOf("Pasta"), savableItems(items).map { it.label })
     }
 
@@ -41,8 +41,8 @@ class BillEditLogicTest {
     @Test
     fun noticeCopyPluralises() {
         assertNull(incompleteItemsNotice(0))
-        assertEquals("1 item has no name or price. Fix it or remove it.", incompleteItemsNotice(1))
-        assertEquals("3 items have no name or price. Fix them or remove them.", incompleteItemsNotice(3))
+        assertEquals("1 item has a price but no name. Name it or remove it.", incompleteItemsNotice(1))
+        assertEquals("3 items have a price but no name. Name them or remove them.", incompleteItemsNotice(3))
     }
 
     @Test
@@ -84,11 +84,32 @@ class BillEditLogicTest {
     }
 
     @Test
+    fun freeLineNeverBlocksLeavingAndIsWrittenOnTheWayOut() {
+        val free = editBillItemUi("b", "No Bean Sprouts", 1, 0)
+        val items = listOf(item("Ramen", 1499), free, item("Extra napkins", 0))
+        assertNull(leaveNotice("Dinner", items))
+        // Unchanged saved free line: leaving writes the same rows the editor opened with.
+        assertEquals(free, submitRows(items, mapOf("b" to free), leaving = true)[1].second)
+        assertEquals(listOf(0, 1, 2), submitRows(items, mapOf("b" to free), leaving = true).map { it.first })
+        // Still typing: a new line without a price waits.
+        assertEquals(listOf(0, 1), submitRows(items, mapOf("b" to free)).map { it.first })
+    }
+
+    @Test
+    fun clearedPriceIsKeptWhileTypingButWrittenOnLeaving() {
+        val saved = editBillItemUi("a", "Pasta", 1, 1800)
+        val cleared = editBillItemUi("a", "Pasta", 1, 0)
+        assertEquals(saved, submitRows(listOf(cleared), mapOf("a" to saved)).single().second)
+        assertEquals(cleared, submitRows(listOf(cleared), mapOf("a" to saved), leaving = true).single().second)
+    }
+
+    @Test
     fun leaveNoticeCoversMissingNameAndIncompleteRows() {
         assertNull(leaveNotice("Dinner", listOf(item("Pasta", 1800))))
         assertNull(leaveNotice("", listOf(item("", 0))))
         assertEquals("Give the bill a name or it won't be saved.", leaveNotice("", listOf(item("Pasta", 1800))))
-        assertEquals("1 item has no name or price. Fix it or remove it.", leaveNotice("Dinner", listOf(item("Pasta", 0))))
+        assertEquals("1 item has a price but no name. Name it or remove it.", leaveNotice("Dinner", listOf(item("", 500))))
+        assertEquals("Add a price to at least one item or your changes won't be saved.", leaveNotice("Dinner", listOf(item("Pasta", 0))))
         assertEquals("Add at least one item or this bill won't be saved.", leaveNotice("Dinner", listOf(item("", 0))))
         assertEquals("Add at least one item or this bill won't be saved.", leaveNotice("Dinner", emptyList()))
     }
