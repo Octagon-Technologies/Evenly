@@ -1,8 +1,14 @@
 # `supabase/` — schema, RLS, RPCs, edge functions
 
-Project ref **`wfpfgbipjmkysalfmyub`** ("Evenly"). `schema.sql` is the canonical schema (23 tables,
+Project ref **`wjspolfipanxthyntrmd`** ("Evenly Backend"), which replaced `wfpfgbipjmkysalfmyub` ("ShareCost") in
+December 2026; dated docs still name the old one. `schema.sql` is the canonical schema (23 tables,
 verified 2026-08-01). The client half of these rules is in
 `../code/shared/src/commonMain/kotlin/app/splitevenly/data/AGENTS.md`.
+
+**Standing up another project:** a new project grants `anon`/`authenticated` every new table and function by
+default. Revoke those defaults before loading a schema dump, or server-only RPCs end up public; then compare
+grants on both sides. Keep local secret files out of `supabase/.env.local`: the CLI loads it on every command
+and fails on a multi-line value.
 
 ## Applying changes
 
@@ -735,6 +741,13 @@ fires only on insert or when an email first appears on an account, never on ever
 updates `auth.users`). Both templates live in `_shared/emailTemplates.ts`
 as table-based, inline-styled HTML (the approved "Bloom" mockup, `design/waitlist-bevel.html`'s dark
 ground and brand-blue bloom) — a browser-only CSS layout silently breaks in Outlook and the Gmail app.
+
+**The sign-in email is separate from both:** Supabase Auth sends it, through Resend SMTP (`smtp.resend.com`, from
+`signin@split-evenly.app`), using `templates/sign-in-code.html`. It carries a code and no link. The hosted
+project needs the custom SMTP: Supabase's built-in sender ignores custom templates and stops at 2 emails an
+hour. **`supabase config push` has no preview:** it applies as it prints the diff, and any setting missing
+from the file goes back to the CLI's default. This repo's `config.toml` is for the local stack (its `site_url` is
+localhost), so never push it to the hosted project.
 
 `apple-link-token`/`apple-revoke-token` (Apple Sign In native plan §5 P4, Guideline 5.1.1(v)) exchange a
 native Apple authorization code for a refresh token on sign-in and revoke it on account deletion, stored

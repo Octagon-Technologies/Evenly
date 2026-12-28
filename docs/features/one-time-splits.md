@@ -297,7 +297,7 @@ Part B first: it is smaller, fixes a live complaint, and Part A's payment screen
 - **`web-claim` is not deployed** (the deploy was blocked by a permission check in this session). Until it
   is, the web page does not get `kind`, `payerName` or `fixedShares`: quick-split pages show the group copy,
   and an even bill shows an empty claim list. Deploy with
-  `supabase functions deploy web-claim --project-ref wfpfgbipjmkysalfmyub --no-verify-jwt`.
+  `supabase functions deploy web-claim --project-ref wjspolfipanxthyntrmd --no-verify-jwt`.
 - **The web site is not deployed**, so `/s/` links and the AASA `/s/*` entry are not live yet. Until then a
   shared `/s/` link 404s on the web; the app still opens it on a device with the app installed only after
   the AASA ships.

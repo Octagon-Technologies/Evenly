@@ -82,7 +82,7 @@ import kotlin.time.TimeSource
 /**
  * Real [AuthSession] over Supabase Auth (06 §5.5). Supports the three providers the sign-in screen
  * offers — **Google / Apple** (browser OAuth via the `splitevenly://login-callback` redirect) and
- * **Email** (magic-link + OTP) — plus an anonymous fallback for the offline-first path.
+ * **Email** (six-digit code) — plus an anonymous fallback for the offline-first path.
  *
  * Provider/OTP sessions arrive asynchronously (browser redirect or email tap → [SupabaseClient]
  * handles the deep link → `sessionStatus` flips), so [mirrorCurrentUser] runs off the session-status

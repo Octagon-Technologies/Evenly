@@ -99,6 +99,8 @@ step `"handle"` at L77) wants at least one payment app.
   hosted "Confirm signup" template (not verified: I did not touch or read the hosted project).
 - Code: "Resend code" used to swallow failures silently; it now clears the error and shows the
   rate-limit/send error inline (`WiredScreens.kt`, `onResend`).
+- **Superseded 2026-12-28:** the email now carries a code only. Both templates are `supabase/templates/sign-in-code.html`
+  and the dashboard steps below no longer apply.
 - Added `supabase/templates/confirm-signup.html` and `magic-link.html` (link + `{{ .Token }}`).
 - **Owner dashboard steps (proposed, not performed):** Supabase Dashboard > Authentication > Emails >
   Templates. For "Confirm signup" and "Magic Link": set subject to `Your Evenly sign-in code is {{ .Token }}`,

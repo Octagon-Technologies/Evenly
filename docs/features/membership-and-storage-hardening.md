@@ -12,7 +12,7 @@
 
 1. Read root `AGENTS.md`, `supabase/AGENTS.md`, `code/shared/src/commonMain/kotlin/app/splitevenly/data/AGENTS.md`
    and `.../ui/AGENTS.md`. They hold the non-negotiables this brief assumes.
-2. **Never write to production.** Production is the only Supabase project (`wfpfgbipjmkysalfmyub`). All SQL in
+2. **Never write to production.** Production is the only Supabase project (`wjspolfipanxthyntrmd`). All SQL in
    this brief is tested on a local stack (§6.1). Applying it to production is §9 and needs the owner's explicit
    "go" for each phase. Read-only catalog queries against production are fine.
 3. Work in a git worktree on a new branch `fix/membership-storage-guard` cut from **`origin/main`** (not from

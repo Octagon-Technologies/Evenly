@@ -41,7 +41,7 @@ The emulator screen is 1280×2856; a Read'd screenshot displays scaled — multi
 on the sim after UI changes and leave it up for the owner** (repo rule). Verify dark mode on a *physical*
 device, not just the emulator.
 
-Supabase project ref: `wfpfgbipjmkysalfmyub`. `supabase/schema.sql` is canonical; apply additive,
+Supabase project ref: `wjspolfipanxthyntrmd`. `supabase/schema.sql` is canonical; apply additive,
 idempotent migrations (Supabase MCP `apply_migration`, or dashboard). **A new column on a synced entity
 must be added server-side FIRST** (the full-row upsert sends every field, so a missing server column
 breaks all sync for that table). Room schema is at **v16** (bump + `exportSchema` on any entity change;

@@ -98,5 +98,5 @@ Payer-role assignment above is the one spec'd behaviour (§3.8, E24, E25) with n
 ## Deploy
 
 ```bash
-supabase functions deploy web-claim --project-ref wfpfgbipjmkysalfmyub
+supabase functions deploy web-claim --project-ref wjspolfipanxthyntrmd
 ```

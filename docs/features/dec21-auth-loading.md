@@ -32,7 +32,7 @@ deletion gate, Home loading rendering and focused tests. Session 01 owns sync/hy
 - **A code copied while the app was away is used on return** (`CopiedCodeEffect`). The clipboard is read only if
   something new was copied since the code step opened and the OS says it may be a code, and at most once per copy.
   iOS asks "Allow Paste" first; Android 12+ shows its own toast.
-- Email verification, the link, either provider, restored sessions and debug sign-in use a common
+- Email verification, either provider, restored sessions and debug sign-in use a common
   account decision. A confirmed new account sees setup; a confirmed existing account sees Home.
 - Previously completed profiles survive offline relaunch; a failed first-install profile lookup yields
   retry, never a false new-account decision. Pending account deletion is checked and its existing

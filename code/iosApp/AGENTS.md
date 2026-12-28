@@ -99,6 +99,9 @@ its value with `base64 -i code/iosApp/iosApp/GoogleService-Info.plist | pbcopy`,
   it, build once with a different `CURRENT_PROJECT_VERSION` (`Configuration/Config.xcconfig`), then
   put it back. Root
   `AGENTS.md` §4.8 lists all three places that blue is declared.
+- **The iOS 27.1 simulator cannot show "Allow Paste".** Reading a clip copied outside the app returns null with no
+  prompt, so a copied sign-in code never fills in and "Paste code" says to copy it first. That is the simulator,
+  not the app: set Settings → Apps → Evenly → Paste from Other Apps to Allow (the row appears after one try).
 - **The simulator rejects Supabase TLS on some managed WiFi.** If sync fails only on the sim and only on a
   corporate/university network, suspect the network before the code.
 
