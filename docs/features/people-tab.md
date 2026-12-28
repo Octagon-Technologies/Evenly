@@ -31,7 +31,7 @@ split, where it comes from, and lets you record one payment that is spread acros
 ## 2. Acceptance criteria
 
 **List (bottom nav: Groups, People).**
-- A total card "Owed to you" shows the sum per currency (never summed across currencies).
+- "Owed to you" and "You owe" add up the rows in one currency ([display-currency.md](display-currency.md)).
 - One row per person: name, then their groups as pills (emoji and name), as many as fit on one line and
   at most two, then a "+N others" pill. Nothing expands; the person page breaks the amount down by group
   (owner call 2026-12-18, `design/brainstorm/people-card-groups-and-person-totals.html` option A).

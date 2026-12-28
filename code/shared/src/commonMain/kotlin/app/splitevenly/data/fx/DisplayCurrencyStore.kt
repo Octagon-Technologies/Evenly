@@ -11,7 +11,7 @@ import kotlinx.serialization.json.Json
 
 /**
  * The currency this phone last showed each person's balance in, keyed by `Person.key` (owner call, 2026-12-22:
- * remembered per person, on this device only, never synced). One small JSON map in [SecureStorage], the app's
+ * remembered per person, on this device only, never synced), and each People list's, keyed by `listCurrencyKey`. One small JSON map in [SecureStorage], the app's
  * device-local key-value store, loaded once and kept in memory so every list row reads it without a disk hit.
  * Sign-out's [SecureStorage.clear] forgets it, which is fine: it is a view preference.
  */
