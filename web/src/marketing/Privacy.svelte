@@ -9,7 +9,7 @@
 
   <LegalDoc
     title="Privacy Policy"
-    meta="Last updated December 27, 2026 · Applies to the Evenly app and split-evenly.app"
+    meta="Last updated December 28, 2026 · Applies to the Evenly app and split-evenly.app"
     summary="Evenly keeps what it needs to split a bill and get you paid back. Scanned receipts are read by AI. We never sell your data or show ads."
   >
     <section class="site-doc-section">
@@ -25,7 +25,7 @@
           <tr><td>Profile</td><td>Display name, payment app handles</td><td>So the group knows how to pay you</td></tr>
           <tr><td>Bill data</td><td>Expenses, items, amounts, payments</td><td>The core of splitting and settling</td></tr>
           <tr><td>Photos and files</td><td>Receipts and payment screenshots you add</td><td>Filling in the bill, and showing the group what was paid</td></tr>
-          <tr><td>Usage</td><td>Features you use, what you tap, recordings without names or amounts, device type, rough location</td><td>Seeing what's confusing. Not linked to your account</td></tr>
+          <tr><td>Usage</td><td>Features you use, what you tap, recordings without names or amounts, device type</td><td>Seeing what's confusing. Not linked to your account</td></tr>
           <tr><td>Crash reports</td><td>What the app was doing when it broke, device type</td><td>Fixing bugs</td></tr>
           <tr><td>Device</td><td>Notification token</td><td>Sending you notifications</td></tr>
           <tr><td>Feedback</td><td>What you write to us, and your name and email if you give them</td><td>Reading it and replying</td></tr>
@@ -52,8 +52,8 @@
         <strong>Seeing how Evenly is used.</strong> We use PostHog to see which features people use and
         where they get stuck. This data carries a random ID, not your name, email or account, and we
         don't try to work out whose it is. It includes recordings of how people move through Evenly.
-        Names, amounts, photos and anything you type are left out of them. PostHog also receives your
-        internet address, which gives a rough location. In the EU, the EEA and Canada the app asks first.
+        Names, amounts, photos and anything you type are left out of them. PostHog receives your
+        internet address when data arrives and is set to throw it away. We don't use it to work out where you are. In the EU, the EEA and Canada the app asks first.
       </p>
       <div class="site-doc-note"><b>No ads.</b> We don't show ads, collect an advertising ID, or use your data to target you.</div>
     </section>
