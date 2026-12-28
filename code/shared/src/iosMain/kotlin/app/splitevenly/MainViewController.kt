@@ -1,5 +1,6 @@
 package app.splitevenly
 
+import androidx.compose.ui.uikit.OnFocusBehavior
 import androidx.compose.ui.window.ComposeUIViewController
 import app.splitevenly.di.initKoin
 import app.splitevenly.platform.setupAnalytics
@@ -18,7 +19,9 @@ fun MainViewController(): UIViewController {
     // PostHog.* immediately after Koin finishes starting.
     setupAnalytics(PostHogContext(), debug = Platform.isDebugBinary)
     initKoin()
-    return ComposeUIViewController { App() }
+    // Screens and sheets pad themselves for the keyboard. The default also slides the whole view up for a
+    // low field, which pushed the top bar and its Save button under the clock.
+    return ComposeUIViewController(configure = { onFocusBehavior = OnFocusBehavior.DoNothing }) { App() }
 }
 
 /**

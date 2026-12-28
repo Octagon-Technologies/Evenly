@@ -181,7 +181,7 @@ private fun SheetPageHeader(
             Box(
                 Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
-            ) { EvIcon(EvIcons.Back, size = 20.dp, tint = c.blueText) }
+            ) { EvIcon(EvIcons.Back, "Back", size = 20.dp, tint = c.blueText) }
         }
         Text(
             title,
@@ -489,7 +489,7 @@ private fun AddMemberBar(bar: AddBar) {
 
 /**
  * The group's join link as a QR, with Share and Copy, as a page of the Members sheet. White plate and dark
- * modules so it scans in both themes. Hidden until the token syncs: the test is for a real "/j/<token>" link
+ * modules so it scans in both themes. A spinner holds its place until the token syncs: the test is for a real "/j/<token>" link
  * rather than the "Generating link…" sentinel. Do NOT reinstate a brand-prefix check here; the rebrand
  * silently falsified exactly that and the QR stopped rendering, because the guard and the link are built in
  * two different files.
@@ -516,13 +516,28 @@ private fun InviteQrPage(
             fontSize = 14.5.sp,
             textAlign = TextAlign.Center,
         )
-        if (hasInviteToken(inviteLink)) {
-            Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
+            if (hasInviteToken(inviteLink)) {
                 Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).padding(14.dp)) {
                     Image(
                         painter = rememberQrCodePainter(inviteLink),
                         contentDescription = "QR code to join $groupName",
                         modifier = Modifier.size(176.dp),
+                    )
+                }
+            } else {
+                // The same 204dp as the code and its plate, so the sheet doesn't jump when it arrives.
+                Column(
+                    Modifier.fillMaxWidth().heightIn(min = 204.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                ) {
+                    EvSpinner(color = c.blueText)
+                    Text(
+                        "Getting your QR code. This needs internet.",
+                        color = c.ink2,
+                        fontSize = 14.5.sp,
+                        textAlign = TextAlign.Center,
                     )
                 }
             }

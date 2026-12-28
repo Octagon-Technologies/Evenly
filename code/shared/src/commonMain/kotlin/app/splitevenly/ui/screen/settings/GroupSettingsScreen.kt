@@ -1,5 +1,6 @@
 package app.splitevenly.ui.screen.settings
 
+import app.splitevenly.ui.components.bringIntoViewOnFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -488,42 +489,45 @@ internal fun DeleteGroupSheet(
             ImpactLine(EvIcons.Trash, "After that it is gone for good, including from our servers")
         }
 
-        Text(
-            "Type $groupName to confirm",
-            style = t.fieldLabel,
-            modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
-        )
-        EvTextField(
-            typed,
-            {
-                typed = it
-                showMismatch = false
-            },
-            placeholder = "Group name",
-        )
-        // The button stays live and explains on tap rather than greying out (ui/AGENTS.md: never a
-        // silent dead end). A disabled button here would leave someone tapping a dead control with no
-        // idea the field above it is what is stopping them.
-        if (showMismatch) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                EvIcon(EvIcons.Alert, size = 14.dp, tint = c.danger)
-                Text("That does not match. Type $groupName exactly.", style = t.caption.copy(color = c.danger))
-            }
-        }
-
-        Box(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-            EvButton(
-                "Delete for everyone",
-                { if (matches) onConfirm() else showMismatch = true },
-                variant = ButtonVariant.Danger,
+        // One block, so the keyboard never leaves the field in view with the buttons hidden below it.
+        Column(Modifier.bringIntoViewOnFocus()) {
+            Text(
+                "Type $groupName to confirm",
+                style = t.fieldLabel,
+                modifier = Modifier.padding(top = 16.dp, bottom = 6.dp),
             )
-        }
-        Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-            EvButton("Cancel", onDismiss, variant = ButtonVariant.Dismiss)
+            EvTextField(
+                typed,
+                {
+                    typed = it
+                    showMismatch = false
+                },
+                placeholder = "Group name",
+            )
+            // The button stays live and explains on tap rather than greying out (ui/AGENTS.md: never a
+            // silent dead end). A disabled button here would leave someone tapping a dead control with no
+            // idea the field above it is what is stopping them.
+            if (showMismatch) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    EvIcon(EvIcons.Alert, size = 14.dp, tint = c.danger)
+                    Text("That does not match. Type $groupName exactly.", style = t.caption.copy(color = c.danger))
+                }
+            }
+
+            Box(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                EvButton(
+                    "Delete for everyone",
+                    { if (matches) onConfirm() else showMismatch = true },
+                    variant = ButtonVariant.Danger,
+                )
+            }
+            Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                EvButton("Cancel", onDismiss, variant = ButtonVariant.Dismiss)
+            }
         }
     }
 }

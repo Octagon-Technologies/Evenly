@@ -39,6 +39,7 @@ import io.github.jan.supabase.auth.providers.builtin.OTP
 import io.github.jan.supabase.auth.status.SessionSource
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.auth.user.UserInfo
+import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
@@ -48,17 +49,21 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import kotlin.concurrent.Volatile
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -74,10 +79,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlin.concurrent.Volatile
-import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
-import kotlin.time.TimeSource
 
 /**
  * Real [AuthSession] over Supabase Auth (06 §5.5). Supports the three providers the sign-in screen
@@ -264,7 +265,7 @@ class SupabaseAuthSession(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            failure.toEmailSendError().asErr()
+            emailSendError(failure).also { Log.d("Auth email send failed: ${it.logLabel()}") }.asErr()
         } finally {
             Log.d("Auth email send: ${started.elapsedNow().inWholeMilliseconds}ms")
         }
@@ -277,35 +278,17 @@ class SupabaseAuthSession(
      */
     private suspend fun relayDebugOtp(email: String): AppResult<Unit> {
         val http = httpClient ?: return AppError.NotAuthorized.asErr()
-        return runCatching {
-            val res =
-                http.post("${SupabaseConfig.URL}/functions/v1/debug-otp-relay") {
-                    header("Authorization", "Bearer ${SupabaseConfig.ANON_KEY}")
-                    header("apikey", SupabaseConfig.ANON_KEY)
-                    contentType(ContentType.Application.Json)
-                    setBody(Json.encodeToString(DebugOtpReq(email)))
-                }
-            when (res.status.value) {
-                in 200..299 -> AppResult.Ok(Unit)
-                429 -> AppError.Backend(status = 429, code = "over_email_send_rate_limit", detail = null).asErr()
-                else -> AppError.Backend(status = res.status.value, code = "debug_otp_relay", detail = null).asErr()
+        val res =
+            http.post("${SupabaseConfig.URL}/functions/v1/debug-otp-relay") {
+                header("Authorization", "Bearer ${SupabaseConfig.ANON_KEY}")
+                header("apikey", SupabaseConfig.ANON_KEY)
+                contentType(ContentType.Application.Json)
+                setBody(Json.encodeToString(DebugOtpReq(email)))
             }
-        }.getOrElse { AppError.Unexpected(it).asErr() }
-    }
-
-    /**
-     * Map an email-send failure to a typed error. Supabase throttles the built-in email service (a few
-     * sends/hour, ~60s between sends to one address); that surfaces as HTTP 429
-     * `over_email_send_rate_limit`. We single it out so the UI can say "wait a minute" instead of the
-     * misleading "check the address". Everything else stays Unexpected.
-     */
-    private fun Throwable.toEmailSendError(): AppError {
-        val msg = (message ?: "").lowercase()
-        val rateLimited = "over_email_send_rate_limit" in msg || "rate limit" in msg || "429" in msg
-        return if (rateLimited) {
-            AppError.Backend(status = 429, code = "over_email_send_rate_limit", detail = message)
-        } else {
-            AppError.Unexpected(this)
+        return when (res.status.value) {
+            in 200..299 -> AppResult.Ok(Unit)
+            429 -> AppError.Backend(status = 429, code = "over_email_send_rate_limit", detail = null).asErr()
+            else -> AppError.Backend(status = res.status.value, code = "debug_otp_relay", detail = null).asErr()
         }
     }
 
@@ -810,3 +793,27 @@ private const val DEBUG_TEST_EMAIL_DOMAIN = "@sharecost.test"
 private data class DebugOtpReq(
     val email: String,
 )
+
+/**
+ * Why a sign-in code was not sent. The backend's own text is dropped because it can repeat the address.
+ * A rate limit gets its own answer (429), because the fix is to wait, not to retype anything.
+ */
+internal fun emailSendError(failure: Throwable): AppError {
+    val message = failure.message.orEmpty().lowercase()
+    if ("over_email_send_rate_limit" in message || "rate limit" in message) {
+        return AppError.Backend(status = 429, code = "over_email_send_rate_limit", detail = null)
+    }
+    return when (failure) {
+        is RestException -> AppError.Backend(status = failure.statusCode, code = failure.error, detail = null)
+        else -> SyncEngine.classifySyncError(failure)
+    }
+}
+
+/** For the log: the kind of failure only, never a message that could hold the address. */
+private fun AppError.logLabel(): String =
+    when (this) {
+        is AppError.Network -> "network ${kind.name}"
+        is AppError.Backend -> "backend $status"
+        is AppError.Unexpected -> "unexpected ${cause::class.simpleName}"
+        else -> this::class.simpleName.orEmpty()
+    }

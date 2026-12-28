@@ -86,10 +86,7 @@ fun GroupSettingsRoute(
     val clipboard = LocalClipboardManager.current
     val share = koinInject<PlatformShare>()
     val checkInvite = rememberInviteCheck()
-    var verified by remember(gid, group?.inviteToken, userId) { mutableStateOf<String?>(null) }
-    LaunchedEffect(gid, group?.inviteToken, userId) {
-        if (userId != null && group != null) verified = checkInvite(gid, false)
-    }
+    var verified by rememberShownInvite(group, userId, checkInvite)
     val inviteLink = verified?.let { InviteLink.url(it) } ?: "Tap Share to check the link"
 
     // The delete confirm sheet's facts. Loaded when the screen opens rather than when the sheet does,

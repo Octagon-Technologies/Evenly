@@ -279,6 +279,7 @@ fun EvModalScaffold(
     }
     val dismiss = { visibleState.targetState = false }
     BackHandler(enabled = visibleState.targetState) { dismiss() }
+    val keyboardUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     AnimatedVisibility(
         visibleState = visibleState,
@@ -296,13 +297,16 @@ fun EvModalScaffold(
                         },
                     indication = null,
                     onClick = dismiss,
-                ).padding(24.dp),
+                ).then(if (keyboardUp) Modifier.statusBarsPadding() else Modifier)
+                .imeAndDoneBarPadding(gapAboveBar = 0.dp)
+                .padding(if (keyboardUp) 12.dp else 24.dp),
             contentAlignment = Alignment.Center,
         ) {
             // A tall card (a long member list, say) must never grow past the screen and run under the
             // status bar / home indicator. Cap it at 80% of the available height, stay centered, and
             // let the content scroll inside the card instead of overflowing it.
-            val maxCardHeight = maxHeight * EvModalMaxHeightFraction
+            // Above the keyboard there is little room left, so the card may fill all of it.
+            val maxCardHeight = if (keyboardUp) maxHeight else maxHeight * EvModalMaxHeightFraction
             AnimatedVisibility(
                 visibleState = visibleState,
                 enter = fadeIn(EvMotion.standard()) + scaleIn(EvMotion.standard(), initialScale = 0.92f),
