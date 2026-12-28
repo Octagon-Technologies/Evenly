@@ -1,12 +1,10 @@
 package app.splitevenly.ui.screen.auth
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,48 +20,38 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.EvField
 import app.splitevenly.ui.components.EvIconButton
-import app.splitevenly.ui.components.EvListCard
-import app.splitevenly.ui.components.EvSelectField
 import app.splitevenly.ui.components.EvTextField
 import app.splitevenly.ui.components.EvToggle
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.imeAndDoneBarPadding
 import app.splitevenly.ui.theme.EvenlyTheme
-import kotlinx.coroutines.launch
 
 /**
  * 3 · First-launch onboarding carousel (design/src/screens-auth.jsx).
  *
- * The final "notify" step is this app's ONLY notification-permission ask, and it is deliberately an
- * explain-then-ask: the step says what the notifications are for, and only a tap on "Turn on
- * notifications" reaches the OS prompt via [onEnableNotifications]. "Not now" finishes without spending
- * it. (This step used to be decorative — it claimed "we'll ask your device next" and never did, because
- * the real request had already fired unannounced from `MainActivity.onCreate`.)
+ * Notifications are deliberately not asked here: people refuse them before they have a reason to say yes,
+ * and a refusal spends the OS's only prompt. The ask follows the first saved expense (`AfterSaveAskHost`).
  */
 @Composable
 fun OnboardingScreen(
     initialName: String = "",
     initialCurrency: String = "USD",
-    // Suspends over the system prompt. The answer isn't reported back: a refusal is a normal outcome,
-    // not an error, and onboarding finishes either way.
-    onEnableNotifications: suspend () -> Unit = {},
+    analyticsEnabled: Boolean = true,
+    onAnalyticsChange: (Boolean) -> Unit = {},
     onFinish: (name: String, baseCurrency: String) -> Unit = { _, _ -> },
     // Analytics stays out of this DI-free screen; the Route wrapper captures these against the same
     // step ids this list defines, so a reorder or insertion here needs no separate analytics-side edit.
@@ -71,12 +59,9 @@ fun OnboardingScreen(
     onStepCompleted: (step: String) -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
-    val scope = rememberCoroutineScope()
-    val steps = listOf("name", "analytics", "notify")
+    val steps = listOf("name", "analytics")
     var step by remember { mutableStateOf(0) }
     var name by remember { mutableStateOf(initialName) }
-    var analytics by remember { mutableStateOf(true) }
-    var asking by remember { mutableStateOf(false) }
     val cur = steps[step]
 
     LaunchedEffect(cur) { onStepViewed(cur) }
@@ -123,10 +108,6 @@ fun OnboardingScreen(
                     )
                 }
             }
-            Spacer(Modifier.weight(1f))
-            if (step < steps.lastIndex && cur != "name") {
-                EvButton("Skip", { advance() }, variant = ButtonVariant.Text)
-            }
         }
 
         OnbBody(
@@ -134,20 +115,17 @@ fun OnboardingScreen(
             icon =
                 when (cur) {
                     "name" -> EvIcons.User
-                    "analytics" -> EvIcons.Chart
-                    else -> EvIcons.Bell
+                    else -> EvIcons.Chart
                 },
             title =
                 when (cur) {
                     "name" -> "What should we call you?"
-                    "analytics" -> "Help improve Evenly"
-                    else -> "Stay in the loop"
+                    else -> "Help improve Evenly"
                 },
             text =
                 when (cur) {
                     "name" -> "This is how friends see you in groups."
-                    "analytics" -> "Share anonymous usage data. No expense details, ever."
-                    else -> "Get notified when someone adds an expense or pays you back."
+                    else -> "Share anonymous usage data. No expense details, ever."
                 },
         ) {
             when (cur) {
@@ -155,72 +133,18 @@ fun OnboardingScreen(
                     EvField("Display name") { EvTextField(name, { name = it }) }
                 }
 
-                "analytics" -> {
-                    EvCard(padded = true) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Anonymous analytics", color = c.ink, fontWeight = FontWeight.SemiBold)
-                                Text("On by default", color = c.ink2, fontSize = 13.5.sp)
-                            }
-                            EvToggle(analytics, { analytics = it })
-                        }
-                    }
-                }
-
                 else -> {
                     EvCard(padded = true) {
-                        Column(
-                            Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Box(
-                                Modifier.size(56.dp).clip(RoundedCornerShape(20.dp)).background(c.blueTint),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                EvIcon(EvIcons.Bell, size = 28.dp, tint = c.blueText)
-                            }
-                            Text(
-                                "We'll ask your device for permission next.",
-                                color = c.ink2,
-                                fontSize = 13.5.sp,
-                                textAlign = TextAlign.Center,
-                            )
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Anonymous analytics", Modifier.weight(1f), color = c.ink, fontWeight = FontWeight.SemiBold)
+                            EvToggle(analyticsEnabled, onAnalyticsChange)
                         }
                     }
                 }
             }
         }
 
-        // Text-variant buttons are auto-width, so "Not now" is centred here rather than hugging the left
-        // edge under the full-width primary.
-        Column(
-            Modifier.padding(bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (cur == "notify") {
-                // The opt-in. Only this tap reaches the OS prompt; "Not now" leaves it unspent so a
-                // later Settings visit can still ask.
-                EvButton(
-                    text = "Turn on notifications",
-                    onClick = {
-                        if (!asking) {
-                            asking = true
-                            scope.launch {
-                                onEnableNotifications()
-                                asking = false
-                                next()
-                            }
-                        }
-                    },
-                    leadingIcon = EvIcons.Bell,
-                )
-                EvButton("Not now", { if (!asking) next() }, variant = ButtonVariant.Text)
-            } else {
-                EvButton("Continue", { next() }, leadingIcon = EvIcons.ChevR)
-            }
-        }
+        EvButton("Continue", { next() }, modifier = Modifier.padding(bottom = 8.dp), leadingIcon = EvIcons.ChevR)
     }
 }
 

@@ -58,7 +58,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
 
         // Do NOT call requestAuthorization here. iOS gives one prompt per install and never re-asks, so
         // asking at launch spends it on a user who has not signed in, has no group, and has been told
-        // nothing. The ask belongs to the shared onboarding "Stay in the loop" step, which explains it
+        // nothing. The ask follows the first saved expense (`AfterSaveAskHost`), which explains it
         // first and then goes through `platform/NotificationPermission`.
         //
         // registerForRemoteNotifications() is safe and belongs here: it mints the APNs token and shows no

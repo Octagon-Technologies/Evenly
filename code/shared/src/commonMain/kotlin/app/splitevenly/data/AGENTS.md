@@ -489,8 +489,8 @@ None of these may ship to a real user. Refuse to mark the app prod-ready while a
 5. **Add concurrency guards to push** (Rule 5). Pull is guarded by `keepNewer`; push is still blind.
 6. **Turn on Supabase PITR + scheduled backups, and rehearse a restore** (Rule 12).
 7. **Schedule the group purge** — blocked on #6, and the reason #6 is now a hard blocker rather than
-   good hygiene. `purge_deleted_groups()` is written, applied, verified, and **deliberately not
-   scheduled**: it is the only hard delete of real user data in the project, so the header on it
+   good hygiene. `purge_deleted_groups()` is written and applied, but **deliberately not
+   scheduled**, and its receipt delete no longer works (see `supabase/AGENTS.md`): it is the only hard delete of real user data in the project, so the header on it
    refuses to run without a recovery path. It was scheduled on the live project on 2026-08-17 and
    unscheduled the same day once that contradiction was noticed. Until it runs, deleted groups keep
    their tombstones past 30 days server-side and the delete confirm sheet's promise that a group is

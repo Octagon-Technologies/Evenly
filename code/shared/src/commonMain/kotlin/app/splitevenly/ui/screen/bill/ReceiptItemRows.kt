@@ -63,7 +63,6 @@ internal fun ReceiptItems(
     currency: String,
     onChange: (List<EditBillItemUi>) -> Unit,
     showErrors: Boolean,
-    requirePrice: Boolean = false,
 ) {
     val c = EvenlyTheme.colors
     var open by remember { mutableStateOf(if (items.singleOrNull()?.isUntouched() == true) 0 else -1) }
@@ -80,7 +79,6 @@ internal fun ReceiptItems(
                 val hint = when {
                     item.isUntouched() || item.isComplete() -> null
                     item.label.isBlank() -> "This item needs a name"
-                    requirePrice -> "Add a price"
                     else -> null
                 }
                 key(rowKeys[index]) {

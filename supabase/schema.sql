@@ -4440,7 +4440,12 @@ $$;
 -- public`. This one is cron-only and must be callable by nobody else.
 revoke all on function public.purge_deleted_groups() from public, anon, authenticated;
 
--- ⚠️ DELIBERATELY NOT SCHEDULED. The function above exists and is correct; nothing calls it.
+-- ⚠️ DELIBERATELY NOT SCHEDULED, AND IT WOULD NOT WORK TODAY. Nothing calls the function above.
+--
+-- Checked on the live project 2026-12-27: Supabase's `protect_objects_delete` trigger refuses any SQL
+-- DELETE on `storage.objects`, even one that matches no rows. The per-group handler catches that error and
+-- rolls the group back, so a scheduled run would purge nothing and only log warnings. The receipt bytes have
+-- to go through the Storage API first; forcing the SQL delete would drop the rows and orphan the files.
 --
 -- Its own header says it "must not be scheduled on a project without PITR", and P0 #6 in
 -- `data/AGENTS.md` (Point-in-Time Recovery + a rehearsed restore) is still open. It WAS scheduled on
@@ -4453,7 +4458,7 @@ revoke all on function public.purge_deleted_groups() from public, anon, authenti
 -- happening is the server-side erase we promise in the confirm sheet ("gone for good, including from
 -- our servers"), which makes turning this on a prerequisite for launch rather than a nice-to-have.
 --
--- To enable, once PITR is on and a test restore has actually been performed:
+-- To enable, once the receipt delete is moved, PITR is on and a test restore has actually been performed:
 --
 --   select cron.schedule('purge-deleted-groups', '15 3 * * *', 'select public.purge_deleted_groups()');
 --

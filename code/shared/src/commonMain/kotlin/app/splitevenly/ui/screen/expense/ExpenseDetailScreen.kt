@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,8 +34,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -99,7 +104,7 @@ data class DetailShareUi(
     val userId: String = "",
     /** The viewer can record or edit this person's payments: the bill's payer on every row, anyone on their own. */
     val canRecord: Boolean = false,
-    /** The part of an itemized bill nobody has claimed: shown as a row, but no one owes it yet. */
+    /** The part of an itemized bill nobody has claimed: shown as its own tile, since no one owes it yet. */
     val unclaimed: Boolean = false,
 )
 
@@ -202,6 +207,7 @@ fun ExpenseDetailScreen(
     var viewingProof by remember { mutableStateOf<PaymentUi?>(null) }
     val proofPayments = payments.filter { it.hasProof }
     val split = orderSplitRows(splitRows)
+    val (unclaimedRows, people) = split.partition { it.unclaimed }
     // Tapping empty space anywhere on the page drops focus from the comment field (and hides the
     // keyboard). Child clickables consume their own taps, so only taps on blank areas reach this.
     val focusManager = LocalFocusManager.current
@@ -401,106 +407,40 @@ fun ExpenseDetailScreen(
                             billPick?.repairs?.takeIf { it.isNotEmpty() }?.let { repairs ->
                                 Text(repairs.joinToString(", ") { it.label } + " not counted yet", color = c.danger, fontSize = 14.5.sp)
                             }
-                            EvCard {
-                                split.forEachIndexed { i, s ->
-                                    val divider = if (i > 0) Modifier.topHairline(c.border) else Modifier
-                                    // Your own row is marked by a 4dp blue rail only. A full-row tint hid the blue
-                                    // "left" chip on your row, so everything else matches the other rows.
-                                    val railColor = c.blueText
-                                    val mineRail =
-                                        if (s.me) {
-                                            Modifier.drawBehind {
-                                                drawRect(railColor, size = Size(4.dp.toPx(), size.height))
-                                            }
-                                        } else {
-                                            Modifier
-                                        }
-                                    // A cent split three ways leaves someone at zero. "Paid $0.00 of $0.00" with a tick
-                                    // would claim a payment nobody made, so they get a plain share line too.
-                                    val owesNothing = s.owedSubunits == 0L && s.paidSubunits == 0L
-                                    if (s.payer || owesNothing) {
-                                        // The bill-fronter can't owe themselves, so the debt/progress/"settled"
-                                        // machinery is just noise here — drop it. Show only who paid and their share.
-                                        Row(
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .then(divider)
-                                                .then(mineRail)
-                                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            EvAvatar(s.name, me = s.me, size = AvatarSize.Sm)
-                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                Text(
-                                                    buildAnnotatedString {
-                                                        withStyle(
-                                                            SpanStyle(fontWeight = FontWeight.SemiBold),
-                                                        ) { append(if (s.me) "You" else capitalizeName(s.name)) }
-                                                    },
-                                                    color = c.ink,
-                                                    fontSize = 15.sp,
-                                                )
-                                                if (s.payer) Text("Paid the bill", color = c.ink3, fontSize = 13.5.sp)
-                                            }
-                                            if (s.owedSubunits > 0 || !s.payer) {
-                                                Column(horizontalAlignment = Alignment.End) {
-                                                    Text(
-                                                        moneySubunits(s.owedSubunits, currencyCode),
-                                                        color = c.ink,
-                                                        fontSize = 15.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        fontFamily = EvenlyTheme.monoFamily,
-                                                    )
-                                                    Text("share", color = c.ink3, fontSize = 12.5.sp)
-                                                }
-                                            }
-                                        }
-                                    } else {
-                                        // A participant who actually owes: name + what's left, a progress bar, and
-                                        // (for your own share) an inline settle action. Green once fully settled.
-                                        val cleared = s.remainingSubunits == 0L
-                                        // The whole row opens this person's payments, not just the chip: testers
-                                        // tapped the name and got nothing (docs/features/feedback-round-nov-2026.md
-                                        // W2). The chip stays as the visual cue. Rows you can't record on stay inert.
-                                        val openPayments =
-                                            if (s.canRecord) {
-                                                Modifier.clickable(
-                                                    role = Role.Button,
-                                                    onClickLabel =
-                                                        if (s.me) {
-                                                            "Record your payment"
-                                                        } else {
-                                                            "Record a payment for ${capitalizeName(
-                                                                s.name,
-                                                            )}"
-                                                        },
-                                                ) {
-                                                    focusManager.clearFocus()
-                                                    recordFor = s
+                            unclaimedRows.forEach { UnclaimedTile(it.owedSubunits, currencyCode) }
+                            if (unclaimedRows.isNotEmpty() && people.isNotEmpty()) Spacer(Modifier.height(10.dp))
+                            if (people.isNotEmpty()) {
+                                EvCard {
+                                    people.forEachIndexed { i, s ->
+                                        val divider = if (i > 0) Modifier.topHairline(c.border) else Modifier
+                                        // Your own row is marked by a 4dp blue rail only. A full-row tint hid the blue
+                                        // "left" chip on your row, so everything else matches the other rows.
+                                        val railColor = c.blueText
+                                        val mineRail =
+                                            if (s.me) {
+                                                Modifier.drawBehind {
+                                                    drawRect(railColor, size = Size(4.dp.toPx(), size.height))
                                                 }
                                             } else {
                                                 Modifier
                                             }
-                                        val rowMod =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .then(divider)
-                                                .then(mineRail)
-                                                .then(openPayments)
-                                                .padding(horizontal = 16.dp, vertical = 14.dp)
-                                        Row(
-                                            rowMod,
-                                            verticalAlignment = Alignment.Top,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            EvAvatar(s.name, me = s.me, size = AvatarSize.Sm)
-                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                                Row(
-                                                    Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.Top,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                ) {
+                                        // A cent split three ways leaves someone at zero. "Paid $0.00 of $0.00" with a tick
+                                        // would claim a payment nobody made, so they get a plain share line too.
+                                        val owesNothing = s.owedSubunits == 0L && s.paidSubunits == 0L
+                                        if (s.payer || owesNothing) {
+                                            // The bill-fronter can't owe themselves, so the debt/progress/"settled"
+                                            // machinery is just noise here — drop it. Show only who paid and their share.
+                                            Row(
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .then(divider)
+                                                    .then(mineRail)
+                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                EvAvatar(s.name, me = s.me, size = AvatarSize.Sm)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                     Text(
                                                         buildAnnotatedString {
                                                             withStyle(
@@ -509,77 +449,147 @@ fun ExpenseDetailScreen(
                                                         },
                                                         color = c.ink,
                                                         fontSize = 15.sp,
-                                                        modifier = Modifier.weight(1f),
                                                     )
-                                                    val balance =
-                                                        when {
-                                                            cleared -> "settled"
-                                                            else -> moneySubunits(s.remainingSubunits, currencyCode) + " left"
-                                                        }
-                                                    if (s.canRecord) {
-                                                        BalanceChip(balance, cleared = cleared) { recordFor = s }
-                                                    } else {
+                                                    if (s.payer) Text("Paid the bill", color = c.ink3, fontSize = 13.5.sp)
+                                                }
+                                                if (s.owedSubunits > 0 || !s.payer) {
+                                                    Column(horizontalAlignment = Alignment.End) {
                                                         Text(
-                                                            balance,
-                                                            color =
-if (cleared) c.settled else c.ink,
+                                                            moneySubunits(s.owedSubunits, currencyCode),
+                                                            color = c.ink,
                                                             fontSize = 15.sp,
                                                             fontWeight = FontWeight.SemiBold,
                                                             fontFamily = EvenlyTheme.monoFamily,
                                                         )
+                                                        Text("share", color = c.ink3, fontSize = 12.5.sp)
                                                     }
                                                 }
-                                                EvProgress(
-                                                    if (s.owedSubunits >
-                                                        0
+                                            }
+                                        } else {
+                                            // A participant who actually owes: name + what's left, a progress bar, and
+                                            // (for your own share) an inline settle action. Green once fully settled.
+                                            val cleared = s.remainingSubunits == 0L
+                                            // The whole row opens this person's payments, not just the chip: testers
+                                            // tapped the name and got nothing (docs/features/feedback-round-nov-2026.md
+                                            // W2). The chip stays as the visual cue. Rows you can't record on stay inert.
+                                            val openPayments =
+                                                if (s.canRecord) {
+                                                    Modifier.clickable(
+                                                        role = Role.Button,
+                                                        onClickLabel =
+                                                            if (s.me) {
+                                                                "Record your payment"
+                                                            } else {
+                                                                "Record a payment for ${capitalizeName(
+                                                                    s.name,
+                                                                )}"
+                                                            },
                                                     ) {
-                                                        (s.paidSubunits.toFloat() / s.owedSubunits).coerceIn(0f, 1f)
-                                                    } else {
-                                                        0f
-                                                    },
-                                                    Modifier.fillMaxWidth(),
-                                                    fill =
-                                                        if (cleared) {
-                                                            c.settled
-                                                        } else {
-                                                            c.blue
-                                                        },
-                                                    track =
-                                                        if (cleared) {
-                                                            c.settledTint2
-                                                        } else {
-                                                            c.blueTint2
-                                                        },
-                                                )
-                                                Row(
-                                                    Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                                ) {
-                                                    Text(
-                                                        "Paid ${moneySubunits(
-                                                            s.paidSubunits,
-                                                            currencyCode,
-                                                        )} of ${moneySubunits(s.owedSubunits, currencyCode)}",
-                                                        color = c.ink3,
-                                                        fontSize = 13.5.sp,
-                                                        fontFamily = EvenlyTheme.monoFamily,
-                                                        modifier = Modifier.weight(1f),
-                                                    )
+                                                        focusManager.clearFocus()
+                                                        recordFor = s
+                                                    }
+                                                } else {
+                                                    Modifier
                                                 }
-                                                if (s.coveredSubunits > 0L) {
-                                                    val part =
-                                                        if (s.coveredSubunits == s.paidSubunits) {
-                                                            "This"
+                                            val rowMod =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .then(divider)
+                                                    .then(mineRail)
+                                                    .then(openPayments)
+                                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                                            Row(
+                                                rowMod,
+                                                verticalAlignment = Alignment.Top,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                EvAvatar(s.name, me = s.me, size = AvatarSize.Sm)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                                    Row(
+                                                        Modifier.fillMaxWidth(),
+                                                        verticalAlignment = Alignment.Top,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    ) {
+                                                        Text(
+                                                            buildAnnotatedString {
+                                                                withStyle(
+                                                                    SpanStyle(fontWeight = FontWeight.SemiBold),
+                                                                ) { append(if (s.me) "You" else capitalizeName(s.name)) }
+                                                            },
+                                                            color = c.ink,
+                                                            fontSize = 15.sp,
+                                                            modifier = Modifier.weight(1f),
+                                                        )
+                                                        val balance =
+                                                            when {
+                                                                cleared -> "settled"
+                                                                else -> moneySubunits(s.remainingSubunits, currencyCode) + " left"
+                                                            }
+                                                        if (s.canRecord) {
+                                                            BalanceChip(balance, cleared = cleared) { recordFor = s }
                                                         } else {
-                                                            "${moneySubunits(s.coveredSubunits, currencyCode)} of this"
+                                                            Text(
+                                                                balance,
+                                                                color =
+    if (cleared) c.settled else c.ink,
+                                                                fontSize = 15.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                fontFamily = EvenlyTheme.monoFamily,
+                                                            )
                                                         }
-                                                    Text(
-                                                        "$part came from extra " +
-                                                            "${if (s.me) "you" else capitalizeName(s.name)} paid before",
-                                                        color = c.ink2,
-                                                        fontSize = 13.5.sp,
+                                                    }
+                                                    EvProgress(
+                                                        if (s.owedSubunits >
+                                                            0
+                                                        ) {
+                                                            (s.paidSubunits.toFloat() / s.owedSubunits).coerceIn(0f, 1f)
+                                                        } else {
+                                                            0f
+                                                        },
+                                                        Modifier.fillMaxWidth(),
+                                                        fill =
+                                                            if (cleared) {
+                                                                c.settled
+                                                            } else {
+                                                                c.blue
+                                                            },
+                                                        track =
+                                                            if (cleared) {
+                                                                c.settledTint2
+                                                            } else {
+                                                                c.blueTint2
+                                                            },
                                                     )
+                                                    Row(
+                                                        Modifier.fillMaxWidth(),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                    ) {
+                                                        Text(
+                                                            "Paid ${moneySubunits(
+                                                                s.paidSubunits,
+                                                                currencyCode,
+                                                            )} of ${moneySubunits(s.owedSubunits, currencyCode)}",
+                                                            color = c.ink3,
+                                                            fontSize = 13.5.sp,
+                                                            fontFamily = EvenlyTheme.monoFamily,
+                                                            modifier = Modifier.weight(1f),
+                                                        )
+                                                    }
+                                                    if (s.coveredSubunits > 0L) {
+                                                        val part =
+                                                            if (s.coveredSubunits == s.paidSubunits) {
+                                                                "This"
+                                                            } else {
+                                                                "${moneySubunits(s.coveredSubunits, currencyCode)} of this"
+                                                            }
+                                                        Text(
+                                                            "$part came from extra " +
+                                                                "${if (s.me) "you" else capitalizeName(s.name)} paid before",
+                                                            color = c.ink2,
+                                                            fontSize = 13.5.sp,
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -809,6 +819,39 @@ private fun PersonalStatusBand(
             )
         }
         Text(state.caption, color = c.ink2, fontSize = 13.5.sp, fontFamily = EvenlyTheme.monoFamily)
+    }
+}
+
+/** The part of the bill nobody has picked. Drawn apart from the people card because no one owes or pays it yet. */
+@Composable
+private fun UnclaimedTile(amountSubunits: Long, currencyCode: String) {
+    val c = EvenlyTheme.colors
+    val dash = c.borderStrong
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val stroke = 1.5.dp.toPx()
+                drawRoundRect(
+                    color = dash,
+                    topLeft = Offset(stroke / 2, stroke / 2),
+                    size = Size(size.width - stroke, size.height - stroke),
+                    cornerRadius = CornerRadius(16.dp.toPx()),
+                    style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))),
+                )
+            }.semantics(mergeDescendants = true) {}
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Unclaimed", color = c.ink2, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text(
+            moneySubunits(amountSubunits, currencyCode),
+            color = c.ink,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = EvenlyTheme.monoFamily,
+        )
     }
 }
 

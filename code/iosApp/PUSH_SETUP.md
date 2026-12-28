@@ -88,7 +88,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, MessagingDelegate, UNUserNot
         UNUserNotificationCenter.current().delegate = self
         // Do NOT call requestAuthorization here. iOS gives one prompt per install and never re-asks, so
         // asking at launch spends it on a user who has not signed in, has no group, and has been told
-        // nothing. The ask belongs to the shared onboarding "Stay in the loop" step, which explains it
+        // nothing. The ask follows the first saved expense (`AfterSaveAskHost`), which explains it
         // first and then goes through `platform/NotificationPermission` (iOS actual =
         // UNUserNotificationCenter). Android made exactly this mistake in MainActivity.onCreate; don't
         // reintroduce it here.

@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +89,29 @@ internal fun ShowInField(
             modifier = Modifier.weight(1f),
         )
         EvIcon(EvIcons.ChevD, size = 18.dp, tint = c.blueText)
+    }
+}
+
+/** The same choice for a whole list, small enough to sit in its title row. */
+@Composable
+internal fun ShowInChip(
+    currency: String,
+    onClick: () -> Unit,
+) {
+    val c = EvenlyTheme.colors
+    val t = EvenlyTheme.text
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(99.dp))
+            .background(c.blueTint)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 40.dp)
+            .padding(start = 14.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text("Show in $currency", style = t.buttonSmall.copy(color = c.blueText))
+        EvIcon(EvIcons.ChevD, size = 16.dp, tint = c.blueText)
     }
 }
 
@@ -159,10 +183,10 @@ internal fun UnconvertedLines(
     }
 }
 
-/** Picks the currency a person's balance shows in: theirs first, then every currency the app can name. */
+/** Picks the currency balances show in: the ones in use first (under [usedLabel]), then every currency the app can name. */
 @Composable
 internal fun DisplayCurrencySheet(
-    personName: String,
+    usedLabel: String,
     current: String,
     used: List<String>,
     onPick: (String) -> Unit,
@@ -204,7 +228,7 @@ internal fun DisplayCurrencySheet(
                 dismiss = true
             }
             if (query.isEmpty() && used.isNotEmpty()) {
-                SheetLabel("Used with $personName")
+                SheetLabel(usedLabel)
                 used.forEach { code -> CurrencyRow(code, code == current) { pick(code) } }
                 SheetLabel("Other currencies")
             }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.splitevenly.core.time.shortDate
 import app.splitevenly.data.remote.supabase.ListReadiness
 import app.splitevenly.domain.people.PeopleScope
@@ -85,15 +87,24 @@ fun PeopleListScreen(
     // "See all groups" instead of the filter. [topContent] carries the group's double-payment alerts.
     inGroup: InGroupBalances? = null,
     topContent: @Composable () -> Unit = {},
-    /** Each person's balance in the currency picked for them, by `Person.key`. Missing keys stay per currency. */
+    /** Each person's balance in [currency], by `Person.key`. Missing keys stay per currency. */
     shown: Map<String, CombinedBalance> = emptyMap(),
+    /** The one currency the rows and both totals show in; null until the rates are read. */
+    currency: String? = null,
+    /** Opens the currency picker; null when there is nothing to convert, and the button is left out. */
+    onPickCurrency: (() -> Unit)? = null,
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
     var earlierOpen by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(c.page)) {
         if (inGroup != null) {
-            EvTopBar(title = "Balances", navIcon = { EvIconButton(EvIcons.Back, onClick = inGroup.onBack) }, showDivider = false)
+            EvTopBar(
+                title = "Balances",
+                navIcon = { EvIconButton(EvIcons.Back, onClick = inGroup.onBack) },
+                actions = { if (currency != null && onPickCurrency != null) ShowInChip(currency, onPickCurrency) },
+                showDivider = false,
+            )
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -120,6 +131,10 @@ fun PeopleListScreen(
         } else {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("People", modifier = Modifier.weight(1f), style = t.pageTitle.copy(fontWeight = FontWeight.ExtraBold))
+                if (currency != null && onPickCurrency != null) {
+                    ShowInChip(currency, onPickCurrency)
+                    Spacer(Modifier.width(12.dp))
+                }
                 EvAvatar(userName, me = true, size = AvatarSize.Md, onClick = onOpenSettings)
             }
         }
@@ -179,7 +194,7 @@ fun PeopleListScreen(
                             inGroup != null -> "${inGroup.groupEmoji}  ${inGroup.groupName}"
                             else -> scopeName.orEmpty()
                         }
-                    item(key = "totals") { TotalCards(summary, scopeChip) }
+                    item(key = "totals") { TotalCards(listTotals(summary, shown), currency, scopeChip) }
                     // Linking names is about the whole person, so its prompts only show on All groups.
                     val cards = if (summary.scope == PeopleScope.All) sameNameCards else emptyList()
                     items(cards, key = { "same-" + it.key }) { card ->
@@ -236,19 +251,21 @@ data class InGroupBalances(
 )
 
 /**
- * "Owed to you" and "You owe" side by side, each per currency, each naming the scope in a chip when filtered (D5).
+ * "Owed to you" and "You owe" side by side, each the rows under it added up (owner, 2026-12-27: two currencies
+ * stacked in one card read as one amount and its conversion), naming the scope in a chip when filtered (D5).
  * Labels are ink, not grey, and the scope is a chip rather than a grey "in Dummy" line (owner, 2026-12-18,
  * `design/brainstorm/balances-labels-ink.html` option A).
  */
 @Composable
 private fun TotalCards(
-    summary: PeopleSummary,
+    totals: ListTotals,
+    currency: String?,
     scopeChip: String,
 ) {
     val c = EvenlyTheme.colors
     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        TotalCard("Owed to you", scopeChip, summary.totals, c.settled, Modifier.weight(1f))
-        TotalCard("You owe", scopeChip, summary.youOweTotals, c.owe, Modifier.weight(1f))
+        TotalCard("Owed to you", scopeChip, totals.owedToYou, currency, c.settled, Modifier.weight(1f))
+        TotalCard("You owe", scopeChip, totals.youOwe, currency, c.owe, Modifier.weight(1f))
     }
 }
 
@@ -257,13 +274,14 @@ private fun TotalCard(
     label: String,
     scopeChip: String,
     totals: Map<String, Long>,
+    currency: String?,
     tint: Color,
     modifier: Modifier,
 ) {
     val c = EvenlyTheme.colors
     val t = EvenlyTheme.text
     EvCard(modifier.fillMaxHeight(), padded = true) {
-        Text(label, style = t.caption.copy(color = c.ink, fontWeight = FontWeight.SemiBold), maxLines = 1)
+        Text(label, style = t.caption.copy(color = c.ink, fontWeight = FontWeight.SemiBold))
         // A neutral chip, so it doesn't compete with the blue group chip above; a long name shortens inside it.
         if (scopeChip.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
@@ -281,13 +299,18 @@ private fun TotalCard(
         }
         Spacer(Modifier.height(4.dp))
         if (totals.isEmpty()) {
-            Text(moneySubunits(0, "USD"), style = t.screenTitle.copy(color = c.ink3, fontWeight = FontWeight.ExtraBold))
+            Text(moneySubunits(0, currency ?: "USD"), style = t.screenTitle.copy(color = c.ink3, fontWeight = FontWeight.ExtraBold))
         }
-        // One line per currency, largest first: never added together.
-        totals.entries.sortedByDescending { it.value }.forEachIndexed { i, (cur, v) ->
+        // A second line is money with no rate, so the "+" keeps it from reading as the first line converted.
+        totals.entries.sortedWith(compareBy({ it.key != currency }, { -it.value })).forEachIndexed { i, (cur, v) ->
+            val style = if (i == 0) t.screenTitle else t.rowValue
+            // Shrinks to one line: half the screen is too narrow for "KES 1,341,942.10", which broke mid-number.
             Text(
-                moneySubunits(v, cur),
-                style = (if (i == 0) t.screenTitle else t.rowValue).copy(color = tint, fontWeight = FontWeight.ExtraBold),
+                (if (i == 0) "" else "+ ") + moneySubunits(v, cur),
+                style = style.copy(color = tint, fontWeight = FontWeight.ExtraBold),
+                maxLines = 1,
+                softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = 12.5.sp, maxFontSize = style.fontSize),
             )
         }
     }
@@ -330,6 +353,43 @@ private fun owingSections(
     val owing = everyone.filter { p -> combined(p)?.let { it.totalSubunits > 0 } ?: (p in summary.owing) }
     val youOwe = everyone.filter { p -> combined(p)?.let { it.totalSubunits < 0 } ?: (p in summary.youOwe) }
     return owing to youOwe
+}
+
+internal data class ListTotals(
+    val owedToYou: Map<String, Long>,
+    val youOwe: Map<String, Long>,
+)
+
+/**
+ * What the two total cards say: the rows of [owingSections] added up, per currency. With everyone in [shown] that
+ * is one figure a side, plus any currency that had no rate. The rows are summed rather than the ledger converted
+ * afresh, so the cards match the list to the subunit.
+ */
+internal fun listTotals(
+    summary: PeopleSummary,
+    shown: Map<String, CombinedBalance>,
+): ListTotals {
+    val owed = mutableMapOf<String, Long>()
+    val owe = mutableMapOf<String, Long>()
+
+    fun add(
+        currency: String,
+        signed: Long,
+    ) {
+        if (signed > 0L) owed[currency] = (owed[currency] ?: 0L) + signed
+        if (signed < 0L) owe[currency] = (owe[currency] ?: 0L) - signed
+    }
+    (summary.owing + summary.youOwe).distinctBy { it.key }.forEach { p ->
+        val balance = shown[p.key]?.takeIf { it.totalSubunits != 0L }
+        if (balance != null) {
+            add(balance.target, balance.totalSubunits)
+            balance.unconverted.forEach { add(it.currency, it.netSubunits) }
+        } else {
+            p.netTotals.forEach { (currency, amount) -> add(currency, amount) }
+            p.netYouOweTotals.forEach { (currency, amount) -> add(currency, -amount) }
+        }
+    }
+    return ListTotals(owed, owe)
 }
 
 /** A person's row: name, their groups as pills (see [GroupPillRow]), and the amount. */
