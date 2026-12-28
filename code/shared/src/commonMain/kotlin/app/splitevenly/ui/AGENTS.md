@@ -274,7 +274,8 @@ done — **claiming is not paying.**
 
 **The bill editor takes either price.** Type the per-unit ("each") *or* the whole-line ("total of N") — the
 other derives and the last-touched field is truth (`EditBillItemUi.driver`), so a receipt's line total goes
-in without dividing by hand. The extras card is deliberately lean: no per-line split choosers, and the
+in without dividing by hand. A named line at 0.00 is a free line (a scanned
+"No bean sprouts") and never blocks Back; when Back does refuse, `LeaveBillNotice` scrolls itself into view. The extras card is deliberately lean: no per-line split choosers, and the
 discount reads as a deduction (leading "−" plus caption), not a plain positive.
 
 **Every list shows one amount per person, the difference** (D-02, `../domain/AGENTS.md`,

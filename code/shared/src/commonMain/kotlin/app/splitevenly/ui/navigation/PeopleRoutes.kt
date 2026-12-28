@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -144,6 +145,47 @@ fun rememberKnownPeople(groupId: String): List<KnownPersonUi> {
     return remember(summary, groupId) { summary?.let { knownPeopleFor(it.everyone, groupId) }.orEmpty() }
 }
 
+/** A People list's balances in its one currency, and whether the sheet that changes it is up. */
+private class ListCurrency(
+    val scope: PeopleScope,
+    val balances: ShownBalances,
+    val used: List<String>,
+    private val picking: MutableState<Boolean>,
+) {
+    /** Null when every amount is already in the shown currency, so there is nothing to choose. */
+    val onPick: (() -> Unit)? = { picking.value = true }.takeIf { balances.currency != null && used.any { it != balances.currency } }
+
+    /** Goes after the screen it covers: emitted first, the sheet is painted underneath. */
+    @Composable
+    fun Sheet() {
+        val store = koinInject<DisplayCurrencyStore>()
+        val coroutines = rememberCoroutineScope()
+        val current = balances.currency ?: return
+        if (!picking.value) return
+        DisplayCurrencySheet(
+            usedLabel = "In your balances",
+            current = current,
+            used = used,
+            onPick = { code -> coroutines.launch { store.set(listCurrencyKey(scope), code) } },
+            onDismiss = { picking.value = false },
+        )
+    }
+}
+
+@Composable
+private fun rememberListCurrency(
+    summary: PeopleSummary?,
+    scope: PeopleScope,
+    labels: Map<String, GroupLabel>,
+): ListCurrency {
+    val open = remember(summary) { summary?.openPeople().orEmpty() }
+    val picking = remember { mutableStateOf(false) }
+    return ListCurrency(scope, rememberShownBalances(open, scope, labels), currenciesIn(open), picking)
+}
+
+/** Everyone with money open either way, once each. */
+private fun PeopleSummary.openPeople(): List<Person> = (owing + youOwe).distinctBy { it.key }
+
 /** The People root tab. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
@@ -178,34 +220,39 @@ fun PeopleTabRoute(
     val cards = remember(summary, labels) { summary?.let { sameNameCards(it, labels) }.orEmpty() }
     // A second tap before the answered card leaves would settle the first one and take its Undo with it.
     var answering by remember(cards) { mutableStateOf<String?>(null) }
-    val shown = rememberShownBalances(summary?.let { it.owing + it.youOwe }.orEmpty(), peopleScope, labels)
-    PeopleListScreen(
-        summary = summary,
-        shown = shown,
-        userName = profile?.displayName?.takeIf { it.isNotBlank() && it != "You" } ?: "there",
-        onOpenPerson = { onOpenPerson(it, peopleScope.key()) },
-        onOpenSettings = onOpenSettings,
-        sameNameCards = cards,
-        scopeOptions = options,
-        onSelectScope = { scopeKey = it.key() },
-        paymentCount = payments.list.size,
-        onOpenPayments = { onOpenPayments(peopleScope.key()) },
-        loadFailure = readiness as? ListReadiness.Failed,
-        onRetry = { uid?.let { scope.launch { hydration.retry(it.value) } } },
-        onLinkCard = { card ->
-            val me = auth.currentUserId.value ?: return@PeopleListScreen
-            if (answering == card.key) return@PeopleListScreen
-            answering = card.key
-            val ids = card.members.map { it.personKey }
-            scope.launch { combine.linkAll(me, ids.drop(1), ids.first(), capitalizeName(card.name)) }
-        },
-        onDismissCard = { card ->
-            val me = auth.currentUserId.value ?: return@PeopleListScreen
-            if (answering == card.key) return@PeopleListScreen
-            answering = card.key
-            scope.launch { combine.keepApart(me, dismissPairs(card)) }
-        },
-    )
+    val listed = rememberListCurrency(summary, peopleScope, labels)
+    Box(Modifier.fillMaxSize()) {
+        PeopleListScreen(
+            summary = summary,
+            shown = listed.balances.byPerson,
+            currency = listed.balances.currency,
+            onPickCurrency = listed.onPick,
+            userName = profile?.displayName?.takeIf { it.isNotBlank() && it != "You" } ?: "there",
+            onOpenPerson = { onOpenPerson(it, peopleScope.key()) },
+            onOpenSettings = onOpenSettings,
+            sameNameCards = cards,
+            scopeOptions = options,
+            onSelectScope = { scopeKey = it.key() },
+            paymentCount = payments.list.size,
+            onOpenPayments = { onOpenPayments(peopleScope.key()) },
+            loadFailure = readiness as? ListReadiness.Failed,
+            onRetry = { uid?.let { scope.launch { hydration.retry(it.value) } } },
+            onLinkCard = { card ->
+                val me = auth.currentUserId.value ?: return@PeopleListScreen
+                if (answering == card.key) return@PeopleListScreen
+                answering = card.key
+                val ids = card.members.map { it.personKey }
+                scope.launch { combine.linkAll(me, ids.drop(1), ids.first(), capitalizeName(card.name)) }
+            },
+            onDismissCard = { card ->
+                val me = auth.currentUserId.value ?: return@PeopleListScreen
+                if (answering == card.key) return@PeopleListScreen
+                answering = card.key
+                scope.launch { combine.keepApart(me, dismissPairs(card)) }
+            },
+        )
+        listed.Sheet()
+    }
 }
 
 /** One person's page. [personKey] is [app.splitevenly.domain.people.Person.key]. */
@@ -250,7 +297,7 @@ fun PersonRoute(
             withPeople = ids,
         )
     val store = koinInject<DisplayCurrencyStore>()
-    val balance = person?.let { rememberShownBalances(listOf(it), peopleScope, labels)[it.key] }
+    val balance = person?.let { rememberShownBalances(summary?.openPeople().orEmpty(), peopleScope, labels, only = it).byPerson[it.key] }
     var picking by remember { mutableStateOf(false) }
     var showingRates by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
@@ -296,7 +343,7 @@ fun PersonRoute(
         )
         if (picking && person != null && balance != null) {
             DisplayCurrencySheet(
-                personName = capitalizeName(person.name),
+                usedLabel = "Used with ${capitalizeName(person.name)}",
                 current = balance.target,
                 used = currenciesOf(person, labels),
                 onPick = { code -> scope.launch { store.set(person.key, code) } },
@@ -441,18 +488,23 @@ fun GroupPeopleRoute(
     val names = remember(summary) { namesOf(summary) }
     val payments = rememberViewerPayments(listOf(groupId), nameOf = { names[it.value] ?: "Someone" })
     val labels = rememberGroupLabels()
-    val shown = rememberShownBalances(summary?.let { it.owing + it.youOwe }.orEmpty(), peopleScope, labels)
-    PeopleListScreen(
-        summary = summary,
-        shown = shown,
-        userName = "",
-        onOpenPerson = { onOpenPerson(it, peopleScope.key()) },
-        onOpenSettings = {},
-        paymentCount = payments.list.size,
-        onOpenPayments = { onOpenPayments(peopleScope.key()) },
-        inGroup = InGroupBalances(groupName, groupEmoji, onBack, onSeeAllGroups),
-        topContent = topContent,
-    )
+    val listed = rememberListCurrency(summary, peopleScope, labels)
+    Box(Modifier.fillMaxSize()) {
+        PeopleListScreen(
+            summary = summary,
+            shown = listed.balances.byPerson,
+            currency = listed.balances.currency,
+            onPickCurrency = listed.onPick,
+            userName = "",
+            onOpenPerson = { onOpenPerson(it, peopleScope.key()) },
+            onOpenSettings = {},
+            paymentCount = payments.list.size,
+            onOpenPayments = { onOpenPayments(peopleScope.key()) },
+            inGroup = InGroupBalances(groupName, groupEmoji, onBack, onSeeAllGroups),
+            topContent = topContent,
+        )
+        listed.Sheet()
+    }
 }
 
 /** Every payment the viewer made or received, filtered like People (O7). */
