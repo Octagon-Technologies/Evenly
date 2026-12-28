@@ -354,18 +354,6 @@ internal fun ReceiptSourceIcon(source: PickSource) {
     }
 }
 
-@Composable
-internal fun ReceiptCancellationUndo(onUndo: (() -> Unit)?) {
-    if (onUndo == null) return
-    val c = EvenlyTheme.colors
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text("Receipt removed", color = c.ink2, modifier = Modifier.weight(1f))
-        Text("Undo", color = c.blueText, fontWeight = FontWeight.Bold,
-            modifier = Modifier.clickable(onClick = onUndo).padding(8.dp))
-    }
-}
-
 // Retain the pre-read draft across an Android configuration change while the route's ViewModel
 // retains the OCR job. Raw typed text and the price driver survive, including incomplete rows.
 private fun saveReceiptItems(items: List<EditBillItemUi>): List<List<Any?>> =

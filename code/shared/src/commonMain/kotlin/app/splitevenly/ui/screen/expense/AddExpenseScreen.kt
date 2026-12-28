@@ -120,12 +120,11 @@ fun AddExpenseScreen(
     onConsumeHandoff: (Long) -> Boolean = { false },
     onReadFirstFrame: (Long) -> Unit = {},
     receiptUnreadable: Boolean = false,
-    receiptUndo: (() -> Unit)? = null,
     scanned: EditBillState? = null,
     // The pages that were scanned. They are a receipt in their own right, kept whatever the OCR made of
     // them, so they get the same strip (and the same viewer) as a hand-picked one.
     attachedReceipts: List<PickedReceiptUi> = emptyList(),
-    onRemoveAttachedReceipt: (Int) -> UndoRemoval = { {} },
+    onRemoveAttachedReceipt: (Int) -> UndoRemoval? = { null },
     // Local-file PDF rendering for the staged viewer, wired by the route (mirrors ExpenseDetailScreen).
     loadPdfPageCount: suspend (url: String) -> Int = { 0 },
     renderPdfPage: suspend (url: String, page: Int, widthPx: Int) -> ImageBitmap? = { _, _, _ -> null },
@@ -138,7 +137,7 @@ fun AddExpenseScreen(
     onDismissScan: () -> Unit = {},
     onAddPlaceholder: suspend (String) -> String? = { null },
     onPickReceipt: (PickSource) -> Unit = {},
-    onRemoveReceipt: (Int) -> UndoRemoval = { {} },
+    onRemoveReceipt: (Int) -> UndoRemoval? = { null },
     // Runs the full itemized scan on the receipt already attached here, once its quick read says restaurant.
     onItemizeReceipt: () -> Unit = {},
     // False once someone has said no to AI: the card then offers to add a receipt, not to fill anything in.
@@ -455,8 +454,7 @@ fun AddExpenseScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 // ── receipt card first: one read fills the title, amount and split below it ──
-                ReceiptCancellationUndo(receiptUndo)
-                if (receiptsEnabled && receiptUndo == null) {
+                if (receiptsEnabled) {
                     EditorReceiptSection(
                         editing = editing,
                         rowReceipts = rowReceipts,

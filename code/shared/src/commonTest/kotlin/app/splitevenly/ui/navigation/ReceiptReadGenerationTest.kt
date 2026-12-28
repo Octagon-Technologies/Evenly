@@ -163,7 +163,6 @@ class ReceiptReadGenerationTest {
             assertTrue(reader.unreadable)
             assertNull(reader.card)
             assertNull(reader.handoff)
-            assertNull(reader.undo)
             assertTrue(reader.receipts.isEmpty())
             reader.cancel()
             pick(reader, "next")
@@ -173,7 +172,6 @@ class ReceiptReadGenerationTest {
             runCurrent()
             reader.cancel()
             advanceUntilIdle()
-            assertNull(reader.undo)
             assertEquals(listOf("bad", "next"), discarded)
         } finally {
             Dispatchers.resetMain()
@@ -216,7 +214,7 @@ class ReceiptReadGenerationTest {
     }
 
     @Test
-    fun lateUnreadableAfterCancelCannotPreventUndo() = runTest {
+    fun cancelDiscardsThePickForGood() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             val ocr = DelayedOcr()
@@ -229,10 +227,9 @@ class ReceiptReadGenerationTest {
             ocr.respond(SummaryOutcome.Unreadable)
             runCurrent()
             assertFalse(reader.unreadable)
-            assertNotNull(reader.undo).invoke()
             advanceUntilIdle()
-            assertEquals(listOf("first"), reader.receipts.map { it.id })
-            assertTrue(discarded.isEmpty())
+            assertTrue(reader.receipts.isEmpty())
+            assertEquals(listOf("first"), discarded)
         } finally {
             Dispatchers.resetMain()
         }

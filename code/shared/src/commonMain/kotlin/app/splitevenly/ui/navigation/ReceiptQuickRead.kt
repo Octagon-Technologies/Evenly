@@ -32,7 +32,6 @@ import app.splitevenly.ui.screen.expense.ReceiptReadingUi
 import app.splitevenly.ui.screen.expense.ReceiptReadPhase
 import app.splitevenly.ui.screen.expense.ReceiptReadFailure
 import app.splitevenly.ui.screen.expense.ReceiptHandoff
-import app.splitevenly.ui.screen.expense.RECEIPT_UNDO_MS
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.CompletableDeferred
@@ -96,8 +95,6 @@ internal class ReceiptQuickRead(
         private set
     var unreadable by mutableStateOf(false)
         private set
-    var undo by mutableStateOf<(() -> Unit)?>(null)
-        private set
 
     /** The attached pages were added without AI, so the editor offers to read them. */
     var unread by mutableStateOf(false)
@@ -108,7 +105,6 @@ internal class ReceiptQuickRead(
     private var job: Job? = null
     private var waitJob: Job? = null
     private var sendJob: Job? = null
-    private var undoJob: Job? = null
     private var itemized: Deferred<ScanOutcome>? = null
     private var attempt: Attempt? = null
     private var lastPick: Pick? = null
@@ -178,7 +174,6 @@ internal class ReceiptQuickRead(
         card = null
         unreadable = false
         handoff = null
-        undo = null
         pick.startStaging.complete(Unit)
         job = viewModelScope.launch {
             try {
@@ -220,7 +215,6 @@ internal class ReceiptQuickRead(
         attempt = current
         unreadable = false
         handoff = null
-        undo = null
         card = ReceiptReadingUi(id, pick.files.size, pick.source == PickSource.Files, pick.itemsOnly)
         analytics?.capture(AnalyticsEvents.SCAN_STARTED, baseProps(current))
         waitJob = viewModelScope.launch {
@@ -434,53 +428,18 @@ internal class ReceiptQuickRead(
         report(measured, if (measured.failure != null) AnalyticsEvents.SCAN_FAILED else AnalyticsEvents.SCAN_CANCELLED)
         val pick = current.pick
         pick.startStaging.complete(Unit)
-        // A rejected pick has no Undo window. An itemization pass borrows the existing pages.
-        if (current.failure == ReceiptReadFailure.Unreadable || current.failure == ReceiptReadFailure.NotReceipt) {
-            if (!pick.alreadyAttached) {
-                CoroutineScope(Dispatchers.Main.immediate).launch { discardPick(pick) }
-            }
-            return
-        }
-        // Cancelling "Read it" stops the read; the photo was added on its own and stays.
-        if (pick.alreadyAttached && unread) return
+        val rejected = current.failure == ReceiptReadFailure.Unreadable || current.failure == ReceiptReadFailure.NotReceipt
         if (pick.alreadyAttached) {
+            // An itemization pass borrows the attached pages, so a rejection leaves them. Cancelling "Read it"
+            // stops the read; the photo was added on its own and stays.
+            if (rejected || unread) return
             receipts = emptyList()
             read = ReceiptReadUi.None
             lastPick = null
         }
-        val removalId = "read-${current.id}"
-        removals.schedule(removalId) { discardPick(pick) }
-        // A cancelled replacement restores the old receipt and its fills untouched.
-        if (pick.replace) return
-        undo = {
-            if (removals.cancel(removalId)) {
-                val undoId = generation.id
-                undoJob = viewModelScope.launch {
-                    try {
-                        val staged = pick.staged.await()
-                        if (generation.id == undoId && card == null && (appendPages || receipts.isEmpty())) {
-                            receipts = receipts + staged
-                            lastPick = pick
-                        } else {
-                            uploadManager?.discardStagedDetached(staged)
-                        }
-                    } catch (e: CancellationException) {
-                        removals.schedule("undo-abandoned-${current.id}") { discardPick(pick) }
-                        throw e
-                    } catch (_: Exception) {
-                        // The sandbox write itself failed; no staged receipt is available to restore.
-                    }
-                }
-            }
-            undo = null
-        }
-        viewModelScope.launch {
-            delay(RECEIPT_UNDO_MS)
-            if (generation.id == current.id + 1) undo = null
-        }
+        // Not viewModelScope: leaving the editor right after Cancel must still delete the sandbox copy.
+        CoroutineScope(Dispatchers.Main.immediate).launch { discardPick(pick) }
     }
-
-    suspend fun awaitUndo() { undoJob?.join() }
 
     fun removed() {
         generation.invalidate()
@@ -488,6 +447,7 @@ internal class ReceiptQuickRead(
         handoff = null
         lastPick = null
         unread = false
+        unreadable = false
         read = ReceiptReadUi.None
     }
 

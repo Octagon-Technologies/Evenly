@@ -35,14 +35,14 @@ import org.koin.compose.koinInject
 /**
  * The receipts of an expense being edited: the saved ones, which can now be removed from the editor, plus
  * any picked during this edit, which attach on save. A removed saved receipt disappears at once and is
- * soft-deleted only after the strip's Undo window ([DeferredRemovals]).
+ * soft-deleted only after the strip's Undo window ([DeferredRemovals]); a picked one is gone at once.
  */
 internal class EditExpenseReceipts(
     private val saved: List<Receipt>,
     private val hidden: Set<String>,
     private val picked: List<StagedReceipt>,
     val enabled: Boolean,
-    val remove: (Int) -> UndoRemoval,
+    val remove: (Int) -> UndoRemoval?,
     val pick: (PickSource) -> Unit,
     val attachOnSave: () -> Unit,
     val loadPdfPageCount: suspend (url: String) -> Int,
@@ -99,15 +99,11 @@ internal fun rememberEditExpenseReceipts(
                 deferred.schedule(id) { activity.deleteReceipt(ReceiptId(id)) }
                 ({ if (deferred.cancel(id)) hidden = hidden - id })
             } else {
-                val at = i - visibleSaved.size
-                val dropped = picked.getOrNull(at)
-                if (dropped == null) {
-                    ({})
-                } else {
+                picked.getOrNull(i - visibleSaved.size)?.let { dropped ->
                     picked = picked - dropped
-                    deferred.schedule(dropped.id) { uploadManager?.discardStaged(listOf(dropped)) }
-                    ({ if (deferred.cancel(dropped.id)) picked = picked.toMutableList().apply { add(at.coerceAtMost(size), dropped) } })
+                    uploadManager?.discardStagedDetached(listOf(dropped))
                 }
+                null
             }
         },
         pick = { source ->

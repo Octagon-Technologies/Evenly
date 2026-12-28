@@ -127,7 +127,6 @@ fun AddExpenseRoute(
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
-    val deferred = remember { DeferredRemovals() }
     val scanned = quickRead.scanned
     val recentExpenses by remember(gid) { expenses.observeExpensesWithShares(gid) }.collectAsStateWithLifecycle(null)
     // Wait for the group's history to load before rendering — same "gate on first load" convention as
@@ -180,7 +179,6 @@ fun AddExpenseRoute(
         receiptHandoff = quickRead.handoff,
         onConsumeHandoff = quickRead::consumeHandoff,
         onReadFirstFrame = quickRead::firstFrame,
-        receiptUndo = quickRead.undo,
         receiptUnreadable = quickRead.unreadable,
         scanned = scanned,
         notice = notice,
@@ -208,14 +206,17 @@ fun AddExpenseRoute(
         onReadReceipt = { itemsOnly -> aiGate.readAttached { quickRead.readAttached(itemsOnly) } },
         onRemoveReceipt = { i ->
             quickRead.removed()
-            removeStaged({ quickRead.receipts }, i, deferred, uploadManager) { quickRead.receipts = it }
+            quickRead.receipts.getOrNull(i)?.let { dropped ->
+                quickRead.receipts = quickRead.receipts - dropped
+                uploadManager?.discardStagedDetached(listOf(dropped))
+            }
+            null
         },
         onSave = { submit ->
             val me = userId
             if (!saving && me != null && submit.shares.isNotEmpty()) {
                 saving = true
                 scope.launch {
-                    quickRead.awaitUndo()
                     val shares =
                         submit.shares.map { s ->
                             NewShare(
@@ -275,7 +276,6 @@ fun AddExpenseRoute(
             saving = true
             notice = null
             scope.launch {
-                quickRead.awaitUndo()
                 val extras =
                     BillExtrasInput(
                         taxSubunits = submit.taxSubunits,

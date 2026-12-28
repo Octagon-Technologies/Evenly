@@ -14,11 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,7 +32,6 @@ import app.splitevenly.ui.screen.bill.priceToSubunits
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.theme.EvenlyTheme
-import kotlinx.coroutines.delay
 
 /** Where the receipt quick read stands. Driven by the route, rendered by the editor. */
 sealed interface ReceiptReadUi {
@@ -55,9 +49,9 @@ internal data class ReceiptRowText(val headline: String, val caption: String?)
 /**
  * The receipt card at the top of Add expense (card 1A, `design/brainstorm/unified-add-expense.html`). Empty,
  * it is an outlined card whose three sources open the camera, photos or files in one tap. Once a receipt is
- * attached it shrinks to a slim row (thumbnail, what was read, Replace, Remove). Removing is instant with an Undo
- * row. [promise] is false when no read will run (an edit, or AI turned off), so the card must not promise to fill
- * anything in. [onRead] is set for a receipt added without AI and takes Replace's place.
+ * attached it shrinks to a slim row (thumbnail, what was read, Replace, Remove). Removing is final and
+ * brings the empty card straight back. [promise] is false when no read will run (an edit, or AI turned off),
+ * so the card must not promise to fill anything in. [onRead] is set for a receipt added without AI and takes Replace's place.
  *
  * The centered reading card owns progress and cancellation; this row shows the committed receipt.
  */
@@ -69,41 +63,14 @@ internal fun AddExpenseReceiptCard(
     promise: Boolean,
     unreadable: Boolean,
     onSource: (PickSource) -> Unit,
-    onRemove: () -> UndoRemoval,
+    onRemove: () -> Unit,
     onOpen: () -> Unit,
     onReplace: (() -> Unit)? = null,
     onRead: (() -> Unit)? = null,
 ) {
     val c = EvenlyTheme.colors
-    var undo by remember { mutableStateOf<UndoRemoval?>(null) }
-    LaunchedEffect(undo) {
-        if (undo != null) {
-            delay(RECEIPT_UNDO_MS)
-            undo = null
-        }
-    }
     val shape = RoundedCornerShape(14.dp)
     when {
-        undo != null ->
-            Row(
-                Modifier.fillMaxWidth().clip(shape).border(1.dp, c.border, shape).padding(start = 14.dp, end = 4.dp)
-                    .heightIn(min = 52.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Receipt removed", color = c.ink2, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                Text(
-                    "Undo",
-                    color = c.blueText,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier =
-                        Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                            undo?.invoke()
-                            undo = null
-                        }.padding(horizontal = 8.dp, vertical = 10.dp),
-                )
-            }
-
         receipt == null -> EmptyReceiptCard(promise, unreadable, onSource)
 
         else ->
@@ -136,7 +103,7 @@ internal fun AddExpenseReceiptCard(
                 }
                 if (receipt.removable) {
                     Text("Remove", color = c.danger, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { undo = onRemove() }
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onRemove() }
                             .heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 12.dp))
                 }
             }
@@ -256,8 +223,7 @@ internal fun itemsLine(
 
 /**
  * The editor's receipt slot. An edit with several saved receipts keeps the plain strip; otherwise it is the
- * one card. Removing from the card drops every page the row stands for (a multi-page scan is one receipt),
- * and its Undo brings them all back.
+ * one card. Removing from the card drops every page the row stands for (a multi-page scan is one receipt).
  */
 @Composable
 internal fun EditorReceiptSection(
@@ -269,8 +235,8 @@ internal fun EditorReceiptSection(
     onSource: (PickSource) -> Unit,
     onAddMore: () -> Unit,
     unreadable: Boolean,
-    onRemoveReceipt: (Int) -> UndoRemoval,
-    onRemoveAttachedReceipt: (Int) -> UndoRemoval,
+    onRemoveReceipt: (Int) -> UndoRemoval?,
+    onRemoveAttachedReceipt: (Int) -> UndoRemoval?,
     onOpen: (Int) -> Unit,
     onReplace: (() -> Unit)? = null,
     readsWithAi: Boolean = true,
@@ -295,15 +261,8 @@ internal fun EditorReceiptSection(
         unreadable = unreadable,
         onSource = onSource,
         onRemove = {
-            val undos =
-                if (!editing && attachedReceipts.isNotEmpty()) {
-                    attachedReceipts.indices.reversed().map(onRemoveAttachedReceipt) +
-                        receipts.indices.reversed().map(onRemoveReceipt)
-                } else {
-                    receipts.indices.reversed().map(onRemoveReceipt)
-                }
-            val undoAll: UndoRemoval = { undos.reversed().forEach { it() } }
-            undoAll
+            if (!editing) attachedReceipts.indices.reversed().forEach { onRemoveAttachedReceipt(it) }
+            receipts.indices.reversed().forEach { onRemoveReceipt(it) }
         },
         onOpen = { onOpen(0) },
         onReplace = onReplace.takeIf { !editing },

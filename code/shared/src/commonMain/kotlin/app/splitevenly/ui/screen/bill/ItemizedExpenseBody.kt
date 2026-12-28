@@ -146,7 +146,7 @@ fun ItemizedExpenseBody(
     state: ItemizedBillState,
     currencyCode: String,
     attachedReceipts: List<PickedReceiptUi>,
-    onRemoveAttachedReceipt: (Int) -> UndoRemoval,
+    onRemoveAttachedReceipt: (Int) -> UndoRemoval?,
     onOpenAttachedReceipt: (Int) -> Unit,
     showErrors: Boolean,
     saving: Boolean,

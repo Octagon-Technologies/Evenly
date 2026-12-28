@@ -62,7 +62,6 @@ import app.splitevenly.ui.screen.expense.PaymentsInTheWaySheet
 import app.splitevenly.ui.screen.expense.PaymentsInTheWayUi
 import app.splitevenly.ui.screen.expense.PickedReceiptStrip
 import app.splitevenly.ui.screen.expense.PickedReceiptUi
-import app.splitevenly.ui.screen.expense.ReceiptCancellationUndo
 import app.splitevenly.ui.screen.expense.ReceiptHandoff
 import app.splitevenly.ui.screen.expense.ReceiptItemsSaver
 import app.splitevenly.ui.screen.expense.ReceiptReadNotice
@@ -157,11 +156,10 @@ fun BillEditScreen(
     onConsumeHandoff: (Long) -> Boolean = { false },
     onReadFirstFrame: (Long) -> Unit = {},
     receiptUnreadable: Boolean = false,
-    receiptUndo: (() -> Unit)? = null,
     attachedReceipts: List<PickedReceiptUi> = emptyList(),
     // Pages already saved to this bill. Shown ahead of [attachedReceipts] so a re-scan sees what is there.
     savedReceipts: List<PickedReceiptUi> = emptyList(),
-    onRemoveBillReceipt: (PickedReceiptUi) -> UndoRemoval = { {} },
+    onRemoveBillReceipt: (PickedReceiptUi) -> UndoRemoval? = { null },
     // Local-file PDF rendering for the staged viewer, wired by the route (mirrors ExpenseDetailScreen).
     loadPdfPageCount: suspend (url: String) -> Int = { 0 },
     renderPdfPage: suspend (url: String, page: Int, widthPx: Int) -> ImageBitmap? = { _, _, _ -> null },
@@ -456,7 +454,6 @@ fun BillEditScreen(
                 // The scan exhausted its passes and still couldn't reconcile the draft against the receipt's
                 // printed total. Markup lives in UnverifiedReceiptNotice so AddExpenseScreen shows the same
                 // banner from the same state instead of quietly showing none.
-                ReceiptCancellationUndo(receiptUndo)
                 if (receiptUnreadable) ReceiptReadNotice()
                 if (showUnverifiedNotice) {
                     UnverifiedReceiptNotice(onDismiss = { showUnverifiedNotice = false })

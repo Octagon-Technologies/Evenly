@@ -53,14 +53,15 @@ data class PickedReceiptUi(
 /** How long a removed receipt can be brought back. Routes wait a little longer before deleting for good. */
 const val RECEIPT_UNDO_MS = 5_000L
 
-/** A removal the strip can take back: called with no arguments, it puts the receipt back where it was. */
+/** Takes back the removal of a saved receipt. A receipt not saved yet has none: removing it is final. */
 typealias UndoRemoval = () -> Unit
 
 /**
  * The receipt list shared by both editors: the divide flow's optional attachment and the itemized flow's
  * scanned pages. Each receipt is a full-width row with its real thumbnail (tap to view) and a delete button
- * big enough to hit. Delete takes effect at once, so a save in the next few seconds never keeps it, and the
- * row turns into "Receipt removed · Undo" for [RECEIPT_UNDO_MS]: [onRemoveReceipt] returns the way back.
+ * big enough to hit. Delete takes effect at once, so a save in the next few seconds never keeps it. When
+ * [onRemoveReceipt] returns a way back (a saved receipt), the row reads "Receipt removed · Undo" for
+ * [RECEIPT_UNDO_MS]; otherwise the row just goes.
  */
 @Composable
 fun PickedReceiptStrip(
@@ -68,7 +69,7 @@ fun PickedReceiptStrip(
     label: String,
     caption: String?,
     onAddClick: (() -> Unit)?,
-    onRemoveReceipt: (Int) -> UndoRemoval,
+    onRemoveReceipt: (Int) -> UndoRemoval?,
     onOpenReceipt: (Int) -> Unit,
     singleTitle: String? = null,
     savedCaption: String = "Saved",
@@ -107,7 +108,7 @@ fun PickedReceiptStrip(
                     caption = if (r.remoteUrl != null) savedCaption else caption,
                     onOpen = { onOpenReceipt(i) },
                     onRemove = if (r.removable) {
-                        { removed = Triple(r, i, onRemoveReceipt(i)) }
+                        { onRemoveReceipt(i)?.let { undo -> removed = Triple(r, i, undo) } }
                     } else null,
                 )
             }

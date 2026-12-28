@@ -241,28 +241,27 @@ fun BillEditRoute(
         receiptHandoff = receiptReader.handoff,
         onConsumeHandoff = receiptReader::consumeHandoff,
         onReadFirstFrame = receiptReader::firstFrame,
-        receiptUndo = receiptReader.undo,
         receiptUnreadable = receiptReader.unreadable,
         attachedReceipts = displayAttached.map { it.toUi() },
-        // Hidden at once and deleted only after the strip's Undo window. A page already queued for upload
-        // is cancelled and soft-deleted by id, which covers it whether or not it finished uploading.
+        // An unsaved page is gone at once. A saved one is hidden and deleted only after the strip's Undo
+        // window; one still queued for upload is cancelled and soft-deleted by id, which covers it whether
+        // or not it finished uploading.
         onRemoveBillReceipt = { r ->
             receiptReader.removed()
             val staged = receiptReader.receipts.firstOrNull { it.id == r.id }
             val queued = attachedIds.remove(r.id)
             receiptReader.attachedIds = attachedIds.toSet()
-            hiddenReceiptIds = hiddenReceiptIds + r.id
             if (staged != null) receiptReader.receipts = receiptReader.receipts - staged
-            deferred.schedule(r.id) {
-                if (staged != null && !queued) {
-                    uploadManager?.discardStaged(listOf(staged))
-                } else {
+            if (staged != null && !queued) {
+                uploadManager?.discardStagedDetached(listOf(staged))
+                null
+            } else {
+                hiddenReceiptIds = hiddenReceiptIds + r.id
+                deferred.schedule(r.id) {
                     uploadManager?.cancel(r.id)
                     activity.deleteReceipt(ReceiptId(r.id))
                 }
-            }
-            (
-                {
+                val undo = {
                     if (deferred.cancel(r.id)) {
                         hiddenReceiptIds = hiddenReceiptIds - r.id
                         if (queued) attachedIds += r.id
@@ -270,7 +269,8 @@ fun BillEditRoute(
                         if (staged != null) receiptReader.receipts = receiptReader.receipts + staged
                     }
                 }
-            )
+                undo
+            }
         },
         savedReceipts =
             savedReceipts.filter { it.id.value !in hiddenReceiptIds }.map {
@@ -356,7 +356,6 @@ fun BillEditRoute(
         onAddPerson = { name -> (groups.addPlaceholder(gid, name, createdBy = userId) as? AppResult.Ok)?.value?.userId?.value },
         pendingPageIds = receiptReader.receipts.filter { it.id !in attachedIds }.mapTo(mutableSetOf()) { it.id },
         attachPages = {
-            receiptReader.awaitUndo()
             val result = attachPendingPages(receiptReader.receipts.map { it.id }, attachedIds) { pageId ->
                 val page = receiptReader.receipts.first { it.id == pageId }
                 val savedId = billId

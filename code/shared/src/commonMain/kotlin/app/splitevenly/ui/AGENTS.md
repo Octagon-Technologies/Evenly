@@ -324,8 +324,8 @@ three sources open the camera, photos or files in one tap, with no sheet between
 so a pick replaces. The quick read fills **only empty fields** (`receiptFill`): a typed title or amount is
 never overwritten. Filled fields look typed by hand, without a marker. The centered reading card locks
 the editor until the combined read hands over. Clear focus and hide the keyboard before opening a source
-sheet. Cancel invalidates the read and offers Undo for a new attachment. Rejected picks are discarded
-without Undo, preserving earlier pages and fills. Unreadable closes the card and shows an inline notice
+sheet. Cancel invalidates the read and drops the pick for good, back to the scan card (no Undo).
+Rejected picks are discarded too, preserving earlier pages and fills. Unreadable closes the card and shows an inline notice
 until the next pick. Only Offline and Cooldown offer Skip reading, which keeps the attachment. Back
 takes the quiet action shown on the card. A printed restaurant or bar receipt (`ReceiptSummary.looksItemized`) is also
 read line by line on the same pages (`onItemizeReceipt`, never a re-pick). That read starts with the quick
@@ -343,11 +343,10 @@ ships with a working callback, or it does not ship.
 **Export is always free.** Group settings invokes the CSV export directly after membership checks; it
 must never branch to a tier gate or upgrade prompt.
 
-**Removing a receipt in an editor is instant and undoable, with no confirm.** `PickedReceiptStrip`'s
-`onRemoveReceipt` returns an `UndoRemoval`: the route drops the receipt from its list at once (so a save or
-auto-save inside the window never keeps it) and hands the real delete (staged-file discard, upload cancel,
-saved-receipt soft-delete) to `DeferredRemovals`, which waits out `RECEIPT_UNDO_MS` on its own scope so a
-Save-and-leave still completes it. Don't delete in the click handler; Undo has nothing to restore then.
+**Removing a receipt that isn't saved yet is final, with no confirm and no Undo** (owner, 2026-12-28): Add expense
+goes straight back to the scan card, whether the read was running or done. Only a *saved* receipt gets the strip's
+"Receipt removed · Undo": `onRemoveReceipt` then returns an `UndoRemoval` (null means final), and the soft-delete
+waits out `RECEIPT_UNDO_MS` in `DeferredRemovals`, on its own scope so a Save-and-leave still completes it.
 
 **Receipts are viewed *in-app*, never handed to an external browser.** Tapping a receipt opens the
 full-screen `ReceiptViewerScreen` — a `HorizontalPager` over the expense's receipts with a bottom thumbnail
