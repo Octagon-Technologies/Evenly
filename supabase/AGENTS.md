@@ -1,8 +1,14 @@
 # `supabase/` — schema, RLS, RPCs, edge functions
 
-Project ref **`wfpfgbipjmkysalfmyub`** ("Evenly"). `schema.sql` is the canonical schema (23 tables,
+Project ref **`wjspolfipanxthyntrmd`** ("Evenly Backend"), which replaced `wfpfgbipjmkysalfmyub` ("ShareCost") in
+December 2026; dated docs still name the old one. `schema.sql` is the canonical schema (23 tables,
 verified 2026-08-01). The client half of these rules is in
 `../code/shared/src/commonMain/kotlin/app/splitevenly/data/AGENTS.md`.
+
+**Standing up another project:** a new project grants `anon`/`authenticated` every new table and function by
+default. Revoke those defaults before loading a schema dump, or server-only RPCs end up public; then compare
+grants on both sides. Keep local secret files out of `supabase/.env.local`: the CLI loads it on every command
+and fails on a multi-line value.
 
 ## Applying changes
 

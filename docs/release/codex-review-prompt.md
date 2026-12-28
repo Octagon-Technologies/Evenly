@@ -35,7 +35,7 @@ Findings on the branch say whether they are new on the branch or already on `mai
 
 ## 2. Ground rules (hard limits)
 
-- **Production is the only Supabase project** (`wfpfgbipjmkysalfmyub`). Against it you are **read-only**:
+- **Production is the only Supabase project** (`wjspolfipanxthyntrmd`). Against it you are **read-only**:
   `SELECT`, `EXPLAIN`, catalog queries, logs, advisors. **Never** run DDL, `INSERT/UPDATE/DELETE`, apply a
   migration or rollout file, deploy an edge function, or change auth/settings on it.
 - To test SQL that writes (RPCs, triggers, RLS, rollout files, the race tests in `supabase/tests/races/`),

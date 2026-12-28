@@ -19,8 +19,8 @@ package app.splitevenly.data.remote.supabase
 object SupabaseConfig {
     private const val USE_LOCAL: Boolean = false
 
-    private const val CLOUD_URL: String = "https://wfpfgbipjmkysalfmyub.supabase.co"
-    private const val CLOUD_ANON_KEY: String = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndmcGZnYmlwam1reXNhbGZteXViIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE1NDEzNTUsImV4cCI6MjA5NzExNzM1NX0.wFUaDdhtMNF_FjEZU0p-GaPhrsiS80evxFO16QKLGJ0"
+    private const val CLOUD_URL: String = "https://wjspolfipanxthyntrmd.supabase.co"
+    private const val CLOUD_ANON_KEY: String = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Indqc3BvbGZpcGFueHRoeW50cm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgzNDQ0MjEsImV4cCI6MjExMzkyMDQyMX0.CVJt91F5kVrDzytFa4-3YhtHOC1IEhDkqjNFM9mYcAA"
 
     private const val LOCAL_URL: String = "http://127.0.0.1:54421" // iOS Simulator (shares host network); use 10.0.2.2 for Android emulator
     private const val LOCAL_ANON_KEY: String = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0"

@@ -26,13 +26,13 @@ and step 2 are done; **step 3 is the one that decides whether you personally can
 
 `../supabase/schema.sql` gained `admin_users`, `feedback_tickets`, `public_write_log` and
 `admin_waitlist_stats` at the bottom of the file. Run that block in the Supabase SQL editor (project
-`wfpfgbipjmkysalfmyub`). It is additive and idempotent, so re-running it is safe.
+`wjspolfipanxthyntrmd`). It is additive and idempotent, so re-running it is safe.
 
 ### 2. Google OAuth in Supabase
 
 1. Google Cloud console → APIs & Services → Credentials → **Create OAuth client ID**, type *Web
    application*.
-2. Authorised redirect URI: `https://wfpfgbipjmkysalfmyub.supabase.co/auth/v1/callback`.
+2. Authorised redirect URI: `https://wjspolfipanxthyntrmd.supabase.co/auth/v1/callback`.
 3. Supabase dashboard → Authentication → Providers → **Google** → paste the client ID and secret,
    enable.
 4. Supabase dashboard → Authentication → URL Configuration → add `https://admin.split-evenly.app`
@@ -69,8 +69,8 @@ Vercel: **new project**, root directory `admin/`, framework preset Vite, domain
 
 | Variable | Value |
 | --- | --- |
-| `VITE_ADMIN_FN_URL` | `https://wfpfgbipjmkysalfmyub.supabase.co/functions/v1/admin` |
-| `VITE_SUPABASE_URL` | `https://wfpfgbipjmkysalfmyub.supabase.co` |
+| `VITE_ADMIN_FN_URL` | `https://wjspolfipanxthyntrmd.supabase.co/functions/v1/admin` |
+| `VITE_SUPABASE_URL` | `https://wjspolfipanxthyntrmd.supabase.co` |
 | `VITE_SUPABASE_ANON_KEY` | the project's anon/publishable key |
 
 Copy `.env.example` to `.env.local` and fill the same three for local development.

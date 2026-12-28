@@ -103,7 +103,7 @@ QR instead." Verified on the iOS simulator. Note `GroupExpensesTab.kt` InviteShe
   a full skill walk.
 
 **Owner steps (NOT performed).** In this order:
-1. Apply SQL (dashboard SQL editor or MCP `apply_migration`, project `wfpfgbipjmkysalfmyub`), idempotent:
+1. Apply SQL (dashboard SQL editor or MCP `apply_migration`, project `wjspolfipanxthyntrmd`), idempotent:
 ```sql
 create or replace function public.invite_preview_group_name(p_token text)
 returns text language sql stable security definer set search_path = public, pg_temp
@@ -111,13 +111,13 @@ as $$ select g.name from public.groups g where g.invite_token = p_token and g.de
 revoke all on function public.invite_preview_group_name(text) from public, anon, authenticated;
 grant execute on function public.invite_preview_group_name(text) to service_role;
 ```
-2. Deploy the function: `supabase functions deploy web-claim --project-ref wfpfgbipjmkysalfmyub`
+2. Deploy the function: `supabase functions deploy web-claim --project-ref wjspolfipanxthyntrmd`
    (`verify_jwt = false` is already pinned in `config.toml`). Check:
-   `curl -s -X POST https://wfpfgbipjmkysalfmyub.supabase.co/functions/v1/web-claim/invite-preview -H 'content-type: application/json' -d '{"token":"<real invite_token>"}'`
+   `curl -s -X POST https://wjspolfipanxthyntrmd.supabase.co/functions/v1/web-claim/invite-preview -H 'content-type: application/json' -d '{"token":"<real invite_token>"}'`
    expects `{"groupName":"..."}`; a bogus token expects `{"groupName":null}`.
 3. Vercel: the production `/b/*` and `/j/*` 404s mean the project is not building `web/`. In the Vercel project
    settings set Root Directory `web`, Framework Preset Vite, Build Command `npm run build`, Output `dist`,
-   Node >= 22.6, and set `VITE_WEB_CLAIM_URL` to `https://wfpfgbipjmkysalfmyub.supabase.co/functions/v1/web-claim`
+   Node >= 22.6, and set `VITE_WEB_CLAIM_URL` to `https://wjspolfipanxthyntrmd.supabase.co/functions/v1/web-claim`
    (without it `/j/` and `/b/` post to a relative path and always fall back). Then `cd web && vercel --prod`
    (or push). Verify `curl -sI https://split-evenly.app/b/<16+ char token>` and `/j/<invite token>` return 200,
    and open the `/j/` link to see the group name.
