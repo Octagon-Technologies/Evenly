@@ -59,7 +59,21 @@ class GroupPreviewTest {
             assertTrue(db.groupDao().isOwnQuickDraft(bill.id, "host"))
             db.cachePreview(bill)
             assertFalse(db.groupDao().isOwnQuickDraft(bill.id, "guest"))
-            assertFalse(db.groupDao().isOwnQuickDraft(bill.id, "host"))
+            // Uploading the hidden group does not finish the bill: the host can still resume it.
+            assertTrue(db.groupDao().isOwnQuickDraft(bill.id, "host"))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun aSplitWhoseBillMovedIntoAGroupOrWasDeletedIsNotUnfinished() = runTest {
+        val db = inMemoryTestDatabase()
+        try {
+            db.groupDao().upsert(group("moved").copy(mergedIntoGroupId = "trip"))
+            db.groupDao().upsert(group("deleted").copy(deletedAt = 2))
+            assertFalse(db.groupDao().isOwnQuickDraft("moved", "host"))
+            assertFalse(db.groupDao().isOwnQuickDraft("deleted", "host"))
         } finally {
             db.close()
         }

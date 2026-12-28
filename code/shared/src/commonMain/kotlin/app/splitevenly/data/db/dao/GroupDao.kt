@@ -12,11 +12,16 @@ import kotlinx.coroutines.flow.Flow
 /** DAO for `groups` (02 §3.4). Also owns a few cross-table writes that must be atomic with a group. */
 @Dao
 interface GroupDao {
+    /**
+     * Whether [viewer] started this quick split and it has no bill. Says nothing about sync: the hidden
+     * group uploads seconds after the names step, long before its bill is saved. A retired split has no
+     * bill either, because it moved into a real group, and must not be offered as unfinished.
+     */
     @Query(
         """SELECT EXISTS(SELECT 1 FROM groups g WHERE g.id = :groupId AND g.kind = 'quick'
            AND g.created_by = :viewer AND g.deleted_at IS NULL
-           AND NOT EXISTS(SELECT 1 FROM row_sync_state s WHERE s.table_name = 'groups' AND s.row_id = g.id)
-           AND NOT EXISTS(SELECT 1 FROM expenses e WHERE e.group_id = g.id))""",
+           AND g.merged_into_group_id IS NULL AND g.split_back_at IS NULL
+           AND NOT EXISTS(SELECT 1 FROM expenses e WHERE e.group_id = g.id AND e.deleted_at IS NULL))""",
     )
     suspend fun isOwnQuickDraft(groupId: String, viewer: String): Boolean
 
