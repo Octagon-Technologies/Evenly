@@ -13,26 +13,42 @@ import app.splitevenly.domain.fx.displayCurrencyFor
 import app.splitevenly.domain.people.GroupLabel
 import app.splitevenly.domain.people.PeopleScope
 import app.splitevenly.domain.people.Person
+import app.splitevenly.domain.people.key
 import app.splitevenly.domain.repository.FxRepository
 import app.splitevenly.domain.repository.ProfileRepository
 import org.koin.compose.koinInject
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
-/** The currency [person]'s balance shows in: last picked for them, else their group's, else the viewer's own. */
-internal fun shownCurrencyFor(
-    person: Person,
+/**
+ * Balances in one currency. [byPerson] is keyed by `Person.key`; [currency] is what the list as a whole shows in,
+ * null until the rates are read. A screen treats a missing person as "show per currency", so nothing is ever blank.
+ */
+internal data class ShownBalances(
+    val currency: String? = null,
+    val byPerson: Map<String, CombinedBalance> = emptyMap(),
+)
+
+/** Where [scope]'s list currency lives in [DisplayCurrencyStore], next to the per-person picks. */
+internal fun listCurrencyKey(scope: PeopleScope): String = "list:${scope.key()}"
+
+/** Every currency money is open in between the viewer and [people]. */
+internal fun currenciesIn(people: List<Person>): List<String> =
+    people.flatMap { it.totals.keys + it.youOweTotals.keys }.distinct().sorted()
+
+/**
+ * The one currency every row and both totals of a People list show in: last picked for [scope], else the group's,
+ * else the only currency in use, else the viewer's own. One per list, so the totals are the rows added up.
+ */
+internal fun listCurrencyFor(
+    people: List<Person>,
     choices: Map<String, String>,
     scope: PeopleScope,
     labels: Map<String, GroupLabel>,
     fallback: String,
 ): String {
-    val groupCurrencies =
-        when (scope) {
-            is PeopleScope.Group -> listOfNotNull(labels[scope.groupId]?.currency)
-            else -> person.groupIds.mapNotNull { labels[it]?.currency }
-        }
-    return displayCurrencyFor(choices[person.key], groupCurrencies, fallback)
+    val group = (scope as? PeopleScope.Group)?.let { labels[it.groupId]?.currency }
+    return displayCurrencyFor(choices[listCurrencyKey(scope)], group?.let(::listOf) ?: currenciesIn(people), fallback)
 }
 
 /** The currencies a person's balance is made of, for the "Used with" part of the picker. */
@@ -43,8 +59,9 @@ internal fun currenciesOf(
     (person.totals.keys + person.youOweTotals.keys + person.groupIds.mapNotNull { labels[it]?.currency }).distinct().sorted()
 
 /**
- * Each of [people]'s balances in the currency picked for them, by `Person.key`, at today's rate. Empty until
- * the rates are read; a screen treats a missing key as "show per currency", so nothing is ever blank.
+ * [people]'s balances (everyone with money open in [scope]) at today's rate, all in the list's currency. With
+ * [only], just that person, in the currency picked on their page when there is one: their page otherwise opens in
+ * the currency of the row that was tapped.
  */
 @OptIn(ExperimentalTime::class)
 @Composable
@@ -52,7 +69,8 @@ internal fun rememberShownBalances(
     people: List<Person>,
     scope: PeopleScope,
     labels: Map<String, GroupLabel>,
-): Map<String, CombinedBalance> {
+    only: Person? = null,
+): ShownBalances {
     val store = koinInject<DisplayCurrencyStore>()
     val fx = koinInject<FxRepository>()
     val profiles = koinInject<ProfileRepository>()
@@ -60,21 +78,11 @@ internal fun rememberShownBalances(
     val choices by store.choices.collectAsStateWithLifecycle()
     val profile by profiles.observeProfile().collectAsStateWithLifecycle(null)
     val fallback = profile?.baseCurrency ?: "USD"
-    val shown by produceState(emptyMap<String, CombinedBalance>(), people, choices, labels, scope, fallback) {
-        val today = Clock.System.todayUtc()
-        val owing = people.filter { it.totals.isNotEmpty() || it.youOweTotals.isNotEmpty() }
-        val targets = owing.associate { it.key to shownCurrencyFor(it, choices, scope, labels, fallback) }
-        // One rate lookup per target currency, not per person.
-        val ratesByTarget =
-            targets.values.distinct().associateWith { target ->
-                val currencies = owing.filter { targets[it.key] == target }.flatMap { it.totals.keys + it.youOweTotals.keys }
-                fx.ratesTo(target, currencies, today)
-            }
-        value =
-            owing.associate { p ->
-                val target = targets.getValue(p.key)
-                p.key to combineBalance(p.totals, p.youOweTotals, target, ratesByTarget[target].orEmpty())
-            }
+    val shown by produceState(ShownBalances(), people, choices, labels, scope, fallback, only) {
+        val rows = (only?.let(::listOf) ?: people).filter { it.totals.isNotEmpty() || it.youOweTotals.isNotEmpty() }
+        val target = only?.let { choices[it.key] } ?: listCurrencyFor(people, choices, scope, labels, fallback)
+        val rates = fx.ratesTo(target, currenciesIn(rows), Clock.System.todayUtc())
+        value = ShownBalances(target, rows.associate { it.key to combineBalance(it.totals, it.youOweTotals, target, rates) })
     }
     return shown
 }

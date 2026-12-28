@@ -97,11 +97,11 @@ fun convertSide(
 }
 
 /**
- * Which currency to show someone's balance in: the one last picked for them, else the group's when the page is
- * filtered to one group (or every group they share uses the same one), else [fallback].
+ * Which currency to show balances in: the one last picked, else [currencies] when they are all the same one,
+ * else [fallback].
  */
 fun displayCurrencyFor(
     remembered: String?,
-    groupCurrencies: Collection<String>,
+    currencies: Collection<String>,
     fallback: String,
-): String = remembered ?: groupCurrencies.distinct().singleOrNull() ?: fallback
+): String = remembered ?: currencies.distinct().singleOrNull() ?: fallback
