@@ -64,7 +64,8 @@ a group is a full-screen push *over* the shell. There is **no standalone `Route.
 **A quick split never shows a group screen** (docs/features/one-time-splits.md). It is a hidden one-bill
 group (`Group.isQuick`); `Route.GroupHome` is wrapped in `QuickSplitGuard`, which sends every door that names
 a group (Home, a notification, finishing a join) to `Route.QuickSplit`, which lands on the bill or resumes the
-editor. Don't add a group-only route without the same guard, and don't word quick-split copy as "group".
+editor. **No bill means unfinished for its creator and not downloaded yet for anyone else** (`resolveQuickSplit`);
+never tell them apart by sync state, the hidden group uploads before its bill exists. Don't add a group-only route without the same guard, and don't word quick-split copy as "group".
 
 **Home's tabs say what kind of thing it is, never where it is in its life** (`design/brainstorm/home-tabs-and-put-away.html`).
 All · Groups · One-time is the whole tab bar (`HomeFilter`); archived, deleted and settled one-time bills sit

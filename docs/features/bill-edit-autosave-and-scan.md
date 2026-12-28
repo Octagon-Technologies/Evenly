@@ -165,6 +165,6 @@ duplicate on the next save (id hand-back matches by index and label).
   "Coffee at...", "Drinks at...", "Evening shopping at Westgate", using the printed time or else the phone's
   clock (`ReceiptTitleTest`). It only fills an empty name, never a typed one.
 - **Owner step (proposed, not performed):** deploy the function so the app gets the new fields:
-  `supabase functions deploy extract-receipt --project-ref wfpfgbipjmkysalfmyub`. Until then scans work exactly
+  `supabase functions deploy extract-receipt --project-ref wjspolfipanxthyntrmd`. Until then scans work exactly
   as before, just without a suggested name. No schema change.
 

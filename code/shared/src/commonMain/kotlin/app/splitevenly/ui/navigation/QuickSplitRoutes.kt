@@ -193,20 +193,26 @@ fun QuickSplitRoute(
     LaunchedEffect(gid, justCreated, request) {
         val viewer = auth.currentUserId.value
         val here = Route.QuickSplit(groupId, justCreated)
-        var loaded = expenses.observeExpenses(gid).first().minByOrNull { it.createdAt }
-        if (loaded == null && viewer != null) {
-            if (!justCreated && groups.isOwnQuickDraft(gid, viewer)) {
-                navController.navigate(Route.AddExpense(groupId)) { popUpTo(here) { inclusive = true } }
-                return@LaunchedEffect
+        val door =
+            viewer?.let {
+                resolveQuickSplit(
+                    groupId = groupId,
+                    viewer = it.value,
+                    justCreated = justCreated,
+                    hydration = hydration,
+                    isOwnDraft = { groups.isOwnQuickDraft(gid, it) },
+                    findBill = { expenses.observeExpenses(gid).first().minByOrNull { e -> e.createdAt } },
+                )
             }
-            hydration.retry(viewer.value)
-            loaded = expenses.observeExpenses(gid).first().minByOrNull { it.createdAt }
-        }
-        val bill = loaded
-        if (bill == null || viewer == null || auth.currentUserId.value != viewer) {
+        if (door == null || door == QuickSplitDoor.NotDownloaded || auth.currentUserId.value != viewer) {
             failed = true
             return@LaunchedEffect
         }
+        if (door !is QuickSplitDoor.Bill) {
+            navController.navigate(Route.AddExpense(groupId)) { popUpTo(here) { inclusive = true } }
+            return@LaunchedEffect
+        }
+        val bill = door.bill
         val group = groups.observeGroup(gid).first()
         if (group != null && group.name == QUICK_SPLIT_DEFAULT_NAME && bill.title.isNotBlank()) {
             groups.renameGroup(gid, bill.title)

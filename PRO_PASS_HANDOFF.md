@@ -38,7 +38,7 @@ has ever executed.
 - `group_pro_status` §13 vectors, run transactionally against the live DB and rolled back: empty means
   not Pro, `expires_at == now` is expired, revoked ignored on both routes, latest expiry wins across
   routes with the right `source`, subscriber leaving drops the group back to free.
-- All three edge functions `ACTIVE` on project `wfpfgbipjmkysalfmyub`. `revenuecat-webhook` has
+- All three edge functions `ACTIVE` on project `wjspolfipanxthyntrmd`. `revenuecat-webhook` has
   `verify_jwt = false`; the other two `true`.
 - Endpoint behaviour: no auth → 401; non-user bearer → 401; `GET` → 405; missing body fields → 400;
   webhook with no secret configured → **503 (refuses)**; wrong secret → 401; `TEST` event → 200 with no
@@ -166,7 +166,7 @@ Get these wrong and the failure is silent or confusing, not a compile error.
 - [ ] A paywall on `default`, built in the editor. Non-negotiable content (App Review rejects paywalls
       missing any of it): price and period stated plainly, explicit auto-renew disclosure, Terms and
       Privacy links, Restore. Plus, from spec §8.2, **the renewal date said out loud before the charge**.
-- [ ] Webhook → `https://wfpfgbipjmkysalfmyub.supabase.co/functions/v1/revenuecat-webhook`, with your
+- [ ] Webhook → `https://wjspolfipanxthyntrmd.supabase.co/functions/v1/revenuecat-webhook`, with your
       chosen shared secret in the **Authorization** header.
 - [ ] Copy back four values: the **two public SDK keys**, the **secret key**, and the **webhook secret**.
 
@@ -185,11 +185,11 @@ private const val GOOGLE_SDK_KEY: String = "goog_…"
 **In Supabase** — neither is currently set (verified 2026-08-12):
 
 ```bash
-supabase secrets set REVENUECAT_SECRET_KEY=sk_… --project-ref wfpfgbipjmkysalfmyub
+supabase secrets set REVENUECAT_SECRET_KEY=sk_… --project-ref wjspolfipanxthyntrmd
 ```
 
 ```bash
-supabase secrets set REVENUECAT_WEBHOOK_SECRET=<the same secret you put in RevenueCat> --project-ref wfpfgbipjmkysalfmyub
+supabase secrets set REVENUECAT_WEBHOOK_SECRET=<the same secret you put in RevenueCat> --project-ref wjspolfipanxthyntrmd
 ```
 
 ### 3.5 PostHog *(optional, but it is why the funnel was built)*
@@ -205,7 +205,7 @@ supabase secrets set REVENUECAT_WEBHOOK_SECRET=<the same secret you put in Reven
 ## 4. How to confirm it's working, once §3 is done
 
 ```bash
-supabase secrets list --project-ref wfpfgbipjmkysalfmyub
+supabase secrets list --project-ref wjspolfipanxthyntrmd
 ```
 
 ```bash

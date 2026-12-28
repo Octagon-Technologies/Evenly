@@ -37,7 +37,7 @@ refused: the runtime's `SUPABASE_SERVICE_ROLE_KEY` is not that string. The welco
    The service account needs the *Firebase Cloud Messaging API*.
 2. Set it as a secret (single line of JSON):
    ```bash
-   supabase secrets set FCM_SERVICE_ACCOUNT="$(cat service-account.json)" --project-ref wfpfgbipjmkysalfmyub
+   supabase secrets set FCM_SERVICE_ACCOUNT="$(cat service-account.json)" --project-ref wjspolfipanxthyntrmd
    ```
 3. iOS also needs the Push Notifications capability and an APNs key uploaded to Firebase
    (`code/iosApp/PUSH_SETUP.md` §3).

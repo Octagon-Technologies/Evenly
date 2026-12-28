@@ -4883,7 +4883,7 @@ begin
     return;
   end if;
   perform net.http_post(
-    url                  := 'https://wfpfgbipjmkysalfmyub.supabase.co/functions/v1/push-notify',
+    url                  := 'https://wjspolfipanxthyntrmd.supabase.co/functions/v1/push-notify',
     body                 := p_body,
     headers              := jsonb_build_object('Authorization', 'Bearer ' || v_key,
                                                'Content-Type', 'application/json'),

@@ -27,7 +27,7 @@ break because of missing Apple config.
      APPLE_KEY_ID=<key id> \
      APPLE_CLIENT_ID=app.splitevenly \
      APPLE_PRIVATE_KEY="$(cat AuthKey_XXXXXXXXXX.p8)" \
-     --project-ref wfpfgbipjmkysalfmyub
+     --project-ref wjspolfipanxthyntrmd
    ```
    `APPLE_CLIENT_ID` is the bundle id, not a Services ID — native Sign In with Apple's authorization
    code carries `aud`/aligns to the App ID directly (see `APPLE_SIGNIN_NATIVE_PLAN.md` §3).
@@ -37,13 +37,13 @@ break because of missing Apple config.
 ```bash
 # apple-link-token (needs a real authorizationCode from a live native sign-in — one-time-use, so this
 # only works right after capturing one on-device; there's no way to fabricate a valid one)
-curl -X POST "https://wfpfgbipjmkysalfmyub.supabase.co/functions/v1/apple-link-token" \
+curl -X POST "https://wjspolfipanxthyntrmd.supabase.co/functions/v1/apple-link-token" \
   -H "Authorization: Bearer <user JWT>" -H "Content-Type: application/json" \
   -d '{"authorizationCode":"<code from ASAuthorizationAppleIDCredential>"}'
 
 # apple-revoke-token (safe to call any time — reports {revoked:false, reason:"not linked"} if the user
 # never linked one)
-curl -X POST "https://wfpfgbipjmkysalfmyub.supabase.co/functions/v1/apple-revoke-token" \
+curl -X POST "https://wjspolfipanxthyntrmd.supabase.co/functions/v1/apple-revoke-token" \
   -H "Authorization: Bearer <user JWT>"
 ```
 

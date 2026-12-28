@@ -12,7 +12,7 @@
 //   APPLE_PRIVATE_KEY — the downloaded .p8 file's contents, verbatim (PEM, including BEGIN/END lines)
 // Set with:
 //   supabase secrets set APPLE_TEAM_ID=... APPLE_KEY_ID=... APPLE_CLIENT_ID=app.splitevenly \
-//     APPLE_PRIVATE_KEY="$(cat AuthKey_XXXXXXXXXX.p8)" --project-ref wfpfgbipjmkysalfmyub
+//     APPLE_PRIVATE_KEY="$(cat AuthKey_XXXXXXXXXX.p8)" --project-ref wjspolfipanxthyntrmd
 
 export async function appleClientSecret(): Promise<string | null> {
   const teamId = Deno.env.get("APPLE_TEAM_ID");
