@@ -1,6 +1,6 @@
 # Firebase setup (required to build the Android app)
 
-Firebase (FCM, Analytics, Crashlytics) is wired into the build, but the build needs your
+Firebase (FCM, Crashlytics) is wired into the build, but the build needs your
 per-project config files. Until they are added, `:androidApp:assembleDebug` fails at
 `processDebugGoogleServices` — this is expected.
 
@@ -37,7 +37,7 @@ In the [Firebase console](https://console.firebase.google.com/):
 The Gradle build does **not** manage the iOS Firebase SDK. In Xcode:
 
 1. **File → Add Packages…** → `https://github.com/firebase/firebase-ios-sdk` → add
-   `FirebaseMessaging`, `FirebaseAnalytics`, `FirebaseCrashlytics`.
+   `FirebaseMessaging`, `FirebaseCrashlytics`.
 2. In `iosApp/iosApp/iOSApp.swift`, `import FirebaseCore` and call `FirebaseApp.configure()` in the
    app init (and register for remote notifications / forward the APNs token to FCM — see 06 §5.4).
 

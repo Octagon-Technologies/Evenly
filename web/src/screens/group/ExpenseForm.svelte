@@ -17,6 +17,7 @@
    */
   import { untrack } from 'svelte';
   import Sheet from '../../components/Sheet.svelte';
+  import { aiReceiptsAllowed, setAiReceiptsAllowed } from '../../lib/aiConsent.ts';
   import PaymentsInTheWaySheet from '../../components/PaymentsInTheWaySheet.svelte';
   import Screen from '../../components/Screen.svelte';
   import Avatar from '../../components/Avatar.svelte';
@@ -176,11 +177,34 @@
     }
   }
 
+  // Receipts go to Claude AI only after a yes (App Review 5.1.2(i), same question as the app).
+  let aiAllowed = $state(aiReceiptsAllowed());
+  let askingFor = $state<HTMLInputElement | null>(null);
+
+  function scanFrom(input: HTMLInputElement | null) {
+    if (aiAllowed) input?.click();
+    else askingFor = input;
+  }
+
+  function allowAi() {
+    const input = askingFor;
+    setAiReceiptsAllowed(true);
+    aiAllowed = true;
+    askingFor = null;
+    // Still inside the tap, which browsers require before opening a file picker.
+    input?.click();
+  }
+
+  function turnOffAi() {
+    setAiReceiptsAllowed(false);
+    aiAllowed = false;
+  }
+
   async function scanPicked(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
     const files = [...(input.files ?? [])];
     input.value = '';
-    if (files.length === 0) return;
+    if (files.length === 0 || !aiAllowed) return;
     scanNote = null;
     problem = null;
     const res = await store.scan(files, mode === 'ITEMIZED' ? null : 'summary');
@@ -493,11 +517,14 @@
           </span>
         </div>
         <div class="srcs">
-          <button type="button" disabled={store.busy} onclick={() => cameraInput?.click()}><Icon name="camera" size={22} />Camera</button>
-          <button type="button" disabled={store.busy} onclick={() => photosInput?.click()}><Icon name="image" size={22} />Photos</button>
-          <button type="button" disabled={store.busy} onclick={() => fileInput?.click()}><Icon name="file" size={22} />File</button>
+          <button type="button" disabled={store.busy} onclick={() => scanFrom(cameraInput)}><Icon name="camera" size={22} />Camera</button>
+          <button type="button" disabled={store.busy} onclick={() => scanFrom(photosInput)}><Icon name="image" size={22} />Photos</button>
+          <button type="button" disabled={store.busy} onclick={() => scanFrom(fileInput)}><Icon name="file" size={22} />File</button>
         </div>
       </div>
+      {#if aiAllowed}
+        <p class="ai-on">Receipts are read by Claude AI. <button type="button" onclick={turnOffAi}>Turn off</button></p>
+      {/if}
       {#if scanNote}<div class="note note--blue">{scanNote}</div>{/if}
     {/if}
 
@@ -753,6 +780,16 @@
 
 {#if held?.edit.payerUserId}
   <PaymentsInTheWaySheet payments={held.payments} newPayer={held.edit.payerUserId} {me} nameOf={(id) => store.names.get(id) ?? store.name(id)} onconfirm={removeAndSave} onclose={() => (held = null)} />
+{/if}
+
+{#if askingFor}
+  <Sheet title="Read receipts with AI?" onclose={() => (askingFor = null)}>
+    <p class="ai-p">To fill in the bill for you, Evenly sends your receipts to Claude AI.</p>
+    <p class="ai-fact"><Icon name="lock" size={20} />It isn't used to train AI</p>
+    <button type="button" class="btn btn--ghost" onclick={allowAi}>Allow</button>
+    <button type="button" class="btn btn--ghost" onclick={() => (askingFor = null)}>Type it in myself</button>
+    <p class="ai-foot">You can turn this off anytime on this page.<br /><a href="/privacy" target="_blank" rel="noopener">Privacy policy</a></p>
+  </Sheet>
 {/if}
 
 {#if pickingPayer}
@@ -1307,4 +1344,10 @@
   .xf-save {
     margin-top: 4px;
   }
+  .ai-on { margin: -6px 2px 0; font-size: 13.5px; color: var(--ink-2); }
+  .ai-on button { padding: 8px 4px; border: 0; background: none; font: inherit; font-weight: 600; color: var(--blue); cursor: pointer; }
+  .ai-p { margin: 0 0 14px; line-height: 1.45; color: var(--ink-2); }
+  .ai-fact { display: flex; align-items: center; gap: 10px; margin: 0 0 18px; font-weight: 600; }
+  .ai-foot { margin: 14px 0 0; text-align: center; font-size: 13.5px; line-height: 1.7; color: var(--ink-2); }
+  .ai-foot a { font-weight: 600; color: var(--blue); }
 </style>

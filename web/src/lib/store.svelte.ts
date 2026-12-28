@@ -766,7 +766,7 @@ export class ClaimStore {
     if (!this.#inflight.has(itemId)) this.#expected.set(itemId, expected ?? servingSnapshot(line));
     this.#pending = { ...this.#pending, [itemId]: servings };
     if (servings.some((s) => s.includes(this.identity?.userId ?? ''))) {
-      capture('claim_item_selected', { expense_id: this.bill?.expense.id, item_id: itemId });
+      capture('claim_item_selected');
     }
     if (!this.#inflight.has(itemId)) this.#inflight.set(itemId, this.#sendServings(itemId));
   }
@@ -999,7 +999,7 @@ export class ClaimStore {
         this.#changedUndo = [...this.#changedUndo, editId];
         await this.refresh();
       }
-      capture('claim_undone', { expense_id: this.bill?.expense.id });
+      capture('claim_undone');
     }, undefined);
   }
 
@@ -1116,7 +1116,7 @@ export class ClaimStore {
       if (done) {
         const me = this.identity?.userId;
         const itemCount = me ? this.bill?.claims.filter((c) => c.user_id === me && c.quantity > 0).length ?? 0 : 0;
-        capture('claim_submitted', { expense_id: this.bill?.expense.id, item_count: itemCount });
+        capture('claim_submitted', { item_count: itemCount });
       }
       if (done && this.bill) {
         const picks: FinishedPicks = {

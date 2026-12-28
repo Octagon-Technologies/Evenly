@@ -50,7 +50,7 @@ never trusts realtime payload contents (see §4).
 | Navigation | Compose Navigation Multiplatform | Type-safe `@Serializable` routes (with one Kotlin/Native caveat, §6). |
 | Async images | Coil 3 (Ktor network fetcher) | |
 | Logging | Kermit (+ Crashlytics writer, consent-gated) | |
-| Analytics / crash | Firebase Analytics + Crashlytics, PostHog (unofficial KMP wrapper) | Ad-ID collection off; consent-gated. |
+| Analytics / crash | PostHog (unofficial KMP wrapper), Firebase Crashlytics | No advertising ID. Usage data is consent-gated and not linked to the account. |
 | Receipt OCR | Claude (vision) via a Supabase Edge Function (`extract-receipt`) | Multi-page (image/PDF), pre-fills an editable draft only — never computes money unverified. |
 | Push | FCM (Android) + FCM→APNs bridge (iOS), via edge functions | Deployed but currently inert (no service-account secret configured). |
 | FX rates | Frankfurter (ECB-backed, no API key) | Build-time baked snapshot + daily refresh + Room cache. |

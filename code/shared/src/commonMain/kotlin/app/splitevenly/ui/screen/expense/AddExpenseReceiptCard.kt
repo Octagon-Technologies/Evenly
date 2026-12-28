@@ -56,7 +56,8 @@ internal data class ReceiptRowText(val headline: String, val caption: String?)
  * The receipt card at the top of Add expense (card 1A, `design/brainstorm/unified-add-expense.html`). Empty,
  * it is an outlined card whose three sources open the camera, photos or files in one tap. Once a receipt is
  * attached it shrinks to a slim row (thumbnail, what was read, Replace, Remove). Removing is instant with an Undo
- * row. [promise] is false on an edit, where no read runs, so the card must not promise to fill anything in.
+ * row. [promise] is false when no read will run (an edit, or AI turned off), so the card must not promise to fill
+ * anything in. [onRead] is set for a receipt added without AI and takes Replace's place.
  *
  * The centered reading card owns progress and cancellation; this row shows the committed receipt.
  */
@@ -71,6 +72,7 @@ internal fun AddExpenseReceiptCard(
     onRemove: () -> UndoRemoval,
     onOpen: () -> Unit,
     onReplace: (() -> Unit)? = null,
+    onRead: (() -> Unit)? = null,
 ) {
     val c = EvenlyTheme.colors
     var undo by remember { mutableStateOf<UndoRemoval?>(null) }
@@ -126,9 +128,10 @@ internal fun AddExpenseReceiptCard(
                     val caption = listOfNotNull(text.caption, "$pageCount pages".takeIf { pageCount > 1 }).joinToString(" · ")
                     if (caption.isNotEmpty()) Text(caption, color = c.ink3, fontSize = 13.5.sp, lineHeight = 18.sp)
                 }
-                if (onReplace != null) {
-                    Text("Replace", color = c.blueText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onReplace)
+                val action = onRead ?: onReplace
+                if (action != null) {
+                    Text(if (onRead != null) "Read it" else "Replace", color = c.blueText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = action)
                             .heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 12.dp))
                 }
                 if (receipt.removable) {
@@ -270,6 +273,8 @@ internal fun EditorReceiptSection(
     onRemoveAttachedReceipt: (Int) -> UndoRemoval,
     onOpen: (Int) -> Unit,
     onReplace: (() -> Unit)? = null,
+    readsWithAi: Boolean = true,
+    onRead: (() -> Unit)? = null,
 ) {
     if (editing && rowReceipts.isNotEmpty()) {
         PickedReceiptStrip(
@@ -286,7 +291,7 @@ internal fun EditorReceiptSection(
         receipt = rowReceipts.firstOrNull(),
         pageCount = rowReceipts.size,
         text = text,
-        promise = !editing,
+        promise = !editing && readsWithAi,
         unreadable = unreadable,
         onSource = onSource,
         onRemove = {
@@ -302,5 +307,6 @@ internal fun EditorReceiptSection(
         },
         onOpen = { onOpen(0) },
         onReplace = onReplace.takeIf { !editing },
+        onRead = onRead.takeIf { !editing },
     )
 }

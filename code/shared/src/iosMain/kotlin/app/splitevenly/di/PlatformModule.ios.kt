@@ -3,6 +3,7 @@ package app.splitevenly.di
 import app.splitevenly.data.db.evenlyDatabaseBuilder
 import app.splitevenly.data.db.getRoomDatabase
 import app.splitevenly.data.remote.installEvenlyDefaults
+import app.splitevenly.platform.AiReceiptConsent
 import app.splitevenly.platform.AnalyticsConsent
 import app.splitevenly.platform.AppleSignIn
 import app.splitevenly.platform.CameraPermission
@@ -34,6 +35,7 @@ actual fun platformModule(): Module =
         single<EvAnalytics> { get<PostHogAnalytics>() }
         single { AnalyticsConsent(get<EvAnalytics>()) }
         single { SecureStorage() }
+        single { AiReceiptConsent(get<SecureStorage>()) }
         single { ConnectivityObserver() }
         single { UrlOpener() }
         single { CodeClipboard() }

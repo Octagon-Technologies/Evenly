@@ -143,7 +143,6 @@ kotlin {
             // Firebase (requires androidApp/google-services.json — see the Firebase setup note)
             implementation(project.dependencies.platform(libs.firebase.bom))
             implementation(libs.firebase.messaging)
-            implementation(libs.firebase.analytics)
             implementation(libs.firebase.crashlytics)
         }
         commonMain.dependencies {

@@ -23,7 +23,7 @@
 	     on a physical device. Photos go through PHPicker (out-of-process, no auth), but the library
 	     string is declared defensively for any direct-library path. -->
 	<key>NSCameraUsageDescription</key>
-	<string>Evenly uses your camera to snap receipts, so you can split a bill by scanning it. Photos stay on your device and are only attached to the expense you add them to.</string>
+	<string>Evenly uses your camera to take photos of receipts. Photos you add are uploaded so your group can see them, and scanned receipts are read by Claude AI to fill in the bill.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Evenly accesses the photos you choose so you can attach receipts to an expense. Only the photos you pick are used.</string>
 	<!-- OAuth / magic-link redirect target (splitevenly://login-callback). Must match the Auth deep

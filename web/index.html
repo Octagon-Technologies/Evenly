@@ -112,12 +112,14 @@
          Slack webhooks). Loaded from a CDN rather than as an npm dependency: `web/AGENTS.md`'s
          zero-runtime-dependencies rule is about the bundled Vite build, and this never enters it. -->
     <script type="module">
+      import { privacyOptions } from '/src/lib/analyticsPrivacy.ts';
       const posthogKey = import.meta.env.VITE_POSTHOG_KEY;
       if (posthogKey) {
         import('https://esm.sh/posthog-js@1').then(({ default: posthog }) => {
           posthog.init(posthogKey, {
             api_host: import.meta.env.VITE_POSTHOG_HOST || 'https://us.i.posthog.com',
             capture_pageview: false,
+            ...privacyOptions,
           });
           window.__posthog = posthog;
         });

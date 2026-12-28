@@ -464,9 +464,10 @@ Deno.serve(async (req) => {
     // and fallback rate are visible in PostHog's LLM observability dashboards without a Supabase query.
     // Best-effort and inert with no POSTHOG_API_KEY set, same as the ledger write above it — written right
     // beside it so the two can't drift apart from a partial edit.
-    await captureServerEvent(guest ? `web:${guest.sessionId}` : callerId, "scan_model_completed", {
-      scan_id: scanId,
-      group_id: groupId,
+    // A throwaway ID and no scan or group ID: usage data must not be traceable to a person (privacy policy).
+    // Per-user cost lives in `receipt_scan_log`.
+    await captureServerEvent(crypto.randomUUID(), "scan_model_completed", {
+      $process_person_profile: false,
       outcome,
       tiers_used: tiersUsed,
       is_fallback: tiersUsed.length > 1,

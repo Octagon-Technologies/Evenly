@@ -24,6 +24,7 @@
     | 'tag'
     | 'bolt'
     | 'sparkle'
+    | 'lock'
     | 'wallet'
     | 'camera'
     | 'image'
@@ -63,6 +64,7 @@
     ticket: 'M4 8a2 2 0 002-2h12a2 2 0 002 2v2a2 2 0 000 4v2a2 2 0 00-2 2H6a2 2 0 00-2-2v-2a2 2 0 000-4zM13 6v12',
     tag: 'M3 12V4h8l9 9-8 8zM7.5 7.5h.01',
     bolt: 'M13 3L5 14h6l-1 7 8-11h-6z',
+    lock: 'M7 10h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z M8 10V7a4 4 0 0 1 8 0v3',
     sparkle: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z',
     camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 100-8 4 4 0 000 8z',
     wallet: 'M4 7a2 2 0 012-2h12v4M4 7v10a2 2 0 002 2h14V9H6a2 2 0 01-2-2zM16 14h.01',
