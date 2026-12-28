@@ -155,7 +155,7 @@ interface ShareDao {
     /** The expenses a (placeholder) user is booked into — the claim cards on the Reconcile screen. */
     @Query(
         """
-        SELECT e.title AS title, e.amount_subunits AS amount_subunits
+        SELECT $SHOWN_BILL_TITLE AS title, e.amount_subunits AS amount_subunits
         FROM shares s INNER JOIN expenses e ON e.id = s.expense_id
         WHERE s.user_id = :userId AND e.group_id = :groupId AND e.deleted_at IS NULL AND s.deleted_at IS NULL
         ORDER BY e.expense_date ASC
@@ -169,7 +169,7 @@ interface ShareDao {
 
 private const val DEBTS =
     """
-    SELECT s.id AS share_id, e.group_id AS group_id, s.expense_id AS expense_id, e.title AS title,
+    SELECT s.id AS share_id, e.group_id AS group_id, s.expense_id AS expense_id, $SHOWN_BILL_TITLE AS title,
            e.expense_date AS expense_date, e.currency AS currency, s.user_id AS debtor_user_id,
            e.payer_user_id AS creditor_user_id, s.share_owed_subunits AS owed_subunits,
            s.share_owed_subunits - COALESCE((

@@ -214,8 +214,8 @@ fun QuickSplitRoute(
         }
         val bill = door.bill
         val group = groups.observeGroup(gid).first()
-        if (group != null && group.name == QUICK_SPLIT_DEFAULT_NAME && bill.title.isNotBlank()) {
-            groups.renameGroup(gid, bill.title)
+        if (group != null && group.name == QUICK_SPLIT_DEFAULT_NAME && bill.realTitle.isNotBlank()) {
+            groups.renameGroup(gid, bill.realTitle)
         }
         navController.navigate(Route.ExpenseDetail(groupId, bill.id.value)) { popUpTo(here) { inclusive = true } }
         if (justCreated) navController.navigate(Route.ShareBillLink(groupId, bill.id.value))

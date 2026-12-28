@@ -10,6 +10,7 @@ import app.splitevenly.domain.activity.HistoryEvent
 import app.splitevenly.domain.activity.PaymentProof
 import app.splitevenly.domain.activity.Receipt
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * The activity that hangs off a single expense (06 §3, §5.1): its comment thread, attached receipts,
@@ -32,6 +33,9 @@ interface ActivityRepository {
 
     // ── Receipts ────────────────────────────────────────────────────────────
     fun observeReceipts(expenseId: ExpenseId): Flow<List<Receipt>>
+
+    /** How many of the bill's photos [observeReceipts] left out because you blocked who added them. */
+    fun observeHiddenReceiptCount(expenseId: ExpenseId): Flow<Int> = flowOf(0)
 
     /**
      * Upload a picked image/PDF to Storage and record it. The bytes are compressed (images) before

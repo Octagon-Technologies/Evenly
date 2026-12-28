@@ -6,6 +6,10 @@ import app.splitevenly.data.db.dao.FeedbackOutboxDao
 import app.splitevenly.data.db.entity.FeedbackOutboxEntity
 import app.splitevenly.data.remote.supabase.FeedbackPostResult
 import app.splitevenly.data.remote.supabase.FeedbackPoster
+import app.splitevenly.data.remote.supabase.ReportRef
+import app.splitevenly.domain.moderation.ReportReason
+import app.splitevenly.domain.moderation.ReportSubmitter
+import app.splitevenly.domain.moderation.ReportTarget
 import app.splitevenly.domain.feedback.FeedbackDraft
 import app.splitevenly.domain.feedback.FeedbackOutcome
 import app.splitevenly.domain.feedback.FeedbackSubmitter
@@ -56,7 +60,8 @@ class FeedbackOutbox(
     // App-lifetime by default, exactly like ReceiptUploadManager's. Injectable only so tests can put the
     // background drains on a dispatcher they control instead of racing them.
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-) : FeedbackSubmitter {
+) : FeedbackSubmitter,
+    ReportSubmitter {
     /** One drain at a time. Reconnect and app-launch can otherwise fire together and double-post a row. */
     private val draining = Mutex()
 
@@ -97,6 +102,28 @@ class FeedbackOutbox(
         // The same lock `drain` takes, held across the insert and the send. Without it a drain fired by a
         // reconnect can pick this row up while its first POST is still in flight and file the ticket
         // twice. Found by the JVM tests: on Native the background drains happened not to interleave.
+        return draining.withLock { insertAndSend(row) }
+    }
+
+    /** Queued and sent exactly like a feedback ticket, so a report made offline is not lost. */
+    override suspend fun report(
+        target: ReportTarget,
+        reason: ReportReason,
+        note: String,
+    ): FeedbackOutcome {
+        val row =
+            FeedbackOutboxEntity(
+                id = newId(),
+                ownerUserId = currentUser.value?.value ?: return FeedbackOutcome.NeedsSignIn,
+                type = REPORT_TYPE,
+                category = reason.wire,
+                message = note.trim(),
+                appVersion = versionLabel().take(APP_VERSION_CAP).takeIf { it.isNotBlank() },
+                createdAt = clock.nowEpochMillis(),
+                reportKind = target.kind.wire,
+                reportSubjectId = target.subjectId,
+                reportGroupId = target.groupId.value,
+            )
         return draining.withLock { insertAndSend(row) }
     }
 
@@ -170,9 +197,13 @@ class FeedbackOutbox(
             category = row.category,
             message = row.message,
             appVersion = row.appVersion,
+            report =
+                row.reportKind?.let { ReportRef(it, row.reportSubjectId.orEmpty(), row.reportGroupId.orEmpty()) },
         )
 
     private companion object {
+        const val REPORT_TYPE = "report"
+
         /** The server's own `app_version` column cap. */
         const val APP_VERSION_CAP = 40
 

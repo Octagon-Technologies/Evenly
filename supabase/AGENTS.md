@@ -806,3 +806,11 @@ and run both itemized SQL suites when changing either implementation. See the re
 in rollouts before enabling payments for older, untouched bills. The triggers only fire when a bill changes,
 so any change to the split rules needs a backfill too (`20261216_itemized_backfill.sql`): without one, untouched
 bills have no shares and the web page leaves them out of every balance.
+
+## Reports and blocks
+
+- **Reports are `feedback_tickets` rows of type `report`.** The caller names only the thing; `resolve_report_subject`
+  finds who added it, snapshots it, and returns null to a non-member. `feedback` emails each one to `REPORTS_EMAIL`
+  (default `feedback@split-evenly.app`). The app promises a person looks within 24 hours, so don't make that email optional.
+- **Every push payload carries `actorUserId`**, and `push-notify` drops recipients who blocked that person. A new push
+  trigger must send it too. If the block lookup fails, nothing is sent.

@@ -71,7 +71,7 @@ interface SettlementDao {
      */
     @Query(
         """
-        SELECT DISTINCT sa.settlement_id AS settlement_id, e.title AS title
+        SELECT DISTINCT sa.settlement_id AS settlement_id, $SHOWN_BILL_TITLE AS title
         FROM settlement_allocations sa
         INNER JOIN settlements st ON st.id = sa.settlement_id
         INNER JOIN shares sh ON sh.id = sa.share_id
@@ -131,7 +131,7 @@ interface SettlementDao {
     /** The bill behind each share, for naming the lines of a payment-edit preview. */
     @Query(
         """
-        SELECT sh.id AS share_id, sh.expense_id AS expense_id, e.title AS title, e.expense_date AS expense_date
+        SELECT sh.id AS share_id, sh.expense_id AS expense_id, $SHOWN_BILL_TITLE AS title, e.expense_date AS expense_date
         FROM shares sh INNER JOIN expenses e ON e.id = sh.expense_id
         WHERE sh.id IN (:shareIds)
         """,
@@ -234,11 +234,11 @@ interface SettlementDao {
     /** Titles of the live bills [settlementIds] paid toward, other than [expenseId]. */
     @Query(
         """
-        SELECT DISTINCT e.title FROM settlement_allocations sa
+        SELECT DISTINCT $SHOWN_BILL_TITLE AS title FROM settlement_allocations sa
         INNER JOIN shares sh ON sh.id = sa.share_id
         INNER JOIN expenses e ON e.id = sh.expense_id
         WHERE sa.settlement_id IN (:settlementIds) AND e.id <> :expenseId AND e.deleted_at IS NULL
-        ORDER BY e.title ASC
+        ORDER BY title ASC
         """,
     )
     suspend fun otherBillTitles(

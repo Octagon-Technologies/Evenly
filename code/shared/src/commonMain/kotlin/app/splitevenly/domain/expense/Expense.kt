@@ -26,7 +26,17 @@ data class Expense(
     val createdBy: UserId,
     val createdAt: Long,
     val rowVersion: Long,
-)
+    /**
+     * The bill's real name when [title] is hidden because its author is blocked, else null. Anything that
+     * WRITES the name (an edit, a rename, a share message) reads [realTitle], or it would rename the bill.
+     */
+    val hiddenTitle: String? = null,
+) {
+    val realTitle: String get() = hiddenTitle ?: title
+
+    /** As stored, for comparing against a fresh read. */
+    fun unhidden(): Expense = if (hiddenTitle == null) this else copy(title = hiddenTitle, hiddenTitle = null)
+}
 
 /**
  * One participant's portion of an expense (02 §3.8). [remainingSubunits] is what is still unpaid.

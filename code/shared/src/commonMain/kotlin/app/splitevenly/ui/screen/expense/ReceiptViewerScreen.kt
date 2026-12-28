@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
@@ -64,6 +65,10 @@ data class ViewerReceipt(
     val id: String,
     val url: String?,
     val isPdf: Boolean,
+    /** Who added it and when, under the photo. */
+    val addedLabel: String? = null,
+    /** Shows the flag button; false on your own photos. */
+    val reportable: Boolean = false,
 )
 
 private val ViewerBg = Color(0xFF0E1726)
@@ -99,6 +104,7 @@ fun ReceiptViewerScreen(
     noun: String = "receipt",
     // Shown beside the caption as "Replace"; null hides it.
     onReplace: (() -> Unit)? = null,
+    onReport: ((receiptId: String) -> Unit)? = null,
 ) {
     if (receipts.isEmpty()) {
         onClose()
@@ -135,20 +141,12 @@ fun ReceiptViewerScreen(
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
             )
-            if (onDeleteReceipt != null) {
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(ViewerChrome)
-                        .semantics {
-                            contentDescription = "Delete $noun"
-                            role = Role.Button
-                        }.clickable { confirmDelete = true },
-                    contentAlignment = Alignment.Center,
-                ) { EvIcon(EvIcons.Trash, size = 19.dp, tint = Color.White) }
-            } else {
-                Box(Modifier.size(44.dp))
+            val shown = receipts.getOrNull(pagerState.currentPage)
+            val report = onReport?.takeIf { shown?.reportable == true }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (report != null && shown != null) ViewerButton(EvIcons.Flag, "Report photo") { report(shown.id) }
+                if (onDeleteReceipt != null) ViewerButton(EvIcons.Trash, "Delete $noun") { confirmDelete = true }
+                if (report == null && onDeleteReceipt == null) Box(Modifier.size(44.dp))
             }
         }
 
@@ -188,6 +186,16 @@ fun ReceiptViewerScreen(
                     ) { Text("Replace", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                 }
             }
+        }
+
+        receipts.getOrNull(pagerState.currentPage)?.addedLabel?.let {
+            Text(
+                it,
+                color = Color(0xFFD5DAE6),
+                fontSize = 14.5.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+            )
         }
 
         // Filmstrip. A single captioned item (a payment screenshot) has nothing to jump between.
@@ -254,6 +262,25 @@ fun ReceiptViewerScreen(
             }
         }
     }
+}
+
+@Composable
+private fun ViewerButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(50))
+            .background(ViewerChrome)
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+            }.clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { EvIcon(icon, size = 19.dp, tint = Color.White) }
 }
 
 /** Pinch-to-zoom / pan image page. Resets to fit when scaled back down. */

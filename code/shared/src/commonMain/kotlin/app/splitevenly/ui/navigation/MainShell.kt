@@ -67,6 +67,7 @@ fun MainShell(
     onSignIn: () -> Unit = {},
     onEditPaymentApps: () -> Unit = {},
     onSendFeedback: () -> Unit = {},
+    onBlockedPeople: () -> Unit = {},
     onEditExpense: (groupId: String, expenseId: String, itemized: Boolean) -> Unit = { _, _, _ -> },
     onOpenPerson: (personKey: String, scope: String) -> Unit = { _, _ -> },
     onOpenPayments: (scope: String) -> Unit = {},
@@ -133,6 +134,7 @@ fun MainShell(
                             onSignIn = onSignIn,
                             onEditPaymentApps = onEditPaymentApps,
                             onSendFeedback = onSendFeedback,
+                            onBlockedPeople = onBlockedPeople,
                         )
                     }
                 }

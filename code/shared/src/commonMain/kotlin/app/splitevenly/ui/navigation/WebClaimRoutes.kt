@@ -414,13 +414,13 @@ fun ShareBillLinkRoute(
     )
     val shareMessage =
         url?.takeIf { state.live }?.let {
-            if (view.items.isEmpty()) "Your share of ${view.expense.title}: $it" else "Pick what you had on ${view.expense.title}: $it"
+            if (view.items.isEmpty()) "Your share of ${view.expense.realTitle}: $it" else "Pick what you had on ${view.expense.realTitle}: $it"
         }
     var autoShared by remember { mutableStateOf(false) }
     LaunchedEffect(autoShare, shareMessage, linkState.revokedAt) {
         if (autoShare && !autoShared && shareMessage != null && linkState.revokedAt == null) {
             autoShared = true
-            share.shareText(shareMessage, view.expense.title)
+            share.shareText(shareMessage, view.expense.realTitle)
         }
     }
     /** Every lifecycle action is the same shape: try it, adopt the returned state, or say it failed. */
@@ -450,7 +450,7 @@ fun ShareBillLinkRoute(
         onBack = onBack,
         onCreate = { act("Couldn't make the link. Check your connection and try again.") { links.create(eid, it) } },
         onRevoke = { act("Couldn't turn the link off. Check your connection and try again.") { links.revoke(eid, it) } },
-        onShare = { shareMessage?.let { share.shareText(it, view.expense.title) } },
+        onShare = { shareMessage?.let { share.shareText(it, view.expense.realTitle) } },
         onShareWhileCreating = { notice = "Your link is still being made. Share it in a moment." },
         onCopyLink = { url?.let { clipboard.setText(AnnotatedString(it)) } },
         onInviteToGroup = onInviteToGroup,

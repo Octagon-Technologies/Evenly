@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.error.AppError
@@ -19,6 +20,7 @@ import app.splitevenly.core.time.localIsoDate
 import app.splitevenly.core.time.localNoonEpochMillis
 import app.splitevenly.core.time.localToday
 import app.splitevenly.core.time.nowEpochMillis
+import app.splitevenly.core.time.shortDate
 import app.splitevenly.data.upload.ReceiptUploadManager
 import app.splitevenly.domain.activity.HistoryEventType
 import app.splitevenly.domain.activity.ReceiptUploadStatus
@@ -383,7 +385,7 @@ fun EditExpenseRoute(
         remember(ews) {
             AddExpensePrefill(
                 amountSubunits = e.amountSubunits,
-                title = e.title,
+                title = e.realTitle,
                 payerUserId = e.payerUserId?.value ?: "",
                 selectedUserIds = ews.shares.map { it.userId.value }.toSet(),
                 mode = SplitMode.fromWire(e.splitMode),
@@ -515,6 +517,7 @@ fun ExpenseDetailRoute(
     onEditBill: () -> Unit = {},
     onDeleting: () -> Unit = {},
     onDeleted: () -> Unit = {},
+    onOpenGroupSettings: () -> Unit = {},
 ) {
     val expenses = koinInject<ExpenseRepository>()
     val groups = koinInject<GroupRepository>()
@@ -609,7 +612,10 @@ fun ExpenseDetailRoute(
 
     // One "now" per data change keeps the relative stamps ("2h") stable within a frame.
     val now = remember(receipts, history) { Clock.System.nowEpochMillis() }
-    val receiptUi = receipts.map { r -> ReceiptUi(r.id.value, r.url, r.isPdf) }
+    val receiptUi = receipts.map { r ->
+            val by = if (r.uploadedBy == userId) "you" else nameOf(r.uploadedBy)
+            ReceiptUi(r.id.value, r.url, r.isPdf, addedLabel = "Added by $by · ${shortDate(r.createdAt)}", mine = r.uploadedBy == userId)
+        }
     val pendingUi =
         pendingUploads.map { u ->
             ReceiptUploadUi(
@@ -628,9 +634,15 @@ fun ExpenseDetailRoute(
     // On a bill's screen a payment shows (and edits) only what it put on this bill; a "Settle up"
     // payment's other bills are left alone (one-time-splits Part B).
 
+    val moderation = rememberModeration()
+    var showName by rememberSaveable(expenseId) { mutableStateOf(false) }
+
     ExpenseDetailScreen(
         state = ExpenseDetailState.Content,
-        title = e.title,
+        title = if (showName) e.realTitle else e.title,
+        moderation =
+            rememberBillModeration(moderation, e, receipts, userId, nameByUser)
+                .copy(onShowName = if (e.hiddenTitle != null && !showName) ({ showName = true }) else null),
         category = "",
         payerName = e.payerUserId?.let { nameOf(it) } ?: "Someone",
         dateLabel = expenseDateChipLabel(e.expenseDate, today),
@@ -721,6 +733,11 @@ fun ExpenseDetailRoute(
                 if (deleted is AppResult.Ok) onDeleted()
             }
         },
+    )
+    ModerationHost(
+        moderation,
+        onEditBill = if (isItemized) onEditBill else onEdit,
+        onLeaveGroup = if (quickSplit) null else onOpenGroupSettings,
     )
 }
 

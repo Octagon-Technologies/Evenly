@@ -18,6 +18,7 @@ import app.splitevenly.data.db.dao.PaymentRemoval
 import app.splitevenly.data.db.dao.SettlementDao
 import app.splitevenly.data.db.dao.ShareDao
 import app.splitevenly.data.db.dao.SupersededNoticeDao
+import app.splitevenly.data.db.dao.UserBlockDao
 import app.splitevenly.data.db.entity.ExpenseEntity
 import app.splitevenly.data.db.entity.HistoryEventEntity
 import app.splitevenly.data.db.entity.ShareEntity
@@ -81,7 +82,11 @@ class ExpenseRepositoryImpl(
     // Tells a payment recorded twice from any other extra money (see observeOverpayments). Null in unit tests
     // that don't exercise it, which then never report a repeat.
     private val settlementDao: SettlementDao? = null,
+    // Hides the names of bills added by people this account blocked. Null in unit tests.
+    private val blockDao: UserBlockDao? = null,
 ) : ExpenseRepository {
+    private val blockedIds: Flow<List<String>> = blockDao?.observeBlockedIds()?.distinctUntilChanged() ?: flowOf(emptyList())
+
     override fun observeSupersededNotice(expenseId: ExpenseId): Flow<Boolean> =
         supersededNoticeDao?.observeForExpense(expenseId.value)?.map { it != null } ?: flowOf(false)
 
@@ -98,7 +103,7 @@ class ExpenseRepositoryImpl(
         }
 
     override fun observeExpenses(groupId: GroupId): Flow<List<Expense>> =
-        expenseDao.observeByGroup(groupId.value).map { rows -> rows.map { it.toDomain() } }
+        combine(expenseDao.observeByGroup(groupId.value), blockedIds) { rows, blocked -> rows.map { it.toShown(blocked) } }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeExpense(expenseId: ExpenseId): Flow<ExpenseWithShares?> {
@@ -108,8 +113,8 @@ class ExpenseRepositoryImpl(
             expense.map { it?.groupId }.distinctUntilChanged().flatMapLatest { groupId ->
                 if (groupId == null) flowOf(null) else shareDao.observeLedger(groupId)
             }
-        return combine(expense, shareDao.observeByExpense(expenseId.value), ledger) { e, shares, l ->
-            e?.let { ExpenseWithShares(it.toDomain(), shares.map { s -> s.toDomain(l?.coveredByShare?.get(s.id) ?: 0L) }) }
+        return combine(expense, shareDao.observeByExpense(expenseId.value), ledger, blockedIds) { e, shares, l, blocked ->
+            e?.let { ExpenseWithShares(it.toShown(blocked), shares.map { s -> s.toDomain(l?.coveredByShare?.get(s.id) ?: 0L) }) }
         }
     }
 
@@ -121,11 +126,12 @@ class ExpenseRepositoryImpl(
             expenseDao.observeByGroup(groupId.value),
             shareDao.observeByGroup(groupId.value),
             shareDao.observeLedger(groupId.value),
-        ) { expenses, shares, ledger ->
+            blockedIds,
+        ) { expenses, shares, ledger, blocked ->
             val sharesByExpense = shares.groupBy { it.expenseId }
             expenses.map { e ->
                 ExpenseWithShares(
-                    e.toDomain(),
+                    e.toShown(blocked),
                     sharesByExpense[e.id].orEmpty().map { it.toDomain(ledger.coveredByShare[it.id] ?: 0L) },
                 )
             }
@@ -311,7 +317,7 @@ class ExpenseRepositoryImpl(
         input.opened?.let { opened ->
             val before = opened.shares.associate { it.id to (it.userId.value to it.owedSubunits) }
             val current = existingShares.associate { it.id to (it.userId to it.shareOwedSubunits) }
-            if (opened.expense != existing.toDomain() || before != current) {
+            if (opened.expense.unhidden() != existing.toDomain() || before != current) {
                 return validationErr("stale", AppError.Validation.Reason.OutOfRange)
             }
         }

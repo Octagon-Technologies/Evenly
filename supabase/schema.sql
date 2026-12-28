@@ -172,6 +172,33 @@ revoke delete on public.person_links from anon, authenticated;
 -- ⚠️ Deliberately NOT in the `supabase_realtime` publication, and no doorbell trigger: it has no
 -- group_id, and only the owner's own devices care. The 60s pull tick carries it.
 
+-- Blocked people (docs/features/report-and-block.md): one account's private choice to stop seeing the
+-- photos and bill names another account adds. Owner-scoped like person_links, so nobody can learn they
+-- were blocked. It changes display and notifications only: balances never read it.
+-- The id is fixed by the pair, so two offline devices blocking the same person write one row.
+create table if not exists public.user_blocks (
+  id text primary key,
+  owner_user_id text not null,
+  blocked_user_id text not null,
+  created_at bigint not null,
+  updated_at bigint not null,
+  row_version bigint not null default 1,
+  deleted_at bigint,
+  constraint user_blocks_id_chk check (id = owner_user_id || '__' || blocked_user_id),
+  constraint user_blocks_not_self_chk check (owner_user_id <> blocked_user_id)
+);
+create index if not exists user_blocks_owner_idx on public.user_blocks (owner_user_id);
+create index if not exists user_blocks_blocked_idx on public.user_blocks (blocked_user_id) where deleted_at is null;
+alter table public.user_blocks enable row level security;
+drop policy if exists user_blocks_owner_rw on public.user_blocks;
+create policy user_blocks_owner_rw on public.user_blocks
+  for all to authenticated
+  using (owner_user_id = (select auth.uid())::text)
+  with check (owner_user_id = (select auth.uid())::text);
+revoke all on public.user_blocks from anon;
+revoke delete, truncate on public.user_blocks from authenticated;
+-- ⚠️ Deliberately NOT in the `supabase_realtime` publication, and no doorbell trigger (no group_id).
+
 create table if not exists public.expenses (
   id text primary key,
   group_id text not null,
@@ -4175,11 +4202,12 @@ create table if not exists public.feedback_tickets (
 -- that makes a bug there a 500 instead of a garbage row.
 alter table public.feedback_tickets drop constraint if exists feedback_tickets_type_chk;
 alter table public.feedback_tickets add constraint feedback_tickets_type_chk
-  check (type in ('problem', 'suggestion', 'question'));
+  check (type in ('problem', 'suggestion', 'question', 'report'));
 
 alter table public.feedback_tickets drop constraint if exists feedback_tickets_category_chk;
 alter table public.feedback_tickets add constraint feedback_tickets_category_chk
-  check (category in ('payments', 'account', 'missing_expense', 'splitting', 'design', 'other'));
+  check (category in ('payments', 'account', 'missing_expense', 'splitting', 'design', 'other',
+                      'harassment', 'sexual_violent', 'scam', 'spam'));
 
 alter table public.feedback_tickets drop constraint if exists feedback_tickets_status_chk;
 alter table public.feedback_tickets add constraint feedback_tickets_status_chk
@@ -4196,10 +4224,58 @@ create index if not exists feedback_tickets_open_idx
 create index if not exists feedback_tickets_created_idx
   on public.feedback_tickets (created_at desc);
 
+-- A report of someone's content (docs/features/report-and-block.md) is a ticket with type 'report'.
+-- `report_snapshot` keeps what the content said when it was reported, so an edit cannot hide it.
+alter table public.feedback_tickets add column if not exists report_kind text;
+alter table public.feedback_tickets add column if not exists report_subject_id text;
+alter table public.feedback_tickets add column if not exists report_group_id text;
+alter table public.feedback_tickets add column if not exists reported_user_id text;
+alter table public.feedback_tickets add column if not exists report_snapshot jsonb;
+alter table public.feedback_tickets drop constraint if exists feedback_tickets_report_chk;
+alter table public.feedback_tickets add constraint feedback_tickets_report_chk
+  check ((type = 'report' and report_kind in ('bill', 'photo', 'person') and report_subject_id is not null)
+      or (type <> 'report' and report_kind is null));
+
 alter table public.feedback_tickets enable row level security;
 -- Deliberately no policies: user-submitted text including email addresses, readable only through the
 -- admin function's service key after its allowlist check.
 revoke all on public.feedback_tickets from anon, authenticated;
+
+-- Who added the reported thing, and what it said. Read from the ledger, never from the app's request, so a
+-- report cannot name the wrong person. Null when the reporter was never in that group: the function answers
+-- the same for a missing row, so it cannot be used to probe other groups' content.
+create or replace function public.resolve_report_subject(p_reporter text, p_kind text, p_subject_id text, p_group_id text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  v jsonb;
+  v_group text;
+begin
+  if p_kind = 'bill' then
+    select e.group_id, jsonb_build_object('group_id', e.group_id, 'reported_user_id', e.created_by,
+             'snapshot', jsonb_build_object('title', e.title, 'notes', e.notes, 'amount_subunits', e.amount_subunits,
+                                            'currency', e.currency))
+      into v_group, v from public.expenses e where e.id = p_subject_id;
+  elsif p_kind = 'photo' then
+    select x.group_id, jsonb_build_object('group_id', x.group_id, 'reported_user_id', x.uploaded_by,
+             'snapshot', jsonb_build_object('storage_path', x.storage_path, 'mime_type', x.mime_type))
+      into v_group, v from (
+        select r.group_id, r.uploaded_by, r.storage_path, r.mime_type from public.receipts r where r.id = p_subject_id
+        union all
+        select p.group_id, p.uploaded_by, p.storage_path, p.mime_type from public.payment_proofs p where p.id = p_subject_id
+      ) x limit 1;
+  elsif p_kind = 'person' then
+    select m.group_id, jsonb_build_object('group_id', m.group_id, 'reported_user_id', u.id,
+             'snapshot', jsonb_build_object('display_name', u.display_name, 'avatar_url', u.avatar_url))
+      into v_group, v from public.members m join public.users u on u.id = m.user_id
+     where m.user_id = p_subject_id and m.group_id = p_group_id limit 1;
+  end if;
+  if v is null or not exists (select 1 from public.members m where m.group_id = v_group and m.user_id = p_reporter) then
+    return null;
+  end if;
+  return v;
+end $$;
+revoke all on function public.resolve_report_subject(text, text, text, text) from public, anon, authenticated;
+grant execute on function public.resolve_report_subject(text, text, text, text) to service_role;
 
 -- ── public_write_log — rate limiting for the unauthenticated endpoints (spec §8) ────────────────
 -- 30 submissions per hour per principal, on `waitlist` and `feedback`. Mirrors `web_claim_write_log`
@@ -4915,6 +4991,7 @@ begin
     'title',         coalesce(v_actor, 'Someone') || ' added ' || coalesce(nullif(new.title, ''), 'an expense'),
     'body',          push_money(new.amount_subunits, new.currency) || ' in ' || v_group,
     'excludeUserId', new.created_by,
+    'actorUserId',   new.created_by,
     'pref',          'newExpenses',
     'data',          jsonb_build_object('route', 'group', 'groupId', new.group_id, 'expenseId', new.id)
   ));
@@ -4966,6 +5043,7 @@ begin
       'body',        'In ' || v_group,
       'onlyUserIds', (select jsonb_agg(u) from unnest(array[new.from_user_id, new.to_user_id]) u
                        where u is distinct from new.created_by),
+      'actorUserId', new.created_by,
       'pref',        'payments',
       'data',        jsonb_build_object('route', 'group', 'groupId', new.group_id, 'settlementId', new.id)
     ));
@@ -4977,6 +5055,7 @@ begin
       'title',       coalesce(v_from, 'Someone') || ' paid you ' || v_amt,
       'body',        'In ' || v_group,
       'onlyUserIds', jsonb_build_array(new.to_user_id),
+      'actorUserId', new.created_by,
       'pref',        'payments',
       'data',        jsonb_build_object('route', 'group', 'groupId', new.group_id, 'settlementId', new.id)
     ));
@@ -4987,6 +5066,7 @@ begin
       'title',       coalesce(v_to, 'Someone') || ' recorded your ' || v_amt || ' payment',
       'body',        'In ' || v_group,
       'onlyUserIds', jsonb_build_array(new.from_user_id),
+      'actorUserId', new.created_by,
       'pref',        'payments',
       'data',        jsonb_build_object('route', 'group', 'groupId', new.group_id, 'settlementId', new.id)
     ));
@@ -5052,6 +5132,7 @@ begin
     'title',       v_title,
     'body',        'In ' || v_group,
     'onlyUserIds', jsonb_build_array(v_other),
+    'actorUserId', new.uploaded_by,
     'pref',        'payments',
     'data',        jsonb_build_object('route', 'group', 'groupId', new.group_id, 'settlementId', v_st.id)
   ));
@@ -5856,6 +5937,7 @@ begin
       'title', v_actor_name || ' changed ' || coalesce(v_after->>'title', 'an expense'),
       'body', push_money((v_after->>'amount')::bigint, v_e.currency) || ' now',
       'onlyUserIds', jsonb_build_array(v_payer),
+      'actorUserId', p_actor,
       'pref', 'newExpenses',
       'data', jsonb_build_object('route', 'group', 'groupId', p_group_id, 'expenseId', p_expense_id)));
   end loop;
@@ -6541,6 +6623,7 @@ begin
         'title', coalesce(v_actor_name, 'Someone') || ' changed ' || coalesce(v_e.title, 'an expense'),
         'body', push_money(v_e.amount_subunits, v_e.currency) || ' now',
         'onlyUserIds', jsonb_build_array(v_push_to),
+        'actorUserId', p_actor,
         'pref', 'newExpenses',
         'data', jsonb_build_object('route', 'group', 'groupId', p_group_id, 'expenseId', p_expense_id)));
     end loop;

@@ -30,6 +30,7 @@ import app.splitevenly.data.db.entity.SettlementAllocationEntity
 import app.splitevenly.data.db.entity.SettlementEntity
 import app.splitevenly.data.db.entity.ShareEntity
 import app.splitevenly.data.db.entity.SupersededNoticeEntity
+import app.splitevenly.data.db.entity.UserBlockEntity
 import app.splitevenly.data.db.entity.UserEntity
 import kotlinx.serialization.serializerOrNull
 import kotlin.reflect.KClass
@@ -57,6 +58,7 @@ class EntitySerializablePartitionTest {
             PlaceholderClaimAnswerEntity::class to typeOf<PlaceholderClaimAnswerEntity>(),
             PersonLinkEntity::class to typeOf<PersonLinkEntity>(),
             GroupSuggestionDismissalEntity::class to typeOf<GroupSuggestionDismissalEntity>(),
+            UserBlockEntity::class to typeOf<UserBlockEntity>(),
             ExpenseEntity::class to typeOf<ExpenseEntity>(),
             ShareEntity::class to typeOf<ShareEntity>(),
             SettlementEntity::class to typeOf<SettlementEntity>(),

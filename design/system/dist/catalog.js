@@ -172,10 +172,12 @@ window.EVENLY_CATALOG = {
     { flow: "Settlement", name: "Settle a person", route: "SettlePerson", source: "settle/SettlePersonScreen.kt", template: "settle-person", note: "Both directions with ticks, the one fixed amount they come to, and Pay or Record payment. The payment sheet takes the cash, the payment app and a screenshot." },
     { flow: "Settlement", name: "Settle one expense", route: "Local sheet", source: "expense/BillPaymentSheets.kt", template: "settle-single", note: "Record a partial or full payment." },
     { flow: "Settings", name: "Settings", route: "Home · Settings tab", source: "settings/ProfileScreen.kt", template: "settings", note: "Account, payment apps, and app preferences." },
-    { flow: "Settings", name: "Group settings", route: "GroupSettings", source: "settings/GroupSettingsScreen.kt", template: "group-settings", note: "Members, invite, categories, export, and deletion." },
+    { flow: "Settings", name: "Group settings", route: "GroupSettings", source: "settings/GroupSettingsScreen.kt", template: "group-settings", note: "Members, invite, categories, export, and deletion. Tapping a member opens Report, Block and Remove; a name with no account only gets Remove." },
     { flow: "Settings", name: "Edit categories", route: "EditCategories", source: "settings/EditCategoriesScreen.kt", template: "categories", note: "Group expense taxonomy." },
     { flow: "Settings", name: "Payment apps", route: "PaymentHandles", source: "settings/PaymentHandlesScreen.kt", template: "payment-apps", note: "Handles and preferred payment method." },
     { flow: "Settings", name: "Feedback", route: "Feedback", source: "settings/FeedbackScreen.kt", template: "feedback", note: "Type, message, diagnostics, and send state." },
+    { flow: "Settings", name: "Blocked people", route: "BlockedPeople", source: "moderation/BlockedPeopleScreen.kt", template: "settings", note: "Who you blocked, with Unblock. Under Privacy." },
+    { flow: "Settings", name: "Report", route: "Local overlay", source: "moderation/ReportScreen.kt", template: "feedback", note: "Five reasons, an optional note, Send report. Opens over a bill, a photo or a member; the sent sheet offers Block." },
     { flow: "Identity", name: "Reconcile identity", route: "Reconcile", source: "reconcile/ReconcileScreen.kt", template: "reconcile", note: "Claim a placeholder or keep identities separate." }
   ],
 

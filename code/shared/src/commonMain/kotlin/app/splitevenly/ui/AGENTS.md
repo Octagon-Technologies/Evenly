@@ -341,6 +341,11 @@ it to By items. The scan picks the tile **only while nobody has tapped one**, an
 picked: the highlighted tile is the answer. The category picks itself from `guessCategory` until someone
 picks one by hand.
 
+**Report and block go through `Moderation`** (`navigation/Moderation.kt`, `docs/features/report-and-block.md`):
+`rememberModeration()` in the route, `ModerationHost` last. A blocked person's bills arrive already named "Hidden bill",
+so a screen shows `Expense.title` as usual; anything that **saves or shares** a bill's name reads `realTitle`, or it
+renames the bill for everyone. A new screen showing someone else's photo passes the viewer an `onReport`.
+
 **Export lives in Group settings and nowhere else.** The Overview tab used to carry an "Export as
 image" button wired to an empty lambda and an "Export" chip in its app bar that `EvChip` gives no
 `onClick` at all, so neither could ever do anything. Both are gone. If export returns to Overview it

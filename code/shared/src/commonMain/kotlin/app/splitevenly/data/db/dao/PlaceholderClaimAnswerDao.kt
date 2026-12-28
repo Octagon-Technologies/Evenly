@@ -85,7 +85,7 @@ interface PlaceholderClaimAnswerDao {
      */
     @Query(
         """
-        SELECT e.title AS title, s.share_owed_subunits AS amount_subunits, e.currency AS currency
+        SELECT $SHOWN_BILL_TITLE AS title, s.share_owed_subunits AS amount_subunits, e.currency AS currency
         FROM shares s INNER JOIN expenses e ON e.id = s.expense_id
         WHERE s.user_id = :placeholderUserId AND s.deleted_at IS NULL
           AND e.group_id = :groupId AND e.deleted_at IS NULL
@@ -101,7 +101,7 @@ interface PlaceholderClaimAnswerDao {
      */
     @Query(
         """
-        SELECT e.title AS title, e.amount_subunits AS amount_subunits, e.currency AS currency
+        SELECT $SHOWN_BILL_TITLE AS title, e.amount_subunits AS amount_subunits, e.currency AS currency
         FROM expenses e
         WHERE e.group_id = :groupId AND e.deleted_at IS NULL AND e.payer_user_id = :placeholderUserId
         ORDER BY e.expense_date ASC, e.id ASC

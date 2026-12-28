@@ -126,6 +126,7 @@ fun EvenlyNavHost(
                 onSignIn = { navController.open(entry, Route.SignIn) },
                 onEditPaymentApps = { navController.open(entry, Route.PaymentHandles) },
                 onSendFeedback = { navController.open(entry, Route.Feedback) },
+                onBlockedPeople = { navController.open(entry, Route.BlockedPeople) },
                 onEditExpense = { gid, eid, itemized ->
                     navController.open(entry, if (itemized) Route.SplitBill(gid, eid) else Route.EditExpense(gid, eid))
                 },
@@ -282,6 +283,7 @@ fun EvenlyNavHost(
                         onEditBill = { navController.open(entry, Route.SplitBill(r.groupId, r.expenseId)) },
                         onDeleting = onDeleting,
                         onDeleted = { navController.goBack(entry) },
+                        onOpenGroupSettings = { navController.open(entry, Route.GroupSettings(r.groupId)) },
                     )
                 }
             }
@@ -459,6 +461,9 @@ fun EvenlyNavHost(
         }
         composable<Route.Feedback> { entry ->
             FeedbackRoute(onBack = { navController.goBack(entry) })
+        }
+        composable<Route.BlockedPeople> { entry ->
+            BlockedPeopleRoute(onBack = { navController.goBack(entry) })
         }
         composable<Route.Reconcile> { entry ->
             val r = entry.toRoute<Route.Reconcile>()

@@ -19,6 +19,7 @@ import app.splitevenly.data.db.dao.ItemShareDao
 import app.splitevenly.data.db.dao.PendingItemEditDao
 import app.splitevenly.data.db.dao.SettlementDao
 import app.splitevenly.data.db.dao.ShareDao
+import app.splitevenly.data.db.dao.UserBlockDao
 import app.splitevenly.data.db.entity.BillParticipantEntity
 import app.splitevenly.data.db.entity.ExpenseEntity
 import app.splitevenly.data.db.entity.ExpenseItemEntity
@@ -55,6 +56,7 @@ import app.splitevenly.platform.AnalyticsEvents
 import app.splitevenly.platform.EvAnalytics
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlin.coroutines.cancellation.CancellationException
@@ -101,7 +103,11 @@ class BillRepositoryImpl(
     // history surface is simply empty, which is the correct reading of "no web guest has changed
     // anything" rather than a failure.
     private val pendingItemEditDao: PendingItemEditDao? = null,
+    // Hides the names of bills added by people this account blocked. Null in unit tests.
+    private val blockDao: UserBlockDao? = null,
 ) : BillRepository {
+    private val blockedIds: Flow<List<String>> = blockDao?.observeBlockedIds()?.distinctUntilChanged() ?: flowOf(emptyList())
+
     // The bill's shares are a derived materialization of its items + claims + extras. The same derivation
     // runs from SyncEngine on pull (P0 #3), so it lives in a shared collaborator, not inline here.
     private val materializer = BillMaterializer(expenseDao, expenseItemDao, itemClaimDao, itemShareDao, shareDao, billParticipantDao)
@@ -170,8 +176,8 @@ class BillRepositoryImpl(
                 tabBreakdownByUser = result.breakdownByUser,
                 reconcile = result.items,
                 perItemByUser = result.perItemByUser,
-            )
-        }
+            ) to expense
+        }.combine(blockedIds) { shown, blocked -> shown?.let { (view, row) -> view.copy(expense = row.toShown(blocked)) } }
 
     override suspend fun createBill(input: NewBill): AppResult<ExpenseId> {
         validate(input.title, input.items.map { it.quantity to it.lineTotalSubunits }, input.extras)?.let { return it }
@@ -266,7 +272,7 @@ class BillRepositoryImpl(
         val existingItems = expenseItemDao.getByExpense(expenseId.value)
         val existingParts = billParticipantDao.getByExpense(expenseId.value)
         input.opened?.let { opened ->
-            if (opened.expense != existing.toDomain() ||
+            if (opened.expense.unhidden() != existing.toDomain() ||
                 opened.items.toSet() != existingItems.map { it.toView() }.toSet() ||
                 opened.participants.map { it.userId.value }.toSet() != existingParts.map { it.userId }.toSet()
             ) return validationErr("stale", AppError.Validation.Reason.OutOfRange)
@@ -800,12 +806,12 @@ class BillRepositoryImpl(
         viewer: UserId?,
     ): Flow<List<UnresolvedBill>> =
         combine(
-            expenseDao.observeByGroup(groupId.value),
+            combine(expenseDao.observeByGroup(groupId.value), blockedIds) { rows, blocked -> rows to blocked },
             expenseItemDao.observeByGroup(groupId.value),
             itemClaimDao.observeByGroup(groupId.value),
             itemShareDao.observeByGroup(groupId.value),
             billParticipantDao.observeByGroup(groupId.value),
-        ) { expenses, items, claims, shares, participants ->
+        ) { (expenses, blocked), items, claims, shares, participants ->
             val itemsByExpense = items.groupBy { it.expenseId }
             val claimsByExpense = claims.groupBy { it.expenseId }
             val sharesByExpense = shares.groupBy { it.expenseId }
@@ -832,7 +838,7 @@ class BillRepositoryImpl(
                     if (result.fullyResolved && stillToClaim == 0) return@mapNotNull null
                     UnresolvedBill(
                         expenseId = ExpenseId(e.id),
-                        title = e.title,
+                        title = e.toShown(blocked).title,
                         currency = e.currency,
                         amountSubunits = e.amountSubunits,
                         unclaimedCount = result.unclaimedCount,

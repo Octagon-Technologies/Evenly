@@ -75,6 +75,8 @@ data class PaymentUi(
     val proofId: String? = null,
     val proofUrl: String? = null,
     val proofMine: Boolean = false,
+    /** Who added the screenshot, as a user id. */
+    val proofBy: String = "",
     // The local copy while the screenshot is still uploading.
     val proofUploadingModel: String? = null,
     val proofFailed: Boolean = false,
@@ -468,11 +470,12 @@ fun PaymentProofViewer(
     onClose: () -> Unit,
     onRemove: (() -> Unit)?,
     onReplace: (() -> Unit)? = null,
+    onReport: (() -> Unit)? = null,
 ) {
     // While a replacement uploads, the local copy is the current screenshot.
     val url = payment.proofUploadingModel ?: payment.proofUrl ?: return
     ReceiptViewerScreen(
-        receipts = listOf(ViewerReceipt(payment.proofId ?: payment.id, url, isPdf = false)),
+        receipts = listOf(ViewerReceipt(payment.proofId ?: payment.id, url, isPdf = false, reportable = payment.proofId != null && !payment.proofMine)),
         onClose = onClose,
         onDeleteReceipt = onRemove?.let { remove -> { _ -> remove() } },
         title = "Payment screenshot",
@@ -483,5 +486,6 @@ fun PaymentProofViewer(
                 .ifBlank { null },
         noun = "screenshot",
         onReplace = onReplace,
+        onReport = onReport?.let { report -> { _ -> report() } },
     )
 }

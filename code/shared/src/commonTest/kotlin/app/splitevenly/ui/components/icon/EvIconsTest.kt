@@ -14,7 +14,7 @@ class EvIconsTest {
     @Test
     fun every_icon_parses_and_builds() {
         val all = EvIcons.byName
-        assertEquals(66, all.size, "icon count drifted from the design set")
+        assertEquals(68, all.size, "icon count drifted from the design set")
         all.forEach { (name, vector) ->
             assertTrue(vector.defaultWidth.value > 0f, "icon '$name' did not build")
         }

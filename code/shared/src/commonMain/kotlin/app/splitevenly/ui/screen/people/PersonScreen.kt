@@ -72,6 +72,7 @@ fun PersonScreen(
     onRemovePayment: (PaymentUi) -> Unit = {},
     onAddProof: (PaymentUi) -> Unit = {},
     onRemoveProof: (PaymentUi) -> Unit = {},
+    onReportProof: ((PaymentUi) -> Unit)? = null,
     // The group filter, limited to groups this person shares with you; empty hides the bar.
     scopeOptions: List<ScopeOption> = emptyList(),
     scope: PeopleScope = PeopleScope.All,
@@ -243,6 +244,7 @@ fun PersonScreen(
             onRemove = onRemovePayment,
             onAddProof = onAddProof,
             onRemoveProof = onRemoveProof,
+            onReportProof = onReportProof,
         )
     }
 }

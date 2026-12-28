@@ -147,6 +147,7 @@ private fun Expense.toItemUi(
         stakeOwedToYou = stake?.owedToYou ?: false,
         involved = isInvolved(currentUserId, shares),
         itemized = splitMode == SPLIT_MODE_ITEMIZED,
+        hiddenTitle = hiddenTitle,
     )
 }
 

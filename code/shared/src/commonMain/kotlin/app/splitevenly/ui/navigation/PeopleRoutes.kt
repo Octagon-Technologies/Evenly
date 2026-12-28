@@ -300,6 +300,7 @@ fun PersonRoute(
     val balance = person?.let { rememberShownBalances(summary?.openPeople().orEmpty(), peopleScope, labels, only = it).byPerson[it.key] }
     var picking by remember { mutableStateOf(false) }
     var showingRates by remember { mutableStateOf(false) }
+    val moderation = rememberModeration()
     Box(Modifier.fillMaxSize()) {
         PersonScreen(
             person = person,
@@ -340,6 +341,7 @@ fun PersonRoute(
             onRemovePayment = payments.remove,
             onAddProof = payments.addProof,
             onRemoveProof = payments.removeProof,
+            onReportProof = { p -> moderation.reportProof(p) { person?.name?.let(::capitalizeName) } },
         )
         if (picking && person != null && balance != null) {
             DisplayCurrencySheet(
@@ -365,6 +367,7 @@ fun PersonRoute(
                 onSaved = { payingAhead = null },
             )
         }
+        ModerationHost(moderation)
     }
 }
 
@@ -528,6 +531,7 @@ fun PaymentsRoute(
             // On All groups each row says where it was; filtered, the bar already does.
             showGroup = peopleScope == PeopleScope.All,
         )
+    val moderation = rememberModeration()
     PaymentsScreen(
         payments = payments.list,
         scopeOptions = options,
@@ -539,5 +543,7 @@ fun PaymentsRoute(
         onRemovePayment = payments.remove,
         onAddProof = payments.addProof,
         onRemoveProof = payments.removeProof,
+        onReportProof = { p -> moderation.reportProof(p) { names[it] } },
     )
+    ModerationHost(moderation)
 }

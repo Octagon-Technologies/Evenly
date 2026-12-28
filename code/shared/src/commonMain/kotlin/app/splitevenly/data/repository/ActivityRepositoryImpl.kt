@@ -14,6 +14,7 @@ import app.splitevenly.data.db.dao.CommentDao
 import app.splitevenly.data.db.dao.HistoryEventDao
 import app.splitevenly.data.db.dao.PaymentProofDao
 import app.splitevenly.data.db.dao.ReceiptDao
+import app.splitevenly.data.db.dao.UserBlockDao
 import app.splitevenly.data.db.entity.CommentEntity
 import app.splitevenly.data.db.entity.HistoryEventEntity
 import app.splitevenly.data.db.entity.PaymentProofEntity
@@ -29,6 +30,8 @@ import app.splitevenly.domain.repository.ActivityRepository
 import app.splitevenly.newId
 import app.splitevenly.platform.extensionForMime
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlin.time.Clock
@@ -50,7 +53,11 @@ class ActivityRepositoryImpl(
     private val receiptStorage: ReceiptStorage? = null,
     private val clock: Clock = Clock.System,
     private val proofDao: PaymentProofDao? = null,
+    // Drops photos added by people this account blocked. Null in unit tests.
+    private val blockDao: UserBlockDao? = null,
 ) : ActivityRepository {
+    private val blockedIds: Flow<List<String>> = blockDao?.observeBlockedIds()?.distinctUntilChanged() ?: flowOf(emptyList())
+
     // ── Comments ────────────────────────────────────────────────────────────
     override fun observeComments(expenseId: ExpenseId): Flow<List<Comment>> =
         commentDao.observeByExpense(expenseId.value).map { rows -> rows.map { it.toDomain() } }
@@ -85,8 +92,13 @@ class ActivityRepositoryImpl(
     }
 
     // ── Receipts ────────────────────────────────────────────────────────────
+    override fun observeHiddenReceiptCount(expenseId: ExpenseId): Flow<Int> =
+        combine(receiptDao.observeByExpense(expenseId.value), blockedIds) { rows, blocked -> rows.count { it.uploadedBy in blocked } }
+
     override fun observeReceipts(expenseId: ExpenseId): Flow<List<Receipt>> =
-        receiptDao.observeByExpense(expenseId.value).map { rows -> rows.map { it.toDomain() } }
+        combine(receiptDao.observeByExpense(expenseId.value), blockedIds) { rows, blocked ->
+            rows.filter { it.uploadedBy !in blocked }.map { it.toDomain() }
+        }
 
     override suspend fun addReceipt(
         expenseId: ExpenseId,
@@ -138,9 +150,10 @@ class ActivityRepositoryImpl(
 
     // ── Payment proofs ──────────────────────────────────────────────────────
     override fun observePaymentProofs(groupId: GroupId): Flow<Map<String, PaymentProof>> =
-        proofDao?.observeByGroup(groupId.value)?.map { rows ->
-            // Newest first from the DAO, so the first row per chain is the current screenshot.
-            rows.groupBy { it.settlementId }.mapValues { (_, list) -> list.first().toDomain() }
+        proofDao?.observeByGroup(groupId.value)?.combine(blockedIds) { rows, blocked ->
+            // Newest first from the DAO, so the first row per chain is the current screenshot. Dropped after
+            // that pick: an older screenshot must not stand in for the hidden one.
+            rows.groupBy { it.settlementId }.mapValues { (_, list) -> list.first() }.filterValues { it.uploadedBy !in blocked }.mapValues { (_, row) -> row.toDomain() }
         } ?: flowOf(emptyMap())
 
     override suspend fun removePaymentProof(proofId: String): AppResult<Unit> {

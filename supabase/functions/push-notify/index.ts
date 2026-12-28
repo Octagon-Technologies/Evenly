@@ -7,7 +7,7 @@
 // trigger that calls it never errors.
 //
 //   POST  { "groupId": "...", "title": "...", "body": "...",
-//           "data"?: {..}, "excludeUserId"?: "...", "onlyUserIds"?: ["..."],
+//           "data"?: {..}, "excludeUserId"?: "...", "actorUserId"?: "...", "onlyUserIds"?: ["..."],
 //           "pref"?: "newExpenses"|"payments"|"conflictReminders" }
 //
 // Callers today: the `notify_expense_inserted` / `notify_settlement_inserted` triggers in schema.sql.
@@ -30,6 +30,8 @@ interface NotifyRequest {
   body: string;
   data?: Record<string, string>;
   excludeUserId?: string;
+  /** Whose action this is about. Anyone who blocked them is dropped (docs/features/report-and-block.md). */
+  actorUserId?: string;
   /** Narrow the group's active members to these users (a payment concerns one person, not the group). */
   onlyUserIds?: string[];
   pref?: "newExpenses" | "payments" | "conflictReminders";
@@ -80,6 +82,20 @@ Deno.serve(async (req) => {
     userIds = userIds.filter((id) => only.has(id));
   }
   if (userIds.length === 0) return json({ sent: 0, skipped: "no recipients" }, 200);
+
+  if (payload.actorUserId) {
+    const { data: blocks, error: blockErr } = await supabase
+      .from("user_blocks")
+      .select("owner_user_id")
+      .eq("blocked_user_id", payload.actorUserId)
+      .is("deleted_at", null)
+      .in("owner_user_id", userIds);
+    // A failed lookup sends nothing: a missed push is recoverable, one from a blocked person is not.
+    if (blockErr) return json({ error: blockErr.message }, 500);
+    const blockedBy = new Set((blocks ?? []).map((b) => b.owner_user_id as string));
+    userIds = userIds.filter((id) => !blockedBy.has(id));
+  }
+  if (userIds.length === 0) return json({ sent: 0, skipped: "all recipients blocked the sender" }, 200);
 
   // 2. Honour each recipient's per-event preference, if one was named.
   const prefColumn = payload.pref ? PREF_COLUMN[payload.pref] : null;

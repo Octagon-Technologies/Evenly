@@ -649,3 +649,10 @@ not a hope. Re-test after any major schema change.
 - **When in doubt on any data operation, ask.** In prod the cost of asking is a message; the cost of a wrong
   guess is unrecoverable user data and the reviews that follow.
 - **Prefer explicit, readable data-safety code over clever or terse code.**
+
+## Blocked people: hide on read, never in storage
+
+`user_blocks` holds the owner's private blocks. **A query that returns a bill or group name for display selects
+`SHOWN_BILL_TITLE` / `SHOWN_GROUP_NAME`** (`dao/UserBlockDao.kt`), never `e.title` / `g.name`; a repository that maps an
+`ExpenseEntity` for a screen uses `toShown(blocked)`. Stored rows keep the real name, so the stale check compares
+`opened.expense.unhidden()`.

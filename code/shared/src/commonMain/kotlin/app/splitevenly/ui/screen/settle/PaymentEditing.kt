@@ -34,6 +34,7 @@ fun PaymentEditOverlays(
     onRemove: (PaymentUi) -> Unit,
     onAddProof: (PaymentUi) -> Unit = {},
     onRemoveProof: (PaymentUi) -> Unit = {},
+    onReportProof: ((PaymentUi) -> Unit)? = null,
 ) {
     val consent = rememberProofConsent()
 
@@ -56,6 +57,7 @@ fun PaymentEditOverlays(
             payment = p,
             currencyCode = currencyOf(p),
             onClose = { state.viewingProof = null },
+            onReport = onReportProof?.let { report -> { report(p) } },
             onRemove =
                 if (p.proofMine) {
                     (

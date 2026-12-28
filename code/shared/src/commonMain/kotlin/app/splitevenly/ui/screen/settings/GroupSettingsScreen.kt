@@ -1,6 +1,5 @@
 package app.splitevenly.ui.screen.settings
 
-import app.splitevenly.ui.components.bringIntoViewOnFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,11 +40,11 @@ import app.splitevenly.domain.fx.CurrencyInfo
 import app.splitevenly.domain.fx.FxCurrencyDefaults
 import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.ui.components.ButtonVariant
+import app.splitevenly.ui.components.EmojiDeck
+import app.splitevenly.ui.components.EmojiDraft
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
 import app.splitevenly.ui.components.EvCurrencyPickerModal
-import app.splitevenly.ui.components.EmojiDeck
-import app.splitevenly.ui.components.EmojiDraft
 import app.splitevenly.ui.components.EvEmojiDefaultDeck
 import app.splitevenly.ui.components.EvEmojiPicker
 import app.splitevenly.ui.components.EvGroupNameAndEmoji
@@ -53,11 +53,13 @@ import app.splitevenly.ui.components.EvModalScaffold
 import app.splitevenly.ui.components.EvSectionLabel
 import app.splitevenly.ui.components.EvTextField
 import app.splitevenly.ui.components.EvTopBar
+import app.splitevenly.ui.components.bringIntoViewOnFocus
 import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.moneySubunits
 import app.splitevenly.ui.components.topHairline
 import app.splitevenly.ui.screen.group.MemberRow
+import app.splitevenly.ui.screen.moderation.MemberActionsSheet
 import app.splitevenly.ui.theme.EvenlyTheme
 
 /**
@@ -95,6 +97,13 @@ fun GroupSettingsScreen(
     onCopyInvite: () -> Unit = {},
     onShareInvite: () -> Unit = {},
     onRemoveMember: (MemberRowUi) -> Unit = {},
+    blockedIds: Set<String> = emptySet(),
+    onReportMember: (MemberRowUi) -> Unit = {},
+    onBlockMember: (MemberRowUi) -> Unit = {},
+    onUnblockMember: (MemberRowUi) -> Unit = {},
+    /** Set true to open the leave confirm from outside (the block sheet's "leave the group"). */
+    leaveRequested: Boolean = false,
+    onLeaveRequestHandled: () -> Unit = {},
     onEditCategories: () -> Unit = {},
     exporting: Boolean = false,
     exportNote: String? = null,
@@ -117,6 +126,13 @@ fun GroupSettingsScreen(
     var showDelete by remember { mutableStateOf(false) }
     var showLeave by remember { mutableStateOf(false) }
     var removeTarget by remember { mutableStateOf<MemberRowUi?>(null) }
+    var memberTarget by remember { mutableStateOf<MemberRowUi?>(null) }
+    LaunchedEffect(leaveRequested) {
+        if (leaveRequested) {
+            showLeave = true
+            onLeaveRequestHandled()
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(c.page).systemBarsPadding()) {
         EvTopBar(
@@ -192,7 +208,19 @@ fun GroupSettingsScreen(
             // ── Members ────────────────────────────────────────
             SettingsGroup("Members · ${members.size}") {
                 members.forEachIndexed { i, m ->
-                    MemberRow(m, showDivider = i > 0, onClick = if (m.isMe) null else ({ removeTarget = m }))
+                    MemberRow(
+                        m,
+                        showDivider = i > 0,
+                        onClick =
+                            when {
+                                m.isMe -> null
+
+                                // Nobody is behind the name, so there is no one to report or block.
+                                m.role == "No account" -> ({ removeTarget = m })
+
+                                else -> ({ memberTarget = m })
+                            },
+                    )
                 }
             }
 
@@ -342,6 +370,23 @@ fun GroupSettingsScreen(
                 showLeave = false
                 onLeave()
             },
+        )
+    }
+
+    memberTarget?.let { target ->
+        fun then(action: (MemberRowUi) -> Unit): () -> Unit =
+            {
+                memberTarget = null
+                action(target)
+            }
+        MemberActionsSheet(
+            name = capitalizeName(target.name),
+            blocked = target.userId in blockedIds,
+            onReport = then(onReportMember),
+            onBlock = then(onBlockMember),
+            onUnblock = then(onUnblockMember),
+            onRemove = then { removeTarget = it },
+            onDismiss = { memberTarget = null },
         )
     }
 
