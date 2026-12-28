@@ -9,9 +9,8 @@ and `PushController` (shared) registers it to `device_tokens` + pulls on each de
 `.pbxproj` entry. Its Firebase imports are `#if canImport(...)`-guarded, so the app builds and runs
 whether or not the SDK package has been added yet; adding the package turns push on with no source edit.
 
-**What is left is only step 3** below — an Xcode/Apple-console action that cannot be done from Kotlin or
-from a text editor. Steps 1, 2, 4 and 5 are already applied; they are kept here as a record of what the
-wiring does.
+**What is left is only step 3** below: two steps in the Apple and Firebase accounts. The rest is applied and
+kept here as a record of what the wiring does.
 
 ## 1. Add the Firebase SDK (Swift Package Manager)  ✅ done
 `firebase-ios-sdk` is a committed SPM dependency of the `iosApp` target, pinned
@@ -43,23 +42,21 @@ nm <built>/Evenly.app/Evenly.debug.dylib | grep -oE '_OBJC_CLASS_\$_(FIRApp|FIRM
 `split-evenly`). It used to sit one directory up, outside the synchronized folder, which meant it was
 **never copied into the app bundle** — `FirebaseApp.configure()` would have trapped at launch.
 
-## 3. Capabilities  ← STILL TO DO
-Select the `iosApp` target → **Signing & Capabilities** → **+ Capability** → **Push Notifications**.
+## 3. Capability and APNs key  ← ACCOUNT STEPS STILL TO DO
+`iosApp/iosApp/iosApp.entitlements` declares `aps-environment` = `development`; Xcode swaps in `production`
+when it exports for TestFlight or the App Store. Two steps need the owner's Apple and Firebase accounts:
 
-Do this in the Xcode UI rather than by hand-editing `iosApp/iosApp/iosApp.entitlements`: the click both
-adds `aps-environment` to the entitlements *and* enables the Push Notifications service on the
-`app.splitevenly` App ID in the developer portal. Adding the key by hand without the portal side makes
-**automatic signing fail**, which would break the archive.
+1. **App ID:** developer.apple.com → Identifiers → `app.splitevenly` → tick **Push Notifications** → Save.
+   Until this is on, automatic signing can fail for device builds and archives. The simulator is unaffected.
+2. **APNs keys:** developer.apple.com → Keys → **+** → **Apple Push Notifications service (APNs)** → Configure.
+   Apple ties a key to one environment, so make two: Sandbox (builds run from Xcode, and the simulator) and
+   Production (TestFlight and the App Store). Each `.p8` downloads once. Upload them in Firebase → Project
+   settings → Cloud Messaging → `app.splitevenly`, in the development and production APNs authentication key
+   slots, each with its Key ID and team ID `3VC8F74G23`.
 
-`UIBackgroundModes` → `remote-notification` is already declared in `Info.plist`, so the Background Modes
-capability does not need adding separately; it is inert until `aps-environment` exists.
+These are separate from the Sign in with Apple key. Never commit any of them.
 
-Then create an **APNs Auth Key** (`.p8`) in the Apple Developer portal and upload it in Firebase console
-→ Project settings → Cloud Messaging → *Apple app configuration*. This was previously deferred for want
-of a paid Apple Developer account; the project now signs with team `3VC8F74G23`, so it is no longer
-blocked. Delivery to a real device does not work until the key is uploaded.
-
-Verify: `plutil -p iosApp/iosApp/iosApp.entitlements` shows an `aps-environment` key.
+`UIBackgroundModes` → `remote-notification` is already declared in `Info.plist`.
 
 ## 4. AppDelegate and the bridge to the shared framework  ✅ done
 Implemented in `iosApp/iosApp/AppDelegate.swift`. It differs from the sketch below in three ways worth
