@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
  * [app.splitevenly.data.auth.SupabaseAuthSession] (real Google/Apple/Email auth) when Supabase
  * is configured, or [app.splitevenly.data.auth.StubAuthSession] (a local-only account) otherwise.
  *
- * OAuth + magic-link sessions arrive **asynchronously** (browser redirect / email tap), so callers
+ * OAuth sessions arrive **asynchronously** (browser redirect), so callers
  * react to [currentUserId] rather than awaiting the launch call.
  */
 
@@ -68,7 +68,7 @@ interface AuthSession {
         authorizationCode: String?,
     ): AppResult<Unit>
 
-    /** Email a magic link + OTP to [email] (Supabase email provider). */
+    /** Email a six-digit sign-in code to [email]; the email carries no link. */
     suspend fun sendEmailOtp(email: String): AppResult<Unit>
 
     /** Verify the OTP [token] emailed to [email]; on success [currentUserId] becomes non-null. */
@@ -81,7 +81,7 @@ interface AuthSession {
      * Email + password sign-in. Used for seeded test accounts (no email round-trip), so QA can switch
      * between users without burning the OTP rate limit. On success [currentUserId] becomes non-null.
      * **Debug builds, plus [REVIEW_DEMO_EMAIL] in release** — a release binary can otherwise only
-     * prove email ownership via OTP/magic-link, never a password for an email it doesn't own; the one
+     * prove email ownership via an emailed code, never a password for an email it doesn't own; the one
      * exception exists because store reviewers can't complete an OTP round-trip against a demo
      * inbox that doesn't exist. [app.splitevenly.data.auth.SupabaseAuthSession] fails closed with
      * [app.splitevenly.core.error.AppError.NotAuthorized] for every other email in release.

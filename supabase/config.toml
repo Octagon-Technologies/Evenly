@@ -231,7 +231,7 @@ max_frequency = "1s"
 # Number of characters used in the email OTP.
 otp_length = 6
 # Number of seconds before the email OTP expires (defaults to 1 hour).
-otp_expiry = 3600
+otp_expiry = 900
 
 # Use a production-ready SMTP server
 # [auth.email.smtp]
@@ -247,6 +247,18 @@ otp_expiry = 3600
 # [auth.email.template.invite]
 # subject = "You have been invited"
 # content_path = "./supabase/templates/invite.html"
+
+# Sign-in is by code only, so no template may carry {{ .ConfirmationURL }}. Supabase sends "confirmation" to a
+# new address and "magic_link" to a known one; both use the same file so nobody gets an email without a code.
+# The code there stays one unbroken run of text (letter-spacing, not a box per digit): that is what lets a
+# long-press copy all six digits for the app to fill in.
+[auth.email.template.magic_link]
+subject = "{{ .Token }} is your Evenly code"
+content_path = "./supabase/templates/sign-in-code.html"
+
+[auth.email.template.confirmation]
+subject = "{{ .Token }} is your Evenly code"
+content_path = "./supabase/templates/sign-in-code.html"
 
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]
@@ -410,6 +422,10 @@ verify_jwt = false
 [functions.feedback]
 verify_jwt = false
 
+# The marketing site posts here with no login.
+[functions.waitlist]
+verify_jwt = false
+
 # Debug-only OTP relay for `@sharecost.test` personas. verify_jwt stays ON: the debug app presents the
 # anon key (a valid JWT), and the domain allowlist + fixed DEBUG_OTP_INBOX recipient inside the function
 # are the real boundary.
@@ -422,10 +438,6 @@ enabled = true
 # `per_worker` (default) — enables hot reload during local development.
 # `oneshot` — fallback mode if hot reload causes issues (e.g. in large repos or with symlinks).
 policy = "per_worker"
-# The marketing site posts here with no login.
-[functions.waitlist]
-verify_jwt = false
-
 # Port to attach the Chrome inspector for debugging edge functions.
 inspector_port = 8083
 # The Deno major version to use.
