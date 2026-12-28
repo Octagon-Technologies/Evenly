@@ -88,9 +88,8 @@ Change all three together. Answer **No** to tracking for every type.
 4. **Export compliance.** Pre-answered: `ITSAppUsesNonExemptEncryption=false` in `Info.plist`, accurate
    because the app's only crypto is HTTPS/TLS plus the OS keychain. Without that key every build parks
    in "Missing Compliance" until answered by hand.
-5. **Entitlements the App ID does not have.** Adding e.g. `aps-environment` to
-   `iosApp/iosApp.entitlements` by hand, without enabling Push Notifications on the App ID, breaks
-   automatic signing. Use Xcode's *Signing & Capabilities* tab, which does both. See `PUSH_SETUP.md` §3.
+5. **Entitlements the App ID does not have.** The app declares `aps-environment`, so Push Notifications must
+   be ticked on the `app.splitevenly` App ID or automatic signing fails. See `PUSH_SETUP.md` §3.
 
 ## Device family
 
