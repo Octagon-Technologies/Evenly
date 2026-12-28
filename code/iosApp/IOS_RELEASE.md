@@ -100,11 +100,10 @@ universal version has shipped.
 
 ## Deployment target
 
-`IPHONEOS_DEPLOYMENT_TARGET = 18.2` in `project.pbxproj` — the Xcode 16.2 template default, not a
-product decision, and it disagrees with the root `AGENTS.md`, which says iOS 16. At 18.2 the app will not
-install on any device that cannot run iOS 18.2, which excludes iPhone X and older outright and every user
-who has not updated. Lower it deliberately (and re-run the Release link plus a device smoke test) or
-change the root `AGENTS.md` to say 18.2 — but do not leave the two disagreeing.
+`IPHONEOS_DEPLOYMENT_TARGET = 16.0` in `project.pbxproj`, matching the root `AGENTS.md`. Raising it later stops
+updates for everyone below the new version, so do it on purpose, not because an Xcode template did. Kotlin/Native
+does not check iOS availability: an API newer than 16 called from `iosMain` compiles and then crashes on an older
+phone, so check its "Available from" version in Apple's docs first.
 
 ## Note: the scheme is not shared
 
