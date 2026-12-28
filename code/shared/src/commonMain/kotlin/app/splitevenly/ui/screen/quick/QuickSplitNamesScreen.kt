@@ -157,7 +157,7 @@ fun QuickSplitNamesScreen(
             }
         }
         EvButton(
-            text = "Next: add the bill · ${names.size + 1}",
+            text = "Add the bill",
             onClick = {
                 if (busy) return@EvButton
                 val hasOther = names.isNotEmpty()

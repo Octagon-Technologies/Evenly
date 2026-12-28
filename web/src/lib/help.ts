@@ -67,7 +67,7 @@ export const ARTICLES: HelpArticle[] = [
       {
         heading: 'Not in a group?',
         body: [
-          'On the home screen, tap **New**, then **Split a one-time bill**. Add names under **Who\'s splitting?**, tap **Next: add the bill**, and continue from step 2.',
+          'On the home screen, tap **New**, then **Split a one-time bill**. Add names under **Who\'s splitting?**, tap **Add the bill**, and continue from step 2.',
         ],
       },
       {
