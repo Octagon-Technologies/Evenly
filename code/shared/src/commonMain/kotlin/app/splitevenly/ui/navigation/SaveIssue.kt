@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,21 +19,23 @@ import androidx.compose.ui.zIndex
 import app.splitevenly.core.error.AppError
 import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.id.GroupId
-import app.splitevenly.domain.group.Group
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
+import app.splitevenly.core.id.UserId
 import app.splitevenly.data.remote.supabase.RemoteGroupGateway
 import app.splitevenly.data.remote.supabase.SyncEngine
 import app.splitevenly.domain.auth.AuthSession
+import app.splitevenly.domain.group.Group
 import app.splitevenly.platform.ConnectivityObserver
 import app.splitevenly.platform.NetworkStatus
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvModalScaffold
 import app.splitevenly.ui.theme.EvenlyTheme
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import org.koin.compose.getKoin
 import org.koin.compose.koinInject
-import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * A failure the user must see before trying again.
@@ -92,6 +96,39 @@ internal suspend fun confirmInvite(
         null
     }
     return if (token.isNullOrBlank()) InviteCheck.Failed else InviteCheck.Confirmed(token)
+}
+
+private const val INVITE_RETRY_FIRST_MS = 1_000L
+private const val INVITE_RETRY_MAX_MS = 15_000L
+
+/**
+ * Repeats a quiet [check] until the server confirms the invite. A new group opens before its first upload
+ * finishes, and that upload changes nothing on the local row, so a single check would never be repeated.
+ */
+internal suspend fun awaitInvite(check: suspend () -> String?): String {
+    var wait = INVITE_RETRY_FIRST_MS
+    while (true) {
+        check()?.let { return it }
+        delay(wait)
+        wait = (wait * 2).coerceAtMost(INVITE_RETRY_MAX_MS)
+    }
+}
+
+/**
+ * The invite token to show for a group, null until the server confirms it. Setting it back to null (a
+ * failed tap on Share) starts the quiet checks again.
+ */
+@Composable
+internal fun rememberShownInvite(
+    group: Group?,
+    userId: UserId?,
+    check: suspend (GroupId, Boolean) -> String?,
+): MutableState<String?> {
+    val shown = remember(group?.id, group?.inviteToken, userId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(shown, shown.value == null) {
+        if (userId != null && group != null && shown.value == null) shown.value = awaitInvite { check(group.id, false) }
+    }
+    return shown
 }
 
 /**

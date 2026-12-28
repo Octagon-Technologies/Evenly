@@ -90,7 +90,11 @@ fun EvTopBar(
     }
 }
 
-/** `.sc-iconbtn` — 40dp tappable icon, optional active tint + unread badge dot. */
+/**
+ * `.sc-iconbtn` — 40dp tappable icon, optional active tint + unread badge dot.
+ *
+ * [label] is what VoiceOver and TalkBack read. Back and Close name themselves; every other icon must pass one.
+ */
 @Composable
 fun EvIconButton(
     icon: ImageVector,
@@ -100,12 +104,13 @@ fun EvIconButton(
     size: androidx.compose.ui.unit.Dp = 22.dp,
     badgeDot: Boolean = false,
     tint: Color = if (active) EvenlyTheme.colors.blue else EvenlyTheme.colors.ink,
+    label: String? = if (icon === EvIcons.Back) "Back" else if (icon === EvIcons.Close) "Close" else null,
 ) {
     Box(
         modifier = modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).clickableClearingFocus(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        EvIcon(icon, size = size, tint = tint)
+        EvIcon(icon, label, size = size, tint = tint)
         if (badgeDot) {
             Box(
                 Modifier

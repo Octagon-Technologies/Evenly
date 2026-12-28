@@ -235,16 +235,13 @@ internal fun MagicLinkRoute(
     )
 }
 
-/** Turn an email-send failure into a message the user can act on (429 throttling vs. everything else). */
-private fun sendErrorMessage(error: AppError): String =
+/** Blames the address only when the server refused it; anything else would send people hunting for a typo. */
+internal fun sendErrorMessage(error: AppError): String =
     when {
-        error is AppError.Backend && error.status == 429 -> {
-            "Too many requests. Wait a minute, then try again."
-        }
-
-        else -> {
-            "Couldn't send the code. Check the address and try again."
-        }
+        error is AppError.Backend && error.status == 429 -> "Too many requests. Wait a minute, then try again."
+        error is AppError.Backend && (error.status == 400 || error.status == 422) -> "Couldn't send the code. Check the address and try again."
+        error is AppError.Network -> "Couldn't send the code. Check your connection and try again."
+        else -> "Couldn't send the code. Try again in a minute."
     }
 
 /**

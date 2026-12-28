@@ -174,14 +174,14 @@ fun EvEmojiPicker(
                         focus.clearFocus()
                         keyboard?.hide()
                         typing = false
-                    }, modifier = Modifier.semantics { contentDescription = "Back" })
+                    })
                 }
                 Text(
                     if (typing) "Your own emoji" else "Group emoji",
                     style = EvenlyTheme.text.sheetTitle,
                     modifier = Modifier.weight(1f),
                 )
-                EvIconButton(EvIcons.Close, onClick = close, modifier = Modifier.semantics { contentDescription = "Close" })
+                EvIconButton(EvIcons.Close, onClick = close)
             }
             if (typing) {
                 EvEmojiTypeField(pick, Modifier.weight(1f))

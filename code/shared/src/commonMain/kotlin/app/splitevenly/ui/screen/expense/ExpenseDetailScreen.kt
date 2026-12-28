@@ -44,7 +44,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
@@ -934,7 +933,7 @@ private fun EvTopBarDetail(
                 if (title.isNotEmpty()) Text(title, color = c.ink, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (sub != null) Text(sub, color = c.ink2, fontSize = 13.5.sp)
             }
-            onShare?.let { EvIconButton(EvIcons.Share, it, Modifier.semantics { contentDescription = "Share the bill" }) }
+            onShare?.let { EvIconButton(EvIcons.Share, it, label = "Share the bill") }
             // Filled pill rather than a plain text button: as plain blue text it was easy to miss.
             onEdit?.let { EvButton("Edit", it, variant = ButtonVariant.Primary, leadingIcon = EvIcons.Edit, small = true) }
         }

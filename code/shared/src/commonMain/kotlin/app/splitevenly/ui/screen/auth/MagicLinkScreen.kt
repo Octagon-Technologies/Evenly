@@ -120,7 +120,7 @@ fun MagicLinkScreen(
     Box(Modifier.fillMaxSize().background(c.page).systemBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().height(52.dp).padding(start = 8.dp), contentAlignment = Alignment.CenterStart) {
-                EvIconButton(EvIcons.Back, back, modifier = Modifier.semantics { contentDescription = "Back" })
+                EvIconButton(EvIcons.Back, back)
             }
             if (isEmail) {
                 EmailForm(email, { email = it }, state, error, onSend, onPasswordSignIn, reduced)

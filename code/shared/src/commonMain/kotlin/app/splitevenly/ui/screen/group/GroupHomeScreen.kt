@@ -302,9 +302,9 @@ private fun PendingGroupRoute(
                                 if (token == null) sharing = false
                                 else share.shareText(InviteLink.shareMessage(name, token), "Join $name on Evenly") { sharing = false }
                             }
-                        })
+                        }, label = "Share invite link")
                     }
-                    EvIconButton(EvIcons.Gear, onOpenSettings)
+                    EvIconButton(EvIcons.Gear, onOpenSettings, label = "Group settings")
                 },
             )
             SyncRefresh(indicatorTop = 0.dp) {
