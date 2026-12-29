@@ -22,11 +22,6 @@ expect fun isDebugBuild(): Boolean
  *  to skip, rather than silently freezing one somebody wanted. */
 expect fun isReduceMotionEnabled(): Boolean
 
-/** ISO 4217 code of the device region's currency (Android default locale, iOS `NSLocale`), or null when the
- *  locale carries no region (e.g. plain "en"). Seeds the base currency at onboarding; callers must still
- *  check the code against the supported set. */
-expect fun deviceCurrencyCode(): String?
-
 /** ISO 3166-1 alpha-2 code of the device's region setting (Android default locale, iOS `NSLocale`), or null
  *  when the locale carries no region. Decides where analytics need an opt-in ([AnalyticsConsentPolicy]). */
 expect fun deviceRegionCode(): String?
