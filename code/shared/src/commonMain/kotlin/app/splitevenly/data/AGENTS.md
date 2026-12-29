@@ -8,9 +8,12 @@ Governs `data/**` in `commonMain`, plus the `actual`s in `androidMain`/`iosMain`
 
 Reads stream from Room. Writes land in Room **first**; `SyncEngine`/`SyncManager` carry them to Supabase.
 Never write to Supabase directly from a repository call path and hope Room catches up. An online invite
-confirmation and a typed-name addition to an existing server group go through the authoritative membership
-RPCs under the sync account fence, immediately caching and fingerprinting the returned rows. Offline name
-additions keep their local IDs and normal push order.
+confirmation goes through the authoritative membership RPC under the sync account fence, immediately caching
+and fingerprinting the returned rows.
+
+**Nothing a person is waiting on may take the sync lock.** A pull holds it for its whole download, so typed
+names, which used to go through an RPC under it, took seconds and were missing from pickers meanwhile. They are
+now plain local writes, sent by the next push; the server settles a name also taken on another device.
 
 **Data-safety logic lives here, not in the UI.** `deleted_at`/`deleted_by` stamping, audit writes, version
 and conflict resolution, and tombstone sync belong in `data/repository/*` and the DAO layer. If you find
@@ -440,7 +443,9 @@ the payment's chain id (`SettlementRecord.chainId`), never the row id, because a
 
 Receipt OCR is the `extract-receipt` edge function (Claude vision → structured draft) reached via the
 `ReceiptOcr` gateway. It accepts **multiple pages (images and/or PDFs) read as one bill** and only ever
-*pre-fills* the editable item list — a human verifies before any money is computed.
+*pre-fills* the editable item list — a human verifies before any money is computed. When a pick needs both the
+quick summary and the items, use `extractWithSummary`: it sends the pages once. Two requests send the photo
+twice at the same time, and the upload is most of the wait on a phone.
 
 **The pages someone scanned are a receipt no matter what the OCR returns.** Stage them when they are
 picked, not inside the `ScanOutcome.Success` branch, and on a job separate from `scanJob` — cancelling the

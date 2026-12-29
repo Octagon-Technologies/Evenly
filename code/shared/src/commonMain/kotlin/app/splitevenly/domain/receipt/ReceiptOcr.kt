@@ -1,5 +1,8 @@
 package app.splitevenly.domain.receipt
 
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+
 /** A structured, EDITABLE draft of a receipt produced by OCR — amounts in integer minor units. */
 data class ReceiptDraft(
     val currency: String,
@@ -92,6 +95,22 @@ interface ReceiptOcr {
         groupId: String?,
         onTransfer: (ReceiptTransfer) -> Unit = {},
     ): SummaryOutcome = SummaryOutcome.Unreadable
+
+    /**
+     * The quick read and the itemized read of the same pages. [onSummary] is called once, as soon as the quick
+     * read is in, usually before the items. One upload where the transport supports it: sending the photo
+     * twice was most of the wait on a phone's uplink.
+     */
+    suspend fun extractWithSummary(
+        files: List<ReceiptOcrFile>,
+        groupId: String?,
+        onTransfer: (ReceiptTransfer) -> Unit = {},
+        onSummary: (SummaryOutcome) -> Unit,
+    ): ScanOutcome =
+        coroutineScope {
+            launch { onSummary(summarize(files, groupId, onTransfer)) }
+            extract(files, groupId)
+        }
 }
 
 enum class ReceiptTransfer { Sending, Reading }

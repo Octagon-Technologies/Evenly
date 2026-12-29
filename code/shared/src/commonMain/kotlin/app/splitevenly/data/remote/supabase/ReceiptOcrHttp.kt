@@ -20,21 +20,26 @@ import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.timeout
+import io.ktor.client.request.forms.MultiPartFormDataContent
+import io.ktor.client.request.forms.formData
 import io.ktor.client.request.header
-import io.ktor.client.request.post
+import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
-import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import io.ktor.utils.io.readUTF8Line
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlin.coroutines.cancellation.CancellationException
-import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
  * Calls the `extract-receipt` edge function (Claude vision OCR) over HTTP with the anon key. Every failure
@@ -68,31 +73,8 @@ class ReceiptOcrHttp(
         // the server can't attribute the scan, so don't spend a paid call — surface Unavailable (P1 #11).
         val userToken = accessTokenProvider?.token() ?: return ScanOutcome.Unavailable
         return try {
-            val response = post(ExtractReq(files = encodeParts(files), groupId = groupId), userToken, onTransfer)
-            val raw = response.bodyAsText()
-            // The rate limit (P1 #11) turns the request away with a 429 BEFORE any vision call — a
-            // distinct "you're not allowed right now" outcome, not a generic failure. Any other non-2xx
-            // (400/502/503) is a real failure: the body is `{error: "..."}`, which doesn't match
-            // ExtractResp's shape, so decode it separately rather than let ExtractResp's all-optional
-            // fields silently default to a fake "no receipt found" success shape.
-            if (!response.status.isSuccess()) {
-                if (response.status == HttpStatusCode.TooManyRequests) return ScanOutcome.Blocked(reason = "rate_limited")
-                val message = runCatching { json.decodeFromString<ErrorResp>(raw).error }.getOrNull()
-                return ScanOutcome.Failed(message, reason = "server_${response.status.value}")
-            }
-            val resp = json.decodeFromString<ExtractResp>(raw)
-            when {
-                !resp.configured -> ScanOutcome.Unavailable
-
-                // The server's own is_receipt classifier decided this photo isn't a receipt at all (a
-                // selfie, a ride-share summary, an unrelated screenshot) — short-circuited before any
-                // Sonnet/Opus escalation, so this is always a single cheap call regardless of retries.
-                resp.noReceipt -> ScanOutcome.NoReceiptFound
-
-                resp.receipt == null || resp.receipt.items.isEmpty() -> ScanOutcome.NoReceiptFound
-
-                else -> ScanOutcome.Success(resp.receipt.toDraft(resp.verified), scanId = resp.scanId)
-            }
+            val response = post(files, groupId, mode = null, userToken, onTransfer).execute()
+            scanOutcomeOf(response.status, response.bodyAsText())
         } catch (e: CancellationException) {
             // Never swallow structured-concurrency cancellation. The user tapping Cancel cancels
             // `scanJob` mid-request; catching it here let the (already cancelled) coroutine carry on
@@ -100,13 +82,7 @@ class ReceiptOcrHttp(
             // not cause, and counting every cancellation as a scan failure in the OCR funnel.
             throw e
         } catch (t: Throwable) {
-            if (connectivity.status.first() == NetworkStatus.Offline) return ScanOutcome.Offline
-            val reason =
-                when (t) {
-                    is HttpRequestTimeoutException, is SocketTimeoutException, is ConnectTimeoutException -> "timeout"
-                    else -> "network"
-                }
-            ScanOutcome.Failed(t.message, reason = reason)
+            scanFailureOf(t)
         }
     }
 
@@ -119,44 +95,145 @@ class ReceiptOcrHttp(
         if (connectivity.status.first() == NetworkStatus.Offline) return SummaryOutcome.Offline
         val userToken = accessTokenProvider?.token() ?: return SummaryOutcome.Unreadable
         return try {
-            val response = post(ExtractReq(files = encodeParts(files), groupId = groupId, mode = "summary"), userToken, onTransfer)
-            if (response.status == HttpStatusCode.TooManyRequests) return SummaryOutcome.Cooldown
-            if (!response.status.isSuccess()) return SummaryOutcome.Unreadable
-            val result = json.decodeFromString<SummaryResp>(response.bodyAsText())
-            when {
-                result.summary != null -> SummaryOutcome.Read(result.summary.toDomain())
-                result.noReceipt -> SummaryOutcome.NotReceipt
-                else -> SummaryOutcome.Unreadable
-            }
+            val response =
+                post(files, groupId, mode = "summary", userToken, onTransfer).execute()
+            summaryOutcomeOf(response.status, response.bodyAsText())
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
-            if (connectivity.status.first() == NetworkStatus.Offline) SummaryOutcome.Offline else SummaryOutcome.Unreadable
+            summaryFailure()
         }
     }
 
-    // Downscale + re-encode each image BEFORE base64 (PDFs pass through). A raw phone-camera photo is several
-    // MB and, once base64-inflated ~33%, blows past Anthropic vision's 5 MB/image limit, so the scan "just
+    /** `mode: "both"`: the server streams each read back as its own JSON line when it finishes. */
+    override suspend fun extractWithSummary(
+        files: List<ReceiptOcrFile>,
+        groupId: String?,
+        onTransfer: (ReceiptTransfer) -> Unit,
+        onSummary: (SummaryOutcome) -> Unit,
+    ): ScanOutcome {
+        var summarized = false
+
+        fun answer(summary: SummaryOutcome) {
+            if (!summarized) onSummary(summary)
+            summarized = true
+        }
+
+        val userToken = if (files.isEmpty() || !SupabaseConfig.isConfigured) null else accessTokenProvider?.token()
+        if (userToken == null) {
+            answer(SummaryOutcome.Unreadable)
+            return ScanOutcome.Unavailable
+        }
+        if (connectivity.status.first() == NetworkStatus.Offline) {
+            answer(SummaryOutcome.Offline)
+            return ScanOutcome.Offline
+        }
+        return try {
+            post(files, groupId, mode = "both", userToken, onTransfer).execute { response ->
+                if (!response.status.isSuccess()) {
+                    val raw = response.bodyAsText()
+                    answer(summaryOutcomeOf(response.status, raw))
+                    return@execute scanOutcomeOf(response.status, raw)
+                }
+                val body = response.bodyAsChannel()
+                var items: ScanOutcome? = null
+                while (items == null || !summarized) {
+                    val line = body.readUTF8Line() ?: break
+                    val part = json.decodeFromString<PartLine>(line)
+                    val status = HttpStatusCode.fromValue(part.status)
+                    when (part.part) {
+                        "summary" -> answer(summaryOutcomeOf(status, part.body.toString()))
+                        "items" -> items = scanOutcomeOf(status, part.body.toString())
+                    }
+                }
+                answer(SummaryOutcome.Unreadable)
+                items ?: ScanOutcome.Failed(reason = "network")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            answer(summaryFailure())
+            scanFailureOf(t)
+        }
+    }
+
+    private fun scanOutcomeOf(
+        status: HttpStatusCode,
+        raw: String,
+    ): ScanOutcome {
+        // The rate limit (P1 #11) turns the request away with a 429 BEFORE any vision call — a
+        // distinct "you're not allowed right now" outcome, not a generic failure. Any other non-2xx
+        // (400/502/503) is a real failure: the body is `{error: "..."}`, which doesn't match
+        // ExtractResp's shape, so decode it separately rather than let ExtractResp's all-optional
+        // fields silently default to a fake "no receipt found" success shape.
+        if (!status.isSuccess()) {
+            if (status == HttpStatusCode.TooManyRequests) return ScanOutcome.Blocked(reason = "rate_limited")
+            val message = runCatching { json.decodeFromString<ErrorResp>(raw).error }.getOrNull()
+            return ScanOutcome.Failed(message, reason = "server_${status.value}")
+        }
+        val resp = json.decodeFromString<ExtractResp>(raw)
+        return when {
+            !resp.configured -> ScanOutcome.Unavailable
+
+            // The server's own is_receipt classifier decided this photo isn't a receipt at all (a
+            // selfie, a ride-share summary, an unrelated screenshot) — short-circuited before any
+            // Sonnet/Opus escalation, so this is always a single cheap call regardless of retries.
+            resp.noReceipt -> ScanOutcome.NoReceiptFound
+
+            resp.receipt == null || resp.receipt.items.isEmpty() -> ScanOutcome.NoReceiptFound
+
+            else -> ScanOutcome.Success(resp.receipt.toDraft(resp.verified), scanId = resp.scanId)
+        }
+    }
+
+    private fun summaryOutcomeOf(
+        status: HttpStatusCode,
+        raw: String,
+    ): SummaryOutcome {
+        if (status == HttpStatusCode.TooManyRequests) return SummaryOutcome.Cooldown
+        if (!status.isSuccess()) return SummaryOutcome.Unreadable
+        val result = json.decodeFromString<SummaryResp>(raw)
+        return when {
+            result.summary != null -> SummaryOutcome.Read(result.summary.toDomain())
+            result.noReceipt -> SummaryOutcome.NotReceipt
+            else -> SummaryOutcome.Unreadable
+        }
+    }
+
+    private suspend fun scanFailureOf(t: Throwable): ScanOutcome {
+        if (connectivity.status.first() == NetworkStatus.Offline) return ScanOutcome.Offline
+        val reason =
+            when (t) {
+                is HttpRequestTimeoutException, is SocketTimeoutException, is ConnectTimeoutException -> "timeout"
+                else -> "network"
+            }
+        return ScanOutcome.Failed(t.message, reason = reason)
+    }
+
+    private suspend fun summaryFailure(): SummaryOutcome =
+        if (connectivity.status.first() == NetworkStatus.Offline) SummaryOutcome.Offline else SummaryOutcome.Unreadable
+
+    // Downscale + re-encode each image (PDFs pass through). A raw phone-camera photo is several
+    // MB and, once the server base64-encodes it for the model, blows past Anthropic vision's 5 MB/image limit, so the scan "just
     // fails" on real devices and never on the emulator. 2048px rather than the 1600 upload default keeps faint
-    // thermal-receipt print legible.
-    @OptIn(ExperimentalEncodingApi::class)
-    private suspend fun encodeParts(files: List<ReceiptOcrFile>): List<ExtractPart> =
-        files.map { file ->
-            val processed = imageProcessor?.compress(file.bytes, file.mimeType, maxDimension = 2048)
-            if (processed != null) {
-                ExtractPart(Base64.encode(processed.bytes), processed.mimeType)
-            } else {
-                ExtractPart(Base64.encode(file.bytes), file.mimeType)
+    // thermal-receipt print legible. Off the caller's thread: every caller is a UI scope, and decoding a
+    // full-size camera photo there froze the screen.
+    private suspend fun compressed(files: List<ReceiptOcrFile>): List<ReceiptOcrFile> =
+        withContext(Dispatchers.Default) {
+            files.map { file ->
+                imageProcessor?.compress(file.bytes, file.mimeType, maxDimension = 2048)?.let { ReceiptOcrFile(it.bytes, it.mimeType) } ?: file
             }
         }
 
     // Bearer = the USER's token (so auth.getUser() resolves them and the per-user rate limit engages); apikey
     // stays the anon key, which is what the Supabase gateway checks to admit the request at all.
     private suspend fun post(
-        req: ExtractReq,
+        files: List<ReceiptOcrFile>,
+        groupId: String?,
+        mode: String?,
         userToken: String,
         onTransfer: (ReceiptTransfer) -> Unit,
-    ) = http.post("${SupabaseConfig.URL}/functions/v1/extract-receipt") {
+    ) = http.preparePost("${SupabaseConfig.URL}/functions/v1/extract-receipt") {
         // The function sends nothing until the model is done, and a receipt that fails to reconcile gets a
         // re-read and then a stronger model: 15 s is normal, longer is possible. OkHttp's default 10 s read
         // timeout dropped those scans on Android after the server had already produced a verified draft.
@@ -166,8 +243,7 @@ class ReceiptOcrHttp(
         }
         header("Authorization", "Bearer $userToken")
         header("apikey", SupabaseConfig.ANON_KEY)
-        contentType(ContentType.Application.Json)
-        setBody(json.encodeToString(req))
+        setBody(uploadBody(compressed(files), groupId, mode))
         onTransfer(ReceiptTransfer.Sending)
         onUpload { sent, total ->
             if (total != null && sent >= total) onTransfer(ReceiptTransfer.Reading)
@@ -178,21 +254,41 @@ class ReceiptOcrHttp(
 /** The edge function's own wall-clock ceiling; waiting longer than the server can run gains nothing. */
 private const val OCR_TIMEOUT_MS = 150_000L
 
-/** One receipt page sent to the edge function: base64 bytes + its MIME type (an image type or application/pdf). */
-@Serializable
-private class ExtractPart(
-    val data: String,
-    val mediaType: String,
+/**
+ * The photos as raw bytes: base64 in JSON made every upload a third bigger, which is seconds on a phone uplink.
+ * [groupId] is analytics-only. [mode] "summary" is the quick read, "both" streams that and the itemized scan,
+ * null is the itemized scan alone.
+ */
+private fun uploadBody(
+    files: List<ReceiptOcrFile>,
+    groupId: String?,
+    mode: String?,
+) = MultiPartFormDataContent(
+    formData {
+        groupId?.let { append(quoted("groupId"), it) }
+        mode?.let { append(quoted("mode"), it) }
+        files.forEachIndexed { i, file ->
+            append(
+                quoted("files"),
+                file.bytes,
+                Headers.build {
+                    append(HttpHeaders.ContentType, file.mimeType)
+                    append(HttpHeaders.ContentDisposition, "filename=\"page$i\"")
+                },
+            )
+        }
+    },
 )
 
-/** The multi-page request; the edge function reads every part together as one bill. [groupId] is
- *  analytics-only (Plan A attributes the scan to a group) — the OCR itself doesn't need it. */
+/** Ktor writes a plain name bare (`name=files`), and a strict multipart parser then rejects the whole upload. */
+private fun quoted(name: String) = "\"$name\""
+
+/** One line of a "both" reply: the status and body that read would have had as its own request. */
 @Serializable
-private class ExtractReq(
-    val files: List<ExtractPart>,
-    val groupId: String? = null,
-    /** "summary" asks for the quick read; null (omitted from the JSON) is the itemized scan. */
-    val mode: String? = null,
+private class PartLine(
+    val part: String,
+    val status: Int,
+    val body: JsonElement,
 )
 
 @Serializable

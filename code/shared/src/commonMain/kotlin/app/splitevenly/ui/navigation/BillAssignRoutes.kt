@@ -30,6 +30,7 @@ import app.splitevenly.domain.expense.progress
 import app.splitevenly.domain.expense.receiptOrder
 import app.splitevenly.domain.expense.resolvedItemIds
 import app.splitevenly.domain.people.capitalizeName
+import app.splitevenly.domain.people.duplicateNameOf
 import app.splitevenly.domain.repository.BillRepository
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.platform.SecureStorage
@@ -163,13 +164,21 @@ fun BillAssignRoute(
         if (result is AppResult.Err) holder.notice = "The servings couldn't be saved. Check the latest picks and try again."
         return result is AppResult.Ok
     }
-    /** Adds each typed name to the group. Returns their ids by the same keys, or null after saying what failed. */
+    /**
+     * Adds each typed name to the group. Returns their ids by the same keys, or null after saying what failed.
+     * A name that joined while the sheet was open is that person: a second add would be refused as a duplicate.
+     */
     suspend fun createPeople(typed: Map<String, String>, who: UserId): Map<String, String>? =
         buildMap {
             for ((key, name) in typed) {
+                val existing = groups.observeMembers(gid).first().firstOrNull { duplicateNameOf(name, listOfNotNull(it.displayName)) != null }
+                if (existing != null) {
+                    put(key, existing.userId.value)
+                    continue
+                }
                 val added = groups.addPlaceholder(gid, name, createdBy = who)
                 if (added !is AppResult.Ok) {
-                    holder.notice = "Couldn't add $name. Check your connection and try again."
+                    holder.notice = "Couldn't add $name. Try again."
                     return null
                 }
                 put(key, added.value.userId.value)

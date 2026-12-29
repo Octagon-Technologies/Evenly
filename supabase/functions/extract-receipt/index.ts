@@ -10,7 +10,8 @@
 // separately best-effort-alerts `SLACK_ALERT_WEBHOOK_URL` (optional; a no-op if unset) so the owner
 // finds out without having to check logs.
 //
-//   POST { "files": [{ "data": "<base64>", "mediaType": "image/jpeg" | "application/pdf" }, ...] }  // multi-page
+//   POST multipart/form-data: raw `files` parts, `groupId`, `mode`   // the app's first read, a third smaller
+//     or { "files": [{ "data": "<base64>", "mediaType": "image/jpeg" | "application/pdf" }, ...] }  // multi-page
 //     or { "imageBase64": "...", "mediaType"?: "image/jpeg" }     // single image inline (legacy)
 //     or { "storagePath": "abc.jpg" }                             // object path in the `receipts` bucket
 //
@@ -72,6 +73,7 @@ import {
   computeBill,
   fmt,
   relabelDoubleCountedSubtotals,
+  relabelIncludedTaxes,
 } from "./billMath.ts";
 import {
   isUsableSummary,
@@ -80,6 +82,7 @@ import {
   SUMMARY_PROMPT,
   SUMMARY_TOOL,
 } from "./summary.ts";
+import { b64encode, readUpload, streamParts } from "./combined.ts";
 import { ScanTiming } from "./timing.ts";
 import { captureServerEvent } from "../_shared/posthogServer.ts";
 
@@ -94,8 +97,11 @@ interface ExtractRequest {
   mediaType?: string;
   storagePath?: string;
   groupId?: string | null;
-  /** "summary" = the quick read for "Split one amount" (payee, kind, total). Absent = the itemized scan. */
-  mode?: "summary";
+  /**
+   * "summary" = the quick read for "Split one amount" (payee, kind, total). "both" = that and the itemized
+   * scan from one upload, streamed (combined.ts). Absent = the itemized scan.
+   */
+  mode?: "summary" | "both";
   /**
    * A web group-page guest, already resolved by `web-claim` from their invite token + browser session.
    * Trusted ONLY when the caller's bearer is the service role key (see `isServiceCaller`): a browser can
@@ -289,11 +295,30 @@ Deno.serve(async (req) => {
 
   let payload: ExtractRequest;
   try {
-    payload = await req.json();
+    const multipart = (req.headers.get("Content-Type") ?? "").startsWith("multipart/form-data");
+    payload = multipart ? await readUpload(req) : await req.json();
   } catch {
-    return json({ error: "invalid JSON body" }, 400);
+    return json({ error: "invalid request body" }, 400);
   }
 
+  if (payload.mode === "both") {
+    const { mode: _both, ...rest } = payload;
+    return streamParts({
+      summary: () => scan(req, apiKey, { ...rest, mode: "summary" }),
+      items: () => scan(req, apiKey, rest),
+    });
+  }
+  return scan(req, apiKey, payload);
+});
+
+/** Finishes [work] after the reply is sent, so bookkeeping never adds to the user's wait. */
+function afterReply(work: Promise<unknown>): void {
+  const done = work.catch((e) => console.error(`extract-receipt: background work failed: ${(e as Error).message}`));
+  (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(done);
+}
+
+/** One read, from auth to answer. [req] is used for its headers only; its body is already in [payload]. */
+async function scan(req: Request, apiKey: string, payload: ExtractRequest): Promise<Response> {
   // Resolve the receipt pages: a `files` array, a single inline image, or a download from the receipts
   // bucket with the service role. All resolved pages OCR together as one bill.
   let pages: ReceiptPart[] = payload.files ?? [];
@@ -362,6 +387,18 @@ Deno.serve(async (req) => {
   // request would consume a slot of the very limit that blocked it. `.or` (not `.neq`) because a bare
   // `outcome <> 'rate_limited'` also drops still-in-flight rows, whose outcome is null.
   const notRejected = "outcome.is.null,outcome.neq.rate_limited";
+  // The caller must actually be in the group. Without this, anyone could charge OCR usage to a group
+  // they cannot access. A guest's placeholder is an ACTIVE member like anyone else. Started here so it runs
+  // alongside the rate check; both answers are still required before anything is spent.
+  const membershipCheck = Promise.resolve(
+    serviceClient
+      .from("members")
+      .select("id")
+      .eq("group_id", groupId)
+      .eq("user_id", callerId)
+      .eq("status", "ACTIVE")
+      .maybeSingle(),
+  );
   let overLimit: boolean;
   if (guest) {
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -392,15 +429,7 @@ Deno.serve(async (req) => {
     return json({ error: "Too many scans — try again in a bit." }, 429);
   }
 
-  // The caller must actually be in the group. Without this, anyone could charge OCR usage to a group
-  // they cannot access. A guest's placeholder is an ACTIVE member like anyone else.
-  const { data: membership, error: memberError } = await serviceClient
-    .from("members")
-    .select("id")
-    .eq("group_id", groupId)
-    .eq("user_id", callerId)
-    .eq("status", "ACTIVE")
-    .maybeSingle();
+  const { data: membership, error: memberError } = await membershipCheck;
   // Fail closed, same reasoning as the rate-limit read: an unreadable membership means we cannot say
   // this scan is allowed, and this endpoint costs real money.
   if (memberError) return json({ error: "membership check unavailable — try again shortly." }, 503);
@@ -423,11 +452,12 @@ Deno.serve(async (req) => {
 
   const tiersUsed: string[] = [];
   let subtotalRelabeled = false;
+  let taxIncluded = false;
   let totalInputTokens = 0;
   let totalOutputTokens = 0;
   let totalCostMicros = 0;
 
-  // Completes the ledger row and returns the caller's response. Best-effort: a ledger write failure is
+  // Returns the caller's response and completes the ledger row behind it. Best-effort: a ledger write failure is
   // logged and swallowed, never surfaced to the user — the opposite of the pre-call insert above, which
   // correctly fails closed. The asymmetry is deliberate: that insert protects the rate limit itself, this
   // update is bookkeeping after the paid call already happened.
@@ -443,6 +473,15 @@ Deno.serve(async (req) => {
     status: number,
     ledger?: { rawDraft?: unknown; residual?: number; verified?: boolean },
   ): Promise<Response> {
+    afterReply(record(outcome, Date.now() - scanStartedAt, ledger));
+    return json({ ...(body as Record<string, unknown>), scanId }, status);
+  }
+
+  async function record(
+    outcome: string,
+    durationMs: number,
+    ledger?: { rawDraft?: unknown; residual?: number; verified?: boolean },
+  ): Promise<void> {
     const { error } = await logClient
       .from("receipt_scan_log")
       .update({
@@ -452,7 +491,7 @@ Deno.serve(async (req) => {
         input_tokens: totalInputTokens,
         output_tokens: totalOutputTokens,
         cost_micros: totalCostMicros,
-        duration_ms: Date.now() - scanStartedAt,
+        duration_ms: durationMs,
         completed_at: new Date().toISOString(),
         raw_draft: ledger?.rawDraft ?? null,
         residual_subunits: ledger?.residual ?? null,
@@ -472,13 +511,13 @@ Deno.serve(async (req) => {
       tiers_used: tiersUsed,
       is_fallback: tiersUsed.length > 1,
       subtotal_relabeled: subtotalRelabeled,
+      tax_included: taxIncluded,
       input_tokens: totalInputTokens,
       output_tokens: totalOutputTokens,
       cost_micros: totalCostMicros,
-      duration_ms: Date.now() - scanStartedAt,
+      duration_ms: durationMs,
       ...timing.properties(),
     });
-    return json({ ...(body as Record<string, unknown>), scanId }, status);
   }
 
   // "Split one amount" quick read: one Haiku pass, no verify turn, no escalation. Same auth, membership,
@@ -608,6 +647,16 @@ Deno.serve(async (req) => {
       receipt = repaired;
       math = computeBill(repaired);
     }
+    const inclusive = relabelIncludedTaxes(receipt, math);
+    if (inclusive) {
+      console.info(
+        `extract-receipt: ${tier.name} prices already include tax ` +
+          `(computed=${fmt(math.computedTotal)}, printed=${fmt(math.printedTotal)})`,
+      );
+      taxIncluded = true;
+      receipt = inclusive;
+      math = computeBill(inclusive);
+    }
 
     lastReceipt = receipt;
     lastMath = math;
@@ -669,7 +718,7 @@ Deno.serve(async (req) => {
     200,
     { rawDraft: lastRawDraft, residual: lastMath!.residual, verified: false },
   );
-});
+}
 
 /**
  * The transcription + our arithmetic -> the wire shape the app speaks. `summary` is an extraction detail
@@ -872,10 +921,4 @@ async function logImmediateOutcome(
 
 function json(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-}
-
-function b64encode(bytes: Uint8Array): string {
-  let bin = "";
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin);
 }

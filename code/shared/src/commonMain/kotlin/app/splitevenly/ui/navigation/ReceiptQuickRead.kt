@@ -225,16 +225,22 @@ internal class ReceiptQuickRead(
         }
         job = viewModelScope.launch {
             try {
+                val files = pick.files.map { ReceiptOcrFile(it.bytes, it.mimeType) }
+                val summaryReady = CompletableDeferred<SummaryOutcome>()
+                // Sending starts before the local copy is written. When both reads run they share one upload,
+                // and the summary decides if the speculative item read is needed.
+                if (pick.itemsOnly) {
+                    itemized = viewModelScope.async { ocr.extract(files, groupId, transfer(current)) }
+                } else if (pick.autoItems) {
+                    itemized = viewModelScope.async {
+                        ocr.extractWithSummary(files, groupId, transfer(current)) { summaryReady.complete(it) }
+                    }
+                }
+                current.itemReadRan = itemized != null
                 current.staged = pick.staged.await()
                 if (!valid(current)) return@launch
-                val files = pick.files.map { ReceiptOcrFile(it.bytes, it.mimeType) }
-                // Both requests start together. A summary decides if the speculative item read is needed.
-                if (!pick.itemsOnly && pick.autoItems) {
-                    itemized = viewModelScope.async { ocr.extract(files, groupId) }
-                    current.itemReadRan = true
-                }
                 if (!pick.itemsOnly) {
-                    when (val summary = ocr.summarize(files, groupId, transfer(current))) {
+                    when (val summary = if (pick.autoItems) summaryReady.await() else ocr.summarize(files, groupId, transfer(current))) {
                         is SummaryOutcome.Read -> {
                             if (!valid(current)) return@launch
                             val value = summary.summary
@@ -263,8 +269,7 @@ internal class ReceiptQuickRead(
                         }
                     }
                 }
-                current.itemReadRan = true
-                val outcome = itemized?.await() ?: ocr.extract(files, groupId, transfer(current))
+                val outcome = itemized?.await() ?: return@launch
                 if (!valid(current)) return@launch
                 when (outcome) {
                     is ScanOutcome.Success -> {

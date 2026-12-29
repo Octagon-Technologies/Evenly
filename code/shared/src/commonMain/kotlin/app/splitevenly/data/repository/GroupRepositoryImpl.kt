@@ -96,18 +96,10 @@ class GroupRepositoryImpl(
         val now = clock.nowEpochMillis()
         val userId = newId()
         val memberId = newId()
-        if (createdBy != null) {
-            when (val result = remoteGroups?.addName(groupId.value, trimmed, userId, memberId, createdBy.value, now)) {
-                is AppResult.Ok -> {
-                    if (!result.value.created) return validationErr("name", AppError.Validation.Reason.Duplicate)
-                    analytics?.capture(AnalyticsEvents.PLACEHOLDER_ADDED, mapOf("group_id" to groupId.value))
-                    val added = result.value
-                    return Member(UserId(added.user.id), added.user.displayName, true, false, added.member.joinedAt).asOk()
-                }
-                is AppResult.Err -> if (result.error !is AppError.Network) return result
-                null -> Unit
-            }
-        }
+        // Local only, never a server call: it used to wait behind any running sync plus a round trip, so a
+        // typed name took seconds and was missing from every picker meanwhile. The next push sends it, and
+        // the server resolves a name taken on another device (`private.distinguish_queued_group_name`).
+        //
         // A placeholder is the users row PLUS the members row, so it is one write: every read that
         // matters JOINs the two, and the half that can survive on its own is invisible everywhere with no
         // screen offering a way to remove it (R9).
