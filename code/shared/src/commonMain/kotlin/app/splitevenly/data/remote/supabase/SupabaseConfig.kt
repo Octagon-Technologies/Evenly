@@ -30,4 +30,10 @@ object SupabaseConfig {
 
     val isConfigured: Boolean
         get() = !URL.contains("YOUR_PROJECT_REF") && ANON_KEY.isNotBlank() && !ANON_KEY.startsWith("YOUR_")
+
+    /**
+     * Where the database runs. A function runs near the caller by default, so from Nairobi each of its
+     * database checks crossed the world; sending this as `x-region` runs it beside the database instead.
+     */
+    const val DATABASE_REGION: String = "us-east-1"
 }

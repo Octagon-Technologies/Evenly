@@ -157,6 +157,9 @@ one). Instead:
   `tip`) add up to that same item sum. Three separately transcribed figures agree, so this is not the model
   checked against itself. It never changes an amount, an item, a tax or a discount. PostHog sees it as
   `subtotal_relabeled: true`.
+- **A charge or discount recorded twice counts once** (`relabelRepeatedLines`), when dropping the repeat lands on the
+  printed total. A comp is often printed under its dish and again as "Discount Total".
+- **A first draft that failed to add up is kept** as `raw_draft.rejected_draft` when a later tier answers.
 - **Tax already inside the prices is marked `included`** (`relabelIncludedTaxes`). Kenyan, UK and EU receipts
   print the VAT as information. It fires only when the items reach the printed total without the tax lines
   (plus any restated taxable amount), never for USD or CAD, and never when a payment matches the taxed amount.

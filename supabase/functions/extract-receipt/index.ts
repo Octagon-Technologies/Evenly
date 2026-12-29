@@ -74,6 +74,7 @@ import {
   fmt,
   relabelDoubleCountedSubtotals,
   relabelIncludedTaxes,
+  relabelRepeatedLines,
 } from "./billMath.ts";
 import {
   isUsableSummary,
@@ -453,6 +454,8 @@ async function scan(req: Request, apiKey: string, payload: ExtractRequest): Prom
   const tiersUsed: string[] = [];
   let subtotalRelabeled = false;
   let taxIncluded = false;
+  /** The first draft that failed to add up. Kept in the ledger, or a later tier's answer hides the misread. */
+  let rejectedDraft: unknown = null;
   let totalInputTokens = 0;
   let totalOutputTokens = 0;
   let totalCostMicros = 0;
@@ -493,7 +496,9 @@ async function scan(req: Request, apiKey: string, payload: ExtractRequest): Prom
         cost_micros: totalCostMicros,
         duration_ms: durationMs,
         completed_at: new Date().toISOString(),
-        raw_draft: ledger?.rawDraft ?? null,
+        raw_draft: rejectedDraft && ledger?.rawDraft && ledger.rawDraft !== rejectedDraft
+          ? { ...(ledger.rawDraft as object), rejected_draft: rejectedDraft }
+          : ledger?.rawDraft ?? null,
         residual_subunits: ledger?.residual ?? null,
         verified: ledger?.verified ?? null,
       })
@@ -658,6 +663,13 @@ async function scan(req: Request, apiKey: string, payload: ExtractRequest): Prom
       math = computeBill(inclusive);
     }
 
+    const deduplicated = relabelRepeatedLines(receipt, math);
+    if (deduplicated) {
+      console.info(`extract-receipt: ${tier.name} recorded one charge or discount twice; repeat dropped`);
+      receipt = deduplicated;
+      math = computeBill(deduplicated);
+    }
+
     lastReceipt = receipt;
     lastMath = math;
     lastRawDraft = rawDraft;
@@ -669,6 +681,7 @@ async function scan(req: Request, apiKey: string, payload: ExtractRequest): Prom
         { rawDraft, residual: math.residual, verified: true },
       );
     }
+    rejectedDraft ??= rawDraft;
     timing.handoff("unreconciled");
     console.warn(
       `extract-receipt: ${tier.name} draft not verified ` +

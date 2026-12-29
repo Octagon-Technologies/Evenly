@@ -243,6 +243,7 @@ class ReceiptOcrHttp(
         }
         header("Authorization", "Bearer $userToken")
         header("apikey", SupabaseConfig.ANON_KEY)
+        header("x-region", SupabaseConfig.DATABASE_REGION)
         setBody(uploadBody(compressed(files), groupId, mode))
         onTransfer(ReceiptTransfer.Sending)
         onUpload { sent, total ->

@@ -133,6 +133,27 @@ export function relabelDoubleCountedSubtotals(receipt: Receipt, math: BillMath):
   return best ? relabeled(receipt, best, "subtotal") : null;
 }
 
+/** Kinds a receipt prints beside an item or in the totals and then restates in a summary block. */
+const RESTATED_KINDS = new Set<SummaryKind>(["discount", "gratuity", "tax"]);
+
+/**
+ * Drops one charge or discount that was recorded twice (a comp under its dish and again as "Discount
+ * Total"). Returns the receipt with the repeat marked `included`, or null.
+ *
+ * It fires only when two lines share a kind and an amount and removing one lands on the printed total, so
+ * two genuine equal discounts are left alone.
+ */
+export function relabelRepeatedLines(receipt: Receipt, math: BillMath): Receipt | null {
+  if (math.reconciles || math.printedTotal <= 0 || math.itemSum <= 0) return null;
+  const summary = receipt.summary ?? [];
+  for (const i of indicesOf(summary, (l) => RESTATED_KINDS.has(l.kind))) {
+    const repeated = summary.slice(0, i).some((l) => l.kind === summary[i].kind && l.amount_subunits === summary[i].amount_subunits);
+    const repaired = repeated ? relabeled(receipt, [i], "included") : null;
+    if (repaired) return repaired;
+  }
+  return null;
+}
+
 /** Tax is added on top of the listed prices here, so a total that matches without it is a misread total. */
 const TAX_ADDED_CURRENCIES = new Set(["USD", "CAD"]);
 
