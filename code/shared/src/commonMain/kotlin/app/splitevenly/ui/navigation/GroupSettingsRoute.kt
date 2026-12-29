@@ -27,6 +27,8 @@ import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.export.ExportOutcome
 import app.splitevenly.domain.export.GroupExporter
 import app.splitevenly.domain.group.InviteLink
+import app.splitevenly.domain.moderation.ReportKind
+import app.splitevenly.domain.moderation.ReportTarget
 import app.splitevenly.domain.repository.ExpenseRepository
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.platform.PlatformShare
@@ -117,6 +119,9 @@ fun GroupSettingsRoute(
     val storage = koinInject<SecureStorage>()
     var recentEmojis by rememberRecentEmojis(storage)
 
+    val moderation = rememberModeration()
+    var leaveRequested by remember { mutableStateOf(false) }
+
     GroupSettingsScreen(
         groupName = group?.name ?: "",
         groupEmoji = group?.emoji ?: "💸",
@@ -183,6 +188,18 @@ fun GroupSettingsRoute(
             }
         },
         onRemoveMember = { row -> scope.launch { groups.removeMember(gid, UserId(row.userId)) } },
+        blockedIds = moderation.blockedIds,
+        onReportMember = { row ->
+            moderation.report(
+                ReportTarget(ReportKind.Person, row.userId, gid),
+                title = row.name,
+                person = ModeratedPerson(UserId(row.userId), row.name),
+            )
+        },
+        onBlockMember = { row -> moderation.askToBlock(ModeratedPerson(UserId(row.userId), row.name)) },
+        onUnblockMember = { row -> moderation.unblock(UserId(row.userId)) },
+        leaveRequested = leaveRequested,
+        onLeaveRequestHandled = { leaveRequested = false },
         onEditCategories = onEditCategories,
         onArchive = {
             userId?.let { me -> scope.launch { if (groups.setArchived(gid, me, archived = true) is AppResult.Ok) onLeft() } }
@@ -198,4 +215,5 @@ fun GroupSettingsRoute(
             userId?.let { me -> scope.launch { if (groups.deleteGroup(gid, me) is AppResult.Ok) onLeft() } }
         },
     )
+    ModerationHost(moderation, onLeaveGroup = { leaveRequested = true })
 }

@@ -29,6 +29,7 @@ import app.splitevenly.data.upload.AccessTokenProvider
 import app.splitevenly.data.upload.ReceiptUploadManager
 import app.splitevenly.domain.auth.AuthSession
 import app.splitevenly.domain.feedback.FeedbackSubmitter
+import app.splitevenly.domain.moderation.ReportSubmitter
 import app.splitevenly.platform.AppForeground
 import app.splitevenly.platform.ConnectivityObserver
 import app.splitevenly.platform.EvAnalytics
@@ -101,7 +102,8 @@ val authModule =
             // uploader is: a ticket queued on a dead network in a previous session should start draining
             // on launch, not wait for someone to open the form again. Bound only with Supabase, so the
             // offline build keeps the Settings row on its `mailto:`.
-            single<FeedbackSubmitter>(createdAtStart = true) {
+            // One instance behind both forms: two would drain the same queue at once and send a row twice.
+            single(createdAtStart = true) {
                 FeedbackOutbox(
                     dao = get<EvenlyDatabase>().feedbackOutboxDao(),
                     http = FeedbackHttp(get<HttpClient>(), accessTokenProvider = get()),
@@ -109,6 +111,8 @@ val authModule =
                     currentUser = get<AuthSession>().currentUserId,
                 )
             }
+            single<FeedbackSubmitter> { get<FeedbackOutbox>() }
+            single<ReportSubmitter> { get<FeedbackOutbox>() }
             // Server-side invite-token resolution for cross-device join (F7).
             single<RemoteGroupGateway> { SupabaseRemoteGroupGateway(get<SupabaseClient>(), get<EvenlyDatabase>(), get<SyncEngine>()) }
             // First-claim-wins guard for "Is this you?". Unbound in the offline build, where there is no

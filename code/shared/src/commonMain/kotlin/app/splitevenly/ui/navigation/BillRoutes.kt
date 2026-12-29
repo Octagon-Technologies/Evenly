@@ -393,7 +393,7 @@ private fun ReceiptDraft.toEditState(): EditBillState =
 
 private fun BillView.toEditState(): EditBillState =
     EditBillState(
-        title = expense.title,
+        title = expense.realTitle,
         items =
             items
                 .map { editBillItemUi(it.id, it.label, it.quantity, it.lineTotalSubunits) }

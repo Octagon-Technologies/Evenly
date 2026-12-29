@@ -190,7 +190,7 @@ fun BillAssignRoute(
         holder.notice = null
         val current = bills.observeBill(eid).first() ?: return false
         val result = bills.editBill(eid, EditBill(
-            title = current.expense.title,
+            title = current.expense.realTitle,
             expenseDate = current.expense.expenseDate,
             payerUserId = current.expense.payerUserId,
             items = current.items.map {

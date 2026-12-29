@@ -520,4 +520,4 @@ internal fun rememberReceiptQuickRead(
 
 /** The group's expenses (newest first) as category history: only the ones someone filed under a category. */
 fun categoryHistoryOf(expenses: List<ExpenseWithShares>?): List<CategoryHistoryEntry> =
-    expenses.orEmpty().mapNotNull { e -> e.expense.categoryId?.let { CategoryHistoryEntry(e.expense.title, it) } }
+    expenses.orEmpty().mapNotNull { e -> e.expense.categoryId?.let { CategoryHistoryEntry(e.expense.realTitle, it) } }

@@ -77,6 +77,7 @@ fun ProfileScreen(
     onEditPaymentApps: () -> Unit = {},
     onEditName: (String) -> Unit = {},
     onSendFeedback: () -> Unit = {},
+    onBlockedPeople: () -> Unit = {},
     onPrivacy: () -> Unit = {},
     onTerms: () -> Unit = {},
     notifications: NotificationPrefs = NotificationPrefs(),
@@ -207,6 +208,10 @@ fun ProfileScreen(
                     analyticsEnabled,
                     onAnalyticsChange,
                 )
+                if (isSignedIn) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
+                    ProfileRow(icon = EvIcons.Ban, label = "Blocked people", last = true, onClick = onBlockedPeople)
+                }
             }
 
             // ── Appearance ─────────────────────────────────────

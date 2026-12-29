@@ -25,8 +25,8 @@ interface PeopleDao {
     @Query(
         """
         SELECT * FROM (
-            SELECT e.group_id AS group_id, g.name AS group_name, g.emoji AS group_emoji, g.kind AS group_kind,
-                   s.id AS share_id, e.id AS expense_id, e.title AS title, e.expense_date AS expense_date,
+            SELECT e.group_id AS group_id, $SHOWN_GROUP_NAME AS group_name, g.emoji AS group_emoji, g.kind AS group_kind,
+                   s.id AS share_id, e.id AS expense_id, $SHOWN_BILL_TITLE AS title, e.expense_date AS expense_date,
                    e.currency AS currency, s.user_id AS debtor_user_id, e.payer_user_id AS creditor_user_id,
                    s.share_owed_subunits - COALESCE((
                        SELECT SUM(sa.applied_amount_subunits) FROM settlement_allocations sa
@@ -49,7 +49,7 @@ interface PeopleDao {
     /** Who is in each of [me]'s live groups, for names and the "one person can't be in a group twice" rule. */
     @Query(
         """
-        SELECT m.group_id AS group_id, g.name AS group_name, g.emoji AS group_emoji, g.kind AS group_kind, g.base_currency AS group_currency, m.user_id AS user_id,
+        SELECT m.group_id AS group_id, $SHOWN_GROUP_NAME AS group_name, g.emoji AS group_emoji, g.kind AS group_kind, g.base_currency AS group_currency, m.user_id AS user_id,
                u.display_name AS display_name, COALESCE(u.is_placeholder, 0) AS is_placeholder
         FROM members m
         INNER JOIN groups g ON g.id = m.group_id
@@ -82,7 +82,7 @@ interface PeopleDao {
         SELECT st.group_id AS group_id, st.from_user_id AS from_user_id, st.to_user_id AS to_user_id,
                st.payment_currency AS currency, st.payment_amount_subunits AS amount_subunits, st.settled_at AS settled_at,
                st.link_id AS link_id, st.extra_subunits AS extra_subunits,
-               g.name AS group_name, g.emoji AS group_emoji, g.kind AS group_kind
+               $SHOWN_GROUP_NAME AS group_name, g.emoji AS group_emoji, g.kind AS group_kind
         FROM settlements st
         INNER JOIN groups g ON g.id = st.group_id
         INNER JOIN members me ON me.group_id = st.group_id AND me.user_id = :me AND me.status = 'ACTIVE'
@@ -107,8 +107,8 @@ interface PeopleDao {
     /** Everyone on each live bill in [me]'s live groups, one row per person per bill. */
     @Query(
         """
-        SELECT e.group_id AS group_id, g.name AS group_name, g.emoji AS group_emoji,
-               e.id AS expense_id, e.title AS title, e.expense_date AS expense_date,
+        SELECT e.group_id AS group_id, $SHOWN_GROUP_NAME AS group_name, g.emoji AS group_emoji,
+               e.id AS expense_id, $SHOWN_BILL_TITLE AS title, e.expense_date AS expense_date,
                e.created_at AS expense_created_at, s.user_id AS user_id, u.display_name AS display_name,
                COALESCE(u.is_placeholder, 0) AS is_placeholder, COALESCE(u.created_at, 0) AS user_created_at,
                g.kind AS group_kind, e.amount_subunits AS amount_subunits, e.currency AS currency

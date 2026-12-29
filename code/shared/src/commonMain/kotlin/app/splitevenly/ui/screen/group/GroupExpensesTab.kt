@@ -87,6 +87,8 @@ data class ExpenseItemUi(
     val involved: Boolean = false,
     /** Split by items: its long-press edit opens the bill editor, not the amount editor. */
     val itemized: Boolean = false,
+    /** The real name behind "Hidden bill", for its "Show name"; null when nothing is hidden. */
+    val hiddenTitle: String? = null,
 )
 
 /** What an expense row does on tap and from its long-press menu. */
@@ -516,7 +518,9 @@ private fun ExpenseRowCard(
     modifier: Modifier,
 ) {
     val c = EvenlyTheme.colors
-    val accent = it.categoryColor ?: c.ink2
+    var showName by rememberSaveable(it.id, it.hiddenTitle != null) { mutableStateOf(false) }
+    val hidden = it.hiddenTitle != null && !showName
+    val accent = if (hidden) c.ink2 else it.categoryColor ?: c.ink2
     // blueText, not blue: the fill blue sinks into the black dark-mode page at this width.
     val stripColor = c.blueText
     Row(
@@ -541,13 +545,24 @@ private fun ExpenseRowCard(
             Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(11.dp))
-                .background(if (it.settled) c.settledTint else it.categoryColor?.copy(alpha = 0.14f) ?: c.surface),
+                .background(when {
+                        it.settled -> c.settledTint
+                        hidden -> c.surface
+                        else -> it.categoryColor?.copy(alpha = 0.14f) ?: c.surface
+                    },
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            EvIcon(if (it.settled) EvIcons.Check else it.icon, size = 20.dp, tint = if (it.settled) c.settled else accent)
+            EvIcon(if (it.settled) EvIcons.Check else if (hidden) EvIcons.EyeOff else it.icon, size = 20.dp, tint = if (it.settled) c.settled else accent)
         }
         Column(Modifier.weight(1f)) {
-            Text(it.title, style = MaterialTheme.typography.titleSmall, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (showName) it.hiddenTitle ?: it.title else it.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = c.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (it.payerName.isNotBlank()) EvAvatar(it.payerName, me = it.payerIsMe, size = AvatarSize.Xs)
                 // The name gives way before the amount does: a cut-off total reads as a different number.
@@ -564,6 +579,15 @@ private fun ExpenseRowCard(
                         Text(" · ${it.amountLabel}", style = MaterialTheme.typography.bodyMedium, color = c.ink2, maxLines = 1, softWrap = false)
                     }
                 }
+            }
+            if (hidden) {
+                Text(
+                    "Show name",
+                    Modifier.clickable { showName = true }.padding(vertical = 4.dp),
+                    color = c.blueText,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

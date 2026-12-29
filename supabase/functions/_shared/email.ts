@@ -3,6 +3,7 @@
 // or a waitlist join never fails because a mail provider hiccupped or isn't configured yet.
 //
 //   RESEND_API_KEY    the project's Resend API key
+//   REPORTS_EMAIL     where in-app content reports are sent; defaults to the address the app already shows
 //   RESEND_FROM       "Andrew at Evenly <andrew@split-evenly.app>" — must be a verified Resend domain
 
 import { welcomeEmail, waitlistEmail } from "./emailTemplates.ts";
@@ -62,4 +63,26 @@ export async function sendDebugOtpEmail(inbox: string, persona: string, otp: str
     `<p style="font-size:28px;font-weight:700;letter-spacing:4px">${otp}</p>` +
     `<p>Relayed by the debug-otp-relay edge function. Only <code>@sharecost.test</code> addresses route here.</p>`;
   return await sendEmail(inbox, subject, html);
+}
+
+const DEFAULT_REPORTS_EMAIL = "feedback@split-evenly.app";
+
+const escapeHtml = (text: string): string =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Tells the team someone reported content (docs/features/report-and-block.md). False when nothing was sent. */
+export async function sendReportAlert(report: {
+  ticketId: string;
+  reason: string;
+  kind: string;
+  reportedUserId: string | null;
+  note: string;
+}): Promise<boolean> {
+  const inbox = Deno.env.get("REPORTS_EMAIL") ?? DEFAULT_REPORTS_EMAIL;
+  const html = `<p>Someone reported a <b>${escapeHtml(report.kind)}</b>: <b>${escapeHtml(report.reason)}</b>.</p>` +
+    (report.note ? `<p>They wrote: ${escapeHtml(report.note)}</p>` : "") +
+    `<p>Look at it within 24 hours. Details are in <code>feedback_tickets</code>.</p>` +
+    `<p>Report: <code>${escapeHtml(report.ticketId)}</code><br>` +
+    `Reported account: <code>${escapeHtml(report.reportedUserId ?? "not found")}</code></p>`;
+  return await sendEmail(inbox, `Report: ${report.reason}`, html);
 }

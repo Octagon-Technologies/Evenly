@@ -15,6 +15,7 @@
 // off that; there is no ticket to read back (spec §7: v1 is write-only from the client).
 
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { sendReportAlert } from "../_shared/email.ts";
 import { postToSlack } from "../_shared/slack.ts";
 import { callerIp, isRateLimited, recordSubmission } from "../_shared/rateLimit.ts";
 
@@ -33,8 +34,11 @@ function json(body: unknown, status = 200): Response {
 
 // Kept in lockstep with the check constraints in `schema.sql`. Validated in both places on purpose:
 // the constraint is the backstop that makes a bug here a 500 instead of a garbage row.
-const TYPES = ["problem", "suggestion", "question"] as const;
+const TYPES = ["problem", "suggestion", "question", "report"] as const;
 const CATEGORIES = ["payments", "account", "missing_expense", "splitting", "design", "other"] as const;
+/** Reasons on the in-app report form (docs/features/report-and-block.md). "other" is shared with feedback. */
+const REPORT_CATEGORIES = ["harassment", "sexual_violent", "scam", "spam", "other"] as const;
+const REPORT_KINDS = ["bill", "photo", "person"] as const;
 const SOURCES = ["app_ios", "app_android", "web", "web_claim"] as const;
 
 const WORD_CAP = 100;
@@ -61,6 +65,7 @@ const TYPE_EMOJI: Record<string, string> = {
   problem: ":rotating_light:",
   suggestion: ":bulb:",
   question: ":grey_question:",
+  report: ":triangular_flag_on_post:",
 };
 
 const CATEGORY_LABEL: Record<string, string> = {
@@ -70,6 +75,10 @@ const CATEGORY_LABEL: Record<string, string> = {
   splitting: "Splitting & balances",
   design: "The app's design",
   other: "Something else",
+  harassment: "Harassment or threats",
+  sexual_violent: "Sexual or violent content",
+  scam: "Scam or fake debt",
+  spam: "Spam",
 };
 
 /**
@@ -111,11 +120,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const category = String(body.category ?? "");
   const source = String(body.source ?? "");
   if (!(TYPES as readonly string[]).includes(type)) return json({ error: "bad_type" }, 400);
-  if (!(CATEGORIES as readonly string[]).includes(category)) return json({ error: "bad_category" }, 400);
+  const isReport = type === "report";
+  const categories: readonly string[] = isReport ? REPORT_CATEGORIES : CATEGORIES;
+  if (!categories.includes(category)) return json({ error: "bad_category" }, 400);
   if (!(SOURCES as readonly string[]).includes(source)) return json({ error: "bad_source" }, 400);
 
   const message = typeof body.message === "string" ? body.message.trim() : "";
-  if (!message) return json({ error: "empty_message" }, 400);
+  // A report's reason already says what is wrong, so its note is optional.
+  if (!message && !isReport) return json({ error: "empty_message" }, 400);
   if (message.length > MESSAGE_CHAR_CAP) return json({ error: "too_long" }, 400);
   // The client blocks typing at the cap rather than truncating on submit (spec §4.3), so reaching
   // here means a client that skipped the check. Refusing beats storing a half-sentence.
@@ -138,6 +150,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const fromApp = source === "app_ios" || source === "app_android";
   if (fromApp && !userId) return json({ error: "unauthenticated" }, 401);
 
+  const reportKind = String(body.reportKind ?? "");
+  const reportSubjectId = typeof body.reportSubjectId === "string" ? body.reportSubjectId.slice(0, 80) : "";
+  const reportGroupId = typeof body.reportGroupId === "string" ? body.reportGroupId.slice(0, 80) : "";
+  if (isReport) {
+    if (!fromApp) return json({ error: "bad_source" }, 400);
+    if (!(REPORT_KINDS as readonly string[]).includes(reportKind) || !reportSubjectId) {
+      return json({ error: "bad_report" }, 400);
+    }
+  }
+
   // Rate limit per user when we have one, per IP otherwise (spec §8).
   const principal = userId ? `user:${userId}` : callerIp(req);
   if (await isRateLimited(sb, "feedback", principal)) return json({ error: "rate_limited" }, 429);
@@ -156,6 +178,32 @@ Deno.serve(async (req: Request): Promise<Response> => {
     ? body.appVersion.trim().slice(0, 40) || null
     : null;
 
+  // Who added it and what it said come from the ledger, never from the request. A lookup that finds nothing
+  // (deleted, or not the reporter's group) still files the report; a lookup that FAILS answers 500 so the
+  // app keeps the report and sends it again.
+  let report: Record<string, unknown> = {};
+  let reportedUserId: string | null = null;
+  if (isReport) {
+    const { data: subject, error: subjectError } = await sb.rpc("resolve_report_subject", {
+      p_reporter: userId,
+      p_kind: reportKind,
+      p_subject_id: reportSubjectId,
+      p_group_id: reportGroupId,
+    });
+    if (subjectError) {
+      console.error(`feedback: report lookup failed: ${subjectError.message}`);
+      return json({ error: "server_error" }, 500);
+    }
+    reportedUserId = (subject?.reported_user_id as string | undefined) ?? null;
+    report = {
+      report_kind: reportKind,
+      report_subject_id: reportSubjectId,
+      report_group_id: (subject?.group_id as string | undefined) ?? (reportGroupId || null),
+      reported_user_id: reportedUserId,
+      report_snapshot: subject?.snapshot ?? null,
+    };
+  }
+
   const { data: inserted, error } = await sb
     .from("feedback_tickets")
     .insert({
@@ -167,6 +215,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       message,
       source,
       app_version: appVersion,
+      ...report,
     })
     .select("id")
     .single();
@@ -182,6 +231,18 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // never turn a stored ticket into an error for the person who wrote it.
   await recordSubmission(sb, "feedback", principal);
   await pingSlack(inserted.id as string, type, category, message);
+  // The app promises a person looks within 24 hours, so a report also goes out by email: Slack is optional
+  // and unset on some projects. IDs only, the content stays in the table.
+  if (isReport) {
+    const sent = await sendReportAlert({
+      ticketId: inserted.id as string,
+      reason: CATEGORY_LABEL[category],
+      kind: reportKind,
+      reportedUserId,
+      note: message,
+    });
+    if (!sent) console.error(`feedback: report ${inserted.id} stored but no email went out`);
+  }
 
   return json({ ok: true });
 });

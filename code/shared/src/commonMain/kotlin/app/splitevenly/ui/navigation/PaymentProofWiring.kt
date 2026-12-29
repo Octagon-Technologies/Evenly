@@ -47,6 +47,7 @@ class PaymentProofs internal constructor(
         return ui.copy(
             proofId = proof?.id,
             proofUrl = proof?.url,
+            proofBy = proof?.uploadedBy?.value.orEmpty(),
             proofMine = proof != null && proof.uploadedBy == viewer,
             proofUploadingModel = up?.takeUnless { it.status == ReceiptUploadStatus.FAILED }?.let { "file://${it.localPath}" },
             proofFailed = up?.status == ReceiptUploadStatus.FAILED,

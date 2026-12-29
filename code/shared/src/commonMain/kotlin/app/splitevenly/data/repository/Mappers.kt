@@ -10,6 +10,7 @@ import app.splitevenly.data.db.entity.SettlementEntity
 import app.splitevenly.data.db.projection.DeletedGroupRow
 import app.splitevenly.data.db.projection.MemberWithUserRow
 import app.splitevenly.data.db.projection.ShareRow
+import app.splitevenly.domain.moderation.HIDDEN_BILL_NAME
 import app.splitevenly.domain.expense.Expense
 import app.splitevenly.domain.expense.ExpenseShare
 import app.splitevenly.domain.group.DeletedGroup
@@ -81,6 +82,10 @@ internal fun paymentHandles(
         paypal?.takeIf { it.isNotBlank() }?.let { put(PaymentApp.PAYPAL, it) }
         zelle?.takeIf { it.isNotBlank() }?.let { put(PaymentApp.ZELLE, it) }
     }
+
+/** The bill as this account may see it: [toDomain], with its name hidden when a [blocked] person added it. */
+internal fun ExpenseEntity.toShown(blocked: Collection<String>): Expense =
+    toDomain().let { if (createdBy in blocked) it.copy(title = HIDDEN_BILL_NAME, hiddenTitle = title) else it }
 
 internal fun ExpenseEntity.toDomain(): Expense =
     Expense(

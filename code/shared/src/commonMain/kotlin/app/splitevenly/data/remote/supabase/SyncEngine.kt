@@ -34,6 +34,7 @@ import app.splitevenly.data.db.entity.SettlementAllocationEntity
 import app.splitevenly.data.db.entity.SettlementEntity
 import app.splitevenly.data.db.entity.ShareEntity
 import app.splitevenly.data.db.entity.SupersededNoticeEntity
+import app.splitevenly.data.db.entity.UserBlockEntity
 import app.splitevenly.data.db.entity.UserEntity
 import app.splitevenly.data.db.entity.rowFingerprint
 import app.splitevenly.data.repository.BillMaterializer
@@ -419,6 +420,8 @@ class SyncEngine(
             }, { rows ->
                 rows.forEach { client.postgrest.rpc("save_group_suggestion_dismissal", DismissalParams(it)) }
             }),
+            // Blocked people: owner-scoped, and the id is fixed by the pair, so a plain upsert converges.
+            SyncTable("user_blocks", { db.userBlockDao().allForSync() }, { it.id }, { upsertAll("user_blocks", it) }),
         )
 
     init {
@@ -483,6 +486,7 @@ class SyncEngine(
                     val claimAnswers = ledger.claimAnswers
                     val personLinks = ledger.personLinks
                     val dismissals = ledger.dismissals
+                    val userBlocks = ledger.userBlocks
                     val editConflicts = ledger.editConflicts
                     val comments = ledger.comments
                     val blockedUsers = ledger.blockedUsers
@@ -614,6 +618,9 @@ class SyncEngine(
                     land("group_suggestion_dismissals", dismissals, dismissalDao.allForSync(), {
                         it.id
                     }, { it.updatedAt }) { dismissalDao.upsertAll(it) }
+                    land("user_blocks", userBlocks, db.userBlockDao().allForSync(), { it.id }, { it.updatedAt }) {
+                        db.userBlockDao().upsertAll(it)
+                    }
 
                     // conflicts / edit-conflicts have no updated_at, but a blind upsert on pull can REVERT a just-made
                     // local resolution (#10): a racing pull (600ms debounce, ahead of the 1.2s push) overwrites our
@@ -1215,6 +1222,7 @@ class SyncEngine(
         val claimAnswers: List<PlaceholderClaimAnswerEntity>,
         val personLinks: List<PersonLinkEntity>,
         val dismissals: List<GroupSuggestionDismissalEntity>,
+        val userBlocks: List<UserBlockEntity>,
         val editConflicts: List<ExpenseEditConflictEntity>,
         val comments: List<CommentEntity>,
         val blockedUsers: List<ExpenseBlockedUserEntity>,
@@ -1279,6 +1287,7 @@ class SyncEngine(
                         selectIn<GroupSuggestionDismissalEntity>("group_suggestion_dismissals", "owner_user_id", listOf(userId))
                     }
                 }
+            val userBlocks = async { permits.withPermit { selectIn<UserBlockEntity>("user_blocks", "owner_user_id", listOf(userId)) } }
             val editConflicts =
                 async { permits.withPermit { selectIn<ExpenseEditConflictEntity>("expense_edit_conflicts", "group_id", groupIds) } }
             val paymentProofs = async { permits.withPermit { selectIn<PaymentProofEntity>("payment_proofs", "group_id", groupIds) } }
@@ -1317,6 +1326,7 @@ class SyncEngine(
                 claimAnswers = claimAnswers.await(),
                 personLinks = personLinks.await(),
                 dismissals = dismissals.await(),
+                userBlocks = userBlocks.await(),
                 editConflicts = editConflicts.await(),
                 comments = comments.await(),
                 blockedUsers = blockedUsers.await(),
@@ -1570,6 +1580,7 @@ class SyncEngine(
                 "placeholder_claim_answers",
                 "person_links",
                 "group_suggestion_dismissals",
+                "user_blocks",
             )
     }
 }

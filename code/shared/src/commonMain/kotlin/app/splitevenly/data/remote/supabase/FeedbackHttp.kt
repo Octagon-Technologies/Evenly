@@ -45,8 +45,16 @@ interface FeedbackPoster {
         category: String,
         message: String,
         appVersion: String?,
+        report: ReportRef? = null,
     ): FeedbackPostResult
 }
+
+/** The reported thing, on a ticket of type "report". */
+data class ReportRef(
+    val kind: String,
+    val subjectId: String,
+    val groupId: String,
+)
 
 /**
  * The only client-side writer to `feedback_tickets`, via `supabase/functions/feedback`.
@@ -67,6 +75,10 @@ class FeedbackHttp(
         val message: String,
         val source: String,
         @SerialName("appVersion") val appVersion: String? = null,
+        // Named for the same reason as appVersion: the client's serializer is snake_case, the function is not.
+        @SerialName("reportKind") val reportKind: String? = null,
+        @SerialName("reportSubjectId") val reportSubjectId: String? = null,
+        @SerialName("reportGroupId") val reportGroupId: String? = null,
     )
 
     override suspend fun post(
@@ -75,6 +87,7 @@ class FeedbackHttp(
         category: String,
         message: String,
         appVersion: String?,
+        report: ReportRef?,
     ): FeedbackPostResult {
         if (!SupabaseConfig.isConfigured) return FeedbackPostResult.Unreachable
         val token = accessTokenProvider?.tokenFor(owner) ?: return FeedbackPostResult.Unauthenticated
@@ -91,6 +104,9 @@ class FeedbackHttp(
                             message = message,
                             source = if (isIOS()) SOURCE_IOS else SOURCE_ANDROID,
                             appVersion = appVersion?.takeIf { it.isNotBlank() },
+                            reportKind = report?.kind,
+                            reportSubjectId = report?.subjectId,
+                            reportGroupId = report?.groupId,
                         ),
                     )
                 }

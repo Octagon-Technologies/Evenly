@@ -39,6 +39,7 @@ import app.splitevenly.data.db.dao.SettlementDao
 import app.splitevenly.data.db.dao.ShareDao
 import app.splitevenly.data.db.dao.SignOutWipeDao
 import app.splitevenly.data.db.dao.SupersededNoticeDao
+import app.splitevenly.data.db.dao.UserBlockDao
 import app.splitevenly.data.db.dao.UserDao
 import app.splitevenly.data.db.entity.BillParticipantEntity
 import app.splitevenly.data.db.entity.CategoryEntity
@@ -70,6 +71,7 @@ import app.splitevenly.data.db.entity.SettlementAllocationEntity
 import app.splitevenly.data.db.entity.SettlementEntity
 import app.splitevenly.data.db.entity.ShareEntity
 import app.splitevenly.data.db.entity.SupersededNoticeEntity
+import app.splitevenly.data.db.entity.UserBlockEntity
 import app.splitevenly.data.db.entity.UserEntity
 import kotlinx.coroutines.Dispatchers
 
@@ -96,6 +98,7 @@ import kotlinx.coroutines.Dispatchers
         PlaceholderClaimAnswerEntity::class,
         PersonLinkEntity::class,
         GroupSuggestionDismissalEntity::class,
+        UserBlockEntity::class,
         ExpenseEntity::class,
         ShareEntity::class,
         SettlementEntity::class,
@@ -122,7 +125,7 @@ import kotlinx.coroutines.Dispatchers
         SupersededNoticeEntity::class,
         FeedbackOutboxEntity::class,
     ],
-    version = 41,
+    version = 42,
     exportSchema = true,
 )
 @ConstructedBy(EvenlyDatabaseConstructor::class)
@@ -142,6 +145,8 @@ abstract class EvenlyDatabase : RoomDatabase() {
     abstract fun personLinkDao(): PersonLinkDao
 
     abstract fun groupSuggestionDismissalDao(): GroupSuggestionDismissalDao
+
+    abstract fun userBlockDao(): UserBlockDao
 
     abstract fun regroupDao(): RegroupDao
 

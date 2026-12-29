@@ -225,6 +225,8 @@ object EvIcons {
     val Reload: ImageVector by lazy { lineIcon("M20 12a8 8 0 11-2.3-5.6M20 4v4h-4") }
     val Pin: ImageVector by lazy { lineIcon("M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11z M9.5 10a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0Z") }
     val Star: ImageVector by lazy { lineIcon("M12 3l2.6 5.6 6 .8-4.4 4.2 1.1 6L12 17l-5.3 2.6 1.1-6L3.4 9.4l6-.8L12 3z") }
+    val Ban: ImageVector by lazy { lineIcon("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0Z M5.6 5.6l12.8 12.8") }
+    val UserMinus: ImageVector by lazy { lineIcon("M6.5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0Z M3 20c0-3.9 3.1-6 7-6s7 2.1 7 6 M16.5 9h5") }
     val EyeOff: ImageVector by lazy {
         lineIcon(
             "M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M6.7 6.8A10.5 10.5 0 002 12s3.5 6 10 6a9.8 9.8 0 004.6-1.1M9.5 5.2A10.6 10.6 0 0112 5c6.5 0 10 7 10 7a18 18 0 01-2.2 3",
@@ -299,6 +301,8 @@ object EvIcons {
             "reload" to Reload,
             "pin" to Pin,
             "star" to Star,
+            "ban" to Ban,
+            "userMinus" to UserMinus,
             "eyeOff" to EyeOff,
             "send" to Send,
         )

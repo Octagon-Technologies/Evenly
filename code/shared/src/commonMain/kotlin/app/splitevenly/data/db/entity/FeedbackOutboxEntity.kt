@@ -40,4 +40,11 @@ data class FeedbackOutboxEntity(
     val attempts: Int = 0,
     @ColumnInfo(name = "owner_user_id")
     val ownerUserId: String? = null,
+    /** Set only on a content report (docs/features/report-and-block.md): what kind of thing, and which one. */
+    @ColumnInfo(name = "report_kind")
+    val reportKind: String? = null,
+    @ColumnInfo(name = "report_subject_id")
+    val reportSubjectId: String? = null,
+    @ColumnInfo(name = "report_group_id")
+    val reportGroupId: String? = null,
 )

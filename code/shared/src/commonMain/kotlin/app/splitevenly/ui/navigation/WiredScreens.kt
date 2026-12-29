@@ -737,6 +737,7 @@ fun ProfileRoute(
     onSignIn: () -> Unit,
     onEditPaymentApps: () -> Unit,
     onSendFeedback: () -> Unit = {},
+    onBlockedPeople: () -> Unit = {},
 ) {
     val auth = koinInject<AuthSession>()
     val profiles = koinInject<ProfileRepository>()
@@ -794,6 +795,7 @@ fun ProfileRoute(
                 urlOpener.open("mailto:feedback@split-evenly.app?subject=Evenly%20feedback")
             }
         },
+        onBlockedPeople = onBlockedPeople,
         onPrivacy = { urlOpener.open("https://split-evenly.app/privacy") },
         onTerms = { urlOpener.open("https://split-evenly.app/terms") },
         notifications = shownNotifications,

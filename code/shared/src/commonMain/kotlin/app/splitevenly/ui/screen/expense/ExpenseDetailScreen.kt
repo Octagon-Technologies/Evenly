@@ -112,6 +112,9 @@ data class ReceiptUi(
     val id: String,
     val url: String?,
     val isPdf: Boolean = false,
+    /** "Added by Bob · Dec 27", in the viewer. */
+    val addedLabel: String? = null,
+    val mine: Boolean = true,
 )
 
 /**
@@ -194,6 +197,7 @@ fun ExpenseDetailScreen(
     supersededNotice: Boolean = false,
     onDismissSupersededNotice: () -> Unit = {},
     deleteBody: String = DELETE_BILL_BODY,
+    moderation: BillModerationUi = BillModerationUi(),
     onDelete: () -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
@@ -221,6 +225,8 @@ fun ExpenseDetailScreen(
                 // here and the summary-card slot goes to the "Who ordered what" card.
                 onEdit = if (state == ExpenseDetailState.Content) onEditBill else null,
                 onShare = if (state == ExpenseDetailState.Content && onClaimItems != null) onShareItems else null,
+                onShowName = moderation.onShowName,
+                menu = { if (state == ExpenseDetailState.Content) BillMoreMenu(moderation) },
             )
             when (state) {
                 ExpenseDetailState.Loading -> {
@@ -312,16 +318,13 @@ fun ExpenseDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
                                     EvAvatar(payerName, me = iPaid, size = AvatarSize.Sm)
-                                    Text(
-                                        buildAnnotatedString {
-                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(if (iPaid) "You" else payerName) }
-                                            append(if (iPaid) " paid this" else " paid")
-                                        },
-                                        color = c.ink,
-                                        fontSize = 15.sp,
-                                    )
+                                    PaidByText(payerName, iPaid, moderation.addedBy)
                                 }
                                 Text(dateLabel, color = c.ink2, fontSize = 13.5.sp)
                             }
@@ -362,6 +365,7 @@ fun ExpenseDetailScreen(
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
+                                moderation.photoNote?.let { Text(it, color = c.ink2, fontSize = 14.5.sp) }
                                 Row(
                                     Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -397,6 +401,13 @@ fun ExpenseDetailScreen(
                                         }
                                     }
                                 }
+                            }
+                        }
+
+                        if (moderation.hiddenPhotos > 0) {
+                            EvCard(Modifier.fillMaxWidth(), padded = true) {
+                                Text("${photoCount(moderation.hiddenPhotos)} hidden", style = EvenlyTheme.text.itemTitle)
+                                Text("Added by someone you blocked", color = c.ink2, fontSize = 14.5.sp)
                             }
                         }
 
@@ -643,7 +654,7 @@ fun ExpenseDetailScreen(
         )
         viewerIndex?.let { idx ->
             ReceiptViewerScreen(
-                receipts = receipts.map { ViewerReceipt(it.id, it.url, it.isPdf) },
+                receipts = receipts.map { ViewerReceipt(it.id, it.url, it.isPdf, it.addedLabel, reportable = !it.mine) },
                 initialIndex = idx,
                 loadPdfPageCount = loadPdfPageCount,
                 renderPdfPage = renderPdfPage,
@@ -652,6 +663,7 @@ fun ExpenseDetailScreen(
                     viewerIndex = null
                     onDeleteReceipt(receiptId)
                 },
+                onReport = moderation.onReportPhoto,
             )
         }
     }
@@ -715,6 +727,7 @@ fun ExpenseDetailScreen(
             payment = live,
             currencyCode = currencyCode,
             onClose = { viewingProof = null },
+            onReport = { moderation.onReportProof(live) },
             onRemove =
                 if (live.proofMine) {
                     {
@@ -920,6 +933,8 @@ private fun EvTopBarDetail(
     onBack: () -> Unit,
     onEdit: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
+    onShowName: (() -> Unit)? = null,
+    menu: @Composable () -> Unit = {},
 ) {
     val c = EvenlyTheme.colors
     Column(Modifier.fillMaxWidth().background(c.page)) {
@@ -932,10 +947,14 @@ private fun EvTopBarDetail(
             Column(Modifier.weight(1f)) {
                 if (title.isNotEmpty()) Text(title, color = c.ink, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (sub != null) Text(sub, color = c.ink2, fontSize = 13.5.sp)
+                onShowName?.let {
+                    Text("Show name", Modifier.clickable(onClick = it).padding(vertical = 4.dp), color = c.blueText, fontSize = 14.5.sp)
+                }
             }
             onShare?.let { EvIconButton(EvIcons.Share, it, label = "Share the bill") }
             // Filled pill rather than a plain text button: as plain blue text it was easy to miss.
             onEdit?.let { EvButton("Edit", it, variant = ButtonVariant.Primary, leadingIcon = EvIcons.Edit, small = true) }
+            menu()
         }
         EvDivider()
     }

@@ -1,5 +1,10 @@
 package app.splitevenly.data.repository
 
+import app.splitevenly.core.id.GroupId
+import app.splitevenly.data.remote.supabase.ReportRef
+import app.splitevenly.domain.moderation.ReportKind
+import app.splitevenly.domain.moderation.ReportReason
+import app.splitevenly.domain.moderation.ReportTarget
 import app.splitevenly.core.id.UserId
 import app.splitevenly.data.db.dao.FeedbackOutboxDao
 import app.splitevenly.data.db.entity.FeedbackOutboxEntity
@@ -49,6 +54,7 @@ class FeedbackOutboxTest {
     ) : FeedbackPoster {
         var calls = 0
         val bodies = mutableListOf<String>()
+        val reports = mutableListOf<ReportRef?>()
 
         override suspend fun post(
             owner: String,
@@ -56,8 +62,10 @@ class FeedbackOutboxTest {
             category: String,
             message: String,
             appVersion: String?,
+            report: ReportRef?,
         ): FeedbackPostResult {
             calls++
+            reports += report
             bodies += message
             return next
         }
@@ -121,6 +129,26 @@ class FeedbackOutboxTest {
         assertEquals(0, poster.calls)
         assertEquals("private", dao.rows.single().message)
     }
+
+    @Test
+    fun `a report made offline keeps what it was about until it is sent`() =
+        runTest {
+            val dao = FakeDao()
+            val poster = FakePoster(FeedbackPostResult.Unreachable)
+            val box = outbox(dao, poster)
+            val outcome = box.report(ReportTarget(ReportKind.Photo, "r1", GroupId("g1")), ReportReason.Scam, "  look  ")
+            assertEquals(FeedbackOutcome.Queued, outcome)
+            assertEquals("report" to "scam", dao.rows.single().let { it.type to it.category })
+
+            poster.next = FeedbackPostResult.Accepted
+            box.drain()
+            assertEquals(ReportRef("photo", "r1", "g1"), poster.reports.last())
+            assertEquals("look", poster.bodies.last())
+            assertTrue(dao.rows.isEmpty())
+
+            box.submit(draft)
+            assertEquals(null, poster.reports.last())
+        }
 
     @Test
     fun `an accepted ticket leaves no row behind`() =

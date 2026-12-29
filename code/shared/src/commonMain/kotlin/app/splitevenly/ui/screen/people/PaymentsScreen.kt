@@ -45,6 +45,7 @@ fun PaymentsScreen(
     onRemovePayment: (PaymentUi) -> Unit = {},
     onAddProof: (PaymentUi) -> Unit = {},
     onRemoveProof: (PaymentUi) -> Unit = {},
+    onReportProof: ((PaymentUi) -> Unit)? = null,
 ) {
     val c = EvenlyTheme.colors
     val sheets = rememberPaymentEditState()
@@ -98,6 +99,7 @@ fun PaymentsScreen(
             onRemove = onRemovePayment,
             onAddProof = onAddProof,
             onRemoveProof = onRemoveProof,
+            onReportProof = onReportProof,
         )
     }
 }

@@ -22,6 +22,7 @@ import app.splitevenly.data.remote.supabase.SyncEngine
 import app.splitevenly.data.remote.supabase.WebBillLinkGateway
 import app.splitevenly.data.repository.ActivityRepositoryImpl
 import app.splitevenly.data.repository.BillRepositoryImpl
+import app.splitevenly.data.repository.BlockRepositoryImpl
 import app.splitevenly.data.repository.CategoryRepositoryImpl
 import app.splitevenly.data.repository.ExpenseRepositoryImpl
 import app.splitevenly.data.repository.FxRepositoryImpl
@@ -36,6 +37,7 @@ import app.splitevenly.domain.export.GroupExporter
 import app.splitevenly.domain.receipt.ReceiptOcr
 import app.splitevenly.domain.repository.ActivityRepository
 import app.splitevenly.domain.repository.BillRepository
+import app.splitevenly.domain.repository.BlockRepository
 import app.splitevenly.domain.repository.CategoryRepository
 import app.splitevenly.domain.repository.ExpenseRepository
 import app.splitevenly.domain.repository.FxRepository
@@ -84,6 +86,7 @@ val dataModule: Module =
         single { get<EvenlyDatabase>().supersededNoticeDao() }
         single { get<EvenlyDatabase>().placeholderMergeDao() }
         single { get<EvenlyDatabase>().placeholderClaimAnswerDao() }
+        single { get<EvenlyDatabase>().userBlockDao() }
 
         // Remote
         single<FxRateFetcher> { OpenErApiFxFetcher(get()) }
@@ -128,6 +131,7 @@ val dataModule: Module =
                 supersededNoticeDao = get(),
                 analytics = getOrNull<EvAnalytics>(),
                 settlementDao = get(),
+                blockDao = get(),
             )
         }
         // "Split the bill" (itemized): items + claims + extras → derived shares (deterministic ids).
@@ -145,6 +149,7 @@ val dataModule: Module =
                 joinItemGateway = getOrNull<JoinItemPortionGateway>(),
                 settlementDao = get(),
                 pendingItemEditDao = get(),
+                blockDao = get(),
             )
         }
         // The payer's web claim link (WEB_CLAIM_SPEC.md §3.9.3). Not local-first on purpose: a link is a
@@ -183,6 +188,7 @@ val dataModule: Module =
                 analytics = getOrNull<EvAnalytics>(),
             )
         }
+        single<BlockRepository> { BlockRepositoryImpl(get(), get()) }
         single<FxRepository> { FxRepositoryImpl(get(), get(), get()) }
         single { DisplayCurrencyStore(get()) }
         // "Is this you?" claims: schedules the merge behind a 5-second undo window and runs the
@@ -207,6 +213,6 @@ val dataModule: Module =
         // Expense activity (F5): comments + receipts + history. ReceiptStorage is bound only when Supabase
         // is configured (it needs the client), so resolve it optionally and degrade gracefully if absent.
         single<ActivityRepository> {
-            ActivityRepositoryImpl(get(), get(), get(), get(), receiptStorage = getOrNull<ReceiptStorage>(), proofDao = get())
+            ActivityRepositoryImpl(get(), get(), get(), get(), receiptStorage = getOrNull<ReceiptStorage>(), proofDao = get(), blockDao = get())
         }
     }
