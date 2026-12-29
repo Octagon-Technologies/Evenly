@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { normalizeReceipt, type RawReceipt } from "./contract.ts";
-import { computeBill, relabelDoubleCountedSubtotals } from "./billMath.ts";
+import { computeBill, relabelDoubleCountedSubtotals, relabelIncludedTaxes } from "./billMath.ts";
 
 // The Tom's Watch Bar receipt from the 2026-08-08 report, printed exactly as it appears:
 //
@@ -235,4 +235,77 @@ test("a clean read is returned as-is (null, nothing to repair)", () => {
   const receipt = normalizeReceipt({ ...NEW_DELHI, summary: NEW_DELHI.summary.slice(2) });
   assert.equal(computeBill(receipt).reconciles, true);
   assert.equal(relabelDoubleCountedSubtotals(receipt, computeBill(receipt)), null);
+});
+
+// Non Solo Gelato, 2026-12-29: Kenyan prices include VAT, printed below the total for information.
+const VAT_INCLUDED = {
+  is_receipt: true,
+  currency: "KES",
+  items: [
+    { label: "Passion Juice", quantity: 3, line_total: "1650.000" },
+    { label: "Vanilla Scoop", quantity: 2, line_total: "700.000" },
+    { label: "Pollo E Funghi Pizza", quantity: 1, line_total: "1890.000" },
+    { label: "Crispy Chicken Burger", quantity: 1, line_total: "1850.000" },
+    { label: "Mango Juice", quantity: 1, line_total: "550.000" },
+  ],
+  summary: [
+    { label: "Please Pay", kind: "total", amount: "6640.000" },
+    { label: "VAT", kind: "tax", amount: "900.339" },
+    { label: "Tourism Levy", kind: "tax", amount: "112.542" },
+  ],
+};
+
+const included = (raw: Parameters<typeof normalizeReceipt>[0]) => {
+  const receipt = normalizeReceipt(raw);
+  return relabelIncludedTaxes(receipt, computeBill(receipt));
+};
+
+test("VAT already inside the prices is not charged again", () => {
+  const repaired = included(VAT_INCLUDED);
+  assert.ok(repaired);
+  const math = computeBill(repaired);
+  assert.equal(math.computedTotal, 664000);
+  assert.equal(math.extras.tax_subunits, 0);
+  assert.equal(math.reconciles, true);
+});
+
+test("a restated taxable amount goes with the VAT (Carrefour)", () => {
+  const repaired = included({
+    ...VAT_INCLUDED,
+    items: [{ label: "SHOPPING", quantity: 1, line_total: "5957" }],
+    summary: [
+      { label: "KES* TOT", kind: "total", amount: "5957" },
+      { label: "16% VATABLE AMT", kind: "other", amount: "5135.35" },
+      { label: "VAT", kind: "tax", amount: "821.65" },
+      { label: "KES MPESA Offline", kind: "payment", amount: "5957" },
+    ],
+  });
+  assert.ok(repaired);
+  assert.equal(computeBill(repaired).computedTotal, 595700);
+  assert.equal(computeBill(repaired).extras.other_subunits, 0);
+});
+
+test("a delivery fee that is really charged survives beside included VAT", () => {
+  const repaired = included({
+    ...VAT_INCLUDED,
+    summary: [
+      { label: "Delivery", kind: "other", amount: "200" },
+      { label: "Total", kind: "total", amount: "6840" },
+      { label: "VAT", kind: "tax", amount: "900.339" },
+    ],
+  });
+  assert.ok(repaired);
+  assert.equal(computeBill(repaired).extras.other_subunits, 20000);
+});
+
+test("tax is not dropped where the numbers do not prove it was included", () => {
+  // US tax is always on top, so a match without it means the subtotal was read as the total.
+  assert.equal(included({ ...VAT_INCLUDED, currency: "USD" }), null);
+  // The card was charged the taxed amount.
+  assert.equal(included({
+    ...VAT_INCLUDED,
+    summary: [...VAT_INCLUDED.summary, { label: "Card", kind: "payment", amount: "7652.88" }],
+  }), null);
+  // A misread item: the gap is not the tax.
+  assert.equal(included({ ...VAT_INCLUDED, items: VAT_INCLUDED.items.slice(1) }), null);
 });

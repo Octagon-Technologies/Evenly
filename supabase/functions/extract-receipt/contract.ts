@@ -55,7 +55,9 @@ export type SummaryKind =
   | "discount"
   | "total"
   | "payment"
-  | "other";
+  | "other"
+  /** Never reported by the model: set by `relabelIncludedTaxes` for a charge already inside the prices. */
+  | "included";
 
 /** A transcribed receipt, converted to subunits. Nothing here is summed — see `billMath.ts`. */
 export interface Receipt {

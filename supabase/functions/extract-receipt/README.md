@@ -23,7 +23,11 @@ POST  { "files": [{ "data": "<base64>", "mediaType": "image/jpeg" | "application
   or  { "storagePath": "receipts/<path>.jpg" }                   # already uploaded to the bucket
 ```
 
-`files` may mix photos and PDFs (up to 8), read together as **one** bill. An optional `groupId` attributes
+`files` may mix photos and PDFs (up to 8), read together as **one** bill. The app sends its first read as
+`multipart/form-data` (raw `files` parts, `groupId`, `mode`), which is a third smaller than base64 in JSON.
+`mode: "summary"` is the quick read. `mode: "both"`
+runs it and the itemized read from one upload and streams `{ part, status, body }` lines (`combined.ts`), each
+as soon as it is ready. An optional `groupId` attributes
 the scan for cost-per-group reporting.
 
 Send the **signed-in user's access token** as `Authorization: Bearer`, with the anon key in the `apikey`
@@ -153,6 +157,11 @@ one). Instead:
   `tip`) add up to that same item sum. Three separately transcribed figures agree, so this is not the model
   checked against itself. It never changes an amount, an item, a tax or a discount. PostHog sees it as
   `subtotal_relabeled: true`.
+- **Tax already inside the prices is marked `included`** (`relabelIncludedTaxes`). Kenyan, UK and EU receipts
+  print the VAT as information. It fires only when the items reach the printed total without the tax lines
+  (plus any restated taxable amount), never for USD or CAD, and never when a payment matches the taxed amount.
+  PostHog sees it as `tax_included: true`. Without it these receipts always escalated and reached the user
+  with the VAT added on top.
 - **Any other gap escalates** straight to the escalation tier.
 
 The math is deliberately **not** a tool the model can choose to call: that would put "does the arithmetic
@@ -192,6 +201,7 @@ Both suites carry the receipt that regressed as a regression vector: `amount.tes
 | `contract.ts`      | The tool schema and prompt (transcription only), printed digits → subunits   |
 | `amount.ts`        | `parseAmountSubunits` — printed money text → integer minor units             |
 | `billMath.ts`      | **All arithmetic**: sums, the reconciliation, the subtotal relabel           |
+| `combined.ts`      | `mode: "both"`: one upload, two reads, streamed                              |
 | `timing.ts`        | Per-attempt latency → PostHog props on `scan_model_completed`               |
 | `*.test.ts`        | Regression vectors for both                                                  |
 | the scan ledger    | `receipt_scan_log` also stores `raw_draft`, `residual_subunits`, `verified` |
@@ -214,6 +224,7 @@ are a PostHog insight rather than a log dig:
 | `escalation_reason`            | Why the first tier handed off: `unreconciled`, `truncated`, `no_output`, `error` |
 | `escalated`, `model_time_ms`   | Whether a second model ran; the sum of every call's latency                |
 | `subtotal_relabeled`           | A subtotal filed as a charge was fixed in code, saving the escalation      |
+| `tax_included`                 | The prices already included the tax, saving the escalation                  |
 | `summary_latency_ms`           | The quick read (`mode: "summary"`)                                         |
 | `attempts`                     | The full sequence: tier, model, phase, start offset, latency, ok           |
 

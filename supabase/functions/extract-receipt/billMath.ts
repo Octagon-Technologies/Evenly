@@ -11,7 +11,8 @@
 //   1. The model transcribes items and the totals block.               (contract.ts)
 //   2. `computeBill` adds it up and compares against the PRINTED grand total.   (here)
 //   3. If they disagree by exactly the item sum, a printed subtotal was filed as a charge; it is relabeled
-//      here (`relabelDoubleCountedSubtotals`). Any other gap escalates to the stronger model. (index.ts)
+//      here (`relabelDoubleCountedSubtotals`). If they disagree by exactly the tax, the prices already
+//      include it (`relabelIncludedTaxes`). Any other gap escalates to the stronger model. (index.ts)
 //
 // Step 2 is unconditional and deterministic. Exposing it as a tool the model may choose to call would put
 // "does the math happen at all" in the model's hands; running it in code every time does not.
@@ -125,24 +126,68 @@ export function relabelDoubleCountedSubtotals(receipt: Receipt, math: BillMath):
   if (Math.abs(math.residual - math.itemSum) > RECONCILE_TOLERANCE_SUBUNITS) return null;
 
   const summary = receipt.summary ?? [];
-  const candidates = summary
-    .map((l, i) => (ADDITIVE_KINDS.has(l.kind) && l.amount_subunits > 0 ? i : -1))
-    .filter((i) => i >= 0);
+  const candidates = indicesOf(summary, (l) => ADDITIVE_KINDS.has(l.kind));
   if (candidates.length === 0 || candidates.length > MAX_RELABEL_CANDIDATES) return null;
 
+  const best = smallestSubset(summary, candidates, math.itemSum);
+  return best ? relabeled(receipt, best, "subtotal") : null;
+}
+
+/** Tax is added on top of the listed prices here, so a total that matches without it is a misread total. */
+const TAX_ADDED_CURRENCIES = new Set(["USD", "CAD"]);
+
+/** Charges besides tax that a tax summary can restate: a taxable amount, a levy, an included service charge. */
+const INCLUDABLE_KINDS = new Set<SummaryKind>(["other", "gratuity"]);
+
+/**
+ * Handles prices that already include tax (Kenya, the EU, the UK). Those receipts print the VAT as
+ * information, so adding it counts it twice. Returns the receipt with every tax line, plus any restated
+ * amount needed to explain the gap, marked `included`; null when the printed numbers do not prove it.
+ *
+ * It fires only when the gap to the printed total is exactly those lines, i.e. the items reach the printed
+ * total without them. Items, tax lines and total are separately transcribed, so this is not the model
+ * checked against itself. Before this existed every such receipt paid for an escalation that read the same
+ * figures, then reached the user with the VAT added on top (Non Solo Gelato, 2026-12-29).
+ */
+export function relabelIncludedTaxes(receipt: Receipt, math: BillMath): Receipt | null {
+  if (math.reconciles || math.printedTotal <= 0 || math.itemSum <= 0) return null;
+  if (TAX_ADDED_CURRENCIES.has(receipt.currency.toUpperCase())) return null;
+
+  const summary = receipt.summary ?? [];
+  const taxes = indicesOf(summary, (l) => l.kind === "tax");
+  if (taxes.length === 0) return null;
+  // A payment for the taxed amount means the "total" we read was really the pre-tax subtotal.
+  if (summary.some((l) => l.kind === "payment" && Math.abs(l.amount_subunits - math.computedTotal) <= RECONCILE_TOLERANCE_SUBUNITS)) {
+    return null;
+  }
+
+  const unexplained = math.residual - math.extras.tax_subunits;
+  if (Math.abs(unexplained) <= RECONCILE_TOLERANCE_SUBUNITS) return relabeled(receipt, taxes, "included");
+  const candidates = indicesOf(summary, (l) => INCLUDABLE_KINDS.has(l.kind));
+  if (unexplained < 0 || candidates.length > MAX_RELABEL_CANDIDATES) return null;
+  const restated = smallestSubset(summary, candidates, unexplained);
+  return restated ? relabeled(receipt, [...taxes, ...restated], "included") : null;
+}
+
+function indicesOf(summary: SummaryLine[], matches: (line: SummaryLine) => boolean): number[] {
+  return summary.map((l, i) => (matches(l) && l.amount_subunits > 0 ? i : -1)).filter((i) => i >= 0);
+}
+
+/** The fewest of [candidates] whose amounts add up to [target], or null. */
+function smallestSubset(summary: SummaryLine[], candidates: number[], target: number): number[] | null {
   let best: number[] | null = null;
   for (let mask = 1; mask < 1 << candidates.length; mask++) {
     const picked = candidates.filter((_, bit) => mask & (1 << bit));
     if (best && picked.length >= best.length) continue;
     const sum = picked.reduce((s, i) => s + summary[i].amount_subunits, 0);
-    if (Math.abs(sum - math.itemSum) <= RECONCILE_TOLERANCE_SUBUNITS) best = picked;
+    if (Math.abs(sum - target) <= RECONCILE_TOLERANCE_SUBUNITS) best = picked;
   }
-  if (!best) return null;
+  return best;
+}
 
-  const relabel = new Set(best);
-  const repaired: Receipt = {
-    ...receipt,
-    summary: summary.map((l, i) => (relabel.has(i) ? { ...l, kind: "subtotal" as SummaryKind } : l)),
-  };
+/** [receipt] with the lines at [indices] given [kind], or null when that still does not reconcile. */
+function relabeled(receipt: Receipt, indices: number[], kind: SummaryKind): Receipt | null {
+  const picked = new Set(indices);
+  const repaired: Receipt = { ...receipt, summary: receipt.summary.map((l, i) => (picked.has(i) ? { ...l, kind } : l)) };
   return computeBill(repaired).reconciles ? repaired : null;
 }
