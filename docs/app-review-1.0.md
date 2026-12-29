@@ -5,8 +5,8 @@ Connect: the reply to the message, and App Review Information > Notes.
 
 ## Before sending
 
-- [ ] Release the report and block change first: server SQL, then the `push-notify` and `feedback` functions, then a new
-      build in App Store Connect (`docs/features/report-and-block.md`). This reply describes that build, not the first one.
+- [x] Report and block server change: live 2026-12-29.
+- [ ] Upload a new build with report and block to App Store Connect. This reply describes that build, not the first one.
 - [ ] Send a test report and check the email reaches `feedback@split-evenly.app`. We promise an answer within 24 hours.
 - [ ] Replace `[PASSWORD]`. Do not save the real password in this repo.
 - [ ] Sign in as `trial@split-evenly.app` on the submitted build and check its groups open.

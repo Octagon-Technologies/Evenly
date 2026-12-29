@@ -1,6 +1,6 @@
 # Report and block
 
-**Status:** built on `feat/report-block`; server rollout not applied, app not released
+**Status:** built on `feat/report-block`; server live 2026-12-29, app not released
 **Mockup:** https://claude.ai/artifact/UZCoLVFERiCCgJ9Zry39gB (eight screens, approved 2026-12-28 as drawn)
 
 ## 1. Behavior brief
@@ -46,4 +46,4 @@ history lines and people's own names stay visible. The web pages have no report 
 
 `supabase/tests/report_block.sql`, `iosTest/.../BlockRepositoryTest.kt`, `commonTest/.../FeedbackOutboxTest.kt`,
 `UpgradeTest` (Room 41 to 42), `EntitySerializablePartitionTest`. Walked on the iOS simulator 2026-12-28 against a
-stand-in server; the two edge functions have not been run. Android was built, not walked.
+stand-in server. Android was built, not walked. Live since 2026-12-29; a signed-in report and its email are not yet proven there.
