@@ -3,6 +3,9 @@
 package app.splitevenly.data.remote.supabase
 
 import app.splitevenly.core.error.AppResult
+import app.splitevenly.core.id.GroupId
+import app.splitevenly.core.id.UserId
+import app.splitevenly.data.repository.GroupRepositoryImpl
 import app.splitevenly.data.auth.SupabaseAuthSession
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.MemorySessionManager
@@ -167,20 +170,25 @@ class SyncTransportTest {
         assertEquals(rowFingerprint(canonical), db.rowSyncStateDao().forTable("members").single().syncedHash)
     }
 
+    /** Holding the sync lock stands in for a slow pull: an add that waited for it would time out here. */
     @Test
-    fun serverDuplicateLandsTheExistingMemberInTheLocalRoster() = withDb { db, _, fake ->
-        val g = group("g")
-        db.cachePreview(g)
-        val existingUser = UserEntity("steve", isPlaceholder = true, displayName = "Steve", placeholderGroupId = "g", createdAt = 1, updatedAt = 8)
-        val existing = member("g").copy(id = "steve-member", userId = "steve", updatedAt = 8)
-        fake.respond = { table, _, _ ->
-            assertEquals("add_mobile_group_name", table)
-            json.encodeToString(MobileNameWrite(false, existingUser, existing))
+    fun aTypedNameIsInTheRosterWhileASyncIsStillRunning() = withDb { db, engine, fake ->
+        db.cachePreview(group("g"))
+        val groups = GroupRepositoryImpl(
+            db.groupDao(), db.memberDao(), db.userDao(), db.expenseDao(), db.placeholderMergeDao(),
+            db.placeholderClaimAnswerDao(), remoteGroups = fake.gateway,
+        )
+        engine.withAccountSync("a") {
+            val added = withContext(Dispatchers.Default) {
+                withTimeout(5_000) { groups.addPlaceholder(GroupId("g"), "Steve", createdBy = UserId("a")) }
+            }
+            assertTrue(added is AppResult.Ok)
+            assertEquals(listOf("Steve"), db.memberDao().observeActiveMembersWithUser("g").first().map { it.displayName })
         }
-        val result = fake.gateway.addName("g", "Steve", "proposed", "proposed-member", "a", 9)
-        assertTrue(result is AppResult.Ok && !result.value.created)
-        assertEquals(listOf("Steve"), db.memberDao().observeActiveMembersWithUser("g").first().map { it.displayName })
-        assertEquals(listOf(existingUser), db.userDao().allForSync())
+        assertTrue(fake.writes.isEmpty(), "adding a name must not call the server")
+
+        assertTrue(engine.push("a") is AppResult.Ok)
+        assertEquals(listOf("members", "users"), fake.writes.map { it.first }.filter { it == "members" || it == "users" })
     }
 
     @Test

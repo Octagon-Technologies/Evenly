@@ -39,9 +39,6 @@ private data class ResolveByTokenParams(
  */
 interface RemoteGroupGateway {
     val authoritativeInvites: Boolean get() = false
-    /** Null when this is a local-only group. A network failure can queue the candidate locally. */
-    suspend fun addName(groupId: String, name: String, userId: String, memberId: String, actorId: String, now: Long): AppResult<MobileNameWrite>? = null
-
     suspend fun previewInvite(token: String): AppResult<InvitePreview?>? = null
 
     suspend fun inviteClaimPreview(token: String, placeholderId: String): AppResult<ClaimPreview?>? = null
@@ -78,34 +75,6 @@ class SupabaseRemoteGroupGateway(
     private val sync: SyncEngine,
 ) : RemoteGroupGateway {
     override val authoritativeInvites = true
-
-    override suspend fun addName(
-        groupId: String,
-        name: String,
-        userId: String,
-        memberId: String,
-        actorId: String,
-        now: Long,
-    ): AppResult<MobileNameWrite>? {
-        val outcome = sync.withAccountSync<AppResult<MobileNameWrite?>>(actorId) {
-            val knownGroup = db.rowSyncStateDao().forTable("groups").any { it.rowId == groupId }
-            if (!knownGroup) return@withAccountSync AppResult.Ok(null)
-            try {
-                val result = client.postgrest.rpc("add_mobile_group_name", MobileNameParams(groupId, name, userId, memberId, now))
-                    .decodeAs<MobileNameWrite>()
-                db.cachePreview(null, listOf(result.user), listOf(result.member), refreshExisting = true)
-                AppResult.Ok(result)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AppResult.Err(SyncEngine.classifySyncError(e))
-            }
-        } ?: return AppResult.Err(AppError.SessionExpired)
-        return when (outcome) {
-            is AppResult.Err -> outcome
-            is AppResult.Ok -> outcome.value?.let { AppResult.Ok(it) }
-        }
-    }
 
     override suspend fun previewInvite(token: String): AppResult<InvitePreview?> =
         try {
@@ -247,7 +216,6 @@ internal suspend fun EvenlyDatabase.cachePreview(
     users: List<UserEntity> = emptyList(),
     members: List<MemberEntity> = emptyList(),
     insertGroup: Boolean = true,
-    refreshExisting: Boolean = false,
 ) {
     useWriterConnection { writer ->
         writer.immediateTransaction {
@@ -261,17 +229,14 @@ internal suspend fun EvenlyDatabase.cachePreview(
             }
             for (user in users) {
                 val local = userDao().getById(user.id)
-                val land = local == null || (refreshExisting && local.updatedAt <= user.updatedAt)
+                val land = local == null
                 if (land) userDao().upsert(user)
                 if (land || local == user) seen += RowSyncStateEntity("users", user.id, rowFingerprint(user))
             }
             for (row in members) {
                 val local = memberDao().getMember(row.groupId, row.userId)
-                val land = local == null || (refreshExisting && local.updatedAt <= row.updatedAt)
-                if (land) {
-                    if (refreshExisting) memberDao().adoptServerId(row.groupId, row.userId, row.id)
-                    memberDao().upsert(row)
-                }
+                val land = local == null
+                if (land) memberDao().upsert(row)
                 if (land || local == row) seen += RowSyncStateEntity("members", row.id, rowFingerprint(row))
             }
             if (seen.isNotEmpty()) rowSyncStateDao().upsertAll(seen)
@@ -359,15 +324,3 @@ private suspend fun EvenlyDatabase.cacheConfirmedInvite(group: GroupEntity, memb
         }
     }
 }
-
-@Serializable
-data class MobileNameWrite(val created: Boolean, val user: UserEntity, val member: MemberEntity)
-
-@Serializable
-private data class MobileNameParams(
-    @SerialName("p_group_id") val groupId: String,
-    @SerialName("p_name") val name: String,
-    @SerialName("p_user_id") val userId: String,
-    @SerialName("p_member_id") val memberId: String,
-    @SerialName("p_now") val now: Long,
-)

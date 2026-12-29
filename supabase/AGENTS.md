@@ -605,7 +605,9 @@ landing RPC stays narrow. `confirm_mobile_group_invite` atomically checks the li
 caller's canonical active membership, preserving its id on retry/rejoin. The old grant-based path remains
 callable for installed clients.
 
-**Name creation crosses the same lock.** `add_mobile_group_name` delegates to `add_web_group_name` under its
+**Name creation crosses the same lock.** The app pushes typed names like any other row since 2026-12-29, so
+`private.distinguish_queued_group_name` is its duplicate check; `add_mobile_group_name` stays for installed
+builds and delegates to `add_web_group_name` under its
 group/normalized-name advisory lock. A conflict returns the existing authorized user/member pair. Older
 and offline clients may have already assigned money to a provisional identity when their members-first
 push reaches a duplicate. `private.distinguish_queued_group_name` keeps the ID and its ledger references
