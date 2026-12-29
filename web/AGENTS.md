@@ -96,9 +96,10 @@ the older spec text. That constraint does not extend to `src/marketing/`, which 
 mockup (the "Finy-inspired" home/privacy/terms artifact).
 
 **The group page's bill sheet mirrors the app's bill screen** (`docs/features/payment-proof.md`): receipt
-photos, payment screenshots ("Receipt & payments"), the payments on that bill, and comments, all from
-`web_group_snapshot`. Guests post comments and add a screenshot to a payment they are in through
-`group-comment` / `group-payment-proof`; adding a *receipt* photo stays app-only.
+photos, payment screenshots ("Receipt & payments") and the payments on that bill, all from
+`web_group_snapshot`. Guests add a screenshot to a payment they are in through `group-payment-proof`;
+adding a *receipt* photo stays app-only. **Comments are off until further notice**, as in the app: no web
+UI, and `group-comment` is commented out of `web-claim`'s `ACTIONS`, so it answers 404.
 
 **The 3px left strip on a group-page row means "you are on this expense"** (payer, a share, or listed on
 the bill), the same mark as the app's `InvolvedStripWidth`. Nothing on the page explains it, on purpose.
@@ -220,7 +221,7 @@ A quick split's link is `/s/<bill token>`: identical on the web, but the one pat
 link (AASA, Android manifest), because joining from it is right for a quick split and wrong for a normal
 group's claim-only `/b/` link. A bill with no items (`fixedShares` non-empty) skips the claim list and, once
 the guest has a session, is the app's bill screen (`screens/OneTimeBill.svelte` → the group page's
-`ExpenseSheet`): edit, pay any part, every payment, comments, refreshed by the same change check as every page (below). It runs the `group-*` actions on
+`ExpenseSheet`): edit, pay any part, every payment, refreshed by the same change check as every page (below). It runs the `group-*` actions on
 the **bill** token, which `web-claim` confines to that one bill (`resolveGroupScope` / `outsideBillScope`), so
 the web bundle and the function must deploy together. `header.kind === 'quick'` names the payer instead of
 the group. Person names from the API are capitalized once in `api.ts`'s `post()` (`capitalizeNamesIn`).

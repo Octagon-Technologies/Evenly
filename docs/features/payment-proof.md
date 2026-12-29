@@ -59,7 +59,7 @@ back sheet).
 
 **Web (group page bill sheet)**
 - Shows receipt photos, payment screenshots, the payments on this bill (who, method, date, amount here),
-  and comments, in the app's order. A guest can post a comment and add or replace the screenshot on a
+  and comments, in the app's order. (Comments are off on the web until further notice.) A guest can add or replace the screenshot on a
   payment they are in.
 - "Pay back" has the same tile; a pasted screenshot works on a laptop.
 

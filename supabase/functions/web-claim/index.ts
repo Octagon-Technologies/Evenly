@@ -2240,7 +2240,8 @@ const ACTIONS: Record<string, (sb: SupabaseClient, body: any, req: Request) => P
   "group-view": actionGroupView,
   home: actionHome,
   "group-pay": actionGroupPay,
-  "group-comment": actionGroupComment,
+  // Comments are off until further notice, as in the app. Uncomment to accept them from the web again.
+  // "group-comment": actionGroupComment,
   "group-payment-proof": actionGroupPaymentProof,
   "group-receipt-scan": actionGroupReceiptScan,
   "group-expense-create": actionGroupExpenseCreate,
