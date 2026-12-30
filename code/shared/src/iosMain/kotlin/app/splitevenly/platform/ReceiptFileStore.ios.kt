@@ -35,12 +35,18 @@ actual class ReceiptFileStore {
             path
         }
 
+    // An empty name must not resolve to the folder itself: [delete] would take every pending file with it.
+    actual fun resolve(path: String): String {
+        val name = path.substringAfterLast('/')
+        return if (name.isEmpty()) path else "$dir/$name"
+    }
+
     actual suspend fun read(path: String): ByteArray? =
         withContext(Dispatchers.Default) {
-            (NSData.dataWithContentsOfFile(path))?.toByteArray()
+            (NSData.dataWithContentsOfFile(resolve(path)))?.toByteArray()
         }
 
     actual fun delete(path: String) {
-        NSFileManager.defaultManager.removeItemAtPath(path, null)
+        NSFileManager.defaultManager.removeItemAtPath(resolve(path), null)
     }
 }

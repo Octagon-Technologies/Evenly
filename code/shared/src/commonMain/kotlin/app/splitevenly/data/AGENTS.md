@@ -436,6 +436,12 @@ system back and swipe-back never reach `onBack` — cleanup hangs off `Disposabl
 calls `discardStagedDetached`, which runs on the manager's app-lifetime scope because the editor's own
 scope is already cancelled by then.
 
+**A file path kept in Room goes stale on iOS.** An app update can move the app to a new container folder, so
+`receipt_uploads.local_path` stops existing although the photo moved along. Open a stored path through
+`ReceiptFileStore.resolve`; `read`, `delete`, `claimPending` and the `observe*` flows already do. Check the file
+before handing it to `NSURLSession`: it raises an exception Kotlin cannot catch for a missing one, which crashed
+the app on every launch (`ReceiptUploadMovedContainerTest`).
+
 **Payment proofs ride the same queue** (`docs/features/payment-proof.md`). An outbox row with a
 `settlement_id` is a payment screenshot: `attachProof` queues it, and on success the manager publishes a
 `payment_proofs` row instead of a `receipts` row, then soft-deletes the chain's older proof. A proof keys on

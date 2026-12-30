@@ -17,6 +17,9 @@ actual class ReceiptFileStore(context: Context) {
             file.absolutePath
         }
 
+    // `filesDir` keeps its path across updates.
+    actual fun resolve(path: String): String = path
+
     actual suspend fun read(path: String): ByteArray? =
         withContext(Dispatchers.IO) {
             val file = File(path)

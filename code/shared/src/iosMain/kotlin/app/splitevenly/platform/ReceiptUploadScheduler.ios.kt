@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import platform.Foundation.NSError
+import platform.Foundation.NSFileManager
 import platform.Foundation.NSHTTPURLResponse
 import platform.Foundation.NSMutableURLRequest
 import platform.Foundation.NSURL
@@ -95,6 +96,12 @@ actual class ReceiptUploadScheduler {
     }
 
     private fun startUploadTask(task: PreparedUpload) {
+        // `uploadTaskWithRequest` raises an NSException for a file it cannot read, and Kotlin cannot catch one:
+        // a single missing photo would end the app, and again on every launch that re-claims its row.
+        if (!NSFileManager.defaultManager.isReadableFileAtPath(task.localPath)) {
+            scope.launch { driver?.reportFailure(task.id, "Local file missing") }
+            return
+        }
         val url =
             NSURL.URLWithString(task.uploadUrl) ?: run {
                 scope.launch { driver?.reportFailure(task.id, "Bad upload URL") }
