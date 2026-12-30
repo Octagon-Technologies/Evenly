@@ -33,12 +33,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -51,7 +50,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -68,6 +67,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import app.splitevenly.domain.auth.REVIEW_DEMO_EMAIL
 import app.splitevenly.platform.isReduceMotionEnabled
+import app.splitevenly.platform.readText
+import app.splitevenly.ui.components.BackHandler
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvField
@@ -80,6 +81,7 @@ import app.splitevenly.ui.components.icon.EvIcon
 import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.imeAndDoneBarPadding
 import app.splitevenly.ui.theme.EvenlyTheme
+import kotlinx.coroutines.launch
 
 enum class MagicLinkState {
     Input, Sending, SigningIn, Sent, Resending, Resent, Verifying, WrongCode, Success;
@@ -90,7 +92,6 @@ enum class MagicLinkState {
     val isCodeStep get() = this != Input && this != Sending && this != SigningIn
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun MagicLinkScreen(
     state: MagicLinkState = MagicLinkState.Input,
@@ -242,7 +243,6 @@ private fun FeedbackLine(message: String, error: Boolean = true) {
     )
 }
 
-@Suppress("DEPRECATION") // The common ClipboardManager reads text on both targets.
 @Composable
 private fun CodeForm(
     email: String,
@@ -257,7 +257,8 @@ private fun CodeForm(
     reduced: Boolean,
 ) {
     val c = EvenlyTheme.colors
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     var code by remember { mutableStateOf(CodeEntry()) }
@@ -357,9 +358,11 @@ private fun CodeForm(
             Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 EvButton("Paste code", {
                     if (state.acceptsCode) {
-                        val pasted = codeIn(clipboard.getText()?.text.orEmpty())
-                        if (pasted == null) hint = "Copy the code from your email first." else edit(CodeEntry.of(pasted))
-                        focus.requestFocus()
+                        scope.launch {
+                            val pasted = codeIn(clipboard.readText().orEmpty())
+                            if (pasted == null) hint = "Copy the code from your email first." else edit(CodeEntry.of(pasted))
+                            focus.requestFocus()
+                        }
                     }
                 }, variant = ButtonVariant.Text)
                 val sending = state == MagicLinkState.Resending

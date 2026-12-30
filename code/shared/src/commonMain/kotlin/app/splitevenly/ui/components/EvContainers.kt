@@ -47,9 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -182,7 +180,6 @@ fun EvSheetSurface(
  *  a swipe down, or Back; there is no close button ([EvSheetHeader] says why).
  *  Slides up + fades in on entry, and reverses on dismiss before actually leaving composition, so
  *  opening/closing reads as one continuous motion instead of a hard cut. */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun EvSheetScaffold(
     onDismiss: () -> Unit,
@@ -264,7 +261,6 @@ fun EvSheetScaffold(
  *  No close button, as in an iOS alert or a Material dialog: the content carries its own way out. A confirm
  *  or a small form ends with a "Cancel" (`ButtonVariant.Dismiss`); a picker that applies on tap needs none,
  *  since a tap outside or Back closes it. */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun EvModalScaffold(
     onDismiss: () -> Unit,
@@ -341,7 +337,6 @@ fun EvModalScaffold(
  * invisible tap-catcher above the sheet closes it on an outside tap. The handle is the sole draggable
  * region, so a scrolling [content] never fights the resize gesture.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun EvDragSheet(
     onDismiss: () -> Unit,

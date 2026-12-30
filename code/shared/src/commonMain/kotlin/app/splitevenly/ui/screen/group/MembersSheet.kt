@@ -44,9 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
@@ -62,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.platform.isIOS
+import app.splitevenly.ui.components.BackHandler
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
@@ -98,7 +97,6 @@ private enum class MembersPage { Members, AddByName, Qr }
  * opening another sheet out of view. Back (arrow, Android Back, iOS edge swipe) returns to Members; a
  * swipe down still closes the whole sheet. "Share invite link" hands off to the system share sheet.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun MembersSheet(
     members: List<MemberRowUi>,

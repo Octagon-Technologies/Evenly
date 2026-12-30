@@ -2,6 +2,7 @@ package app.splitevenly.core.time
 
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atTime
+import kotlinx.datetime.number
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
@@ -75,7 +76,7 @@ fun shortDate(epochMillis: Long): String {
             .fromEpochMilliseconds(epochMillis)
             .toLocalDateTime(TimeZone.currentSystemDefault())
             .date
-    return "${SHORT_MONTHS[d.monthNumber - 1]} ${d.dayOfMonth}"
+    return "${SHORT_MONTHS[d.month.number - 1]} ${d.day}"
 }
 
 /** An epoch-millis timestamp as a local date and time ("Nov 19, 9:58 PM"), for a payment's record line. */
@@ -85,5 +86,5 @@ fun shortDateTime(epochMillis: Long): String {
     val hour12 = if (t.hour % 12 == 0) 12 else t.hour % 12
     val minute = t.minute.toString().padStart(2, '0')
     val ampm = if (t.hour < 12) "AM" else "PM"
-    return "${SHORT_MONTHS[t.date.monthNumber - 1]} ${t.date.dayOfMonth}, $hour12:$minute $ampm"
+    return "${SHORT_MONTHS[t.date.month.number - 1]} ${t.date.day}, $hour12:$minute $ampm"
 }

@@ -13,6 +13,7 @@ import app.splitevenly.ui.components.currencySymbol
 import app.splitevenly.ui.components.moneySubunits
 import app.splitevenly.ui.theme.categoryColor
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.number
 
 /** Mapped state for the Group home Expenses tab — pure, so it is unit-testable without Compose. */
 data class GroupExpensesUi(
@@ -166,6 +167,6 @@ fun dayLabel(
                 .take(3)
                 .lowercase()
                 .replaceFirstChar { it.uppercase() }
-        "$dow, ${MONTHS[d.monthNumber - 1]} ${d.dayOfMonth}"
+        "$dow, ${MONTHS[d.month.number - 1]} ${d.day}"
     }.getOrDefault(date)
 }

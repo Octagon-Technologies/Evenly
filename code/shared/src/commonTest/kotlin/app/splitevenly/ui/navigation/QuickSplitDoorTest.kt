@@ -7,6 +7,7 @@ import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.UserId
 import app.splitevenly.data.remote.supabase.HydrationTracker
 import app.splitevenly.domain.expense.Expense
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -14,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class QuickSplitDoorTest {
     private val offline = AppResult.Err(AppError.Network(AppError.Network.Kind.Offline))
 

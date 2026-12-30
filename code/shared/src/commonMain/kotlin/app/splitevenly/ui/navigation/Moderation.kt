@@ -13,7 +13,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.error.AppResult
@@ -31,6 +30,7 @@ import app.splitevenly.domain.moderation.ReportTarget
 import app.splitevenly.domain.people.capitalizeName
 import app.splitevenly.domain.repository.ActivityRepository
 import app.splitevenly.domain.repository.BlockRepository
+import app.splitevenly.ui.components.BackHandler
 import app.splitevenly.ui.components.EvUndoToast
 import app.splitevenly.ui.screen.expense.BillModerationUi
 import app.splitevenly.ui.screen.expense.photoCount
@@ -143,7 +143,6 @@ fun rememberModeration(): Moderation {
     return moderation
 }
 
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun ModerationHost(
     m: Moderation,

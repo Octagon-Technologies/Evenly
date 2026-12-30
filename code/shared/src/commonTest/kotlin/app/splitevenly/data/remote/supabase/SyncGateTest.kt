@@ -1,6 +1,7 @@
 package app.splitevenly.data.remote.supabase
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -24,6 +25,7 @@ import kotlin.test.assertTrue
  * `runCurrent()` between the launches is what makes the interleaving deterministic rather than hopeful:
  * each coroutine is advanced to its suspension point in the order the failing sequence describes.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class SyncGateTest {
     private companion object {
         const val A = "account-a"

@@ -7,8 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.id.ExpenseId
@@ -29,6 +28,7 @@ import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.domain.repository.WebBillLinkRepository
 import app.splitevenly.platform.PlatformShare
 import app.splitevenly.platform.SecureStorage
+import app.splitevenly.platform.copyText
 import app.splitevenly.ui.screen.bill.BillClaimProgressScreen
 import app.splitevenly.ui.screen.bill.BillClaimProgressState
 import app.splitevenly.ui.screen.bill.BillReviewEditsScreen
@@ -360,7 +360,7 @@ fun ShareBillLinkRoute(
     val links = koinInject<WebBillLinkRepository>()
     val auth = koinInject<AuthSession>()
     val share = koinInject<PlatformShare>()
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val eid = remember(expenseId) { ExpenseId(expenseId) }
     val bill by remember(eid) { bills.observeBill(eid) }.collectAsStateWithLifecycle(null)
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
@@ -452,7 +452,7 @@ fun ShareBillLinkRoute(
         onRevoke = { act("Couldn't turn the link off. Check your connection and try again.") { links.revoke(eid, it) } },
         onShare = { shareMessage?.let { share.shareText(it, view.expense.realTitle) } },
         onShareWhileCreating = { notice = "Your link is still being made. Share it in a moment." },
-        onCopyLink = { url?.let { clipboard.setText(AnnotatedString(it)) } },
+        onCopyLink = { url?.let { scope.launch { clipboard.copyText(it) } } },
         onInviteToGroup = onInviteToGroup,
         onSeeProgress = onSeeProgress,
         notice = notice,

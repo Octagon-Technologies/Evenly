@@ -88,7 +88,7 @@ actual class ReceiptUploadScheduler {
 
     actual fun cancel(id: String) {
         session.getAllTasksWithCompletionHandler { tasks ->
-            (tasks as? List<*>)?.forEach { t ->
+            tasks?.forEach { t ->
                 val task = t as? NSURLSessionTask ?: return@forEach
                 if (task.taskDescription == id) task.cancel()
             }

@@ -39,14 +39,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.listSaver
+import app.splitevenly.ui.components.BackHandler
 import app.splitevenly.ui.screen.bill.EditBillItemUi
 import app.splitevenly.ui.screen.bill.ItemizedBillState
 import app.splitevenly.ui.screen.bill.PriceDriver
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
@@ -114,12 +113,10 @@ data class ReceiptHandoff(
     val unchecked: Boolean = false,
 )
 
-@OptIn(ExperimentalComposeUiApi::class)
 internal fun Modifier.receiptEditorAccessibility(reading: Boolean): Modifier =
     if (reading) clearAndSetSemantics { hideFromAccessibility() } else this
 
 /** The same modal sits above both editors. A tap outside never dismisses it. */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun ReceiptReadingCard(
     state: ReceiptReadingUi?,

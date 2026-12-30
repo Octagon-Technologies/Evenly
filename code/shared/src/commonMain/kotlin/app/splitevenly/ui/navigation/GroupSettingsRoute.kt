@@ -14,8 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.error.AppResult
@@ -33,6 +32,7 @@ import app.splitevenly.domain.repository.ExpenseRepository
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.platform.PlatformShare
 import app.splitevenly.platform.SecureStorage
+import app.splitevenly.platform.copyText
 import app.splitevenly.ui.components.EvIconButton
 import app.splitevenly.ui.components.EvSkeleton
 import app.splitevenly.ui.components.EvTopBar
@@ -85,7 +85,7 @@ fun GroupSettingsRoute(
     val storageUsedBytes by remember(gid) { groups.observeStorageUsedBytes(gid) }.collectAsStateWithLifecycle(0L)
     val userId by auth.currentUserId.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val share = koinInject<PlatformShare>()
     val checkInvite = rememberInviteCheck()
     var verified by rememberShownInvite(group, userId, checkInvite)
@@ -178,7 +178,7 @@ fun GroupSettingsRoute(
         onCopyInvite = {
             scope.launch {
                 verified = checkInvite(gid, true)
-                verified?.let { clipboard.setText(AnnotatedString(InviteLink.url(it))) }
+                verified?.let { clipboard.copyText(InviteLink.url(it)) }
             }
         },
         onShareInvite = {

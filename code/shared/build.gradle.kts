@@ -133,6 +133,7 @@ kotlin {
             // DI (Android)
             implementation(libs.koin.android)
             // Android-only platform libs (actuals land in androidMain/.../platform)
+            implementation(libs.androidx.activity.compose) // BackHandler
             implementation(libs.androidx.activity) // ComponentActivity + ActivityResult APIs (FilePicker, E-5)
             implementation(libs.androidx.exifinterface) // receipt orientation (ImageProcessor)
             implementation(libs.androidx.work)
@@ -151,7 +152,6 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
-            implementation(libs.compose.uiBackhandler)
             implementation(libs.compose.components.resources)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
@@ -206,6 +206,7 @@ kotlin {
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
+            implementation(libs.navigationevent.compose) // BackHandler
         }
     }
 }

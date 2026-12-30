@@ -128,7 +128,7 @@ private class ProfileStore : UserDao {
     override suspend fun updateNotificationPrefs(
         id: String, newExpenses: Boolean, payments: Boolean, conflictReminders: Boolean, now: Long,
     ) = error("unused")
-    override suspend fun updateThemeMode(id: String, mode: String, now: Long) = error("unused")
+    override suspend fun updateThemeMode(id: String, themeMode: String, now: Long) = error("unused")
     override fun observePlaceholdersInGroup(groupId: String) = error("unused")
     override suspend fun countPlaceholderName(groupId: String, name: String) = error("unused")
 }

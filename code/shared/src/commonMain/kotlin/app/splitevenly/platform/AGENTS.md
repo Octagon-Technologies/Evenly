@@ -25,10 +25,10 @@ which the Android build will not catch:
 cd code && ./gradlew :shared:compileAndroidMain :shared:compileKotlinIosSimulatorArm64
 ```
 
-Current boundaries: `AnalyticsConsentStore`, `CodeClipboard`, `ConnectivityObserver`, `CurrentActivity` (Android only), `FilePicker`, `ImageCache`,
+Current boundaries: `AnalyticsConsentStore`, `ClipboardText`, `CodeClipboard`, `ConnectivityObserver`, `CurrentActivity` (Android only), `FilePicker`, `ImageCache`,
 `ImageProcessor`, `NotificationPermission`, `PdfRasterizer`, `Platform`, `PlatformShare`, `PushService`,
 `ReceiptFileStore`, `ReceiptUploadScheduler`, `SecureStorage`, `UrlOpener`, plus `data/db/DatabaseBuilder`,
-`di/PlatformModule`, and `ui/theme/SystemBars`.
+`di/PlatformModule`, `ui/theme/SystemBars`, and `ui/components/BackHandler` (use it, not Compose's deprecated one).
 
 `PlatformShare` shares **text or a file**. `shareFile` writes to the platform cache and shares that
 (Android `cacheDir`, which is exactly what the manifest's FileProvider `<cache-path>` exposes — anywhere

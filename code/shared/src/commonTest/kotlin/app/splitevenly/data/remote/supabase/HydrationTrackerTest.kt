@@ -11,6 +11,7 @@ import app.splitevenly.ui.screen.group.buildGroupExpenses
 import app.splitevenly.ui.screen.home.HomeUiState
 import app.splitevenly.ui.screen.home.homeState
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -20,6 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class HydrationTrackerTest {
     private val ok = AppResult.Ok(Unit)
     private val offlineErr: AppResult<Unit> = AppResult.Err(AppError.Network(AppError.Network.Kind.Offline))

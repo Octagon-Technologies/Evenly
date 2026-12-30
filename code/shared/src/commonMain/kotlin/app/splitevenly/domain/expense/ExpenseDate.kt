@@ -3,6 +3,7 @@ package app.splitevenly.domain.expense
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
+import kotlinx.datetime.number
 import kotlinx.datetime.plus
 
 /**
@@ -75,7 +76,7 @@ private fun shortLabel(
     d: LocalDate,
     withYear: Boolean,
 ): String {
-    val base = "${SHORT_MONTHS[d.monthNumber - 1]} ${d.dayOfMonth}"
+    val base = "${SHORT_MONTHS[d.month.number - 1]} ${d.day}"
     return if (withYear) "$base, ${d.year}" else base
 }
 

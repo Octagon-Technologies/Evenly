@@ -8,8 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,6 +30,7 @@ import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.platform.AnalyticsEvents
 import app.splitevenly.platform.EvAnalytics
 import app.splitevenly.platform.PlaceholderClaimSources
+import app.splitevenly.ui.components.BackHandler
 import app.splitevenly.ui.screen.group.ClaimConfirmPersonUi
 import app.splitevenly.ui.screen.group.IdentityAnswer
 import app.splitevenly.ui.screen.group.IdentityClaimConfirmSheet
@@ -207,7 +206,6 @@ internal class InviteJoin(
     }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun JoinRoute(
     token: String,
