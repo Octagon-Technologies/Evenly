@@ -27,6 +27,7 @@ import app.splitevenly.platform.EvAnalytics
 import app.splitevenly.platform.PickSource
 import app.splitevenly.platform.PickedFile
 import app.splitevenly.ui.screen.bill.EditBillState
+import app.splitevenly.ui.screen.bill.ItemCheck
 import app.splitevenly.ui.screen.expense.ReceiptReadUi
 import app.splitevenly.ui.screen.expense.ReceiptReadingUi
 import app.splitevenly.ui.screen.expense.ReceiptReadPhase
@@ -42,7 +43,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Clock
 import kotlin.time.TimeSource
 
@@ -100,6 +103,14 @@ internal class ReceiptQuickRead(
     var unread by mutableStateOf(false)
         private set
 
+    /** Set while the items in the editor are a first draft, until [consumeCheck] applies the full read of that photo. */
+    var check by mutableStateOf<ItemCheck?>(null)
+        private set
+    private var checkJob: Job? = null
+
+    /** A scan over existing items asks whether to add or replace, and that question should wait for the final items. */
+    var editorHasItems = false
+
     private val generation = ReadGeneration()
     private val removals = DeferredRemovals()
     private var job: Job? = null
@@ -128,6 +139,8 @@ internal class ReceiptQuickRead(
         var reply: Long? = null
         var quick: ReceiptReadUi.Read? = null
         var draft: EditBillState? = null
+        /** [draft] is a first draft: the full read is still running. */
+        var unchecked = false
         var itemReadRan = false
         var scanId: String? = null
         var failure: ReceiptReadFailure? = null
@@ -227,18 +240,23 @@ internal class ReceiptQuickRead(
             try {
                 val files = pick.files.map { ReceiptOcrFile(it.bytes, it.mimeType) }
                 val summaryReady = CompletableDeferred<SummaryOutcome>()
+                val firstDraft = CompletableDeferred<ScanOutcome.Success>()
                 // Sending starts before the local copy is written. When both reads run they share one upload,
                 // and the summary decides if the speculative item read is needed.
-                if (pick.itemsOnly) {
+                if (pick.itemsOnly && appendPages) {
+                    // The bill editor saves by itself as items land, so it only ever takes the full read.
                     itemized = viewModelScope.async { ocr.extract(files, groupId, transfer(current)) }
-                } else if (pick.autoItems) {
+                } else if (pick.itemsOnly || pick.autoItems) {
                     itemized = viewModelScope.async {
-                        ocr.extractWithSummary(files, groupId, transfer(current)) { summaryReady.complete(it) }
+                        ocr.extractWithSummary(files, groupId, transfer(current), { firstDraft.complete(it) }) { summaryReady.complete(it) }
                     }
                 }
                 current.itemReadRan = itemized != null
                 current.staged = pick.staged.await()
                 if (!valid(current)) return@launch
+                // The quick read could make nothing of the photo. The item read is the stronger of the two, so it
+                // gets to answer before this counts as a failure.
+                var quickFailure: ReceiptReadFailure? = null
                 if (!pick.itemsOnly) {
                     when (val summary = if (pick.autoItems) summaryReady.await() else ocr.summarize(files, groupId, transfer(current))) {
                         is SummaryOutcome.Read -> {
@@ -258,26 +276,43 @@ internal class ReceiptQuickRead(
                         }
                         else -> {
                             if (!valid(current)) return@launch
-                            itemized?.cancel()
-                            fail(current, when (summary) {
+                            val failure = when (summary) {
                                 SummaryOutcome.Offline -> ReceiptReadFailure.Offline
                                 SummaryOutcome.Cooldown -> ReceiptReadFailure.Cooldown
                                 SummaryOutcome.NotReceipt -> ReceiptReadFailure.NotReceipt
                                 else -> ReceiptReadFailure.Unreadable
-                            })
-                            return@launch
+                            }
+                            val final = failure == ReceiptReadFailure.Offline || failure == ReceiptReadFailure.Cooldown
+                            if (final || itemized == null) {
+                                itemized?.cancel()
+                                fail(current, failure)
+                                return@launch
+                            }
+                            quickFailure = failure
                         }
                     }
                 }
-                val outcome = itemized?.await() ?: return@launch
+                val full = itemized ?: return@launch
+                val early = select<ScanOutcome.Success?> {
+                    full.onAwait { null }
+                    if (!editorHasItems) firstDraft.onAwait { it }
+                }
                 if (!valid(current)) return@launch
+                if (early != null) {
+                    current.draft = early.draft.toAddEditState()
+                    current.scanId = early.scanId
+                    current.unchecked = true
+                    succeed(current)
+                    return@launch
+                }
+                val outcome = full.await()
                 when (outcome) {
                     is ScanOutcome.Success -> {
                         current.draft = outcome.draft.toAddEditState()
                         current.scanId = outcome.scanId
                         succeed(current)
                     }
-                    else -> fail(current, when (outcome) {
+                    else -> fail(current, quickFailure ?: when (outcome) {
                         ScanOutcome.Offline -> ReceiptReadFailure.Offline
                         is ScanOutcome.Blocked -> ReceiptReadFailure.Cooldown
                         ScanOutcome.NoReceiptFound -> ReceiptReadFailure.NotReceipt
@@ -326,7 +361,7 @@ internal class ReceiptQuickRead(
         return false
     }
 
-    private suspend fun succeed(current: Attempt) {
+    private fun succeed(current: Attempt) {
         current.reply = current.elapsed()
         waitJob?.cancel()
         sendJob?.cancel()
@@ -335,8 +370,33 @@ internal class ReceiptQuickRead(
             found = current.quick?.summary,
             draft = current.draft,
         )
-        delay(700)
         commit(current, manual = false)
+    }
+
+    /** Waits for the full read behind a first draft that has just reached the editor. */
+    private fun checkItems(current: Attempt) {
+        val first = current.draft ?: return
+        val full = itemized ?: return
+        // The check outlives this read: a removed photo or a later pick must not leave the items unconfirmed.
+        itemized = null
+        check = ItemCheck(current.id, first)
+        checkJob = viewModelScope.launch {
+            try {
+                withTimeoutOrNull(CHECK_LIMIT_MS) { full.join() }
+                val read = if (full.isCompleted && !full.isCancelled) full.await() as? ScanOutcome.Success else null
+                check = check?.copy(done = true, final = read?.draft?.toAddEditState())
+            } finally {
+                full.cancel()
+            }
+        }
+    }
+
+    /** Called in the editor's snapshot write, once it is about to apply a finished [check]. */
+    fun consumeCheck(id: Long): Boolean {
+        val finished = check?.takeIf { it.readId == id && it.done } ?: return false
+        check = null
+        if (scanned === finished.first) scanned = finished.final ?: scanned
+        return true
     }
 
     private fun fail(current: Attempt, failure: ReceiptReadFailure) {
@@ -367,7 +427,7 @@ internal class ReceiptQuickRead(
         previous.pick.startStaging.complete(Unit)
         val current = Attempt(generation.start(), previous.pick).also {
             it.quick = previous.quick
-            it.draft = previous.draft
+            it.draft = previous.draft.takeUnless { previous.unchecked }
         }
         current.reportAs = previous.reportAs ?: previous
         current.manual = true
@@ -392,7 +452,7 @@ internal class ReceiptQuickRead(
             return
         }
         current.manual = manual
-        handoff = ReceiptHandoff(current.id, current.quick, current.draft, current.pick.replace, manual)
+        handoff = ReceiptHandoff(current.id, current.quick, current.draft, current.pick.replace, manual, current.unchecked)
     }
 
     /** Called in the editor's snapshot write, making the attachment, field fill and unlock one handoff. */
@@ -409,6 +469,12 @@ internal class ReceiptQuickRead(
         unread = current.withoutAi || (unread && current.pick.alreadyAttached && foundNothing)
         if (!current.pick.alreadyAttached || current.quick != null) read = current.quick ?: ReceiptReadUi.None
         scanned = current.draft ?: scanned.takeIf { appendPages }
+        // New items end the check on the old ones. The editor's own warning stays on any it keeps.
+        if (current.draft != null) {
+            checkJob?.cancel()
+            check = null
+        }
+        if (current.unchecked) checkItems(current)
         handoff = null
         card = null
         attempt = null
@@ -494,6 +560,7 @@ internal class ReceiptQuickRead(
             current.failure?.let { put("kind", it.name.lowercase()) }
             current.draft?.let { put("item_count", it.items.size) }
             current.scanId?.let { put("scan_id", it) }
+            if (current.unchecked) put("first_draft", true)
         })
     }
 
@@ -511,6 +578,9 @@ internal class ReceiptQuickRead(
         uploadManager?.discardStagedDetached(receipts.filter { it.id !in attachedIds })
     }
 }
+
+/** Past this the items stay as they are, with a warning. Twice what a scan that needs the stronger model takes. */
+private const val CHECK_LIMIT_MS = 30_000L
 
 @Composable
 internal fun rememberReceiptQuickRead(

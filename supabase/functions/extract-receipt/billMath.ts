@@ -97,6 +97,13 @@ export function computeBill(receipt: Receipt): BillMath {
   };
 }
 
+/** Whether two readings charge the same: every line's count and price in order, every extra, and the total. */
+export function sameMoney(a: { receipt: Receipt; math: BillMath }, b: { receipt: Receipt; math: BillMath }): boolean {
+  const money = ({ receipt, math }: { receipt: Receipt; math: BillMath }) =>
+    JSON.stringify([receipt.items.map((it) => [it.quantity, it.line_total_subunits]), math.extras, math.printedTotal]);
+  return money(a) === money(b);
+}
+
 /** "2274" -> "22.74", for the arithmetic we show the model and for log lines. Integer arithmetic only. */
 export function fmt(subunits: number): string {
   const sign = subunits < 0 ? "-" : "";
@@ -131,6 +138,27 @@ export function relabelDoubleCountedSubtotals(receipt: Receipt, math: BillMath):
 
   const best = smallestSubset(summary, candidates, math.itemSum);
   return best ? relabeled(receipt, best, "subtotal") : null;
+}
+
+/** Kinds a receipt prints beside an item or in the totals and then restates in a summary block. */
+const RESTATED_KINDS = new Set<SummaryKind>(["discount", "gratuity", "tax"]);
+
+/**
+ * Drops one charge or discount that was recorded twice (a comp under its dish and again as "Discount
+ * Total"). Returns the receipt with the repeat marked `included`, or null.
+ *
+ * It fires only when two lines share a kind and an amount and removing one lands on the printed total, so
+ * two genuine equal discounts are left alone.
+ */
+export function relabelRepeatedLines(receipt: Receipt, math: BillMath): Receipt | null {
+  if (math.reconciles || math.printedTotal <= 0 || math.itemSum <= 0) return null;
+  const summary = receipt.summary ?? [];
+  for (const i of indicesOf(summary, (l) => RESTATED_KINDS.has(l.kind))) {
+    const repeated = summary.slice(0, i).some((l) => l.kind === summary[i].kind && l.amount_subunits === summary[i].amount_subunits);
+    const repaired = repeated ? relabeled(receipt, [i], "included") : null;
+    if (repaired) return repaired;
+  }
+  return null;
 }
 
 /** Tax is added on top of the listed prices here, so a total that matches without it is a misread total. */

@@ -100,11 +100,15 @@ interface ReceiptOcr {
      * The quick read and the itemized read of the same pages. [onSummary] is called once, as soon as the quick
      * read is in, usually before the items. One upload where the transport supports it: sending the photo
      * twice was most of the wait on a phone's uplink.
+     *
+     * [onDraft] is called at most once, with items good enough to show while the full read finishes. They are
+     * unconfirmed until this returns, and nothing should be saved from them before then.
      */
     suspend fun extractWithSummary(
         files: List<ReceiptOcrFile>,
         groupId: String?,
         onTransfer: (ReceiptTransfer) -> Unit = {},
+        onDraft: (ScanOutcome.Success) -> Unit = {},
         onSummary: (SummaryOutcome) -> Unit,
     ): ScanOutcome =
         coroutineScope {

@@ -23,7 +23,7 @@ import app.splitevenly.ui.theme.EvenlyTheme
 
 /**
  * Shown after a scan whose amounts the server could not reconcile against the receipt's printed total
- * (`ReceiptDraft.verified == false`). Never blocks: the items are already filled in and fully editable
+ * (`ReceiptDraft.verified == false`), or whose full read never finished. Never blocks: the items are already filled in and fully editable
  * either way, so this only asks for a closer look before saving.
  *
  * Lives here rather than inline because BOTH bill editors need it and only one of them used to have it.
@@ -36,7 +36,26 @@ import app.splitevenly.ui.theme.EvenlyTheme
  * "something needs your attention" visual language across the app.
  */
 @Composable
-fun UnverifiedReceiptNotice(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun UnverifiedReceiptNotice(onDismiss: () -> Unit, modifier: Modifier = Modifier) =
+    ReceiptNotice(
+        "Couldn't verify this receipt",
+        "Some amounts may not match what's printed. Compare the items and total with your receipt before saving.",
+        onDismiss,
+        modifier,
+    )
+
+/** Shown when the full read changed amounts that were already on screen from the first draft. */
+@Composable
+internal fun CorrectedReceiptNotice(corrected: List<String>, onDismiss: () -> Unit, modifier: Modifier = Modifier) =
+    ReceiptNotice(
+        "Some amounts changed",
+        "We checked the receipt again and corrected ${correctedNames(corrected)}. Take a look before saving.",
+        onDismiss,
+        modifier,
+    )
+
+@Composable
+private fun ReceiptNotice(title: String, text: String, onDismiss: () -> Unit, modifier: Modifier) {
     val c = EvenlyTheme.colors
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.warningTint)
@@ -47,11 +66,8 @@ fun UnverifiedReceiptNotice(onDismiss: () -> Unit, modifier: Modifier = Modifier
     ) {
         EvIcon(EvIcons.Info, size = 16.dp, tint = c.warning, modifier = Modifier.padding(top = 2.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Couldn't verify this receipt", color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                "The amounts didn't quite add up to the printed total. Double-check the items and total below before saving.",
-                color = c.ink2, fontSize = 14.sp,
-            )
+            Text(title, color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(text, color = c.ink2, fontSize = 14.sp)
         }
         EvIconButton(EvIcons.Close, onDismiss, tint = c.ink3, size = 16.dp)
     }
