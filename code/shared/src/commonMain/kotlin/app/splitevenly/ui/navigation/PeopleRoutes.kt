@@ -297,7 +297,7 @@ fun PersonRoute(
             withPeople = ids,
         )
     val store = koinInject<DisplayCurrencyStore>()
-    val balance = person?.let { rememberShownBalances(summary?.openPeople().orEmpty(), peopleScope, labels, only = it).byPerson[it.key] }
+    val balance = person?.let { rememberShownBalances(summary.openPeople(), peopleScope, labels, only = it).byPerson[it.key] }
     var picking by remember { mutableStateOf(false) }
     var showingRates by remember { mutableStateOf(false) }
     val moderation = rememberModeration()

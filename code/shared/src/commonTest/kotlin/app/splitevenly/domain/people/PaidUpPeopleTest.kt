@@ -28,7 +28,7 @@ class PaidUpPeopleTest {
         day: String,
         amount: Long = 1000,
         group: String = "lisbon",
-    ) = PeoplePayment(group, from, to, "USD", amount, LocalDate.parse(day).toEpochDays().toLong() * 86_400_000L, day)
+    ) = PeoplePayment(group, from, to, "USD", amount, LocalDate.parse(day).toEpochDays() * 86_400_000L, day)
 
     private fun people(
         lines: List<PeopleLine>,

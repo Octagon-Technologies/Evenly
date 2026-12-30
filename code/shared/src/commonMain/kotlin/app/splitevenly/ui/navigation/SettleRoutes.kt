@@ -11,8 +11,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.error.AppResult
 import app.splitevenly.core.id.GroupId
@@ -20,6 +19,7 @@ import app.splitevenly.core.time.localToday
 import app.splitevenly.core.time.todayUtc
 import app.splitevenly.domain.fx.convertSide
 import app.splitevenly.domain.repository.FxRepository
+import app.splitevenly.platform.copyText
 import app.splitevenly.ui.components.moneySubunits
 import androidx.compose.runtime.produceState
 import kotlin.time.ExperimentalTime
@@ -154,7 +154,7 @@ internal fun PersonPaymentSheet(
     val people = koinInject<PeopleRepository>()
     val auth = koinInject<AuthSession>()
     val urlOpener = koinInject<UrlOpener>()
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val me by auth.currentUserId.collectAsStateWithLifecycle()
     val handles = rememberPeerHandles(person, currency)
@@ -218,7 +218,7 @@ internal fun PersonPaymentSheet(
         handles = if (viewerPays) handles else emptyList(),
         onOpenApp = { h, amount ->
             val url = buildDeepLink(h.app, h.handle, amount, "Evenly", "balance").url
-            if (url != null) urlOpener.open(url) else clipboard.setText(AnnotatedString(h.handle))
+            if (url != null) urlOpener.open(url) else scope.launch { clipboard.copyText(h.handle) }
         },
         proofModel = stagedProof.model,
         onPickProof = { scope.launch { proofs.pick()?.let { stagedProof.replace(it, proofs) } } },

@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.snapshots.Snapshot
+import app.splitevenly.ui.components.BackHandler
 import app.splitevenly.ui.components.EvModalScaffold
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.ButtonVariant
@@ -41,9 +42,7 @@ import app.splitevenly.ui.screen.bill.mergeReceiptScan
 import app.splitevenly.ui.screen.bill.hasReceiptDraftEntries
 import app.splitevenly.ui.screen.bill.isComplete
 import app.splitevenly.ui.screen.bill.isUntouched
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
@@ -90,7 +89,6 @@ import kotlin.time.Clock
  * sums to the total — AC-INV-001). The route maps the emitted [AddExpenseSubmit] straight onto `NewExpense`,
  * preserving the raw share inputs.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun AddExpenseScreen(
     editing: Boolean = false,

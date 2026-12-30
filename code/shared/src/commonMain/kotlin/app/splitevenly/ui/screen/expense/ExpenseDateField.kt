@@ -38,6 +38,7 @@ import app.splitevenly.ui.theme.EvenlyTheme
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.number
 import kotlinx.datetime.plus
 
 /** Height of an `EvTextField`, so the chip centers on the field rather than on its label. */
@@ -174,7 +175,7 @@ private fun MonthGrid(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "${MONTHS[month.monthNumber - 1]} ${month.year}",
+                "${MONTHS[month.month.number - 1]} ${month.year}",
                 color = c.ink,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -199,7 +200,7 @@ private fun MonthGrid(
         }
         // Weeks start on Monday: isoDayNumber is 1 for Monday, so the first row has (n - 1) blanks.
         val lead = month.dayOfWeek.isoDayNumber - 1
-        val days = month.plus(DatePeriod(months = 1)).plus(DatePeriod(days = -1)).dayOfMonth
+        val days = month.plus(DatePeriod(months = 1)).plus(DatePeriod(days = -1)).day
         val cells = List(lead) { null } + (1..days).map { LocalDate(month.year, month.month, it).toString() }
         cells.chunked(7).forEach { week ->
             Row(Modifier.fillMaxWidth()) {

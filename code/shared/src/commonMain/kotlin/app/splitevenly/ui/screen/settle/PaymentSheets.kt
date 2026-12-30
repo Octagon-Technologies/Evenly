@@ -383,7 +383,7 @@ fun PaymentListSection(
     val c = EvenlyTheme.colors
     var expanded by rememberSaveable { mutableStateOf(false) }
     val folds = collapsedCount != null && payments.size > collapsedCount
-    val shown = if (folds && !expanded) payments.take(collapsedCount ?: 0) else payments
+    val shown = if (folds && !expanded) payments.take(collapsedCount) else payments
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, color = c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
         EvCard {

@@ -8,10 +8,11 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.splitevenly.platform.CodeClipboard
+import app.splitevenly.platform.readText
 import app.splitevenly.ui.screen.auth.codeIn
 import org.koin.compose.koinInject
 
@@ -19,11 +20,10 @@ import org.koin.compose.koinInject
  * Calls [onCode] when the person comes back to the app having copied a sign-in code. Only a copy made while
  * [active] counts, and each copy is read at most once, so declining the iOS paste alert is never asked again.
  */
-@Suppress("DEPRECATION") // The common ClipboardManager reads text on both targets.
 @Composable
 internal fun CopiedCodeEffect(active: Boolean, onCode: (String) -> Unit) {
     val copied = koinInject<CodeClipboard>()
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     // Android refuses clipboard access until the window has focus, which arrives after resume.
     val focused = LocalWindowInfo.current.isWindowFocused
     val deliver by rememberUpdatedState(onCode)
@@ -40,6 +40,6 @@ internal fun CopiedCodeEffect(active: Boolean, onCode: (String) -> Unit) {
         if (version == seen) return@LaunchedEffect
         if (!copied.mayHoldCode()) return@LaunchedEffect
         seen = version
-        codeIn(clipboard.getText()?.text.orEmpty())?.let { deliver(it) }
+        codeIn(clipboard.readText().orEmpty())?.let { deliver(it) }
     }
 }

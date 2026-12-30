@@ -94,7 +94,7 @@ internal fun quickSplitCard(
             paid = paid,
             owing = owing,
             allSettled = allSettled,
-            settledAt = if (allSettled) lastPaymentAt ?: bill?.expense?.createdAt else null,
+            settledAt = if (allSettled) lastPaymentAt ?: bill.expense.createdAt else null,
             itemized = bill?.expense?.splitMode == SPLIT_MODE_ITEMIZED,
             others = otherNames,
         )

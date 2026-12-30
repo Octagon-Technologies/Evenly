@@ -17,9 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import app.splitevenly.ui.theme.EvenlyTheme
@@ -31,7 +29,6 @@ import app.splitevenly.ui.theme.EvenlyTheme
  * a trap door; a hairline and a rounded lift separate it instead. Closes like every other sheet: Back, a
  * swipe down anywhere on it, or a tap outside (an invisible catcher above it).
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun PermissionSheetFrame(
     onDismiss: () -> Unit,

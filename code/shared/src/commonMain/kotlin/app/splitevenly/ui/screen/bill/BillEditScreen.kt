@@ -31,9 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -45,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.core.time.localToday
 import app.splitevenly.platform.PickSource
+import app.splitevenly.ui.components.BackHandler
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvIconButton
@@ -144,7 +143,6 @@ enum class BillNext { Choose, Assign, Share }
  * after — saving re-derives shares without disturbing claims. DI-free; the wrapper supplies state and
  * handles persistence + the optional receipt scan.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun BillEditScreen(
     editing: Boolean,

@@ -153,7 +153,7 @@ fun BillShareLinkScreen(
                     // The slot is reserved from the first frame and the QR animates into it, so nothing
                     // below it jumps. The link and Share never wait for the QR: they only need the URL.
                     QrSlot(if (qrShown) state.url else null)
-                    if (linkUsable && state.url != null) {
+                    if (linkUsable) {
                         LinkRow(state.url, onCopyLink)
                     } else {
                         QrLoadingCaption()

@@ -10,9 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.id.GroupId
 import app.splitevenly.core.id.UserId
@@ -26,6 +24,7 @@ import app.splitevenly.domain.group.personKeys
 import app.splitevenly.domain.group.sectionBills
 import app.splitevenly.domain.repository.MakeGroupRepository
 import app.splitevenly.domain.repository.RegroupResult
+import app.splitevenly.ui.components.BackHandler
 import app.splitevenly.ui.components.moneySubunits
 import app.splitevenly.ui.screen.group.SplitBackRow
 import app.splitevenly.ui.screen.group.SplitBackSheet
@@ -43,7 +42,6 @@ import org.koin.compose.koinInject
  * 3.5 and 3.6 of make-a-group, one route with two steps: the picks must survive going back from the name
  * step, and a second route would need a shared ViewModel just to carry them.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun MakeGroupRoute(
     anchorGroupId: String,

@@ -5,6 +5,7 @@ import platform.Foundation.NSString
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
 import platform.Foundation.NSUTF8StringEncoding
+import platform.Foundation.create
 import platform.Foundation.writeToFile
 import platform.LinkPresentation.LPLinkMetadata
 import platform.UIKit.UIActivityItemSourceProtocol
@@ -35,7 +36,7 @@ actual class PlatformShare {
         // NSTemporaryDirectory, not Documents: this is a copy of the group's money data, and Documents is
         // user-visible in Files and included in iCloud backup. The OS reclaims temp on its own schedule.
         val path = NSTemporaryDirectory() + fileName
-        val written = (content as NSString).writeToFile(
+        val written = NSString.create(string = content).writeToFile(
             path,
             atomically = true,
             encoding = NSUTF8StringEncoding,

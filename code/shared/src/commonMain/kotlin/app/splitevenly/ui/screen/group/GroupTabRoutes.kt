@@ -1,5 +1,7 @@
 package app.splitevenly.ui.screen.group
 
+import androidx.compose.ui.platform.LocalClipboard
+import app.splitevenly.platform.copyText
 import app.splitevenly.ui.navigation.rememberShownInvite
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,8 +16,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.splitevenly.core.id.ExpenseId
@@ -213,7 +213,7 @@ fun GroupExpensesRoute(
             }
     // Invite link (same source/format as Group settings): the token resolves once the group has synced.
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val share = koinInject<PlatformShare>()
     val checkInvite = rememberInviteCheck()
     var verified by rememberShownInvite(group, userId, checkInvite)
@@ -315,7 +315,7 @@ fun GroupExpensesRoute(
         onCopyInvite = {
             val token = checkInvite(gid, true)
             verified = token
-            if (token != null) clipboard.setText(AnnotatedString(InviteLink.url(token)))
+            if (token != null) clipboard.copyText(InviteLink.url(token))
             token != null
         },
         onShareInvite = {

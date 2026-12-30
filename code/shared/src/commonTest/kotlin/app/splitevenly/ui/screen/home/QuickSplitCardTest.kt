@@ -83,7 +83,7 @@ class QuickSplitCardTest {
         val c = card(bill(3000, Triple(me, 1000, 0), Triple(ann, 1000, 0), Triple(joe, 1000, 0)), lastPaymentAt = 5_000L)
         assertTrue(c.quick!!.allSettled)
         assertEquals("All settled", c.last)
-        assertEquals(5_000L, c.quick!!.settledAt)
+        assertEquals(5_000L, c.quick.settledAt)
     }
 
     @Test

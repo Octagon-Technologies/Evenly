@@ -16,9 +16,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.backhandler.BackHandler
+import app.splitevenly.ui.components.BackHandler
 import app.splitevenly.ui.components.BottomNavItem
 import app.splitevenly.ui.components.EvBottomNav
 import app.splitevenly.ui.components.StatusBarScrim
@@ -54,7 +53,6 @@ private val RootTabSaver = Saver<RootTab, String>(save = { it.name }, restore = 
  * Chrome blends with the system bars here (task: system-bar theming): a [StatusBarScrim] paints the
  * `page` color behind the status bar, matching each tab's top app bar.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun MainShell(
     onOpenGroup: (String) -> Unit = {},

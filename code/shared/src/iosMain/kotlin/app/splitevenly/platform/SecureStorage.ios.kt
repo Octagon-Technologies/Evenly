@@ -25,7 +25,6 @@ import platform.CoreFoundation.kCFBooleanTrue
 import platform.Foundation.CFBridgingRelease
 import platform.Foundation.CFBridgingRetain
 import platform.Foundation.NSData
-import platform.Foundation.NSString
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
 import platform.Security.SecItemDelete
@@ -61,7 +60,7 @@ actual class SecureStorage(service: String = DEFAULT_SERVICE) {
 
     // Retained once for this (process-lifetime, DI-singleton) instance; CFDictionaryCreate uses null
     // callbacks so it never retains its members, hence the single owning reference here.
-    private val cfService: CFTypeRef? = CFBridgingRetain(service as NSString)
+    private val cfService: CFTypeRef? = CFBridgingRetain(service)
 
     private val defaultProperties: Map<CFStringRef?, CFTypeRef?> = mapOf(
         kSecClass to kSecClassGenericPassword,

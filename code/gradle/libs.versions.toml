@@ -7,6 +7,7 @@ composeMultiplatform = "1.11.0"
 material3 = "1.11.0-alpha07"           # pinned by Compose MP 1.11.0
 androidx-lifecycle = "2.11.0-beta01"   # pinned by Compose MP 1.11.0
 navigationCompose = "2.9.2"            # pinned by Compose MP 1.11.0
+navigationEvent = "1.0.1"              # iOS back gesture; matches the navigationevent core in Compose MP 1.11.0
 androidx-activity = "1.13.0"
 androidx-exifinterface = "1.4.1"
 androidx-splashscreen = "1.0.1"
@@ -51,7 +52,7 @@ compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.re
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
 compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "material3" }
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }
-compose-uiBackhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "composeMultiplatform" }
+navigationevent-compose = { module = "org.jetbrains.androidx.navigationevent:navigationevent-compose", version.ref = "navigationEvent" }
 compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "composeMultiplatform" }
 compose-uiToolingPreview = { module = "org.jetbrains.compose.ui:ui-tooling-preview", version.ref = "composeMultiplatform" }
 compose-uiTooling = { module = "org.jetbrains.compose.ui:ui-tooling", version.ref = "composeMultiplatform" }

@@ -32,7 +32,7 @@ import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
-import io.ktor.utils.io.readUTF8Line
+import io.ktor.utils.io.readLine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -140,7 +140,7 @@ class ReceiptOcrHttp(
                 val body = response.bodyAsChannel()
                 var items: ScanOutcome? = null
                 while (items == null || !summarized) {
-                    val line = body.readUTF8Line() ?: break
+                    val line = body.readLine() ?: break
                     val part = json.decodeFromString<PartLine>(line)
                     val status = HttpStatusCode.fromValue(part.status)
                     when (part.part) {

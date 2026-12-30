@@ -29,9 +29,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -53,6 +51,7 @@ import app.splitevenly.domain.repository.ExpenseRepository
 import app.splitevenly.domain.repository.GroupRepository
 import app.splitevenly.platform.PlatformShare
 import app.splitevenly.ui.components.AvatarSize
+import app.splitevenly.ui.components.BackHandler
 import app.splitevenly.ui.components.BottomNavItem
 import app.splitevenly.ui.components.ButtonVariant
 import app.splitevenly.ui.components.EvAvatar
@@ -91,7 +90,6 @@ private val GroupTabSaver = Saver<GroupTab, String>(save = { it.name }, restore 
  * self-contained smart route that streams its own data, so this host is DI-driven (no `@Preview`; the
  * individual tabs have their own previews).
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun GroupHomeScreen(
     groupId: String = "1",
