@@ -15,6 +15,7 @@ import app.splitevenly.domain.receipt.ReceiptOcr
 import app.splitevenly.domain.receipt.ReceiptOcrFile
 import app.splitevenly.domain.receipt.ReceiptTransfer
 import app.splitevenly.domain.receipt.ScanOutcome
+import app.splitevenly.domain.receipt.ScanTiming
 import app.splitevenly.domain.receipt.SummaryOutcome
 import app.splitevenly.domain.receipt.looksItemized
 import app.splitevenly.domain.receipt.printedHourOf
@@ -224,6 +225,7 @@ internal class ReceiptQuickRead(
         generation.invalidate()
         stopJobs()
         val id = generation.start()
+        ScanTiming.begin()
         val current = Attempt(id, pick)
         attempt = current
         unreadable = false
@@ -253,6 +255,7 @@ internal class ReceiptQuickRead(
                 }
                 current.itemReadRan = itemized != null
                 current.staged = pick.staged.await()
+                ScanTiming.step("local copy staged")
                 if (!valid(current)) return@launch
                 // The quick read could make nothing of the photo. The item read is the stronger of the two, so it
                 // gets to answer before this counts as a failure.
@@ -362,6 +365,7 @@ internal class ReceiptQuickRead(
     }
 
     private fun succeed(current: Attempt) {
+        ScanTiming.step("result shown, items=${current.draft?.items?.size}, first draft=${current.unchecked}")
         current.reply = current.elapsed()
         waitJob?.cancel()
         sendJob?.cancel()
@@ -384,6 +388,7 @@ internal class ReceiptQuickRead(
             try {
                 withTimeoutOrNull(CHECK_LIMIT_MS) { full.join() }
                 val read = if (full.isCompleted && !full.isCancelled) full.await() as? ScanOutcome.Success else null
+                ScanTiming.step("items checked, read=${read != null}")
                 check = check?.copy(done = true, final = read?.draft?.toAddEditState())
             } finally {
                 full.cancel()

@@ -8,6 +8,7 @@ import app.splitevenly.domain.receipt.ReceiptOcrFile
 import app.splitevenly.domain.receipt.ReceiptSource
 import app.splitevenly.domain.receipt.ReceiptSummary
 import app.splitevenly.domain.receipt.ScanOutcome
+import app.splitevenly.domain.receipt.ScanTiming
 import app.splitevenly.domain.receipt.SummaryOutcome
 import app.splitevenly.domain.receipt.ReceiptTransfer
 import io.ktor.client.plugins.onUpload
@@ -122,6 +123,7 @@ class ReceiptOcrHttp(
         }
 
         val userToken = if (files.isEmpty() || !SupabaseConfig.isConfigured) null else accessTokenProvider?.token()
+        ScanTiming.step("token ready")
         if (userToken == null) {
             answer(SummaryOutcome.Unreadable)
             return ScanOutcome.Unavailable
@@ -132,6 +134,7 @@ class ReceiptOcrHttp(
         }
         return try {
             post(files, groupId, mode = "both", userToken, onTransfer).execute { response ->
+                ScanTiming.step("response headers ${response.status.value}")
                 if (!response.status.isSuccess()) {
                     val raw = response.bodyAsText()
                     answer(summaryOutcomeOf(response.status, raw))
@@ -142,6 +145,7 @@ class ReceiptOcrHttp(
                 while (items == null || !summarized) {
                     val line = body.readUTF8Line() ?: break
                     val part = json.decodeFromString<PartLine>(line)
+                    ScanTiming.step("received ${part.part} ${part.status}")
                     val status = HttpStatusCode.fromValue(part.status)
                     when (part.part) {
                         "summary" -> answer(summaryOutcomeOf(status, part.body.toString()))
@@ -247,9 +251,16 @@ class ReceiptOcrHttp(
         header("Authorization", "Bearer $userToken")
         header("apikey", SupabaseConfig.ANON_KEY)
         header("x-region", SupabaseConfig.DATABASE_REGION)
-        setBody(uploadBody(compressed(files), groupId, mode))
+        ScanTiming.step("compress start, ${files.sumOf { it.bytes.size } / 1024} KB")
+        val pages = compressed(files)
+        ScanTiming.step("compress done, ${pages.sumOf { it.bytes.size } / 1024} KB")
+        setBody(uploadBody(pages, groupId, mode))
         onTransfer(ReceiptTransfer.Sending)
+        var quarter = -1L
         onUpload { sent, total ->
+            val now = if (total == null || total == 0L) 0L else sent * 4 / total
+            if (now > quarter) ScanTiming.step("upload ${sent / 1024}/${(total ?: 0) / 1024} KB")
+            quarter = maxOf(quarter, now)
             if (total != null && sent >= total) onTransfer(ReceiptTransfer.Reading)
         }
     }
