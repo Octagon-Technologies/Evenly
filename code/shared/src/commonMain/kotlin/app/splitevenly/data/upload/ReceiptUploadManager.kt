@@ -337,7 +337,7 @@ class ReceiptUploadManager(
                 uploadDao.updateStatus(row.id, ReceiptUploadStatus.UPLOADING.name, now)
                 PreparedUpload(
                     id = row.id,
-                    localPath = row.localPath,
+                    localPath = fileStore.resolve(row.localPath),
                     mimeType = row.mimeType,
                     sizeBytes = row.sizeBytes,
                     uploadUrl = ReceiptUploadEndpoints.uploadUrl(row.storagePath),
@@ -437,7 +437,7 @@ class ReceiptUploadManager(
         ReceiptUpload(
             id = id,
             expenseId = expenseId,
-            localPath = localPath,
+            localPath = fileStore.resolve(localPath),
             mimeType = mimeType,
             sizeBytes = sizeBytes,
             bytesUploaded = bytesUploaded,

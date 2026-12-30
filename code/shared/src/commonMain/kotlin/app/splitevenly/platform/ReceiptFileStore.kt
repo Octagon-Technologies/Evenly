@@ -13,8 +13,18 @@ package app.splitevenly.platform
  * Constructor is platform-specific (Android needs a `Context`) — instances come from `platformModule()`.
  */
 expect class ReceiptFileStore {
-    /** Persist [bytes] under a file named `<id>.<ext>`; returns its absolute path. Overwrites if present. */
+    /**
+     * Persist [bytes] under a file named `<id>.<ext>`; returns its absolute path. Overwrites if present.
+     * The path is only good for this run of the app: see [resolve].
+     */
     suspend fun save(id: String, ext: String, bytes: ByteArray): String
+
+    /**
+     * Where the file [save] once returned as [path] is now. iOS can move the app to a new container folder
+     * when it is updated, which breaks every absolute path kept in Room although the files moved along.
+     * [read] and [delete] resolve for themselves; anything else that opens a stored path must call this.
+     */
+    fun resolve(path: String): String
 
     /** Read the bytes back (e.g. for the Android upload worker); null if the file is gone. */
     suspend fun read(path: String): ByteArray?

@@ -45,7 +45,7 @@ data class ReceiptUploadEntity(
     /** Object key inside the receipts bucket, e.g. `<groupId>/<expenseId>/<id>.jpg`. Fixed at enqueue. */
     @ColumnInfo(name = "storage_path")
     val storagePath: String,
-    /** Absolute path to the app-private copy of the (already compressed) bytes. */
+    /** Where the app-private copy of the (already compressed) bytes was saved; open it via `ReceiptFileStore.resolve`. */
     @ColumnInfo(name = "local_path")
     val localPath: String,
     @ColumnInfo(name = "size_bytes")
