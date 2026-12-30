@@ -34,10 +34,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.splitevenly.ui.components.EvButton
 import app.splitevenly.ui.components.EvCard
+import app.splitevenly.ui.components.EvSpinner
 import app.splitevenly.ui.screen.expense.PickedReceiptStrip
 import app.splitevenly.ui.screen.expense.PickedReceiptUi
 import app.splitevenly.ui.screen.expense.UndoRemoval
@@ -63,6 +65,9 @@ class ItemizedBillState {
      * path most people actually take (add expense, itemize, scan) an unverified draft looked clean.
      */
     var showUnverifiedNotice by mutableStateOf(false)
+
+    /** What the full read changed after the first draft was already on screen. Empty hides the notice. */
+    var corrected by mutableStateOf<List<String>>(emptyList())
 
     /** Each line's own total is the truth (the bill editor takes either price and derives the other). */
     val subtotalSubunits: Long get() = items.sumOf { priceToSubunits(it.totalText) }
@@ -94,15 +99,20 @@ class ItemizedBillState {
                 ),
             )
 
-    /** A completed scan replaces the items + extras (never the shared name/participants). */
-    fun applyScan(scanned: EditBillState) {
+    /**
+     * A completed scan replaces the items + extras (never the shared name/participants). An [unchecked] first draft
+     * counts as unverified until the full read settles it, so if the app is killed in between, the warning is
+     * what comes back.
+     */
+    fun applyScan(scanned: EditBillState, unchecked: Boolean = false, corrected: List<String> = emptyList()) {
         items = scanned.items
         taxText = scanned.taxText
         gratuityText = scanned.gratuityText
         otherChargesText = scanned.otherChargesText
         tipText = scanned.tipText
         discountText = scanned.discountText
-        showUnverifiedNotice = !scanned.verified
+        showUnverifiedNotice = unchecked || !scanned.verified
+        this.corrected = corrected
     }
 
     /** The named lines only, in the shape [EditBillSubmit] expects. */
@@ -158,11 +168,19 @@ fun ItemizedExpenseBody(
     // A receipt read is running: the lines it finds replace the list when it finishes, so placeholder rows
     // stand in for them, and adding a line by hand waits, since the result would overwrite it.
     reading: Boolean = false,
+    // The items are a first draft and the full read is still running.
+    checking: Boolean = false,
+    // Save was tapped while [checking]: it goes ahead by itself once the amounts are confirmed.
+    savesWhenChecked: Boolean = false,
+    noticeModifier: Modifier = Modifier,
 ) {
     val c = EvenlyTheme.colors
     // Sits above the items it is talking about.
-    if (state.showUnverifiedNotice) {
-        UnverifiedReceiptNotice(onDismiss = { state.showUnverifiedNotice = false })
+    when {
+        checking -> Unit // the items header says so
+        state.showUnverifiedNotice -> UnverifiedReceiptNotice(onDismiss = { state.showUnverifiedNotice = false }, noticeModifier)
+        state.corrected.isNotEmpty() ->
+            CorrectedReceiptNotice(state.corrected, onDismiss = { state.corrected = emptyList() }, noticeModifier)
     }
     if (showReceipts && attachedReceipts.isNotEmpty()) {
         PickedReceiptStrip(
@@ -179,7 +197,7 @@ fun ItemizedExpenseBody(
         EvCard { repeat(2) { i -> ItemPlaceholderRow(showDivider = i > 0) } }
         return
     }
-    ReceiptItems(state.items, currencyCode, onChange = { state.items = it }, showErrors = showErrors)
+    ReceiptItems(state.items, currencyCode, onChange = { state.items = it }, showErrors = showErrors, checking = checking)
     val itemsHint =
         when {
             !showErrors -> null
@@ -207,7 +225,10 @@ fun ItemizedExpenseBody(
         onDiscount = { state.discountText = it },
     )
     // Save right under the total — where you look when you're done (A4).
-    EvButton(saveLabel, onSave, loading = saving)
+    EvButton(saveLabel, onSave, loading = saving || savesWhenChecked)
+    if (savesWhenChecked) {
+        Text("Saving once the amounts are checked", Modifier.fillMaxWidth(), color = c.ink2, fontSize = 14.5.sp, textAlign = TextAlign.Center)
+    }
 }
 
 /** A grey stand-in for an item line while a receipt is being read. */
@@ -235,11 +256,17 @@ private fun ItemPlaceholderRow(showDivider: Boolean) {
 }
 
 @Composable
-internal fun ItemsHeader(currency: String) {
+internal fun ItemsHeader(currency: String, checking: Boolean = false) {
     val c = EvenlyTheme.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Items", Modifier.weight(1f), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Text("Prices in $currency", color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+        // In this line, not above it: a row of its own would move the items under a finger when the check ends.
+        if (checking) {
+            EvSpinner(Modifier.padding(end = 8.dp), color = c.blueText, size = 14.dp)
+            Text("Double-checking prices", color = c.ink2, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+        } else {
+            Text("Prices in $currency", color = c.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+        }
     }
 }
 

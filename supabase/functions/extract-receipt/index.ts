@@ -63,10 +63,14 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   EXTRACT_PROMPT,
+  type Header,
+  headerOf,
+  ITEMS_TOOL,
   normalizeReceipt,
   RECEIPT_TOOL,
   type RawReceipt,
   type Receipt,
+  withoutLeadingCounts,
 } from "./contract.ts";
 import {
   type BillMath,
@@ -75,6 +79,7 @@ import {
   relabelDoubleCountedSubtotals,
   relabelIncludedTaxes,
   relabelRepeatedLines,
+  sameMoney,
 } from "./billMath.ts";
 import {
   isUsableSummary,
@@ -83,7 +88,7 @@ import {
   SUMMARY_PROMPT,
   SUMMARY_TOOL,
 } from "./summary.ts";
-import { b64encode, readUpload, streamParts } from "./combined.ts";
+import { b64encode, type PartLine, readUpload, streamParts } from "./combined.ts";
 import { ScanTiming } from "./timing.ts";
 import { captureServerEvent } from "../_shared/posthogServer.ts";
 
@@ -137,8 +142,14 @@ interface Pass {
  * credit) -- see classifyAnthropicFailure below.
  */
 class AnthropicCallError extends Error {
-  constructor(message: string, readonly status: number, readonly retryable: boolean) {
+  readonly status: number;
+  readonly retryable: boolean;
+
+  // Plain fields rather than parameter properties: the test runner strips types and rejects those.
+  constructor(message: string, status: number, retryable: boolean) {
     super(message);
+    this.status = status;
+    this.retryable = retryable;
   }
 }
 
@@ -199,12 +210,23 @@ const SUMMARY_TIER = {
   effort: "low",
 } as const;
 
+// The first draft of the items (mode "both"): it reaches the phone about a second before the primary's, and only
+// when it adds up to the printed total. The primary still reads the photo and has the last word, so this tier is
+// never the answer on its own.
+const DRAFT_TIER = {
+  name: "draft",
+  model: "claude-haiku-5-5",
+  maxTokens: 8192,
+  thinking: { type: "disabled" },
+  effort: "low",
+} as const;
+
 // Per-model pricing for the cost ledger, in MICROS OF A DOLLAR per token (1,000,000 micros = $1) so
 // `cost_micros` stays an exact integer instead of an accumulating float. Rates checked 2026-08-02
 // against the Anthropic pricing page -- they change; if a cost figure looks wrong, check this table
 // against the console before suspecting the token counts.
 const MODEL_RATES_MICROS_PER_TOKEN: Record<string, { input: number; output: number }> = {
-  "claude-sonnet-5": { input: 3, output: 15 },
+  "claude-sonnet-5": { input: 2, output: 10 }, // checked 2026-12-29
   "claude-opus-5": { input: 5, output: 25 },
   // $0.10 / $0.50 per MTok, checked 2026-11-19. Fractional micros per token, so cost rounds at the end.
   "claude-haiku-5-5": { input: 0.1, output: 0.5 },
@@ -302,15 +324,126 @@ Deno.serve(async (req) => {
     return json({ error: "invalid request body" }, 400);
   }
 
-  if (payload.mode === "both") {
-    const { mode: _both, ...rest } = payload;
-    return streamParts({
-      summary: () => scan(req, apiKey, { ...rest, mode: "summary" }),
-      items: () => scan(req, apiKey, rest),
-    });
-  }
-  return scan(req, apiKey, payload);
+  const scan = await admit(req, apiKey, payload);
+  if (scan instanceof Response) return scan;
+  if (payload.mode === "both") return readBoth(scan);
+  const answer = payload.mode === "summary" ? await readSummary(scan) : await readItems(scan, RECEIPT_TOOL);
+  afterReply(record(scan, answer));
+  return json(answerBody(scan, answer), answer.status);
 });
+
+/** One photo that passed every check: whose it is, its ledger row, and what reading it has cost so far. */
+interface Scan {
+  apiKey: string;
+  pages: ReceiptPart[];
+  groupId: string;
+  callerId: string;
+  isGuest: boolean;
+  logClient: SupabaseClient;
+  /** The `receipt_scan_log` row, inserted before any paid call. One per photo, however many reads it gets. */
+  scanId: string;
+  startedAt: number;
+  timing: ScanTiming;
+  inputTokens: number;
+  outputTokens: number;
+  costMicros: number;
+}
+
+/** What one read concluded: the reply for the app, and what the ledger keeps. */
+interface Answer {
+  outcome: string;
+  status: number;
+  body: Record<string, unknown>;
+  durationMs: number;
+  tiersUsed: string[];
+  rawDraft?: unknown;
+  residual?: number;
+  verified?: boolean;
+  subtotalRelabeled?: boolean;
+  taxIncluded?: boolean;
+  /** The bill behind `body.receipt`, for comparing against the first draft. */
+  bill?: Bill;
+  /** What the quick read knows that an items-only read leaves out. */
+  header?: Header;
+}
+
+/** A transcription with our arithmetic over it. */
+interface Bill {
+  receipt: Receipt;
+  math: BillMath;
+}
+
+function answerBody(scan: Scan, answer: Answer): Record<string, unknown> {
+  return { ...answer.body, scanId: scan.scanId };
+}
+
+function charge(scan: Scan, model: string, usage: Pass["usage"]): void {
+  scan.inputTokens += usage.inputTokens;
+  scan.outputTokens += usage.outputTokens;
+  scan.costMicros += tokenCostMicros(model, usage.inputTokens, usage.outputTokens);
+}
+
+/**
+ * The quick read, the first draft and the itemized read of one photo, streamed as each is ready.
+ *
+ * The first draft is one line with `part: "draft"`, sent at most once: the draft tier's items when they add up to
+ * the printed total, or else the primary's when they do not and the stronger model is about to run. The app shows
+ * it as unconfirmed until the `items` line arrives. An app older than the line ignores it.
+ */
+function readBoth(scan: Scan): Response {
+  const summary = readSummary(scan);
+  const header = summary.then((s) => s.header);
+  let send: ((line: PartLine) => void) | null = null;
+  let shown: Bill | null = null;
+  let answered = false;
+  const show: ShowDraft = async (bill, verified) => {
+    if (shown || answered) return;
+    shown = bill;
+    const receipt = clientReceipt(bill, await header);
+    if (!answered) send?.({ part: "draft", status: 200, body: { configured: true, receipt, verified, scanId: scan.scanId } });
+  };
+  const draft = readDraft(scan, show);
+  const items = readItems(scan, ITEMS_TOOL, header, show).finally(() => (answered = true));
+  // Held open past the reply, and past the app hanging up when the quick read says there is nothing to itemize,
+  // so the row always gets the cost of all three reads.
+  afterReply(Promise.all([summary, items, draft]).then(([quick, answer, rawDraft]) =>
+    record(scan, answer, {
+      quick_read: quick.rawDraft ?? null,
+      first_draft: rawDraft,
+      first_draft_result: !shown ? "not_shown" : answer.bill && sameMoney(shown, answer.bill) ? "confirmed" : "changed",
+    })
+  ));
+  return streamParts({
+    summary: async () => {
+      const answer = await summary;
+      return json(answerBody(scan, answer), answer.status);
+    },
+    items: async (emit) => {
+      send = emit;
+      const answer = await items;
+      return json(answerBody(scan, answer), answer.status);
+    },
+  });
+}
+
+/** Offers the app a draft before the scan is finished. */
+type ShowDraft = (bill: Bill, verified: boolean) => Promise<void>;
+
+/** Reads the items with the cheap tier and shows them if they add up. Its failure costs the user nothing. */
+async function readDraft(scan: Scan, show: ShowDraft): Promise<unknown> {
+  try {
+    const pass = await scan.timing.time(DRAFT_TIER.name, DRAFT_TIER.model, "first", () => extractWithModel(scan, DRAFT_TIER, ITEMS_TOOL));
+    charge(scan, DRAFT_TIER.model, pass.usage);
+    if (pass.receipt?.is_receipt && !pass.truncated) {
+      const bill = addUp(DRAFT_TIER.name, withoutLeadingCounts(pass.receipt));
+      if (isValidDraft(bill.receipt, bill.math, scan.pages.length)) await show(bill, true);
+    }
+    return pass.rawInput;
+  } catch (e) {
+    console.error(`extract-receipt: draft (${DRAFT_TIER.model}) failed: ${(e as Error).message}`);
+    return null;
+  }
+}
 
 /** Finishes [work] after the reply is sent, so bookkeeping never adds to the user's wait. */
 function afterReply(work: Promise<unknown>): void {
@@ -318,8 +451,11 @@ function afterReply(work: Promise<unknown>): void {
   (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(done);
 }
 
-/** One read, from auth to answer. [req] is used for its headers only; its body is already in [payload]. */
-async function scan(req: Request, apiKey: string, payload: ExtractRequest): Promise<Response> {
+/**
+ * Every check a photo must pass before anything is spent on it, once per photo. Returns the refusal, or the scan
+ * with its ledger row already written. [req] is used for its headers only; its body is already in [payload].
+ */
+async function admit(req: Request, apiKey: string, payload: ExtractRequest): Promise<Scan | Response> {
   // Resolve the receipt pages: a `files` array, a single inline image, or a download from the receipts
   // bucket with the service role. All resolved pages OCR together as one bill.
   let pages: ReceiptPart[] = payload.files ?? [];
@@ -447,124 +583,168 @@ async function scan(req: Request, apiKey: string, payload: ExtractRequest): Prom
     .select("id")
     .single();
   if (logError || !insertedRow) return json({ error: "rate log unavailable — try again shortly." }, 503);
-  const scanId = insertedRow.id as string;
-  const scanStartedAt = Date.now();
-  const timing = new ScanTiming(scanStartedAt);
+  const startedAt = Date.now();
+  return {
+    apiKey,
+    pages,
+    groupId,
+    callerId,
+    isGuest: guest !== null,
+    logClient,
+    scanId: insertedRow.id as string,
+    startedAt,
+    timing: new ScanTiming(startedAt),
+    inputTokens: 0,
+    outputTokens: 0,
+    costMicros: 0,
+  };
+}
 
+// Completes the ledger row behind a reply. Best-effort: a ledger write failure is logged and swallowed, never
+// surfaced to the user — the opposite of the pre-call insert in `admit`, which correctly fails closed. The
+// asymmetry is deliberate: that insert protects the rate limit itself, this update is bookkeeping after the
+// paid call already happened.
+//
+// `raw_draft` / `residual_subunits` / `verified` exist because the 2026-08-08 postmortem could only
+// INFER what the model had done: the ledger recorded that a scan passed, and nothing recorded what it
+// returned. `raw_draft` is the tool input verbatim, before normalization, so the next diagnosis is a
+// query. `residual_subunits` is our computed total minus the printed one, which makes "are misreads
+// getting worse" answerable across scans rather than one screenshot at a time. For mode "both", [reads] adds
+// what the quick read and the first draft returned, and whether the itemized read agreed with that draft.
+async function record(scan: Scan, answer: Answer, reads?: Record<string, unknown>): Promise<void> {
+  const { error } = await scan.logClient
+    .from("receipt_scan_log")
+    .update({
+      group_id: scan.groupId,
+      outcome: answer.outcome,
+      tiers_used: answer.tiersUsed,
+      input_tokens: scan.inputTokens,
+      output_tokens: scan.outputTokens,
+      cost_micros: scan.costMicros,
+      duration_ms: answer.durationMs,
+      completed_at: new Date().toISOString(),
+      raw_draft: reads ? { ...(answer.rawDraft as object | null ?? {}), ...reads } : answer.rawDraft ?? null,
+      residual_subunits: answer.residual ?? null,
+      verified: answer.verified ?? null,
+    })
+    .eq("id", scan.scanId);
+  if (error) console.error(`extract-receipt: failed to complete scan log ${scan.scanId} (${answer.outcome}): ${error.message}`);
+  // Mirrors this same row into PostHog (ANALYTICS_PLAN_C_JOURNEY_AND_CLAIMING.md §4) so cost, latency,
+  // and fallback rate are visible in PostHog's LLM observability dashboards without a Supabase query.
+  // Best-effort and inert with no POSTHOG_API_KEY set, same as the ledger write above it — written right
+  // beside it so the two can't drift apart from a partial edit.
+  // A throwaway ID and no scan or group ID: usage data must not be traceable to a person (privacy policy).
+  // Per-user cost lives in `receipt_scan_log`.
+  await captureServerEvent(crypto.randomUUID(), "scan_model_completed", {
+    $process_person_profile: false,
+    outcome: answer.outcome,
+    tiers_used: answer.tiersUsed,
+    is_fallback: answer.tiersUsed.length > 1,
+    subtotal_relabeled: answer.subtotalRelabeled ?? false,
+    tax_included: answer.taxIncluded ?? false,
+    ...(reads ? { first_draft_result: reads.first_draft_result } : {}),
+    input_tokens: scan.inputTokens,
+    output_tokens: scan.outputTokens,
+    cost_micros: scan.costMicros,
+    duration_ms: answer.durationMs,
+    ...scan.timing.properties(),
+  });
+}
+
+/** The quick read: one Haiku pass, no escalation. Never throws. */
+async function readSummary(scan: Scan): Promise<Answer> {
+  const answer = (outcome: string, body: Record<string, unknown>, status: number, more: Partial<Answer> = {}): Answer => ({
+    outcome, body, status, durationMs: Date.now() - scan.startedAt, tiersUsed: [SUMMARY_TIER.name], ...more,
+  });
+  try {
+    const pass = await scan.timing.time(SUMMARY_TIER.name, SUMMARY_TIER.model, "first", () => summarizeWithModel(scan.apiKey, scan.pages));
+    charge(scan, SUMMARY_TIER.model, pass.usage);
+    const rawDraft = pass.raw;
+    if (pass.truncated || pass.raw === null) return answer("summary_unreadable", { configured: true, noReceipt: true }, 200, { rawDraft });
+    if (pass.raw.is_expense === false) return answer("not_receipt", { configured: true, noReceipt: true }, 200, { rawDraft });
+    const summary = normalizeSummary(pass.raw);
+    const header = headerOf(summary);
+    if (!isUsableSummary(summary)) return answer("summary_unreadable", { configured: true, noReceipt: true }, 200, { rawDraft });
+    return answer("ok", { configured: true, summary }, 200, { rawDraft, header });
+  } catch (e) {
+    const message = (e as Error).message ?? "summary failed";
+    console.error(`extract-receipt: summary (${SUMMARY_TIER.model}) failed: ${message}`);
+    if (e instanceof AnthropicCallError && !e.retryable) {
+      await alertOpsOnce(
+        "extract_receipt_unavailable",
+        `Evenly: receipt scanning is down (extract-receipt summary, ${e.status}: ${message}). Check ANTHROPIC_API_KEY / credit balance.`,
+      );
+      return answer("unavailable", { configured: false, reason: message }, 200);
+    }
+    return answer("failed", { error: "Couldn't read that one. Try again." }, 502);
+  }
+}
+
+/** Our arithmetic over a transcription, with the three provable misreads repaired (billMath.ts). */
+function addUp(tier: string, transcribed: Receipt): Bill & { subtotalRelabeled: boolean; taxIncluded: boolean } {
+  let receipt = transcribed;
+  let math = computeBill(receipt);
+  const repaired = relabelDoubleCountedSubtotals(receipt, math);
+  if (repaired) {
+    console.info(
+      `extract-receipt: ${tier} filed a subtotal as a charge; relabeled ` +
+        `(computed=${fmt(math.computedTotal)}, printed=${fmt(math.printedTotal)})`,
+    );
+    receipt = repaired;
+    math = computeBill(repaired);
+  }
+  const inclusive = relabelIncludedTaxes(receipt, math);
+  if (inclusive) {
+    console.info(
+      `extract-receipt: ${tier} prices already include tax ` +
+        `(computed=${fmt(math.computedTotal)}, printed=${fmt(math.printedTotal)})`,
+    );
+    receipt = inclusive;
+    math = computeBill(inclusive);
+  }
+  const deduplicated = relabelRepeatedLines(receipt, math);
+  if (deduplicated) {
+    console.info(`extract-receipt: ${tier} recorded one charge or discount twice; repeat dropped`);
+    receipt = deduplicated;
+    math = computeBill(deduplicated);
+  }
+  return { receipt, math, subtotalRelabeled: repaired !== null, taxIncluded: inclusive !== null };
+}
+
+/**
+ * The itemized read. With [tool] = `ITEMS_TOOL` the model leaves the header out and [header] fills it in. [show]
+ * gets the first draft that does not add up, so the app has something on screen while the stronger model runs.
+ */
+async function readItems(
+  scan: Scan,
+  tool: typeof RECEIPT_TOOL | typeof ITEMS_TOOL,
+  header?: Promise<Header | undefined>,
+  show?: ShowDraft,
+): Promise<Answer> {
+  const { pages } = scan;
   const tiersUsed: string[] = [];
   let subtotalRelabeled = false;
   let taxIncluded = false;
   /** The first draft that failed to add up. Kept in the ledger, or a later tier's answer hides the misread. */
   let rejectedDraft: unknown = null;
-  let totalInputTokens = 0;
-  let totalOutputTokens = 0;
-  let totalCostMicros = 0;
 
-  // Returns the caller's response and completes the ledger row behind it. Best-effort: a ledger write failure is
-  // logged and swallowed, never surfaced to the user — the opposite of the pre-call insert above, which
-  // correctly fails closed. The asymmetry is deliberate: that insert protects the rate limit itself, this
-  // update is bookkeeping after the paid call already happened.
-  //
-  // `raw_draft` / `residual_subunits` / `verified` exist because the 2026-08-08 postmortem could only
-  // INFER what the model had done: the ledger recorded that a scan passed, and nothing recorded what it
-  // returned. `raw_draft` is the tool input verbatim, before normalization, so the next diagnosis is a
-  // query. `residual_subunits` is our computed total minus the printed one, which makes "are misreads
-  // getting worse" answerable across scans rather than one screenshot at a time.
-  async function finish(
+  function finish(
     outcome: string,
-    body: unknown,
+    body: Record<string, unknown>,
     status: number,
-    ledger?: { rawDraft?: unknown; residual?: number; verified?: boolean },
-  ): Promise<Response> {
-    afterReply(record(outcome, Date.now() - scanStartedAt, ledger));
-    return json({ ...(body as Record<string, unknown>), scanId }, status);
-  }
-
-  async function record(
-    outcome: string,
-    durationMs: number,
-    ledger?: { rawDraft?: unknown; residual?: number; verified?: boolean },
-  ): Promise<void> {
-    const { error } = await logClient
-      .from("receipt_scan_log")
-      .update({
-        group_id: groupId,
-        outcome,
-        tiers_used: tiersUsed,
-        input_tokens: totalInputTokens,
-        output_tokens: totalOutputTokens,
-        cost_micros: totalCostMicros,
-        duration_ms: durationMs,
-        completed_at: new Date().toISOString(),
-        raw_draft: rejectedDraft && ledger?.rawDraft && ledger.rawDraft !== rejectedDraft
-          ? { ...(ledger.rawDraft as object), rejected_draft: rejectedDraft }
-          : ledger?.rawDraft ?? null,
-        residual_subunits: ledger?.residual ?? null,
-        verified: ledger?.verified ?? null,
-      })
-      .eq("id", scanId);
-    if (error) console.error(`extract-receipt: failed to complete scan log ${scanId} (${outcome}): ${error.message}`);
-    // Mirrors this same row into PostHog (ANALYTICS_PLAN_C_JOURNEY_AND_CLAIMING.md §4) so cost, latency,
-    // and fallback rate are visible in PostHog's LLM observability dashboards without a Supabase query.
-    // Best-effort and inert with no POSTHOG_API_KEY set, same as the ledger write above it — written right
-    // beside it so the two can't drift apart from a partial edit.
-    // A throwaway ID and no scan or group ID: usage data must not be traceable to a person (privacy policy).
-    // Per-user cost lives in `receipt_scan_log`.
-    await captureServerEvent(crypto.randomUUID(), "scan_model_completed", {
-      $process_person_profile: false,
-      outcome,
-      tiers_used: tiersUsed,
-      is_fallback: tiersUsed.length > 1,
-      subtotal_relabeled: subtotalRelabeled,
-      tax_included: taxIncluded,
-      input_tokens: totalInputTokens,
-      output_tokens: totalOutputTokens,
-      cost_micros: totalCostMicros,
-      duration_ms: durationMs,
-      ...timing.properties(),
-    });
-  }
-
-  // "Split one amount" quick read: one Haiku pass, no verify turn, no escalation. Same auth, membership,
-  // rate limit and ledger row as a full scan above; only the model work differs.
-  if (payload.mode === "summary") {
-    tiersUsed.push(SUMMARY_TIER.name);
-    try {
-      const pass = await timing.time(SUMMARY_TIER.name, SUMMARY_TIER.model, "first", () => summarizeWithModel(apiKey, pages));
-      totalInputTokens += pass.usage.inputTokens;
-      totalOutputTokens += pass.usage.outputTokens;
-      totalCostMicros += tokenCostMicros(SUMMARY_TIER.model, pass.usage.inputTokens, pass.usage.outputTokens);
-      if (pass.truncated || pass.raw === null) {
-        return finish("summary_unreadable", { configured: true, noReceipt: true }, 200, { rawDraft: pass.raw });
-      }
-      if (pass.raw.is_expense === false) {
-        return finish("not_receipt", { configured: true, noReceipt: true }, 200, { rawDraft: pass.raw });
-      }
-      const summary = normalizeSummary(pass.raw);
-      if (!isUsableSummary(summary)) {
-        return finish("summary_unreadable", { configured: true, noReceipt: true }, 200, { rawDraft: pass.raw });
-      }
-      return finish("ok", { configured: true, summary }, 200, { rawDraft: pass.raw });
-    } catch (e) {
-      const message = (e as Error).message ?? "summary failed";
-      console.error(`extract-receipt: summary (${SUMMARY_TIER.model}) failed: ${message}`);
-      if (e instanceof AnthropicCallError && !e.retryable) {
-        await alertOpsOnce(
-          "extract_receipt_unavailable",
-          `Evenly: receipt scanning is down (extract-receipt summary, ${e.status}: ${message}). Check ANTHROPIC_API_KEY / credit balance.`,
-        );
-        return finish("unavailable", { configured: false, reason: message }, 200);
-      }
-      return finish("failed", { error: "Couldn't read that one. Try again." }, 502);
-    }
+    ledger: { rawDraft?: unknown; residual?: number; verified?: boolean; bill?: Bill } = {},
+  ): Answer {
+    const rawDraft = rejectedDraft && ledger.rawDraft && ledger.rawDraft !== rejectedDraft
+      ? { ...(ledger.rawDraft as object), rejected_draft: rejectedDraft }
+      : ledger.rawDraft;
+    return { outcome, body, status, durationMs: Date.now() - scan.startedAt, tiersUsed, subtotalRelabeled, taxIncluded, ...ledger, rawDraft };
   }
 
   // Primary first, escalation only if it's needed. A tier that reports is_receipt:false ends everything
   // immediately (no further paid calls), since a non-receipt photo doesn't get more "receipt-y" on a
   // stronger model. A tier whose draft doesn't pass isValidDraft() escalates. The escalation tier is
   // additionally gated by the org-wide circuit breaker.
-  let lastReceipt: Receipt | null = null;
-  let lastMath: BillMath | null = null;
+  let last: Bill | null = null;
   // The tool input, verbatim, behind the reading we ended up keeping. Stored for diagnosis.
   let lastRawDraft: unknown = null;
   let lastError: string | null = null;
@@ -588,9 +768,9 @@ async function scan(req: Request, apiKey: string, payload: ExtractRequest): Prom
     // surface it if every tier fails.
     let pass: Pass;
     try {
-      pass = await timing.time(tier.name, tier.model, "first", () => extractWithModel(apiKey, pages, tier));
+      pass = await scan.timing.time(tier.name, tier.model, "first", () => extractWithModel(scan, tier, tool));
     } catch (e) {
-      timing.handoff("error");
+      scan.timing.handoff("error");
       lastError = (e as Error).message ?? "extraction failed";
       console.error(`extract-receipt: ${tier.name} (${tier.model}) failed: ${lastError}`);
       if (e instanceof AnthropicCallError && !e.retryable) {
@@ -603,12 +783,10 @@ async function scan(req: Request, apiKey: string, payload: ExtractRequest): Prom
     // Every tier that actually ran cost money, including one that returned is_receipt:false or truncated —
     // account for it before any early return below.
     tiersUsed.push(tier.name);
-    totalInputTokens += pass.usage.inputTokens;
-    totalOutputTokens += pass.usage.outputTokens;
-    totalCostMicros += tokenCostMicros(tier.model, pass.usage.inputTokens, pass.usage.outputTokens);
+    charge(scan, tier.model, pass.usage);
 
     if (pass.receipt === null) {
-      timing.handoff("no_output");
+      scan.timing.handoff("no_output");
       continue; // no tool_use block at all, so try the next tier
     }
 
@@ -619,7 +797,7 @@ async function scan(req: Request, apiKey: string, payload: ExtractRequest): Prom
     if (tier.name === "escalation") {
       // Log the escalation AFTER a successful call, since the breaker check above already gated
       // whether we're allowed to spend here. This just records that we did, for the next check.
-      await logEscalation(guest ? null : callerId);
+      await logEscalation(scan.isGuest ? null : scan.callerId);
     }
 
     // A `max_tokens` stop means the tool JSON was cut off mid-object, so the fields that didn't make it
@@ -629,7 +807,7 @@ async function scan(req: Request, apiKey: string, payload: ExtractRequest): Prom
     // would rather return nothing usable than a confidently wrong bill.
     if (pass.truncated) {
       console.warn(`extract-receipt: ${tier.name} (${tier.model}) stopped on max_tokens; draft discarded`);
-      timing.handoff("truncated");
+      scan.timing.handoff("truncated");
       continue;
     }
 
@@ -639,50 +817,26 @@ async function scan(req: Request, apiKey: string, payload: ExtractRequest): Prom
     // scans that ever got one, 3 (one receipt, three scans) were rescued and 10 escalated anyway, so it
     // mostly cost ~4s on every slow scan. The escalation tier's own re-read never rescued one at all. The
     // commonest mismatch is now repaired in code instead: a printed subtotal filed as a charge.
-    let receipt = pass.receipt;
-    let math = computeBill(receipt);
     const rawDraft: unknown = pass.rawInput;
-    const repaired = relabelDoubleCountedSubtotals(receipt, math);
-    if (repaired) {
-      console.info(
-        `extract-receipt: ${tier.name} filed a subtotal as a charge; relabeled ` +
-          `(computed=${fmt(math.computedTotal)}, printed=${fmt(math.printedTotal)})`,
-      );
-      subtotalRelabeled = true;
-      receipt = repaired;
-      math = computeBill(repaired);
-    }
-    const inclusive = relabelIncludedTaxes(receipt, math);
-    if (inclusive) {
-      console.info(
-        `extract-receipt: ${tier.name} prices already include tax ` +
-          `(computed=${fmt(math.computedTotal)}, printed=${fmt(math.printedTotal)})`,
-      );
-      taxIncluded = true;
-      receipt = inclusive;
-      math = computeBill(inclusive);
-    }
+    const bill = addUp(tier.name, pass.receipt);
+    subtotalRelabeled ||= bill.subtotalRelabeled;
+    taxIncluded ||= bill.taxIncluded;
+    const { receipt, math } = bill;
 
-    const deduplicated = relabelRepeatedLines(receipt, math);
-    if (deduplicated) {
-      console.info(`extract-receipt: ${tier.name} recorded one charge or discount twice; repeat dropped`);
-      receipt = deduplicated;
-      math = computeBill(deduplicated);
-    }
-
-    lastReceipt = receipt;
-    lastMath = math;
+    last = bill;
     lastRawDraft = rawDraft;
     if (isValidDraft(receipt, math, pages.length)) {
       return finish(
         "ok",
-        { configured: true, receipt: clientReceipt(receipt, math), verified: true },
+        { configured: true, receipt: clientReceipt(bill, await header), verified: true },
         200,
-        { rawDraft, residual: math.residual, verified: true },
+        { rawDraft, residual: math.residual, verified: true, bill },
       );
     }
+    // Not awaited: the stronger model starts at once.
+    if (tier.name === "primary" && hasAmounts(receipt) && !isDegenerate(receipt, math, pages.length)) void show?.(bill, false);
     rejectedDraft ??= rawDraft;
-    timing.handoff("unreconciled");
+    scan.timing.handoff("unreconciled");
     console.warn(
       `extract-receipt: ${tier.name} draft not verified ` +
         `(items=${receipt.items?.length ?? 0}, priced=${hasAmounts(receipt)}, ` +
@@ -691,7 +845,7 @@ async function scan(req: Request, apiKey: string, payload: ExtractRequest): Prom
     );
   }
 
-  if (lastReceipt === null) {
+  if (last === null) {
     // Not "we had bad luck reading a photo" — the account itself can't reach Anthropic at all, and
     // will fail identically for every user until a human fixes the key/credit. Route it through the
     // same `configured: false` shape as the "key not set" case above so the client's existing
@@ -711,13 +865,13 @@ async function scan(req: Request, apiKey: string, payload: ExtractRequest): Prom
   // a success costume. Handing it back fills the editor with real dishes at 0.00 and a 0.00 total, which
   // reads as "the scan worked, the bill was free" rather than "try again". Route it to the same
   // couldn't-read state as an unreadable photo so the user gets the retry and manual-entry actions.
-  if (!hasAmounts(lastReceipt)) {
+  if (!hasAmounts(last.receipt)) {
     console.warn("extract-receipt: best draft had no priced lines; reporting as unreadable");
     return finish(
       breakerTripped ? "breaker_open" : "invalid_draft",
       { configured: true, noReceipt: true },
       200,
-      { rawDraft: lastRawDraft, residual: lastMath?.residual, verified: false },
+      { rawDraft: lastRawDraft, residual: last.math.residual, verified: false },
     );
   }
 
@@ -727,9 +881,9 @@ async function scan(req: Request, apiKey: string, payload: ExtractRequest): Prom
   // to show a "please check the amounts" notice instead of a quiet success.
   return finish(
     breakerTripped ? "breaker_open" : "invalid_draft",
-    { configured: true, receipt: clientReceipt(lastReceipt, lastMath!), verified: false },
+    { configured: true, receipt: clientReceipt(last, await header), verified: false },
     200,
-    { rawDraft: lastRawDraft, residual: lastMath!.residual, verified: false },
+    { rawDraft: lastRawDraft, residual: last.math.residual, verified: false, bill: last },
   );
 }
 
@@ -743,7 +897,7 @@ async function scan(req: Request, apiKey: string, payload: ExtractRequest): Prom
  * the bill's total honest, which meant the amount was right and the label on the user's screen was a lie.
  * It is a real column now, end to end, splitting proportionally like tax (domain/AGENTS.md).
  */
-function clientReceipt(receipt: Receipt, math: BillMath) {
+function clientReceipt({ receipt, math }: Bill, header: Header = receipt) {
   return {
     currency: receipt.currency,
     items: receipt.items,
@@ -754,10 +908,10 @@ function clientReceipt(receipt: Receipt, math: BillMath) {
     other_charges_subunits: math.extras.other_subunits,
     detected_total_subunits: math.printedTotal,
     // Header facts for the app's suggested bill name. Optional on the wire: an older app ignores them.
-    merchant_name: receipt.merchant_name ?? null,
-    venue_kind: receipt.venue_kind ?? null,
-    printed_time: receipt.printed_time ?? null,
-    printed_date: receipt.printed_date ?? null,
+    merchant_name: header.merchant_name ?? null,
+    venue_kind: header.venue_kind ?? null,
+    printed_time: header.printed_time ?? null,
+    printed_date: header.printed_date ?? null,
   };
 }
 
@@ -829,18 +983,18 @@ async function alertOpsOnce(kind: string, message: string): Promise<void> {
  * budget silently became a thinking budget and truncated the receipt JSON.
  */
 async function extractWithModel(
-  apiKey: string,
-  pages: ReceiptPart[],
-  tier: (typeof TIERS)[number],
+  scan: Scan,
+  tier: (typeof TIERS)[number] | typeof DRAFT_TIER,
+  tool: typeof RECEIPT_TOOL | typeof ITEMS_TOOL,
 ): Promise<Pass> {
   const messages: unknown[] = [
-    { role: "user", content: [...pages.map(pageBlock), { type: "text", text: EXTRACT_PROMPT }] },
+    { role: "user", content: [...scan.pages.map(pageBlock), { type: "text", text: EXTRACT_PROMPT }] },
   ];
 
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
-      "x-api-key": apiKey,
+      "x-api-key": scan.apiKey,
       "anthropic-version": "2023-06-01",
       "Content-Type": "application/json",
     },
@@ -849,8 +1003,8 @@ async function extractWithModel(
       max_tokens: tier.maxTokens,
       thinking: tier.thinking,
       output_config: { effort: tier.effort },
-      tools: [RECEIPT_TOOL],
-      tool_choice: { type: "tool", name: "record_receipt" },
+      tools: [tool],
+      tool_choice: { type: "tool", name: tool.name },
       messages,
     }),
   });

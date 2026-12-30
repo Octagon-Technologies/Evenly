@@ -27,7 +27,7 @@ POST  { "files": [{ "data": "<base64>", "mediaType": "image/jpeg" | "application
 `multipart/form-data` (raw `files` parts, `groupId`, `mode`), which is a third smaller than base64 in JSON.
 `mode: "summary"` is the quick read. `mode: "both"`
 runs it and the itemized read from one upload and streams `{ part, status, body }` lines (`combined.ts`), each
-as soon as it is ready. An optional `groupId` attributes
+as soon as it is ready (see "First draft" below). An optional `groupId` attributes
 the scan for cost-per-group reporting.
 
 Send the **signed-in user's access token** as `Authorization: Bearer`, with the anon key in the `apikey`
@@ -114,6 +114,27 @@ printed receipt **or a screenshot of a bank, card or payment-app transaction**, 
 A non-expense image, or a reading with no payee, kind, total or title, comes back as `{ noReceipt: true }`.
 The app treats every non-success the same way: the receipt stays attached and the user types the details.
 
+## First draft (`mode: "both"`)
+
+Three reads of the photo start together: the quick read, a **first draft** of the items by Haiku 5.5, and the full
+itemized read. One photo is checked, counted against the hourly limit and logged once.
+
+The reply can then carry one extra line before `items`, `{ "part": "draft", … }`, with the same body as `items`:
+
+- **The first draft**, `verified: true`, only when its items add up to the printed total. One that doesn't is dropped.
+- Otherwise **the primary tier's draft**, `verified: false`, when it didn't add up and the stronger model is about to run.
+
+**`items` always has the last word.** The app shows a `draft` as unconfirmed, holds Save until `items` arrives, and
+then applies whatever differs (`ui/screen/bill/ScanCheck.kt`). An app older than the line skips it.
+
+The item reads here use `ITEMS_TOOL`, which leaves out the header the quick read is already reading; `clientReceipt`
+fills it back in, so the body keeps its shape. If the quick read fails, those four fields are null.
+
+`raw_draft` on the scan's row also keeps `quick_read`, `first_draft` and `first_draft_result`: `confirmed`, `changed`
+(the full read charged something else) or `not_shown`. **Watch `changed`**: it is how often a first draft that added up
+was still wrong. `tiers_used` lists the itemized tiers only, so more than one still means an escalation; the token and
+cost columns include all three reads.
+
 ## The model transcribes. Code computes. No exceptions.
 
 **No field in the `record_receipt` schema holds a value the model has to work out, and the prompt contains
@@ -193,7 +214,7 @@ guess with `verified: false` — never silently trusted, always editable client-
 node --experimental-strip-types --test "supabase/functions/extract-receipt/*.test.ts"
 ```
 
-Both suites carry the receipt that regressed as a regression vector: `amount.test.ts` pins the cents,
+`amount` and `billMath` carry the receipt that regressed as a regression vector: `amount.test.ts` pins the cents,
 `billMath.test.ts` pins that the truncated draft now fails reconciliation instead of passing as verified.
 
 ## Files
@@ -204,9 +225,10 @@ Both suites carry the receipt that regressed as a regression vector: `amount.tes
 | `contract.ts`      | The tool schema and prompt (transcription only), printed digits → subunits   |
 | `amount.ts`        | `parseAmountSubunits` — printed money text → integer minor units             |
 | `billMath.ts`      | **All arithmetic**: sums, the reconciliation, the subtotal relabel           |
-| `combined.ts`      | `mode: "both"`: one upload, two reads, streamed                              |
+| `combined.ts`      | `mode: "both"`: one upload, several reads, streamed                          |
 | `timing.ts`        | Per-attempt latency → PostHog props on `scan_model_completed`               |
-| `*.test.ts`        | Regression vectors for both                                                  |
+| `*.test.ts`        | Regression vectors; `index.test.ts` runs the whole handler                   |
+| `handlerHarness.ts` | Runs `index.ts` under Node with a stubbed database. Not deployed            |
 | the scan ledger    | `receipt_scan_log` also stores `raw_draft`, `residual_subunits`, `verified` |
 
 `tools/receipt-ocr-lab` **imports `contract.ts` and `billMath.ts` directly** rather than keeping a copy, so
@@ -229,6 +251,8 @@ are a PostHog insight rather than a log dig:
 | `subtotal_relabeled`           | A subtotal filed as a charge was fixed in code, saving the escalation      |
 | `tax_included`                 | The prices already included the tax, saving the escalation                  |
 | `summary_latency_ms`           | The quick read (`mode: "summary"`)                                         |
+| `draft_latency_ms`             | The first draft (`mode: "both"`)                                           |
+| `first_draft_result`           | `confirmed`, `changed` or `not_shown` (see "First draft")                  |
 | `attempts`                     | The full sequence: tier, model, phase, start offset, latency, ok           |
 
 The app's `scan_failed` carries `reason` (`timeout`, `network`, `server_<status>`). A `timeout` there

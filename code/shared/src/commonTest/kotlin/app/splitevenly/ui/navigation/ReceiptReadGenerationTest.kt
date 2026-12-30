@@ -1,6 +1,8 @@
 package app.splitevenly.ui.navigation
 
 import app.splitevenly.data.upload.StagedReceipt
+import app.splitevenly.domain.receipt.ReceiptDraft
+import app.splitevenly.domain.receipt.ReceiptDraftItem
 import app.splitevenly.domain.receipt.ReceiptOcr
 import app.splitevenly.domain.receipt.ReceiptOcrFile
 import app.splitevenly.domain.receipt.ReceiptSource
@@ -8,12 +10,18 @@ import app.splitevenly.domain.receipt.ReceiptSummary
 import app.splitevenly.domain.receipt.ReceiptTransfer
 import app.splitevenly.domain.receipt.ScanOutcome
 import app.splitevenly.domain.receipt.SummaryOutcome
+import app.splitevenly.domain.receipt.VenueKind
 import app.splitevenly.platform.PickSource
 import app.splitevenly.platform.PickedFile
+import app.splitevenly.ui.screen.expense.ReceiptReadFailure
 import app.splitevenly.ui.screen.expense.ReceiptReadUi
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -108,7 +116,6 @@ class ReceiptReadGenerationTest {
             pick(reader, "first")
             runCurrent()
             ocr.answer("Cafe")
-            advanceTimeBy(701)
             runCurrent()
             val result = assertNotNull(reader.handoff)
             assertTrue(reader.consumeHandoff(result.readId))
@@ -129,7 +136,6 @@ class ReceiptReadGenerationTest {
             pick(reader, "original")
             runCurrent()
             ocr.answer("Original merchant")
-            advanceTimeBy(701)
             runCurrent()
             assertTrue(reader.consumeHandoff(assertNotNull(reader.handoff).readId))
             val original = reader.read
@@ -138,7 +144,6 @@ class ReceiptReadGenerationTest {
             runCurrent()
             reader.cancel()
             ocr.answer("Replacement merchant")
-            advanceTimeBy(701)
             runCurrent()
             assertNull(reader.handoff)
             assertEquals(listOf("original"), reader.receipts.map { it.id })
@@ -324,7 +329,6 @@ class ReceiptReadGenerationTest {
             reader.readAttached(itemsOnly = false)
             runCurrent()
             ocr.answer("Cafe")
-            advanceTimeBy(701)
             runCurrent()
             assertTrue(reader.consumeHandoff(assertNotNull(reader.handoff).readId))
             assertTrue(reader.read is ReceiptReadUi.Read)
@@ -334,5 +338,138 @@ class ReceiptReadGenerationTest {
             advanceUntilIdle()
             Dispatchers.resetMain()
         }
+    }
+
+    /** Replies in the order the server streams them, each when the test says so. */
+    private class StreamedOcr : ReceiptOcr {
+        val summary = CompletableDeferred<SummaryOutcome>()
+        val draft = CompletableDeferred<ScanOutcome.Success>()
+        val items = CompletableDeferred<ScanOutcome>()
+
+        override suspend fun extract(files: List<ReceiptOcrFile>, groupId: String?, onTransfer: (ReceiptTransfer) -> Unit) = items.await()
+
+        override suspend fun extractWithSummary(
+            files: List<ReceiptOcrFile>, groupId: String?, onTransfer: (ReceiptTransfer) -> Unit,
+            onDraft: (ScanOutcome.Success) -> Unit, onSummary: (SummaryOutcome) -> Unit,
+        ): ScanOutcome = coroutineScope {
+            val sending = launch { onDraft(draft.await()) }
+            launch { onSummary(summary.await()) }
+            items.await().also { sending.cancel() }
+        }
+    }
+
+    private val restaurant = SummaryOutcome.Read(
+        ReceiptSummary(ReceiptSource.RECEIPT, "Tavolo", VenueKind.RESTAURANT, null, null, totalSubunits = 3000, currency = "USD", shortTitle = null),
+    )
+
+    private fun scan(soup: Long, verified: Boolean = true) = ScanOutcome.Success(
+        ReceiptDraft("USD", listOf(ReceiptDraftItem("Soup", 1, soup), ReceiptDraftItem("Pasta", 1, 3000 - soup)), 0, 0, 0, 0, 0, 3000, verified),
+    )
+
+    private fun ReceiptQuickRead.totals() = assertNotNull(scanned).items.map { it.totalText }
+
+    private fun reading(block: suspend TestScope.(StreamedOcr, ReceiptQuickRead) -> Unit) = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val ocr = StreamedOcr()
+            val reader = reader(ocr)
+            pick(reader, "photo")
+            runCurrent()
+            block(ocr, reader)
+        } finally {
+            advanceUntilIdle()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun aFirstDraftOpensTheEditorAndTheFullReadFollows() = reading { ocr, reader ->
+        ocr.summary.complete(restaurant)
+        ocr.draft.complete(scan(1000))
+        runCurrent()
+        val result = assertNotNull(reader.handoff, "no pause before the editor opens")
+        assertTrue(result.unchecked)
+        assertTrue(reader.consumeHandoff(result.readId))
+        assertFalse(assertNotNull(reader.check).done)
+        assertFalse(reader.consumeCheck(result.readId), "nothing to apply yet")
+
+        ocr.items.complete(scan(1200))
+        runCurrent()
+        assertTrue(assertNotNull(reader.check).done)
+        assertTrue(reader.consumeCheck(result.readId))
+        assertNull(reader.check)
+        assertEquals(listOf("12.00", "18.00"), reader.totals())
+    }
+
+    @Test
+    fun aFullReadThatBeatsTheDraftNeedsNoCheck() = reading { ocr, reader ->
+        ocr.items.complete(scan(1000))
+        ocr.summary.complete(restaurant)
+        runCurrent()
+        val result = assertNotNull(reader.handoff)
+        assertFalse(result.unchecked)
+        reader.consumeHandoff(result.readId)
+        assertNull(reader.check)
+    }
+
+    @Test
+    fun aCheckThatFailsOrTakesTooLongEndsWithoutAReading() {
+        for (fails in listOf(true, false)) {
+            reading { ocr, reader ->
+                ocr.summary.complete(restaurant)
+                ocr.draft.complete(scan(1000))
+                runCurrent()
+                reader.consumeHandoff(assertNotNull(reader.handoff).readId)
+                if (fails) ocr.items.complete(ScanOutcome.Failed()) else advanceTimeBy(30_001)
+                runCurrent()
+                val check = assertNotNull(reader.check)
+                assertTrue(check.done)
+                assertNull(check.final)
+                assertTrue(reader.consumeCheck(check.readId))
+                assertEquals(listOf("10.00", "20.00"), reader.totals())
+            }
+        }
+    }
+
+    @Test
+    fun removingThePhotoDoesNotLeaveTheItemsUnchecked() = reading { ocr, reader ->
+        ocr.summary.complete(restaurant)
+        ocr.draft.complete(scan(1000))
+        runCurrent()
+        reader.consumeHandoff(assertNotNull(reader.handoff).readId)
+        reader.removed()
+        ocr.items.complete(scan(1000))
+        runCurrent()
+        assertNotNull(assertNotNull(reader.check).final)
+    }
+
+    @Test
+    fun aScanOverExistingItemsWaitsForTheFullRead() = reading { ocr, reader ->
+        reader.editorHasItems = true
+        ocr.summary.complete(restaurant)
+        ocr.draft.complete(scan(1000))
+        runCurrent()
+        assertNull(reader.handoff)
+        ocr.items.complete(scan(1000))
+        runCurrent()
+        assertFalse(assertNotNull(reader.handoff).unchecked)
+    }
+
+    @Test
+    fun aFailedQuickReadLetsTheItemReadAnswer() = reading { ocr, reader ->
+        ocr.summary.complete(SummaryOutcome.NotReceipt)
+        runCurrent()
+        assertNull(assertNotNull(reader.card).failure)
+        ocr.items.complete(scan(1000))
+        runCurrent()
+        assertEquals(2, assertNotNull(assertNotNull(reader.handoff).draft).items.size)
+    }
+
+    @Test
+    fun whenBothReadsFindNothingTheQuickReadsReasonIsShown() = reading { ocr, reader ->
+        ocr.summary.complete(SummaryOutcome.NotReceipt)
+        ocr.items.complete(ScanOutcome.Failed())
+        runCurrent()
+        assertEquals(ReceiptReadFailure.NotReceipt, assertNotNull(reader.card).failure)
     }
 }

@@ -337,9 +337,12 @@ takes the quiet action shown on the card. A printed restaurant or bar receipt (`
 read line by line on the same pages (`onItemizeReceipt`, never a re-pick). That read starts with the quick
 read, not after it (`ReceiptQuickRead`): it needs nothing from it, and waiting cost ~1.4s; the price is a Sonnet
 call on receipts that turn out not to be itemized. Two or more named lines switch
-it to By items. The scan picks the tile **only while nobody has tapped one**, and no note says what it
-picked: the highlighted tile is the answer. The category picks itself from `guessCategory` until someone
-picks one by hand.
+it to By items. The editor opens on the server's **first draft** and the slower read checks it (`ItemCheck`,
+`settleScan`): "Double-checking prices" sits in the items header so nothing below it moves, Save waits, and any
+price that changes is named in a notice and never saved unseen. A line someone edited while waiting stays theirs.
+An editor that already has items waits for the full read (`editorHasItems`), so Add or Replace is asked once.
+The scan picks the tile **only while nobody has tapped one**, and no note says what it picked: the highlighted
+tile is the answer. The category picks itself from `guessCategory` until someone picks one by hand.
 
 **Report and block go through `Moderation`** (`navigation/Moderation.kt`, `docs/features/report-and-block.md`):
 `rememberModeration()` in the route, `ModerationHost` last. A blocked person's bills arrive already named "Hidden bill",

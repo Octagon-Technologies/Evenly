@@ -92,4 +92,18 @@ class ReceiptOcrStreamTest {
         assertEquals(SummaryOutcome.Cooldown, summary)
         assertTrue(scan is ScanOutcome.Failed)
     }
+
+    @Test
+    fun aFirstDraftArrivesBeforeTheItemsAndAnUnknownPartIsSkipped() = runBlocking {
+        val engine = Engine()
+        val draft = CompletableDeferred<ScanOutcome.Success>()
+        val items = async { ocr(engine).extractWithSummary(pages, "g", onDraft = { draft.complete(it) }) {} }
+        engine.body.writeStringUtf8("""{"part":"later","status":200,"body":{}}""" + "\n")
+        engine.body.writeStringUtf8(summaryLine + "\n")
+        engine.body.writeStringUtf8(itemsLine.replace("\"items\",\"status\"", "\"draft\",\"status\"") + "\n")
+        assertEquals("Juice", withTimeout(10_000) { draft.await() }.draft.items.single().label)
+        assertTrue(items.isActive, "the full read has not arrived yet")
+        engine.body.writeStringUtf8(itemsLine + "\n")
+        assertTrue(withTimeout(10_000) { items.await() } is ScanOutcome.Success)
+    }
 }

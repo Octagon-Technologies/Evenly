@@ -37,7 +37,8 @@ export function b64encode(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
-export type Part = "summary" | "items";
+/** "draft" is items the app may show before "items", the final word, arrives. Older apps skip a part they don't know. */
+export type Part = "summary" | "draft" | "items";
 
 /** One line of the reply: the status and body that read would have returned as its own request. */
 export interface PartLine {
@@ -46,25 +47,32 @@ export interface PartLine {
   body: unknown;
 }
 
-/** Newline-delimited JSON, one [PartLine] per read, in the order the reads finish. */
-export function streamParts(reads: Record<Part, () => Promise<Response>>): Response {
+/**
+ * Newline-delimited JSON, one [PartLine] per read, in the order the reads finish. A read can also `emit` a line of
+ * its own before it is done.
+ */
+export function streamParts(
+  reads: Partial<Record<Part, (emit: (line: PartLine) => void) => Promise<Response>>>,
+): Response {
   const encoder = new TextEncoder();
   let open = true;
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
+      // The app hangs up once the summary says there is nothing to itemize.
+      const emit = (line: PartLine) => {
+        if (open) controller.enqueue(encoder.encode(JSON.stringify(line) + "\n"));
+      };
       await Promise.all((Object.keys(reads) as Part[]).map(async (part) => {
-        let line: PartLine;
         try {
-          const res = await reads[part]();
-          line = { part, status: res.status, body: await res.json() };
+          const res = await reads[part]!(emit);
+          emit({ part, status: res.status, body: await res.json() });
         } catch (e) {
           console.error(`extract-receipt: ${part} read threw: ${(e as Error).message}`);
-          line = { part, status: 500, body: { error: "scan failed" } };
+          emit({ part, status: 500, body: { error: "scan failed" } });
         }
-        // The app hangs up once the summary says there is nothing to itemize.
-        if (open) controller.enqueue(encoder.encode(JSON.stringify(line) + "\n"));
       }));
       if (open) controller.close();
+      open = false;
     },
     cancel() {
       open = false;

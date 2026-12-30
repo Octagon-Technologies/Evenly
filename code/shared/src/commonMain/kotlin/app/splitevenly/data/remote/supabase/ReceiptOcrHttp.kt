@@ -15,6 +15,7 @@ import app.splitevenly.domain.receipt.venueKindOf
 import app.splitevenly.platform.ConnectivityObserver
 import app.splitevenly.platform.ImageProcessor
 import app.splitevenly.platform.NetworkStatus
+import app.splitevenly.platform.isIOS
 import io.ktor.client.HttpClient
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.network.sockets.SocketTimeoutException
@@ -105,11 +106,12 @@ class ReceiptOcrHttp(
         }
     }
 
-    /** `mode: "both"`: the server streams each read back as its own JSON line when it finishes. */
+    /** `mode: "both"`: the server streams each read back as its own JSON line when it finishes, and maybe a draft. */
     override suspend fun extractWithSummary(
         files: List<ReceiptOcrFile>,
         groupId: String?,
         onTransfer: (ReceiptTransfer) -> Unit,
+        onDraft: (ScanOutcome.Success) -> Unit,
         onSummary: (SummaryOutcome) -> Unit,
     ): ScanOutcome {
         var summarized = false
@@ -143,6 +145,7 @@ class ReceiptOcrHttp(
                     val status = HttpStatusCode.fromValue(part.status)
                     when (part.part) {
                         "summary" -> answer(summaryOutcomeOf(status, part.body.toString()))
+                        "draft" -> (scanOutcomeOf(status, part.body.toString()) as? ScanOutcome.Success)?.let(onDraft)
                         "items" -> items = scanOutcomeOf(status, part.body.toString())
                     }
                 }
@@ -221,7 +224,7 @@ class ReceiptOcrHttp(
     private suspend fun compressed(files: List<ReceiptOcrFile>): List<ReceiptOcrFile> =
         withContext(Dispatchers.Default) {
             files.map { file ->
-                imageProcessor?.compress(file.bytes, file.mimeType, maxDimension = 2048)?.let { ReceiptOcrFile(it.bytes, it.mimeType) } ?: file
+                imageProcessor?.compress(file.bytes, file.mimeType, maxDimension = 2048, quality = scanQuality)?.let { ReceiptOcrFile(it.bytes, it.mimeType) } ?: file
             }
         }
 
@@ -251,6 +254,12 @@ class ReceiptOcrHttp(
         }
     }
 }
+
+/**
+ * The two encoders' scales differ: Apple's 80 writes files 1.3 to 2.4 times the size of Android's 80, which is
+ * upload time for no extra legibility. Apple's 60 is about the same size as Android's 80.
+ */
+private val scanQuality = if (isIOS()) 60 else 80
 
 /** The edge function's own wall-clock ceiling; waiting longer than the server can run gains nothing. */
 private const val OCR_TIMEOUT_MS = 150_000L

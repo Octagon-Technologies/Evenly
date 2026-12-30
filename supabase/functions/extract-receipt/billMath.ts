@@ -97,6 +97,13 @@ export function computeBill(receipt: Receipt): BillMath {
   };
 }
 
+/** Whether two readings charge the same: every line's count and price in order, every extra, and the total. */
+export function sameMoney(a: { receipt: Receipt; math: BillMath }, b: { receipt: Receipt; math: BillMath }): boolean {
+  const money = ({ receipt, math }: { receipt: Receipt; math: BillMath }) =>
+    JSON.stringify([receipt.items.map((it) => [it.quantity, it.line_total_subunits]), math.extras, math.printedTotal]);
+  return money(a) === money(b);
+}
+
 /** "2274" -> "22.74", for the arithmetic we show the model and for log lines. Integer arithmetic only. */
 export function fmt(subunits: number): string {
   const sign = subunits < 0 ? "-" : "";

@@ -84,6 +84,7 @@ import app.splitevenly.ui.components.icon.EvIcons
 import app.splitevenly.ui.components.moneySubunits
 import app.splitevenly.ui.screen.bill.EditBillState
 import app.splitevenly.ui.theme.EvenlyTheme
+import kotlinx.coroutines.delay
 import kotlin.math.floor
 
 enum class ReceiptReadPhase { Preparing, Sending, Reading, Items, Success }
@@ -109,6 +110,8 @@ data class ReceiptHandoff(
     val draft: EditBillState?,
     val replacing: Boolean,
     val manual: Boolean,
+    /** [draft] is a first draft. The full read follows as an [app.splitevenly.ui.screen.bill.ItemCheck]. */
+    val unchecked: Boolean = false,
 )
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -132,6 +135,18 @@ internal fun ReceiptReadingCard(
     val heading = remember { FocusRequester() }
     var last by remember { mutableStateOf<ReceiptReadingUi?>(state) }
     androidx.compose.runtime.SideEffect { if (state != null) last = state }
+    // The card closes the moment a read succeeds, too soon for a screen reader to speak from it.
+    var spoken by remember { mutableStateOf("") }
+    LaunchedEffect(state == null) {
+        spoken = last?.takeIf { state == null && it.phase == ReceiptReadPhase.Success }
+            ?.let { it.successAnnouncement ?: "Receipt read" }.orEmpty()
+        delay(4_000)
+        spoken = ""
+    }
+    Box(Modifier.size(1.dp).semantics {
+        liveRegion = LiveRegionMode.Polite
+        contentDescription = spoken
+    })
     val shown = state ?: last ?: return
     LaunchedEffect(state?.readId) {
         if (state == null) return@LaunchedEffect
@@ -201,7 +216,6 @@ internal fun ReceiptReadingCard(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.focusRequester(heading).focusable(state != null).semantics {
                         liveRegion = LiveRegionMode.Polite
-                        if (success) shown.successAnnouncement?.let { contentDescription = it }
                     },
                 )
                 if (shown.failure == null && (shown.phase == ReceiptReadPhase.Items || success)) {
@@ -373,7 +387,7 @@ internal val ReceiptItemsSaver = listSaver<List<EditBillItemUi>, List<Any?>>(
 internal val ReceiptItemizedSaver = listSaver<ItemizedBillState, Any>(
     save = {
         listOf(saveReceiptItems(it.items), it.taxText, it.gratuityText, it.otherChargesText,
-            it.tipText, it.discountText, it.showUnverifiedNotice)
+            it.tipText, it.discountText, it.showUnverifiedNotice, it.corrected)
     },
     restore = {
         ItemizedBillState().apply {
@@ -385,6 +399,8 @@ internal val ReceiptItemizedSaver = listSaver<ItemizedBillState, Any>(
             tipText = it[4] as String
             discountText = it[5] as String
             showUnverifiedNotice = it[6] as Boolean
+            @Suppress("UNCHECKED_CAST")
+            corrected = it[7] as List<String>
         }
     },
 )
