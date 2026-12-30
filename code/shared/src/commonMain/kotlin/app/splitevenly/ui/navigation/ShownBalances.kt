@@ -38,7 +38,7 @@ internal fun currenciesIn(people: List<Person>): List<String> =
 
 /**
  * The one currency every row and both totals of a People list show in: last picked for [scope], else the group's,
- * else the only currency in use, else the viewer's own. One per list, so the totals are the rows added up.
+ * else the only currency in use, else the viewer's base currency (USD unless they changed it). One per list, so the totals are the rows added up.
  */
 internal fun listCurrencyFor(
     people: List<Person>,
