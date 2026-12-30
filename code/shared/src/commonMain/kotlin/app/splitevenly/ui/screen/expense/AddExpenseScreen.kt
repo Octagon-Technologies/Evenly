@@ -25,6 +25,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -68,7 +70,9 @@ import app.splitevenly.ui.components.imeAndDoneBarPadding
 import app.splitevenly.ui.screen.bill.BillNext
 import app.splitevenly.ui.screen.bill.EditBillState
 import app.splitevenly.ui.screen.bill.EditBillSubmit
+import app.splitevenly.ui.screen.bill.ItemCheck
 import app.splitevenly.ui.screen.bill.ItemizedExpenseBody
+import app.splitevenly.ui.screen.bill.settleScan
 import app.splitevenly.ui.screen.bill.ItemizedBillState
 import app.splitevenly.ui.theme.EvenlyTheme
 import kotlinx.coroutines.launch
@@ -118,6 +122,11 @@ fun AddExpenseScreen(
     readingCard: ReceiptReadingUi? = null,
     receiptHandoff: ReceiptHandoff? = null,
     onConsumeHandoff: (Long) -> Boolean = { false },
+    // Set while the scanned items are a first draft whose full read is still to come.
+    itemCheck: ItemCheck? = null,
+    onConsumeCheck: (Long) -> Boolean = { false },
+    // Tells the reader if a scan would land on items already here, which it then reads in full before asking.
+    onHasItems: (Boolean) -> Unit = {},
     onReadFirstFrame: (Long) -> Unit = {},
     receiptUnreadable: Boolean = false,
     scanned: EditBillState? = null,
@@ -210,6 +219,9 @@ fun AddExpenseScreen(
     var titleFromScan by rememberSaveable { mutableStateOf<String?>(null) }
     var amountFromScan by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingItems by remember { mutableStateOf<EditBillState?>(null) }
+    val checking = itemCheck != null && !itemCheck.done
+    // Save tapped while the full read is still running.
+    var saveWhenChecked by remember { mutableStateOf<BillNext?>(null) }
     // The last quick read, kept after the route hands its pages to the item scan, for the receipt row.
     var lastRead by remember { mutableStateOf<ReceiptSummary?>(null) }
     fun clearWhatTheOldReceiptFilled() {
@@ -253,6 +265,9 @@ fun AddExpenseScreen(
     fun currentItems() = EditBillState(title, itemized.items, itemized.taxText, itemized.gratuityText,
         itemized.otherChargesText, itemized.tipText, itemized.discountText, !itemized.showUnverifiedNotice)
 
+    val hasItems = currentItems().hasReceiptDraftEntries()
+    SideEffect { onHasItems(hasItems) }
+
     fun mergeItems(incoming: EditBillState, mode: ScanMergeMode) {
         itemized.applyScan(mergeReceiptScan(currentItems(), incoming, mode).state)
         pendingItems = null
@@ -264,6 +279,7 @@ fun AddExpenseScreen(
         val result = receiptHandoff ?: return@LaunchedEffect
         val applied = Snapshot.withMutableSnapshot {
             if (!onConsumeHandoff(result.readId)) return@withMutableSnapshot false
+            saveWhenChecked = null
             if (result.replacing) clearWhatTheOldReceiptFilled()
             result.quick?.let { read ->
                 lastRead = read.summary
@@ -290,7 +306,7 @@ fun AddExpenseScreen(
                 if (currentItems().hasReceiptDraftEntries()) {
                     if (byItems) pendingItems = draft
                 } else {
-                    itemized.applyScan(draft)
+                    itemized.applyScan(draft, unchecked = result.unchecked)
                 }
                 if (!categoryPicked && result.quick == null) categoryId = draft.categoryKey
             }
@@ -353,6 +369,8 @@ fun AddExpenseScreen(
         if (itemErrorReveal > 0) itemError.bringIntoView()
     }
 
+    val scanNotice = remember { BringIntoViewRequester() }
+
     // The Save action, shared by the top bar and the button under the totals (A4). Stays live so we can
     // validate on tap and reveal the gaps instead of leaving a dead, greyed button.
     val submit = fun(next: BillNext) {
@@ -368,10 +386,42 @@ fun AddExpenseScreen(
             }
             return
         }
+        if (isItemized && checking) {
+            focusManager.clearFocus()
+            saveWhenChecked = next
+            return
+        }
         if (isItemized) {
             onSaveItemized(itemized.submit(title.trim(), selected, effectivePayerId, expenseDate, next).copy(currency = currency))
         } else {
             onSave(divide.submit(title.trim(), effectivePayerId, currency, categoryId, ids, expenseDate))
+        }
+    }
+
+    // The full read lands on top of the first draft. A waiting Save goes ahead only if no amount moved.
+    var confirmDiscard by remember { mutableStateOf(false) }
+    val latestSubmit by rememberUpdatedState(submit)
+    LaunchedEffect(itemCheck?.readId, itemCheck?.done) {
+        val check = itemCheck?.takeIf { it.done } ?: return@LaunchedEffect
+        val next = saveWhenChecked
+        val sure = Snapshot.withMutableSnapshot {
+            if (!onConsumeCheck(check.readId)) return@withMutableSnapshot false
+            saveWhenChecked = null
+            val settled = settleScan(check.first, currentItems(), check.final)
+            itemized.applyScan(settled.state, corrected = settled.corrected)
+            val printed = check.final?.detectedTotalSubunits ?: 0L
+            if (printed > 0 && divide.amountText == amountFromScan && divide.amountSubunits == check.first.detectedTotalSubunits) {
+                divide.amountText = format2dp(printed / 100.0)
+                amountFromScan = divide.amountText
+            }
+            settled.state.verified && settled.corrected.isEmpty()
+        }
+        if (next == null || confirmDiscard || !byItems || locked) return@LaunchedEffect
+        // Not in this effect: consuming the check changes its key, which would cancel it at the first suspension.
+        scope.launch {
+            // Submit and the notice both need the frame that has the settled items in it.
+            androidx.compose.runtime.withFrameNanos { }
+            if (sure) latestSubmit(next) else scanNotice.bringIntoView()
         }
     }
 
@@ -397,7 +447,6 @@ fun AddExpenseScreen(
         )
     val baseline = remember { entered }
     val unsaved = entered != baseline && !saving
-    var confirmDiscard by remember { mutableStateOf(false) }
     val leave = { if (unsaved) confirmDiscard = true else onBack() }
     // System back and the iOS edge swipe would otherwise drop the route without asking. Sheets opened later
     // in composition register their own handler, which wins while they are open.
@@ -439,7 +488,7 @@ fun AddExpenseScreen(
             EvTopBar(
                 title = if (editing) "Edit expense" else "New expense",
                 navIcon = { EvIconButton(if (editing) EvIcons.Close else EvIcons.Back, leave) },
-                actions = { TopBarSaveButton(saving) { submit(BillNext.Choose) } },
+                actions = { TopBarSaveButton(saving || (saveWhenChecked != null && isItemized)) { submit(BillNext.Choose) } },
             )
             EditorNotice(notice, onDismissNotice)
             Column(
@@ -559,6 +608,9 @@ fun AddExpenseScreen(
                             onSave = { submit(BillNext.Choose) },
                             errorModifier = Modifier.bringIntoViewRequester(itemError),
                             showReceipts = false,
+                            checking = checking,
+                            savesWhenChecked = saveWhenChecked != null,
+                            noticeModifier = Modifier.bringIntoViewRequester(scanNotice),
                         )
                     } else {
                         DivideSplitBody(

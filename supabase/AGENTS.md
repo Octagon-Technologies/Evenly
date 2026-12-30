@@ -770,6 +770,11 @@ until configured, same pattern as `APPLE_*` above — so this doesn't go unnotic
 The cooldown (one post per `kind` per hour, so a burst of failing scans doesn't spam the channel) lives
 in `ops_alerts` (RLS enabled, zero policies — service-role only, same as `receipt_opus_escalations`).
 
+**A `mode: "both"` scan can answer with a `draft` line before `items`** (its README, "First draft"). A draft goes out
+as `verified: true` only when its items add up to the printed total, and `items` always has the last word. Never
+let a draft skip or replace the full read. Deploy the function before the app build that reads the line; older apps
+ignore it.
+
 Push targets the `device_tokens` table. `extract-receipt` only ever *pre-fills* an editable item list; a
 human verifies before any money is computed.
 

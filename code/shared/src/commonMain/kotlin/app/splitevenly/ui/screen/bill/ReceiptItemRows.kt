@@ -63,6 +63,7 @@ internal fun ReceiptItems(
     currency: String,
     onChange: (List<EditBillItemUi>) -> Unit,
     showErrors: Boolean,
+    checking: Boolean = false,
 ) {
     val c = EvenlyTheme.colors
     var open by remember { mutableStateOf(if (items.singleOrNull()?.isUntouched() == true) 0 else -1) }
@@ -73,7 +74,7 @@ internal fun ReceiptItems(
     var nextKey by remember { mutableIntStateOf(items.size) }
     val rowKeys = if (keys.size == items.size) keys else items.indices.toList()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ItemsHeader(currency)
+        ItemsHeader(currency, checking)
         if (items.isNotEmpty()) EvCard(Modifier.fillMaxWidth()) {
             items.forEachIndexed { index, item ->
                 val hint = when {

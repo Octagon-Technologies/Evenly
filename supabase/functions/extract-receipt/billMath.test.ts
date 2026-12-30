@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { normalizeReceipt, type RawReceipt } from "./contract.ts";
-import { computeBill, relabelDoubleCountedSubtotals, relabelIncludedTaxes } from "./billMath.ts";
+import { computeBill, relabelDoubleCountedSubtotals, relabelIncludedTaxes, relabelRepeatedLines } from "./billMath.ts";
 
 // The Tom's Watch Bar receipt from the 2026-08-08 report, printed exactly as it appears:
 //
@@ -308,4 +308,30 @@ test("tax is not dropped where the numbers do not prove it was included", () => 
   }), null);
   // A misread item: the gap is not the tax.
   assert.equal(included({ ...VAT_INCLUDED, items: VAT_INCLUDED.items.slice(1) }), null);
+});
+
+const DISCOUNT_AGAIN = { label: "Discount Total", kind: "discount", amount: "14.24" };
+
+test("a discount recorded under its dish and again in the totals is counted once", () => {
+  const receipt = normalizeReceipt({ ...TOMS, summary: [...TOMS.summary, DISCOUNT_AGAIN] });
+  const math = computeBill(receipt);
+  assert.equal(math.residual, -1424);
+  const repaired = relabelRepeatedLines(receipt, math);
+  assert.ok(repaired);
+  assert.equal(computeBill(repaired).computedTotal, 10350);
+  assert.equal(computeBill(repaired).extras.discount_subunits, 1424);
+});
+
+test("two genuine equal discounts are both kept", () => {
+  const summary = TOMS.summary.map((l) => (l.kind === "total" ? { ...l, amount: "89.26" } : l));
+  const receipt = normalizeReceipt({ ...TOMS, summary: [...summary, DISCOUNT_AGAIN] });
+  const math = computeBill(receipt);
+  assert.equal(math.reconciles, true);
+  assert.equal(relabelRepeatedLines(receipt, math), null);
+});
+
+test("a repeat that does not explain the gap is left for the stronger model", () => {
+  const items = TOMS.items.map((it, i) => (i === 0 ? { ...it, line_total: "12.74" } : it));
+  const receipt = normalizeReceipt({ ...TOMS, items, summary: [...TOMS.summary, DISCOUNT_AGAIN] });
+  assert.equal(relabelRepeatedLines(receipt, computeBill(receipt)), null);
 });

@@ -76,6 +76,9 @@ export interface Receipt {
 
 export type VenueKind = "restaurant" | "cafe" | "bar" | "grocery" | "shop" | "other";
 
+/** The part of a [Receipt] that is about the place, not the money. */
+export type Header = Pick<Receipt, "merchant_name" | "venue_kind" | "printed_time" | "printed_date">;
+
 /** What the model emits: every amount is the digits AS PRINTED ("22.74"), never a converted integer. */
 export interface RawReceiptItem {
   label: string;
@@ -226,6 +229,20 @@ export const RECEIPT_TOOL = {
   },
 } as const;
 
+/**
+ * [RECEIPT_TOOL] without the header, for a scan whose quick read is already reading it. Writing the reply is most
+ * of the wait and the header is about a fifth of a short one, so it is read once and filled in from there.
+ */
+export const ITEMS_TOOL = {
+  ...RECEIPT_TOOL,
+  input_schema: { ...RECEIPT_TOOL.input_schema, properties: moneyOnly(RECEIPT_TOOL.input_schema.properties) },
+};
+
+function moneyOnly(properties: typeof RECEIPT_TOOL.input_schema.properties) {
+  const { merchant_name: _m, venue_kind: _v, printed_time: _t, printed_date: _d, ...money } = properties;
+  return money;
+}
+
 export const EXTRACT_PROMPT =
   "Transcribe this receipt (which may span several pages/images) as ONE bill using the record_receipt " +
   "tool.\n\n" +
@@ -277,6 +294,20 @@ export function normalizeReceipt(raw: RawReceipt): Receipt {
 }
 
 /**
+ * Drops a count the model left in front of every name ("3 Fries", quantity 3), which the draft tier does on
+ * receipts that print the count first. All lines or none, so a name that starts with a number of its own
+ * ("3 in 1 Shawarma") is left alone.
+ */
+export function withoutLeadingCounts(receipt: Receipt): Receipt {
+  const names = receipt.items.map((it) => {
+    const m = /^(\d+)(?:\s*x)?\s+(\S.*)$/i.exec(it.label.trim());
+    return m && Number(m[1]) === it.quantity ? m[2] : null;
+  });
+  if (names.length === 0 || names.includes(null)) return receipt;
+  return { ...receipt, items: receipt.items.map((it, i) => ({ ...it, label: names[i]! })) };
+}
+
+/**
  * A printed line total wins; otherwise a printed unit price times the quantity. The multiplication lives here,
  * not in the model, for the same reason every other sum does: a "2@ 0.99" line is transcribed, never computed.
  */
@@ -287,6 +318,19 @@ function lineTotalSubunits(it: RawReceiptItem | undefined, quantity: number): nu
 }
 
 const VENUE_KINDS: ReadonlySet<string> = new Set(["restaurant", "cafe", "bar", "grocery", "shop", "other"]);
+
+/** The quick read's header in the itemized read's terms. A kind of spend with no venue ("ride") is `other`. */
+export function headerOf(
+  quick: { merchant_name: string | null; expense_kind: string | null; printed_time: string | null; printed_date: string | null },
+): Header {
+  const kind = quick.expense_kind;
+  return {
+    merchant_name: quick.merchant_name,
+    venue_kind: kind === null ? null : VENUE_KINDS.has(kind) ? (kind as VenueKind) : "other",
+    printed_time: quick.printed_time,
+    printed_date: quick.printed_date,
+  };
+}
 
 /** Trimmed, length-capped merchant name, or null. It becomes user-visible text, so keep it a short label. */
 export function normalizeMerchant(name: unknown): string | null {

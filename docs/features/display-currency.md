@@ -15,7 +15,11 @@ payment.
   currency, and "Owed to you" and "You owe" are those rows added up (`listTotals`). Before, the cards stacked one
   line per currency, which read as an amount and its conversion, over rows that each picked their own currency. The
   "Show in" button in the title row changes it, and is there only when something is in another currency. Remembered
-  per filter; defaults to the group's currency, else the only one in use, else your own (`listCurrencyFor`).
+  per filter; defaults to the group's currency, else the only one in use, else your base
+  currency (`listCurrencyFor`).
+- **USD when nothing is picked** (owner, 2026-12-29). New accounts start with USD as their base currency, whatever
+  the phone's region; only Profile > Base currency changes it. That
+  picker lists common currencies first and saves on its "Use KES" button, never on a row tap.
 - **One rule for every figure.** Each side of each currency converts once at today's rate; the total is the
   difference of the sides (`combineBalance`). The person page, the People list, the group Balances tab and
   Settle all show the same numbers to the subunit.

@@ -23,7 +23,6 @@ import app.splitevenly.domain.auth.CacheIssue
 import app.splitevenly.domain.auth.NotificationPrefs
 import app.splitevenly.domain.auth.OAuthProvider
 import app.splitevenly.domain.auth.ThemeMode
-import app.splitevenly.domain.currency.startingCurrency
 import app.splitevenly.domain.expense.billWebPageUrl
 import app.splitevenly.domain.feedback.FeedbackSubmitter
 import app.splitevenly.domain.fx.CurrencyInfo
@@ -48,7 +47,6 @@ import app.splitevenly.platform.NotificationPermissionStatus
 import app.splitevenly.platform.PlatformShare
 import app.splitevenly.platform.SecureStorage
 import app.splitevenly.platform.UrlOpener
-import app.splitevenly.platform.deviceCurrencyCode
 import app.splitevenly.platform.isIOS
 import app.splitevenly.ui.screen.auth.AccountProgressScreen
 import app.splitevenly.ui.screen.auth.MagicLinkScreen
@@ -306,7 +304,8 @@ fun OnboardingRoute(onFinished: () -> Unit) {
     }
     OnboardingScreen(
         initialName = profile?.displayName?.takeIf { it.isNotBlank() && it != "You" } ?: suggestion.orEmpty(),
-        initialCurrency = startingCurrency(profile?.baseCurrency, deviceCurrencyCode()),
+        // Never guessed from the phone's region: a currency nobody picked is USD (owner, 2026-12-29).
+        initialCurrency = profile?.baseCurrency?.ifBlank { null } ?: "USD",
         analyticsEnabled = consentState.enabled,
         onAnalyticsChange = consent::set,
         onStepViewed = { step ->
