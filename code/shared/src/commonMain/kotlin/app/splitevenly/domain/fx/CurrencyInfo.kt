@@ -31,3 +31,13 @@ object FxCurrencyDefaults {
     fun withAppCurrencies(fetched: List<CurrencyInfo>): List<CurrencyInfo> =
         (fetched + appOnly.filter { extra -> fetched.none { it.code == extra.code } }).sortedBy { it.code }
 }
+
+/** Leads every base-currency picker, so the likely choices are not buried among 160 alphabetical codes. */
+val CommonCurrencies = listOf("USD", "KES", "EUR", "GBP", "CAD", "AUD", "MXN", "INR", "JPY")
+
+/** [currencies] split for a picker: [selected] then the common ones, and everything else in its own order. */
+fun splitCommon(currencies: List<CurrencyInfo>, selected: String): Pair<List<CurrencyInfo>, List<CurrencyInfo>> {
+    val byCode = currencies.associateBy { it.code }
+    val lead = (listOf(selected) + CommonCurrencies).distinct().mapNotNull { byCode[it] }
+    return lead to currencies.filter { it !in lead }
+}
